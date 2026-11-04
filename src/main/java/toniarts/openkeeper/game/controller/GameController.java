@@ -76,6 +76,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     private EffectGeneratorsController effectGenerators;
     private TriggerControl triggerControl = null;
+    private final List<TriggerControl> triggerControls = new ArrayList<>();
     private PlayerTriggerLogicController playerTriggers;
     private final List<IGameLogicUpdatable> controllers = new ArrayList<>();
 
@@ -151,23 +152,28 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings, gameTimer);
 
         // The triggers
-        controllers.add(new PartyTriggerLogicController(this, levelInfo, gameTimer,
-                gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService));
-        controllers.add(new CreatureTriggerLogicController(this, levelInfo, gameTimer,
+        PartyTriggerLogicController partyTriggers = new PartyTriggerLogicController(this, levelInfo, gameTimer,
+                gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService);
+        CreatureTriggerLogicController creatureTriggers = new CreatureTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService, entityData));
-        controllers.add(new ObjectTriggerLogicController(this, levelInfo, gameTimer,
+                playerService, entityData);
+        ObjectTriggerLogicController objectTriggers = new ObjectTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService, entityData, gameWorldController.getObjectsController()));
-        controllers.add(new DoorTriggerLogicController(this, levelInfo, gameTimer,
+                playerService, entityData, gameWorldController.getObjectsController());
+        DoorTriggerLogicController doorTriggers = new DoorTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService, entityData, gameWorldController.getDoorsController()));
-        controllers.add(new ActionPointTriggerLogicController(this, levelInfo, gameTimer,
+                playerService, entityData, gameWorldController.getDoorsController());
+        ActionPointTriggerLogicController actionPointTriggers = new ActionPointTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService, positionSystem));
+                playerService, positionSystem);
         playerTriggers = new PlayerTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
                 playerService);
+        controllers.add(partyTriggers);
+        controllers.add(creatureTriggers);
+        controllers.add(objectTriggers);
+        controllers.add(doorTriggers);
+        controllers.add(actionPointTriggers);
         controllers.add(playerTriggers);
         controllers.add(gameTimer);
         effectGenerators = new EffectGeneratorsController(levelInfo.kwdFile.getThings(Thing.EffectGenerator.class),
@@ -179,7 +185,14 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         int triggerId = levelInfo.kwdFile.getGameLevel().getTriggerId();
         if (triggerId != 0) {
             triggerControl = new TriggerControl(this, levelInfo, gameTimer, gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService, triggerId);
+            triggerControls.add(triggerControl);
         }
+        triggerControls.addAll(partyTriggers.getTriggerControls());
+        triggerControls.addAll(creatureTriggers.getTriggerControls());
+        triggerControls.addAll(objectTriggers.getTriggerControls());
+        triggerControls.addAll(doorTriggers.getTriggerControls());
+        triggerControls.addAll(actionPointTriggers.getTriggerControls());
+        triggerControls.addAll(playerTriggers.getTriggerControls());
 
     }
 
@@ -478,6 +491,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     @Override
     public IGameTimer getGameTimer() {
         return gameTimer;
+    }
+
+    @Override
+    public List<TriggerControl> getTriggerControls() {
+        return triggerControls;
     }
 
     private static class LevelInfo implements ILevelInfo {
