@@ -22,13 +22,19 @@ import de.lessvoid.nifty.controls.Console;
 import de.lessvoid.nifty.controls.ConsoleCommands;
 import de.lessvoid.nifty.controls.ConsoleCommands.ConsoleCommand;
 import de.lessvoid.nifty.tools.Color;
+import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.GameClientState;
+import toniarts.openkeeper.game.state.GameServerState;
 import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.view.ControlPointDebugState;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 
 /**
@@ -80,6 +86,7 @@ public final class GameConsole {
         UNLOCK_DOORS_TRAPS,
         REMOVE_FOW,
         RESET_FOW,
+        SAVE_GAME,
         WIN_LEVEL,
         JACKPOT,
         SHOW_CONTROL_POINTS;
@@ -148,6 +155,9 @@ public final class GameConsole {
                     break;
                 case EXIT:
                     stateManager.getState(ConsoleState.class).setEnabled(false);
+                    break;
+                case SAVE_GAME:
+                    saveGame(args.length > 1 ? args[1] : LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")));
                     break;
                 case PAYDAY:
                     stateManager.getState(CheatState.class).executeCheat(CheatState.CheatType.PAY_DAY);
@@ -268,6 +278,24 @@ public final class GameConsole {
             return;
         }
         stateManager.getState(GameClientState.class).getGameClientService().triggerSpawnCreatureCheat(creatureId, level, amount);
+    }
+
+    private void saveGame(String name) {
+        GameServerState gameServerState = stateManager.getState(GameServerState.class);
+        if (gameServerState == null) {
+            console.outputError("Only the host can save the game");
+            return;
+        }
+
+        Path file = Paths.get(System.getProperty("user.home"), "." + Main.TITLE, "saves", name + ".json.gz");
+        console.output("Saving to " + file);
+        gameServerState.save(file).whenComplete((result, ex) -> stateManager.getApplication().enqueue(() -> {
+            if (ex != null) {
+                console.outputError("Failed to save: " + ex);
+            } else {
+                console.output("Saved " + file);
+            }
+        }));
     }
 
     private boolean showHelpMessage() {
