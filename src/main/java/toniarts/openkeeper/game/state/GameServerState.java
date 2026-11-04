@@ -105,7 +105,7 @@ public final class GameServerState extends AbstractAppState {
      * ones
      */
     public GameServerState(IKwdFile level, SaveGame saveGame, GameSessionServerService gameService) {
-        this(level, saveGame.getPlayers(), false, gameService, null, saveGame);
+        this(level, saveGame.getPlayers(), saveGame.getCampaignLevel() != null, gameService, saveGame.getCampaignLevel(), saveGame);
     }
 
     private GameServerState(IKwdFile level, List<Keeper> players, boolean campaign, GameSessionServerService gameService,
@@ -144,7 +144,7 @@ public final class GameServerState extends AbstractAppState {
     }
 
     /**
-     * Saves the game, see {@link GameLoopManager#save(Path)}
+     * Saves the game, see {@link GameLoopManager#save(Path, CampaignLevel)}
      *
      * @param file the save file
      * @return completes when the file is written, or right away with an
@@ -154,7 +154,7 @@ public final class GameServerState extends AbstractAppState {
         if (!gameLoaded) {
             return CompletableFuture.failedFuture(new IllegalStateException("The game hasn't loaded yet!"));
         }
-        return game.save(file);
+        return game.save(file, levelObject);
     }
 
     private void loadGame(List<Keeper> players) {
