@@ -22,17 +22,18 @@ import de.lessvoid.nifty.controls.Console;
 import de.lessvoid.nifty.controls.ConsoleCommands;
 import de.lessvoid.nifty.controls.ConsoleCommands.ConsoleCommand;
 import de.lessvoid.nifty.tools.Color;
-import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.GameServerState;
 import toniarts.openkeeper.game.state.PlayerState;
+import toniarts.openkeeper.game.state.session.SaveGame;
+import toniarts.openkeeper.game.state.session.SaveGameFolder;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.view.ControlPointDebugState;
 
+import java.io.IOException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
@@ -87,6 +88,7 @@ public final class GameConsole {
         REMOVE_FOW,
         RESET_FOW,
         SAVE_GAME,
+        LOAD_GAME,
         WIN_LEVEL,
         JACKPOT,
         SHOW_CONTROL_POINTS;
@@ -158,6 +160,13 @@ public final class GameConsole {
                     break;
                 case SAVE_GAME:
                     saveGame(args.length > 1 ? args[1] : LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")));
+                    break;
+                case LOAD_GAME:
+                    if (args.length > 1) {
+                        loadGame(args[1]);
+                    } else {
+                        console.outputError("Give the name of the save");
+                    }
                     break;
                 case PAYDAY:
                     stateManager.getState(CheatState.class).executeCheat(CheatState.CheatType.PAY_DAY);
@@ -287,7 +296,12 @@ public final class GameConsole {
             return;
         }
 
-        Path file = Paths.get(System.getProperty("user.home"), "." + Main.TITLE, "saves", name + ".json.gz");
+        SaveGameFolder saveGameFolder = new SaveGameFolder();
+        if (!saveGameFolder.isValidName(name)) {
+            console.outputError("Not a valid save name: " + name);
+            return;
+        }
+        Path file = saveGameFolder.getFile(name);
         console.output("Saving to " + file);
         gameServerState.save(file).whenComplete((result, ex) -> stateManager.getApplication().enqueue(() -> {
             if (ex != null) {
@@ -296,6 +310,21 @@ public final class GameConsole {
                 console.output("Saved " + file);
             }
         }));
+    }
+
+    private void loadGame(String name) {
+        GameServerState gameServerState = stateManager.getState(GameServerState.class);
+        if (gameServerState == null || gameServerState.isMultiplayer()) {
+            console.outputError("Only a single player game can be loaded");
+            return;
+        }
+
+        Path file = new SaveGameFolder().getFile(name);
+        try {
+            stateManager.getState(PlayerState.class).loadGame(SaveGame.read(file));
+        } catch (IOException | RuntimeException ex) {
+            console.outputError("Failed to load " + file + ": " + ex);
+        }
     }
 
     private boolean showHelpMessage() {
