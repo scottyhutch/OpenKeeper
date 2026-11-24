@@ -1066,6 +1066,9 @@ public final class AssetUtils {
                         material.setColor("Ambient", highlightColor);
                     } else if (material.getMaterialDef().getMaterialParam("Color") != null) {
                         material.setColor("Color", highlightColor);
+                    } else {
+                        logger.log(Level.DEBUG, "No highlight parameter in material definition {0}", material.getMaterialDef().getAssetName());
+                        return;
                     }
                     if (material.getMaterialDef().getMaterialParam("UseMaterialColors") != null) {
                         material.setBoolean("UseMaterialColors", enabled);
