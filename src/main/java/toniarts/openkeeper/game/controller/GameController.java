@@ -55,6 +55,7 @@ import toniarts.openkeeper.game.trigger.door.DoorTriggerLogicController;
 import toniarts.openkeeper.game.trigger.object.ObjectTriggerLogicController;
 import toniarts.openkeeper.game.trigger.party.PartyTriggerLogicController;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerLogicController;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
@@ -343,6 +344,12 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                     setAvailability(player, availability);
                 }
             }
+        }
+
+        // The Reaper Talisman gives the campaign player one free Reaper on the levels that say so
+        IPlayerController campaignPlayer = playerControllers.get(Player.KEEPER1_ID);
+        if (campaign && campaignPlayer != null && levelInfo.kwdFile.getGameLevel().getLvlFlags().contains(GameLevel.LevFlag.ONE_SHOT_HORNY)) {
+            campaignPlayer.getSpellControl().setTypeAvailable(levelInfo.kwdFile.getKeeperSpellById(ReaperSummoner.ONE_SHOT_REAPER_SPELL_ID), true);
         }
 
         // Initialize the player research
