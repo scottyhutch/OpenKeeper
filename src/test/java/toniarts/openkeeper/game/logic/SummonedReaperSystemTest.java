@@ -48,7 +48,6 @@ class SummonedReaperSystemTest {
     private final EntityData entityData = new DefaultEntityData();
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
     private final List<EntityId> removedCreatures = new ArrayList<>();
-    private final List<EntityId> fetchedGems = new ArrayList<>();
     private double now = 0;
 
     @Test
@@ -191,26 +190,6 @@ class SummonedReaperSystemTest {
         assertFalse(isLeaving(reaper));
     }
 
-    @Test
-    void reaperFetchingThePortalGemOnlyGoesForTheGem() {
-        keeper.setMana(0);
-        EntityId reaper = addReaper(0, MANA_DRAIN);
-        EntityId gem = entityData.createEntity();
-        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
-        summonedReaper.gem = gem;
-        entityData.setComponent(reaper, summonedReaper);
-        entityData.setComponent(reaper, new Slapped(0));
-        SummonedReaperSystem system = system();
-
-        tickAt(system, 50);
-        tickAt(system, 51);
-
-        // No upkeep, no slap and no other plans can stop him now
-        assertFalse(isLeaving(reaper));
-        assertNull(entityData.getComponent(reaper, Mana.class));
-        assertEquals(List.of(gem, gem), fetchedGems);
-    }
-
     private boolean isLeaving(EntityId reaper) {
         SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
         assertNotNull(summonedReaper);
@@ -238,13 +217,7 @@ class SummonedReaperSystemTest {
                     }
                     return keeper;
                 });
-        return new SummonedReaperSystem(entityData, List.of(playerController), creaturesController(), () -> now,
-                new SummonedReaperSystem.ReaperDecisions() {
-            @Override
-            public void fetchPortalGem(EntityId reaper, EntityId gem) {
-                fetchedGems.add(gem);
-            }
-        });
+        return new SummonedReaperSystem(entityData, List.of(playerController), creaturesController(), () -> now);
     }
 
     private ICreaturesController creaturesController() {

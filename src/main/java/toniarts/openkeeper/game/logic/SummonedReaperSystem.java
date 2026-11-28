@@ -23,8 +23,6 @@ import com.simsilica.es.EntitySet;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Random;
-import java.util.function.Function;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Navigation;
@@ -37,7 +35,6 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
-import toniarts.openkeeper.game.navigation.INavigationService;
 
 /**
  * Keeps the summoned Horned Reapers. The keeper pays nothing for the first 50
@@ -46,8 +43,7 @@ import toniarts.openkeeper.game.navigation.INavigationService;
  * set time leaves when the time is up, and costs nothing. Slapping the Reaper
  * sends him back too, and so does running out of things to destroy. A leaving
  * Reaper stops what he is doing, and after six seconds takes eight more game
- * ticks to fade away (DKII.EXE 0x474CC0). A Reaper sent for the Portal Gem at
- * the end of the level only goes for the gem.
+ * ticks to fade away (DKII.EXE 0x474CC0).
  */
 public final class SummonedReaperSystem implements IGameLogicUpdatable {
 
@@ -69,55 +65,14 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
 
     private static final double MANA_CHECK_INTERVAL_SECONDS = 1;
 
-    /**
-     * What the Reaper does outside of its creature states
-     */
-    interface ReaperDecisions {
-
-        /**
-         * Lets the Reaper go for the Portal Gem and pick it up
-         *
-         * @param reaper the Reaper
-         * @param gem the Portal Gem object
-         */
-        default void fetchPortalGem(EntityId reaper, EntityId gem) {
-        }
-
-        /**
-         * Releases the resources
-         */
-        default void stop() {
-        }
-
-    }
-
     private final EntityData entityData;
     private final EntitySet reapers;
     private final Map<Short, Keeper> keepers;
     private final ICreaturesController creaturesController;
     private final IGameTimer gameTimer;
-    private final ReaperDecisions decisions;
 
     public SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
             ICreaturesController creaturesController, IGameTimer gameTimer) {
-        this(entityData, playerControllers, creaturesController, gameTimer, new ReaperDecisions() {
-        });
-    }
-
-    public SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer, INavigationService navigationService,
-            IEntityPositionLookup entityPositionLookup) {
-        this(entityData, playerControllers, creaturesController, gameTimer,
-                keepers -> new ReaperAi(entityData, keepers, creaturesController, navigationService, entityPositionLookup, new Random()));
-    }
-
-    SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer, ReaperDecisions decisions) {
-        this(entityData, playerControllers, creaturesController, gameTimer, keepers -> decisions);
-    }
-
-    private SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer, Function<Map<Short, Keeper>, ReaperDecisions> decisionsFactory) {
         this.entityData = entityData;
         this.creaturesController = creaturesController;
         this.gameTimer = gameTimer;
@@ -128,7 +83,6 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         }
 
         reapers = entityData.getEntities(SummonedReaper.class, Owner.class);
-        decisions = decisionsFactory.apply(keepers);
     }
 
     @Override
@@ -141,13 +95,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
             SummonedReaper summonedReaper = entity.get(SummonedReaper.class);
             short ownerId = entity.get(Owner.class).ownerId;
 
-            if (summonedReaper.gem != null) {
-
-                // Nothing can stop him now, he does it once he is on his feet
-                if (entityData.getComponent(entityId, CreatureAi.class) != null) {
-                    decisions.fetchPortalGem(entityId, summonedReaper.gem);
-                }
-            } else if (summonedReaper.isLeaving()) {
+            if (summonedReaper.isLeaving()) {
                 if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS + LEAVE_FADE_TICKS * tpf) {
                     creaturesController.createController(entityId).remove();
                 }
@@ -244,7 +192,6 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     @Override
     public void stop() {
         reapers.release();
-        decisions.stop();
     }
 
 }
