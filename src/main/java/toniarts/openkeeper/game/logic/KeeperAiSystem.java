@@ -472,7 +472,7 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
         // the fight, unless one of its creatures fights (0x503060)
         if (actions > 0 && keeperAi.fighting) {
             keeperAi.fighting = battles.isFighting(keeperAi.playerId);
-            if (battles.callToArms(keeperAi, playerController, ai, ticksPerSecond) || battles.castBattleSpell(keeperAi, playerController, ai)) {
+            if (battles.seeToFight(keeperAi, playerController, ai, ticksPerSecond)) {
                 actions--;
             }
         } else if (actions > 0 && createImp(keeperAi, playerController, ai)) {
