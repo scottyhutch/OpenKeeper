@@ -294,8 +294,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     public int substractGold(int amount, short playerId) {
 
         // See if the player has any gold even
-        Keeper keeper = players.get(playerId);
-        if (keeper.getGold() == 0) {
+        if (playerControllers.get(playerId).getGoldControl().getGold() == 0) {
             return amount;
         }
 
@@ -384,7 +383,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
         RoomPlacementValidator.Result placement = RoomPlacementValidator.validate(
                 kwdFile, mapController, this::isConstructionBlocked, start, end,
-                playerId, roomId, player.getGold());
+                playerId, roomId, playerControllers.get(playerId).getGoldControl().getGold());
         if (!placement.isValid()) {
             return null;
         }
@@ -518,7 +517,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     private boolean payForRoom(int plotCount, Room room, short playerId) {
         int cost = plotCount * room.getCost();
-        if (cost > players.get(playerId).getGold()) {
+        if (cost > playerControllers.get(playerId).getGoldControl().getGold()) {
             return false;
         }
         substractGold(cost, playerId);
@@ -1836,7 +1835,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
 
         // Validate
-        if (DoorPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile, playerId, door, player.getGold())
+        if (DoorPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile, playerId, door, playerControllers.get(playerId).getGoldControl().getGold())
                 != DoorPlacementValidator.Failure.NONE) {
             return;
         }
@@ -1851,7 +1850,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     private boolean payForDoor(Door door, short playerId) {
         int cost = door.getGoldCost();
-        if (cost > players.get(playerId).getGold()) {
+        if (cost > playerControllers.get(playerId).getGoldControl().getGold()) {
             return false;
         }
         substractGold(cost, playerId);
@@ -1888,7 +1887,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         boolean hasWorkshop = playerControllers.get(playerId).getRoomControl()
                 .getTypeCount(kwdFile.getRoomById(TrapPlacementValidator.WORKSHOP_ROOM_ID)) > 0;
         if (TrapPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile, playerId, trap, hasWorkshop,
-                player.getGold()) != TrapPlacementValidator.Failure.NONE) {
+                playerControllers.get(playerId).getGoldControl().getGold()) != TrapPlacementValidator.Failure.NONE) {
             return;
         }
 
@@ -1902,7 +1901,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     private boolean payForTrap(Trap trap, short playerId) {
         int cost = trap.getGoldCost();
-        if (cost > players.get(playerId).getGold()) {
+        if (cost > playerControllers.get(playerId).getGoldControl().getGold()) {
             return false;
         }
         substractGold(cost, playerId);
