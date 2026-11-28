@@ -261,10 +261,10 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
-    public void showMentorMessage(int speechId, Vector3f position, short playerId) {
+    public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic) {
         if (playerId == PLAYER_ID) {
             for (GameSessionListener listener : listeners.getArray()) {
-                listener.onShowMentorMessage(speechId, position);
+                listener.onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic);
             }
         }
     }

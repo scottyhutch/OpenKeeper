@@ -1610,7 +1610,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             manaScreen.findNiftyControl("manaGet", Label.class).setText(Integer.toString(manaGain));
             manaScreen.findNiftyControl("manaLose", Label.class).setText(Integer.toString(manaLoose));
         }
-        updateSpellAffordability(mana - manaLoose);
+        updateSpellAffordability(mana);
     }
 
     /**
@@ -1866,7 +1866,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
         }
         unaffordableSpells.clear();
-        updateSpellAffordability(state.getPlayer().getMana() - state.getPlayer().getManaLoose());
+        updateSpellAffordability(state.getPlayer().getMana());
     }
 
     /**

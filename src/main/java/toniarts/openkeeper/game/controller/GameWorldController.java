@@ -1160,6 +1160,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 return false;
             }
         }
+
+        // Every special tells the keeper what it did (DKII.EXE 0x4A3FC0, message 0x31)
+        if (roomAttackMessages != null) {
+            roomAttackMessages.specialUsed(playerId, objectId);
+        }
         return true;
     }
 
@@ -1444,6 +1449,12 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
         CreatureState targetState = null;
         boolean leavingDungeon = false;
+
+        // A worker dropped onto the middle tile of a Dungeon Heart is turned back into mana
+        KeeperSpell createImp = kwdFile.getKeeperSpellById(SacrificeController.CREATE_IMP_SPELL_ID);
+        if (createImp != null && sacrificeController.returnWorkerToHeart(roomController, entity, tile, createImp.getManaCost())) {
+            return;
+        }
 
         // Creatures dropped into a temple's pool are sacrificed
         if (roomController instanceof TempleController temple && temple.isSacrificePool(tile)) {
@@ -1825,7 +1836,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
 
         // Deduct the mana
-        playerControllers.get(playerId).getManaControl().addMana(-manaCost);
+        playerControllers.get(playerId).getManaControl().spendMana(manaCost);
 
         // Start the recharge
         EntityId lastCast = KeeperSpellCastValidator.findLastCast(entityData, playerId, keeperSpellId);

@@ -101,7 +101,7 @@ class CreatureViewSystemTest {
         entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
                 new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.IDLE, (short) 1),
                 new IdleAnimation(Creature.AnimationType.IDLE_2, 2, 0));
-        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
 
         system.processTick(1);
         assertEquals(Creature.AnimationType.IDLE_2, entityData.getComponent(creature, CreatureViewState.class).state);
@@ -202,7 +202,7 @@ class CreatureViewSystemTest {
         entityData.setComponents(reaper, new CreatureViewState((short) 27, 0, Creature.AnimationType.IDLE_1),
                 new Position(0, new Vector3f(5, 0, 5)),
                 new Navigation(new Point(5, 5), null, null));
-        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
         system.processTick(0.25f);
         assertEquals(Creature.AnimationType.WALK, entityData.getComponent(reaper, CreatureViewState.class).state);
 
