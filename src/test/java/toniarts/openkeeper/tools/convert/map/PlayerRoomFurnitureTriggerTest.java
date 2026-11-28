@@ -441,7 +441,7 @@ class PlayerRoomFurnitureTriggerTest {
             game = proxy(IGameController.class, (name,args) -> switch(name) {
                 case "getPlayerController" -> proxy(IPlayerController.class, (method,a) -> switch(method) {
                     case "getRoomControl" -> owned.get((short)args[0]);
-                    case "getStatsControl" -> new PlayerStatsControl();
+                    case "getStatsControl" -> new PlayerStatsControl(new toniarts.openkeeper.game.data.Keeper(false, Player.KEEPER1_ID));
                     default -> throw new UnsupportedOperationException(method);
                 });
                 default -> throw new UnsupportedOperationException(name);

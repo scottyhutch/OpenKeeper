@@ -316,19 +316,19 @@ class SaveGameTest {
     void testPlayerStatsRoundTrip() throws Exception {
         Creature imp = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
         Creature goblin = ShotFixtures.creature((short) 4, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
-        PlayerStatsControl stats = new PlayerStatsControl();
+        Keeper keeper = new Keeper(false, (short) 3);
+        PlayerStatsControl stats = new PlayerStatsControl(keeper);
         stats.creatureSlapped(imp);
         stats.creatureSlapped(imp);
         stats.creaturePickedUp(goblin);
         stats.payDay();
         stats.payDay();
-        Keeper keeper = new Keeper(false, (short) 3);
         IPlayerController player = stub(IPlayerController.class, Map.of("getKeeper", keeper, "getStatsControl", stats));
 
         Path file = folder.resolve("stats.json.gz");
         new SaveGame("Test", null, 1, levelInfo(keeper), List.of(player), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
         SaveGame saveGame = SaveGame.read(file);
-        PlayerStatsControl loaded = new PlayerStatsControl();
+        PlayerStatsControl loaded = new PlayerStatsControl(keeper);
         saveGame.restorePlayerStats(List.of(stub(IPlayerController.class, Map.of("getKeeper", keeper, "getStatsControl", loaded))));
 
         assertTrue(loaded.hasSlapped(imp));

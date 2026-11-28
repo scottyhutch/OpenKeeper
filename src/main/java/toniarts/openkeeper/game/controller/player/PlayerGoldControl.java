@@ -48,7 +48,6 @@ public final class PlayerGoldControl implements RoomListener {
 
         Gold gold = getGoldComponent();
         setGold(Math.min(gold.gold + value, gold.maxGold), gold.maxGold);
-        keeper.setGoldMined(keeper.getGoldMined() + value); // Nope, need to get this some other way
     }
 
     public boolean subGold(int value) {
