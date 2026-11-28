@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
+import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -42,7 +43,9 @@ import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * How fast a possessed creature moves, and that a frozen one doesn't
+ * How fast a possessed creature moves: the speed its keeper asks for, changed
+ * by a haste, slow or slap while that runs, by its health and by the terrain.
+ * A frozen one doesn't move.
  */
 class PossessedMovementSystemTest {
 
@@ -140,6 +143,25 @@ class PossessedMovementSystemTest {
         system.processTick(TPF);
 
         assertEquals(SPEED * TPF, getDistanceMoved(creature), DELTA);
+    }
+
+    @Test
+    void movesFasterWhileItsSpeedIsChanged() {
+        EntityId us = entityData.createEntity();
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.speed = 1;
+        entityData.setComponents(us, creatureComponent, new Possessed(0, 0), new Position(0, new Vector3f(2, 0, 2)),
+                new PossessedMovement(new Vector2f(0, 1), 0, 0, 2), new Mobile(false, false, false, 1.5f), new SpeedChange(100));
+
+        // Hasted to 150 %
+        system.processTick(0.1f);
+        assertEquals(2.3f, entityData.getComponent(us, Position.class).position.z, DELTA);
+
+        // The haste has run out
+        entityData.removeComponent(us, SpeedChange.class);
+        entityData.setComponent(us, new Mobile(false, false, false, 1));
+        system.processTick(0.1f);
+        assertEquals(2.5f, entityData.getComponent(us, Position.class).position.z, DELTA);
     }
 
     @Test

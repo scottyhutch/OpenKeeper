@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
+import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -88,7 +89,7 @@ public final class PossessedMovementSystem implements IGameLogicUpdatable {
             Vector3f newPosition = position.position.clone();
             if (!movement.direction.equals(Vector2f.ZERO)) {
                 INavigable navigable = creaturesController.createController(entity.getId());
-                float speed = movement.speed * getSpeedFactor(entity.getId(), newPosition);
+                float speed = movement.speed * getSpeedChange(entity.getId()) * getSpeedFactor(entity.getId(), newPosition);
                 float x = newPosition.x + movement.direction.x * speed * tpf;
                 float z = newPosition.z + movement.direction.y * speed * tpf;
 
@@ -102,6 +103,21 @@ public final class PossessedMovementSystem implements IGameLogicUpdatable {
                 entityData.setComponent(entity.getId(), new Position(movement.rotation, newPosition));
             }
         }
+    }
+
+    /**
+     * A haste, slow or slap changes the speed of a possessed creature as it
+     * does any creature's (0x48CAD0). The keeper asks for the creature's own
+     * speeds, so they are scaled by the changed speed while the change runs
+     */
+    private float getSpeedChange(EntityId entityId) {
+        Mobile mobile = entityData.getComponent(entityId, Mobile.class);
+        CreatureComponent creature = entityData.getComponent(entityId, CreatureComponent.class);
+        if (mobile == null || creature == null || creature.speed <= 0
+                || entityData.getComponent(entityId, SpeedChange.class) == null) {
+            return 1;
+        }
+        return mobile.maxSpeed / creature.speed;
     }
 
     /**
