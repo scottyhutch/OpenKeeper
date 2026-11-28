@@ -240,7 +240,11 @@ public final class RoomAttackMessages {
          */
         SPECIAL(20, 0, Map.ofEntries(Map.entry(117, 490), Map.entry(118, 492), Map.entry(119, 493), Map.entry(120, 494),
                 Map.entry(121, 495), Map.entry(122, 496), Map.entry(123, 497), Map.entry(124, 498), Map.entry(125, 499),
-                Map.entry(126, 500), Map.entry(127, 501), Map.entry(128, 503), Map.entry(129, 502)), true, INFO_TAB);
+                Map.entry(126, 500), Map.entry(127, 501), Map.entry(128, 503), Map.entry(129, 502)), true, INFO_TAB),
+        /**
+         * "Your Dungeon has been breached!", message 0xc
+         */
+        DUNGEON_BREACHED(50, 1150, Map.of(), false, INFO_TAB);
 
         private final double duration;
         private final int defaultSpeechId;
@@ -329,6 +333,18 @@ public final class RoomAttackMessages {
      */
     public void roomTileAttacked(short ownerId, Room room, Point tile) {
         show(Message.UNDER_ATTACK, ownerId, room.getRoomId(), tile);
+    }
+
+    /**
+     * Another player brought down a wall of the keeper (DKII.EXE 0x453100).
+     * The message carries the tile, so the keeper can zoom there from the
+     * message box
+     *
+     * @param ownerId the owner of the wall
+     * @param tile the tile of the wall
+     */
+    public void dungeonBreached(short ownerId, Point tile) {
+        show(Message.DUNGEON_BREACHED, ownerId, (short) 0, tile);
     }
 
     /**
