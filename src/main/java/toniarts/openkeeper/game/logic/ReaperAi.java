@@ -89,7 +89,6 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
         this.random = random;
     }
 
-    @Override
     public boolean think(EntityId reaper, short ownerId) {
         Keeper keeper = keepers.get(ownerId);
         ICreatureController reaperController = creaturesController.createController(reaper);
