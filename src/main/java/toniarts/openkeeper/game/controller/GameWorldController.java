@@ -214,6 +214,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     private void initPlayerMoney(boolean addStartingGold) {
 
+        // A loaded game has the money and the max money in the keepers' entities already
+        if (!addStartingGold) {
+            return;
+        }
+
         // The max money$$$
         for (IRoomController room : mapController.getRoomControllers()) {
             if (room.canStoreGold()) {
@@ -222,11 +227,6 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                     playerController.getGoldControl().setGoldMax(playerController.getGoldControl().getGoldMax() + room.getObjectControl(ObjectType.GOLD).getMaxCapacity());
                 }
             }
-        }
-
-        // A loaded game has its gold in the rooms already
-        if (!addStartingGold) {
-            return;
         }
 
         // Set up the money$$$, only the keepers get their starting gold. Like in the original, it goes

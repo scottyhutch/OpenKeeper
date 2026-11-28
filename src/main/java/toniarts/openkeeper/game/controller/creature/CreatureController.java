@@ -2540,10 +2540,10 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         // The original turns a creature by its turn speed every turn and starts an attack only once it faces the target
-        // (0x45F030, 0x4B2AE0). The turn speed is in 2048ths of a full circle per second
+        // (0x45F030, 0x4B2AE0). The turn speed is in radians per second
         float turn = (float) Math.IEEEremainder(-position.rotation - SteeringUtils.calculateVectorToAngle(
                 new Vector2(targetPosition.x - position.position.x, targetPosition.z - position.position.z)), FastMath.TWO_PI);
-        float maxTurn = creature.getTurnSpeed() * 2 * FastMath.TWO_PI / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+        float maxTurn = creature.getTurnSpeed() / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
         if (turn != 0) {
             entityData.setComponent(entityId, new Position(position.rotation + FastMath.clamp(turn, -maxTurn, maxTurn),
                     position.position.clone()));

@@ -301,8 +301,10 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             // Init
             if (keeper != null) {
 
-                // The player's own entity, the player's state is kept in its components
-                entityData.setComponents(entityData.createEntity(), new KeeperComponent(keeper.getId()), new Gold(0, 0));
+                // The player's own entity, the player's state is kept in its components. A loaded game has it already
+                if (newGame) {
+                    entityData.setComponents(entityData.createEntity(), new KeeperComponent(keeper.getId()), new Gold(0, 0));
+                }
                 PlayerController playerController = new PlayerController(levelInfo.kwdFile, keeper, levelInfo.kwdFile.getImp(), entityData, gameSettings);
                 playerControllers.put(entry.getKey(), playerController);
 

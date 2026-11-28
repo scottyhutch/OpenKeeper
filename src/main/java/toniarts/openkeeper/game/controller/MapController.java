@@ -232,8 +232,8 @@ public final class MapController extends Container implements IMapController {
         }
         roomControllers.put(roomController.getEntityId(), roomController);
 
-        // A room built, grown or cut is a new room, it got its size now
-        if (gameTimer != null) {
+        // A room built, grown or cut is a new room, it got its size now. A loaded room has its size time saved
+        if (gameTimer != null && saveGame == null) {
             RoomComponent roomComponent = new RoomComponent(entityData.getComponent(roomController.getEntityId(), RoomComponent.class));
             roomComponent.sizeTime = gameTimer.getGameTime();
             entityData.setComponent(roomController.getEntityId(), roomComponent);

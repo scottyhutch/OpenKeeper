@@ -63,6 +63,7 @@ class CreatureFightStartTest {
             case "getOwnerId" -> Player.KEEPER1_ID;
             case "getCreatureCoordinates" -> TILE;
             case "getStateMachine" -> stateMachine;
+            case "isInPossessedGroup" -> false;
             default -> null;
         });
         stateMachine = new DefaultStateMachine<>(creature, CreatureState.IDLE);

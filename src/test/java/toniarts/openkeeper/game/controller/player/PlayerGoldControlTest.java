@@ -51,7 +51,8 @@ class PlayerGoldControlTest {
         assertEquals(1000, gold.maxGold);
         assertEquals(1000, goldControl.getGold());
         assertTrue(goldControl.isFullCapacity());
-        assertEquals(1500, keeper.getGoldMined());
+        // Only mining counts as mined gold, MapController adds it
+        assertEquals(0, keeper.getGoldMined());
     }
 
     @Test
