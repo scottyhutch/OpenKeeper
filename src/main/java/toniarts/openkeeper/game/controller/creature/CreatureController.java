@@ -200,6 +200,16 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int FLEE_DISTANCE = 7;
     /**
+     * The bridges, which a keeper's creature never withdraws to: the Wooden,
+     * Stone and Hero Stone Bridge (DK II 0x4C63D0 skips room types 8, 0x11
+     * and 0x16)
+     */
+    private static final Set<Short> BRIDGE_ROOM_IDS = Set.of((short) 8, (short) 17, (short) 22);
+    /**
+     * How many random rooms a withdrawing creature tries (DK II 0x4611D0)
+     */
+    private static final int WITHDRAW_ROOM_TRIES = 3;
+    /**
      * How far, in tiles, a recuperating hero wanders on its own land (DK II
      * 0x461B50 asks 0x461BB0 for a tile this far)
      */
