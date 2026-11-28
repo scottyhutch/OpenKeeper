@@ -192,6 +192,11 @@ public final class CreatureController extends EntityController implements ICreat
      * The least distance, in tiles, a creature backs off from its target
      */
     private static final float BACK_OFF_RANGE = 2f;
+    /**
+     * Within this many tiles of our own Dungeon Heart, a badly hurt creature
+     * still fights (DK II 0x45EDA0)
+     */
+    private static final int BADLY_HURT_HEART_DISTANCE = 5;
 
     private static final Logger logger = System.getLogger(CreatureController.class.getName());
 
@@ -453,8 +458,24 @@ public final class CreatureController extends EntityController implements ICreat
     public boolean shouldFleeOrAttack() {
         checkSurroundings();
 
-        // A non-fighter (imp) only hits back at an enemy in reach and otherwise keeps working
+        // A fighter that finds an enemy goes into the fight with it, and only there weighs the threat against
+        // its fear and backs off when scared. Only a badly hurt one withdraws instead (DK II 0x45CB00, 0x45EDA0)
         boolean fighter = creature.getFightStyle() != Creature.FightStyle.NON_FIGHTER;
+        IEntityController fighterTarget = fighter && (stateMachine.isInState(CreatureState.FIGHT) || isNearCallToArms())
+                ? getAttackTarget() : null;
+        if (fighterTarget != null) {
+
+            // With nowhere to withdraw to it fights on (0x45F030)
+            if (isBadlyHurt() && (stateMachine.isInState(CreatureState.FLEE) || flee())) {
+                return true;
+            }
+            if (!stateMachine.isInState(CreatureState.FIGHT)) {
+                stateMachine.changeState(CreatureState.FIGHT);
+            }
+            return true;
+        }
+
+        // A non-fighter (imp) only hits back at an enemy in reach and otherwise keeps working
         IEntityController enemyInReach = fighter ? null : getAttackTarget();
         // DK II gives it a reach of one tile (0x45BDF0)
         if (enemyInReach != null && !isInRange(WorldUtils.TILE_WIDTH, enemyInReach.getEntityId())) {
@@ -4353,7 +4374,7 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public boolean withdrawToHeroLair() {
         if (getOwnerId() != Player.GOOD_PLAYER_ID || entityData.getComponent(entityId, ReturnToHeroLair.class) == null
-                || !isBadlyHurt()) {
+                || !isBelowSixthOfHealth()) {
             return false;
         }
 
@@ -4374,18 +4395,23 @@ public final class CreatureController extends EntityController implements ICreat
         // More than 5 tiles from our heart, along either axis (DK II 0x45EDA0, the heroes' check is the lair one)
         Keeper keeper = levelInfo.getPlayer(getOwnerId());
         Point heart = keeper != null ? keeper.getDungeonHeartLocation() : null;
-        if (getOwnerId() == Player.GOOD_PLAYER_ID || heart == null || !isBadlyHurt()) {
+        if (getOwnerId() == Player.GOOD_PLAYER_ID || heart == null || !isBelowSixthOfHealth()) {
             return false;
         }
         Point tile = getCreatureCoordinates();
-        return Math.max(Math.abs(tile.x - heart.x), Math.abs(tile.y - heart.y)) > 5;
+        return Math.max(Math.abs(tile.x - heart.x), Math.abs(tile.y - heart.y)) > BADLY_HURT_HEART_DISTANCE;
+    }
+
+    @Override
+    public boolean isBadlyHurt() {
+        return shouldWithdrawToHeart();
     }
 
     /**
      * Below a sixth of its health, unless it is fearless or fighting in the
      * Combat Pit (DK II 0x45EDA0, 0x48F250)
      */
-    private boolean isBadlyHurt() {
+    private boolean isBelowSixthOfHealth() {
         Health health = entityData.getComponent(entityId, Health.class);
         return entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()
                 && health != null && health.health < health.maxHealth / 6;
