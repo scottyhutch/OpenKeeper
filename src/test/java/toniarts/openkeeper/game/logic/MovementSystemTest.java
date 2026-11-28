@@ -46,7 +46,7 @@ class MovementSystemTest {
     void movingCreatureTurnsAtItsAuthoredRateInsteadOfSnapping() throws Exception {
         EntityData entities = new DefaultEntityData();
         var definition = new toniarts.openkeeper.tools.convert.map.Creature();
-        var field = definition.getClass().getDeclaredField("unk3cc");
+        var field = definition.getClass().getDeclaredField("turnSpeed");
         field.setAccessible(true);
         field.setFloat(definition, .125f); // Synthetic 90 degrees per second.
         var level = (toniarts.openkeeper.tools.convert.map.IKwdFile) Proxy.newProxyInstance(

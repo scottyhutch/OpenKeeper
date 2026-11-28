@@ -64,7 +64,7 @@ class FurnitureMovementTest {
         set(object, "width", .6f);
         Creature definition = new Creature();
         set(definition.getAttributes(), "width", .2f);
-        set(definition, "unk3cc", .5f);
+        set(definition, "turnSpeed", .5f);
         IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (p, m, args) -> m.getName().equals("getObject") ? object : definition);
         obstacle(5, 5);
@@ -233,7 +233,7 @@ class FurnitureMovementTest {
         }
         Creature definition = new Creature();
         set(definition.getAttributes(), "width", creatureWidth);
-        set(definition, "unk3cc", .5f);
+        set(definition, "turnSpeed", .5f);
         IKwdFile kwd = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (p, m, args) -> switch (m.getName()) {
                     case "getObject" -> extraDefinitions.getOrDefault(((Number) args[0]).shortValue(), bookcase);
