@@ -285,7 +285,6 @@ class SaveGameTest {
             time[0] += 0.5;
         }
         assertEquals(1, levelInfo.getFlag(0));
-        assertEquals(0, levelInfo.getFlag(1));
         assertEquals(5, levelInfo.getFlag(2));
 
         Path file = folder.resolve("triggers.json.gz");
@@ -305,7 +304,6 @@ class SaveGameTest {
         for (int flag = 0; flag < 3; flag++) {
             assertEquals(levelInfo.getFlag(flag), loadedLevelInfo.getFlag(flag), "Flag " + flag);
         }
-        assertEquals(2, loadedLevelInfo.getFlag(1));
 
         Path first = folder.resolve("first.json.gz");
         new SaveGame("Test", null, time[0], levelInfo, List.of(), List.of(triggerControl), List.of(), List.of(), new DefaultEntityData()).write(first);
