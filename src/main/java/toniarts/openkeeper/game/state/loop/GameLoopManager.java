@@ -46,6 +46,7 @@ import toniarts.openkeeper.game.logic.CreatureTorturingSystem;
 import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.logic.DeathSystem;
 import toniarts.openkeeper.game.logic.DecaySystem;
+import toniarts.openkeeper.game.logic.DoorSystem;
 import toniarts.openkeeper.game.logic.DoorViewSystem;
 import toniarts.openkeeper.game.logic.DungeonHeartCallSystem;
 import toniarts.openkeeper.game.logic.DungeonHeartConstruction;
@@ -275,6 +276,7 @@ public final class GameLoopManager {
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer()),
                 new CreatureViewSystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController()),
+                new DoorSystem(entityData, gameWorldController.getMapController(), levelInfo),
                 new DoorViewSystem(entityData, positionSystem, levelInfo),
                 // Authoritative movement/contact belongs to the logic tick.
                 // The former steering thread required cross-thread entity access.

@@ -128,7 +128,7 @@ public final class DoorsController implements IDoorsController {
 
     private EntityId loadDoor(int x, int y, short doorId, short ownerId, Integer triggerId, boolean locked, boolean blueprint) {
         EntityId entity = entityData.createEntity();
-        entityData.setComponent(entity, new DoorComponent(doorId, locked, blueprint));
+        entityData.setComponent(entity, new DoorComponent(doorId, locked, blueprint, !blueprint && isSecret(kwdFile.getDoorById(doorId))));
         entityData.setComponent(entity, new Owner(ownerId, ownerId));
 
         // Move to the center of the tile
@@ -187,12 +187,21 @@ public final class DoorsController implements IDoorsController {
             return;
         }
 
-        setBuilt(blueprint, kwdFile.getDoorById(doorComponent.doorId));
-        entityData.setComponent(blueprint, new DoorComponent(doorComponent.doorId, doorComponent.locked, false));
+        Door door = kwdFile.getDoorById(doorComponent.doorId);
+        setBuilt(blueprint, door);
+        entityData.setComponent(blueprint, new DoorComponent(doorComponent.doorId, doorComponent.locked, false, isSecret(door)));
         DoorViewState viewState = entityData.getComponent(blueprint, DoorViewState.class);
         if (viewState != null) {
             entityData.setComponent(blueprint, new DoorViewState(viewState.doorId, viewState.locked, false, viewState.open));
         }
+    }
+
+    /**
+     * A secret door is secret from the moment it is built, a blueprint isn't
+     * secret yet (DKII.EXE 0x467460 when the crate is delivered)
+     */
+    private static boolean isSecret(Door door) {
+        return door.getFlags().contains(Door.DoorFlag.IS_SECRET);
     }
 
     /**

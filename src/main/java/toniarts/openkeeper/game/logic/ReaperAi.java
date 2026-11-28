@@ -160,7 +160,7 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
                 }
                 DoorComponent door = entityData.getComponent(entityId, DoorComponent.class);
                 if (door != null && door.locked && !door.blueprint && entityData.getComponent(entityId, Owner.class).ownerId == ownerId) {
-                    entityData.setComponent(entityId, new DoorComponent(door.doorId, false, false));
+                    entityData.setComponent(entityId, new DoorComponent(door.doorId, false, false, door.secret));
                     DoorViewState viewState = entityData.getComponent(entityId, DoorViewState.class);
                     if (viewState != null) {
                         entityData.setComponent(entityId, new DoorViewState(viewState.doorId, false, viewState.blueprint, viewState.open));
