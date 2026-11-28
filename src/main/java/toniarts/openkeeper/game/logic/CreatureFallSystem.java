@@ -26,7 +26,9 @@ import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * Handles creature falling (dropped from hand). In the future maybe all these would be handled by a physics
- * thingie? This only brings the creature down, the {@link CreatureLandingSystem} lands it.
+ * thingie?<br>
+ * This only brings the creature down, the {@link CreatureLandingSystem} lands it. A thrown creature is left
+ * to the {@link CreatureLandingSystem} too, it flies a turn at a time on the game logic thread.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
@@ -37,6 +39,11 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
     private final EntityData entityData;
     private final EntitySet fallEntities;
 
+    /**
+     * Creates the system
+     *
+     * @param entityData the entity data
+     */
     public CreatureFallSystem(EntityData entityData) {
         this.entityData = entityData;
 
@@ -59,11 +66,13 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
             if (position == null) {
                 continue;
             }
-            if (position.position.y <= floorHeight) {
+            if (position.position.y <= floorHeight || entity.get(CreatureFall.class).velocity != null) {
 
-                // Down already, waiting for the game logic to land it
+                // Down already, waiting for the game logic to land it, or thrown, the game logic flies it
                 continue;
             }
+
+            // A vector of its own: the game logic lands the creature when it sees it on the floor
             Position newPosition = new Position(position.rotation, position.position.clone());
             newPosition.position.y = Math.max(newPosition.position.y - tpf * GRAVITY, floorHeight);
             entityData.setComponent(entity.getId(), newPosition);
