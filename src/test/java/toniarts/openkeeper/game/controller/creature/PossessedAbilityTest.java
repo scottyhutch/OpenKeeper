@@ -409,7 +409,9 @@ class PossessedAbilityTest {
         controller.usePossessedAbility(2);
 
         entityData.setComponent(knight, new Unconscious(0));
-        new HealthSystem(entityData, null, gameSettings, null, null, null, List.of(), null, () -> gameTime,
+        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getCreature".equals(name) ? creatures.getOrDefault((Short) args[0], creature) : null);
+        ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? kwdFile : null);
+        new HealthSystem(entityData, null, gameSettings, null, null, levelInfo, List.of(), null, () -> gameTime,
                 stub(GameEventService.class, (name, args) -> null)).processTick(0.25f);
 
         assertNull(entityData.getComponent(knight, Hypnotised.class));
@@ -668,6 +670,7 @@ class PossessedAbilityTest {
             case "getCreatureFirstPersonStats" -> new HashMap<>();
             case "getCreature" -> creatures.getOrDefault((Short) args[0], creature);
             case "getGameLevel" -> ShotFixtures.gameLevel(4);
+            case "getImp" -> creature;
             default -> null;
         });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {

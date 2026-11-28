@@ -1059,7 +1059,7 @@ class KeeperAiSystemTest {
         createCreature(ENEMY_ID, new Point(5, 7), 100, 100, CreatureState.FIGHT);
         createCreature(PLAYER_ID, new Point(8, 5), 100, 100, CreatureState.FIGHT);
         createCreature(PLAYER_ID, new Point(8, 9), 100, 100, CreatureState.FIGHT);
-        EntityId idle = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+        createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
 
         // Both its fighters are within 5 tiles of the heart's reference tile, so the heart needs no help (0x4FA000)
         EventBus.publish(ServerEvents.KEEPER_ATTACKED, new KeeperAttacked(PLAYER_ID, KeeperAttacked.Target.ROOM, new Point(2, 5)));
@@ -1067,11 +1067,13 @@ class KeeperAiSystemTest {
 
         assertTrue(dropped.isEmpty());
 
-        // Round a fight it counts its own threat 4 tiles out only, which leaves them out
+        // Round a fight it counts its own threat 4 tiles out only, which leaves them out, so it answers the attack
+        // with the idle creature, counted where it stands: on its own land it drops no reinforcements (DK II, #1416)
         attack(HEART_REFERENCE);
         system.processTick(0.25f);
 
-        assertEquals(Set.of(idle), dropped.keySet());
+        assertEquals(0, getKeeperAi().attacks);
+        assertTrue(dropped.isEmpty());
     }
 
     @Test

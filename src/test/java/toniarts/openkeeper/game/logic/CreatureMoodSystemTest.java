@@ -63,7 +63,7 @@ public class CreatureMoodSystemTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final List<Integer> speeches = new ArrayList<>();
-    private final Creature creatureType = CreatureMoodFixtures.creature(CREATURE_ID, "Knight", (short) 6, (short) 100, (short) 50);
+    private final Creature creatureType = CreatureMoodFixtures.creature(CREATURE_ID, "Knight", (short) 6, (short) 100, (short) 50, 711, 981);
 
     @Test
     public void keeperCreatureWithoutLairGetsAngry() {
@@ -184,7 +184,7 @@ public class CreatureMoodSystemTest {
 
     private CreatureMoodSystem createSystem() {
         Room lair = RoomFixtures.room((short) 2, 0, Room.RoomFlag.BUILDABLE);
-        Creature creature = CreatureMoodFixtures.creature(CREATURE_ID, "Knight", (short) 6, (short) 100, (short) 50, 711, 981);
+        Creature creature = creatureType;
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getRoomById" -> lair;

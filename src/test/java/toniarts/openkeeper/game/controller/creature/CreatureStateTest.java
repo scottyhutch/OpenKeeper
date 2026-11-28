@@ -393,7 +393,7 @@ class CreatureStateTest {
                                 ((Consumer<Boolean>) args[0]).accept(false);
                                 yield null;
                             }
-                            case "navigateToRandomPoint" -> {
+                            case "navigateToRandomPoint", "navigateToDungeonHeart" -> {
                                 walked.set(true);
                                 yield null;
                             }
@@ -402,9 +402,10 @@ class CreatureStateTest {
 
                 CreatureState.IDLE.update(creature);
 
-                // In DK II a keeper's creature, a hero or a neutral creature that has walked about decides again at once
+                // In DK II a keeper's creature, a hero or a neutral creature that has walked about decides again at once.
+                // A hero stays where it is (0x477850)
                 assertTrue(lookedForWork.get());
-                assertTrue(walked.get());
+                assertEquals(ownerId != Player.GOOD_PLAYER_ID, walked.get());
             }
         }
     }
@@ -473,12 +474,12 @@ class CreatureStateTest {
         CreatureState.IDLE.update(hero);
         assertFalse(triedObjective.get());
 
-        // After it the hero tries again, and takes an idle walk when it isn't time for an animation
+        // After it the hero tries again, and stays where it is when it isn't time for an animation (0x477850)
         animationPlays.set(false);
         animationStarts.set(false);
         CreatureState.IDLE.update(hero);
         assertTrue(triedObjective.get());
-        assertTrue(walked.get());
+        assertFalse(walked.get());
         assertEquals(CreatureState.IDLE, state.get());
     }
 

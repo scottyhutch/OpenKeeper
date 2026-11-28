@@ -345,18 +345,18 @@ class PrisonerIdleTest {
         List<String> calls = new ArrayList<>();
         ICreatureController walking = proxy(ICreatureController.class, (method, args) -> {
             calls.add(method);
-            return false;
+            return method.equals("isImprisoned");
         });
         ICreatureController standing = proxy(ICreatureController.class, (method, args) -> {
             calls.add(method);
-            return true;
+            return !method.equals("escapePrison");
         });
 
         CreatureState.IMPRISONED.update(walking);
-        assertEquals(List.of("isStopped"), calls);
+        assertEquals(List.of("isImprisoned", "escapePrison", "isStopped"), calls);
 
         CreatureState.IMPRISONED.update(standing);
-        assertEquals(List.of("isStopped", "isStopped", "idleInPrison"), calls);
+        assertEquals(List.of("isImprisoned", "escapePrison", "isStopped", "isImprisoned", "escapePrison", "isStopped", "idleInPrison"), calls);
     }
 
     private CreatureController createController() {
@@ -371,6 +371,9 @@ class PrisonerIdleTest {
         IMapController mapController = proxy(IMapController.class, (method, args) -> method.equals("getRoomControllerByCoordinates")
                 && prisonTiles.contains((Point) args[0]) ? prison : null);
         INavigationService navigationService = proxy(INavigationService.class, (method, args) -> {
+            if (method.equals("smoothPath")) {
+                return args[0];
+            }
             DefaultGraphPath<IMapTileInformation> path = new DefaultGraphPath<>();
             for (Point tile : List.of((Point) args[0], (Point) args[1])) {
                 path.add(proxy(IMapTileInformation.class, (tileMethod, tileArgs) -> tile));
