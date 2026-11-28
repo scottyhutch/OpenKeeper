@@ -217,7 +217,7 @@ public final class GameLoopManager {
                         gameWorldController.getRoomAttackMessages(),
                         levelInfo, playerControllers.values(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
-                new InfernoSystem(entityData, positionSystem, levelInfo.getLevelData()),
+                new InfernoSystem(entityData, positionSystem, levelInfo.getLevelData(), gameController.getGameTimer()),
                 new CreatureTorturingSystem(entityData, gameWorldController.getCreaturesController(),
                         gameWorldController.getMapController(), gameEventService, gameSettings, playerControllers,
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec()),
@@ -268,7 +268,7 @@ public final class GameLoopManager {
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer()),
                 new CreatureViewSystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController()),
-                new DoorViewSystem(entityData, positionSystem),
+                new DoorViewSystem(entityData, positionSystem, levelInfo),
                 // Authoritative movement/contact belongs to the logic tick.
                 // The former steering thread required cross-thread entity access.
                 new MovementSystem(entityData, gameWorldController.getMapController(), levelInfo.getLevelData(),
@@ -285,7 +285,7 @@ public final class GameLoopManager {
                         gameWorldController.getShotsController(), gameEventService),
                 new FreezeSystem(entityData, gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new ShotSystem(entityData, level, gameEventService, gameWorldController.getShotsController(), positionSystem,
-                        gameWorldController.getMapController(), playerControllers),
+                        gameWorldController.getMapController(), playerControllers, gameController.getGameTimer()),
                 new OnFireSystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(), gameEventService),
                 (IGameLogicUpdatable) taskManager);
 

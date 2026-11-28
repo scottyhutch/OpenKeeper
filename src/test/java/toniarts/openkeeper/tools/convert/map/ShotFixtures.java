@@ -94,6 +94,11 @@ public final class ShotFixtures {
      */
     public static final short HAIL_STORM_CLOUD_ID = 17;
 
+    /**
+     * The Guided Bolt
+     */
+    public static final short GUIDED_BOLT_ID = 35;
+
     private ShotFixtures() {
     }
 
@@ -347,4 +352,23 @@ public final class ShotFixtures {
         return keeperSpell;
     }
 
+
+    public static KeeperSpell keeperSpell(short keeperSpellId, KeeperSpell.CastRule castRule, KeeperSpell.TargetRule targetRule, int manaCost) {
+        return keeperSpell(castRule, targetRule, manaCost, 0, keeperSpellId);
+    }
+
+    /**
+     * The Guided Bolt of the Dark Elf and the Elven Archer, with the values of
+     * the original data
+     *
+     * @return the shot
+     */
+    public static Shot guidedBolt() {
+        Shot shot = fireball();
+        shot.setShotId(GUIDED_BOLT_ID);
+        shot.setProcessType(Shot.ProcessType.GUIDED);
+        shot.setSpeed(0.7f);
+
+        return shot;
+    }
 }
