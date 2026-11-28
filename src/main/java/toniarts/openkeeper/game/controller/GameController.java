@@ -219,7 +219,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 playerService, positionSystem);
         playerTriggers = new PlayerTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService);
+                playerService, entityData);
         controllers.add(partyTriggers);
         controllers.add(creatureTriggers);
         controllers.add(objectTriggers);

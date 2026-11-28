@@ -64,7 +64,7 @@ class CreatureTriggerControlTest {
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> method.getName().equals("getTriggers") ? triggers : fail(method));
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> method.getName().equals("getLevelData") ? kwdFile : fail(method));
         IGameController gameController = proxy(IGameController.class, (method, args) -> null);
-        return new CreatureTriggerControl(gameController, levelInfo, null, null, null, 1, TRIGGER_PLAYER_ID, null, false);
+        return new CreatureTriggerControl(gameController, levelInfo, null, null, null, 1, TRIGGER_PLAYER_ID, null, null, false);
     }
 
     private static void pollEvents(CreatureTriggerControl control, ICreatureController creature) throws Exception {

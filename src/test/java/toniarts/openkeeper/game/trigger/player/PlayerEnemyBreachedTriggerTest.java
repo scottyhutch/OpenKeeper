@@ -204,7 +204,7 @@ class PlayerEnemyBreachedTriggerTest {
         }
 
         void bind() {
-            scripts = new PlayerTriggerLogicController((IGameController) Proxy.newProxyInstance(IGameController.class.getClassLoader(), new Class<?>[]{IGameController.class}, (p, m, a) -> null), level, null, null, null, null);
+            scripts = new PlayerTriggerLogicController((IGameController) Proxy.newProxyInstance(IGameController.class.getClassLoader(), new Class<?>[]{IGameController.class}, (p, m, a) -> null), level, null, null, null, null, null);
         }
 
         void dispatch(short playerId) {

@@ -46,7 +46,8 @@ class SetFightFlagTriggerTest {
             calls.add(a[0]);
             return null;
         });
-        CreatureTriggerControl creatureControl = new CreatureTriggerControl(null, level, null, null, null, 1, (short) 3, null, false);
+        CreatureTriggerControl creatureControl = new CreatureTriggerControl(null, level, null, null, null, 1, (short) 3, null,
+                null, false);
         // The thing is set when the creature spawns, setThing is not visible from here
         var setThing = CreatureTriggerControl.class.getDeclaredMethod("setThing", ICreatureController.class);
         setThing.setAccessible(true);
