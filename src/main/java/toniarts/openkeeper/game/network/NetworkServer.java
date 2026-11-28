@@ -153,6 +153,7 @@ import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.RoomMessageShown;
+import toniarts.openkeeper.game.component.SeenCreatureType;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.SeparationPush;
 import toniarts.openkeeper.game.component.ShotFlight;
@@ -390,6 +391,7 @@ public final class NetworkServer {
             Serializer.registerClass(RoomComponent.class, new FieldSerializer());
             Serializer.registerClass(RoomEffect.class, new FieldSerializer());
             Serializer.registerClass(RoomMessageShown.class, new FieldSerializer());
+            Serializer.registerClass(SeenCreatureType.class, new FieldSerializer());
             Serializer.registerClass(SeparationPush.class, new FieldSerializer());
             Serializer.registerClass(StandingVelocity.class, new FieldSerializer());
             Serializer.registerClass(StolenGold.class, new FieldSerializer());

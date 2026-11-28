@@ -67,6 +67,7 @@ import toniarts.openkeeper.game.logic.LowManaSystem;
 import toniarts.openkeeper.game.logic.ManaCalculatorLogic;
 import toniarts.openkeeper.game.logic.MentorHintSystem;
 import toniarts.openkeeper.game.logic.MovementSystem;
+import toniarts.openkeeper.game.logic.NewSpeciesSystem;
 import toniarts.openkeeper.game.logic.OnFireSystem;
 import toniarts.openkeeper.game.logic.PayDaySystem;
 import toniarts.openkeeper.game.logic.PlayerCreatureSystem;
@@ -267,6 +268,8 @@ public final class GameLoopManager {
                 new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager),
                 new CasinoSystem(entityData, gameWorldController.getCreaturesController(),
                         gameWorldController.getMapController(), positionSystem, gameController.getGameTimer(), gameEventService, gameSettings),
+                new NewSpeciesSystem(entityData, gameService,
+                        levelInfo.getLevelData().getGameLevel().getIntroductionOverrideTextIds()),
                 new ChickenAiSystem(entityData, gameWorldController.getObjectsController()),
                 new SeparationSystem(entityData, level, gameWorldController.getMapController(), positionSystem),
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
