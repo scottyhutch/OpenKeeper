@@ -22,6 +22,7 @@ import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.TileWork;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractTileTask;
 import toniarts.openkeeper.game.task.TaskType;
@@ -43,11 +44,50 @@ public class ClaimTileTask extends AbstractTileTask {
      */
     private static final int TICKS_TO_START_CLAIMING = 3;
 
+    private final boolean leftByDigging;
     private final float tickLength;
 
     public ClaimTileTask(final INavigationService navigationService, final IMapController mapController, Point p, short playerId, int ticksPerSecond) {
+        this(navigationService, mapController, p, playerId, ticksPerSecond, false);
+    }
+
+    /**
+     * Claim a tile
+     *
+     * @param navigationService the navigation service
+     * @param mapController the map controller
+     * @param p the tile
+     * @param playerId the claiming player
+     * @param ticksPerSecond the level's ticks per second
+     * @param leftByDigging whether the tile is the floor that digging by the
+     * player's workers has just left
+     */
+    public ClaimTileTask(final INavigationService navigationService, final IMapController mapController, Point p, short playerId, int ticksPerSecond, boolean leftByDigging) {
         super(navigationService, mapController, p, playerId);
+        this.leftByDigging = leftByDigging;
         this.tickLength = 1f / ticksPerSecond;
+    }
+
+    /**
+     * The floor that digging has left is claimed by a worker that walks over
+     * it, but not while any of the eight tiles around it is still tagged for
+     * digging. Tiles tagged for mining gold or gems don't hold it up (DKII.EXE
+     * 0x469600, job 0xE)
+     *
+     * @return {@code true} if this is such floor, with no digging left around
+     * it
+     */
+    public boolean isDugFloorToClaim() {
+        if (!leftByDigging) {
+            return false;
+        }
+        for (Point p : WorldUtils.getSurroundingTiles(mapController.getMapData(), getTaskLocation(), true)) {
+            IMapTileInformation tile = mapController.getMapData().getTile(p);
+            if (tile.isSelected(playerId) && tile.getGold() == 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
@@ -58,6 +98,16 @@ public class ClaimTileTask extends AbstractTileTask {
     @Override
     public boolean isValid(ICreatureController creature) {
         return mapController.isClaimableTile(getTaskLocation(), playerId) || getExecutionDuration(creature) < 0;
+    }
+
+    /**
+     * A worker nearer to the tile than the one assigned to it takes the claim
+     * over, unless that one is claiming it already. So after a fight the
+     * workers go straight back to the tile (0x46AB50)
+     */
+    @Override
+    public boolean makeRoomFor(ICreatureController creature) {
+        return takeOverFromFartherWorker(creature);
     }
 
     @Override
@@ -71,12 +121,11 @@ public class ClaimTileTask extends AbstractTileTask {
      * worth of the attack rate. Ground nobody owns is claimed (0x465CD0,
      * 0x4974C0) every tick from the tick after the worker starts, a tick's
      * worth of the claim rate, until the tile turns, and then the worker plays
-     * the loop of its work animation out before it moves on. A broken floor
-     * is claimed once the worker has gone over to claiming it. While the
-     * worker waits for either, the stored execution duration is the time on
-     * the task when it is done waiting, negated. A room is claimed in blows
-     * too (0x466180, 0x497BF0). The work animation is the worker's eating
-     * one, the imp's is called Imp_ClaimFloor.
+     * the loop of its work animation out before it moves on. While it does,
+     * the stored execution duration is the time on the task when the loop
+     * ends, negated. A room is claimed in blows too (0x466180, 0x497BF0). The
+     * work animation is the worker's eating one, the imp's is called
+     * Imp_ClaimFloor.
      *
      * @param creature the worker
      * @param executionDuration the time the worker has spent on the task
