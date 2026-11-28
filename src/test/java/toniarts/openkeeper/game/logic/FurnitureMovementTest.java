@@ -326,6 +326,7 @@ class FurnitureMovementTest {
                 (p, m, args) -> switch (m.getName()) {
                     case "getMapData" -> mapData;
                     case "isWater", "isLava" -> false;
+                    case "getRoomControllerByCoordinates" -> null;
                     default -> throw new AssertionError(m.getName());
                 });
     }

@@ -990,11 +990,9 @@ public final class CreatureController extends EntityController implements ICreat
         if (navigationPath.size() > 1) {
             navigationPath = navigationService.smoothPath(navigationPath, CreatureSizing.getBodyRadius(creature), this);
         }
-        Navigation navigation = new Navigation(destination, faceTarget, navigationPath, pursuingAttackTarget);
         // Task destinations, including beds, can lie inside furniture. Ordinary walks
         // keep contact through their final leg; native job flags remain to be mapped.
-        navigation.endInObstacle = endInObstacle;
-        entityData.setComponent(entityId, navigation);
+        entityData.setComponent(entityId, new Navigation(destination, faceTarget, navigationPath, pursuingAttackTarget, endInObstacle));
         return false;
     }
 
@@ -2259,7 +2257,7 @@ public final class CreatureController extends EntityController implements ICreat
                 return false;
             }
             changeToFlee();
-            createNavigation(getCreatureCoordinates(), destination, null);
+            createNavigation(getCreatureCoordinates(), destination, null, null, false, true);
         } else {
             changeToFlee();
             navigateToRandomPoint();

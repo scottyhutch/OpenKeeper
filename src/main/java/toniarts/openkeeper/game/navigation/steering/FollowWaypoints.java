@@ -21,6 +21,7 @@ import com.badlogic.gdx.ai.steer.SteeringAcceleration;
 import com.badlogic.gdx.ai.steer.SteeringBehavior;
 import com.badlogic.gdx.math.Vector2;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 
 /**
@@ -43,6 +44,9 @@ import java.util.function.ToDoubleFunction;
  * otherwise arrives (DK II's path flag 2, 0x471D10). DK II also turns a
  * creature to face its waypoint before walking, that is not done here.
  * <br>
+ * A waypoint inside an obstacle, which holds the creature off it, is passed
+ * within 0.8 tiles (0x4D2850).
+ * <br>
  * Each tick the creature notes whether it got no nearer the end of its walk.
  * Held up in 5 of the last 15 ticks, it walks through the obstacles until that
  * is down to 2 (0x4D3C40, 0x4D4760, 0x4D31D0).
@@ -62,6 +66,7 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
     private static final float WORKER_PASS_DISTANCE = 0.5f;
     private static final float FINISH_RADII = 0.5f;
     private static final float WORKER_FINISH_DISTANCE = 0x1999 / 65536f;
+    private static final float OBSTACLE_PASS_DISTANCE = 0xCCCC / 65536f;
 
     /**
      * Of the last 15 ticks, with 5 without headway the obstacles let a
@@ -85,6 +90,7 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
 
     private final List<Vector2> waypoints;
     private final ToDoubleFunction<Vector2> crowd;
+    private final Predicate<Vector2> inObstacle;
     private final boolean worker;
     private final boolean chase;
     private float tick;
@@ -93,6 +99,8 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
     private int stalls;
     private float remaining = Float.MAX_VALUE;
     private boolean throughObstacles;
+    private boolean endInObstacle;
+    private boolean landing;
 
     /**
      * Follows the waypoints from the first one the creature hasn't walked past
@@ -101,15 +109,17 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
      * @param owner the walking creature, its bounding radius is its radius
      * @param waypoints the waypoints, the first one is where the walk started
      * @param crowd the sum of the radii of the creatures round a waypoint
+     * @param inObstacle whether a point is inside an obstacle
      * @param worker whether the creature is a worker
      * @param chase whether the creature chases an attack target
      */
-    public FollowWaypoints(Steerable<Vector2> owner, List<Vector2> waypoints, ToDoubleFunction<Vector2> crowd, boolean worker,
-            boolean chase) {
+    public FollowWaypoints(Steerable<Vector2> owner, List<Vector2> waypoints, ToDoubleFunction<Vector2> crowd,
+            Predicate<Vector2> inObstacle, boolean worker, boolean chase) {
         super(owner);
 
         this.waypoints = waypoints;
         this.crowd = crowd;
+        this.inObstacle = inObstacle;
         this.worker = worker;
         this.chase = chase;
 
@@ -131,12 +141,15 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
         Vector2 position = owner.getPosition();
         int last = waypoints.size() - 1;
         float passDistance = worker ? WORKER_PASS_DISTANCE : PASS_RADII * owner.getBoundingRadius();
+        if (!worker && waypoint < last && inObstacle.test(waypoints.get(waypoint))) {
+            passDistance = Math.max(passDistance, OBSTACLE_PASS_DISTANCE);
+        }
         if (waypoint < last && position.dst(waypoints.get(waypoint)) < passDistance) {
             waypoint++;
         }
         Vector2 target = waypoints.get(waypoint);
         float distance = position.dst(target);
-        if (waypoint == last && distance < (worker ? WORKER_FINISH_DISTANCE : FINISH_RADII * owner.getBoundingRadius())) {
+        if (waypoint == last && (landing ? distance == 0 : distance < (worker ? WORKER_FINISH_DISTANCE : FINISH_RADII * owner.getBoundingRadius()))) {
             finished = true;
             return steering;
         }
@@ -181,7 +194,54 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
      * @return true if the obstacles don't hold it
      */
     public boolean isThroughObstacles() {
-        return throughObstacles && !finished;
+        return (throughObstacles || endInObstacle && isNearTheEnd()) && !finished;
+    }
+
+    /**
+     * Lets the walk end inside an obstacle. DK II's pilot doesn't hold such a
+     * walk off obstacles on its last leg within a tile and the creature's
+     * radius of the end (0x4D0F60, 0x4D31D0)
+     *
+     * @param endInObstacle whether the walk may end inside an obstacle
+     */
+    public void setEndInObstacle(boolean endInObstacle) {
+        this.endInObstacle = endInObstacle;
+    }
+
+    /**
+     * Whether the creature gets to the end of a walk that may end inside an
+     * obstacle within a game tick at its velocity. DK II's pilot then puts it
+     * on the end and stops it (0x4D4760).
+     *
+     * @param velocity the velocity of the creature
+     * @return true if it lands on the end
+     */
+    public boolean isLanding(Vector2 velocity) {
+        landing |= endInObstacle && waypoint == waypoints.size() - 1
+                && getOctagonalDistance(getEnd().x - owner.getPosition().x, getEnd().y - owner.getPosition().y)
+                < getOctagonalDistance(velocity.x, velocity.y) * tick;
+        return landing && !finished;
+    }
+
+    /**
+     * Where the walk ends
+     *
+     * @return the last waypoint
+     */
+    public Vector2 getEnd() {
+        return waypoints.get(waypoints.size() - 1);
+    }
+
+    private boolean isNearTheEnd() {
+        return waypoint == waypoints.size() - 1 && getOctagonalDistance(getEnd().x - owner.getPosition().x,
+                getEnd().y - owner.getPosition().y) <= owner.getBoundingRadius() + 1;
+    }
+
+    /**
+     * DK II's distance, the longer side plus half the shorter one
+     */
+    private static float getOctagonalDistance(float dx, float dy) {
+        return Math.max(Math.abs(dx), Math.abs(dy)) + Math.min(Math.abs(dx), Math.abs(dy)) / 2;
     }
 
     /**

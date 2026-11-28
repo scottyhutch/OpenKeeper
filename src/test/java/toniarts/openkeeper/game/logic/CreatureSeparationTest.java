@@ -66,6 +66,7 @@ class CreatureSeparationTest {
     private static final short KNIGHT = 13;
     private static final short GIANT = 9;
     private static final short IMP = 1;
+    private static final short WORKER = 2;
     private static final short REAPER = 27;
     private static final float KNIGHT_WIDTH = 0.33f;
     private static final float KNIGHT_SPEED = 0.5f;
@@ -75,6 +76,7 @@ class CreatureSeparationTest {
             KNIGHT, ShotFixtures.creature(KNIGHT, KNIGHT_WIDTH, 4),
             GIANT, ShotFixtures.creature(GIANT, 0.9f, 5),
             IMP, ShotFixtures.creature(IMP, 0.9f, 1),
+            WORKER, ShotFixtures.creature(WORKER, EnumSet.of(Creature.CreatureFlag.IS_WORKER), EnumSet.noneOf(Creature.CreatureFlag3.class)),
             REAPER, ShotFixtures.creature(REAPER, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag3.class)));
     private final Set<Point> solidTiles = Set.of(new Point(2, 1), new Point(3, 1), new Point(4, 1), new Point(5, 1), new Point(6, 1),
             new Point(2, 3), new Point(3, 3), new Point(4, 3), new Point(5, 3), new Point(6, 3));
@@ -149,6 +151,80 @@ class CreatureSeparationTest {
 
     @Test
     void aFighterTouchingTheHeartRunsAlongItsEdge() {
+        heart();
+        EntityId fighter = standing(KNIGHT, 5.3f, 5.4f, CreatureState.FIGHT);
+        entityData.setComponent(fighter, new Mobile(false, false, false, KNIGHT_SPEED));
+
+        run(1, tick -> assertTrue(position(fighter).dst(5, 7) > 1.49f, "Inside the heart at tick " + tick));
+
+        // Against the solid Dungeon Heart Obstacle (0x4D12B0) DK II's pilot adds a full force along its edge (0x4D4760)
+        assertTrue(position(fighter).x > 5.3f + 0.05f, "Not sliding: " + position(fighter));
+    }
+
+    @Test
+    void aWalkerIsHeldOffTheHeartAndGoesRoundIt() {
+        heart();
+        EntityId walker = creature(KNIGHT, new Point(1, 7), new Point(9, 7));
+
+        // A tick's walk can take it a little way in before the pilot finds the obstacle (0x4D31D0)
+        run(4 * 60, tick -> assertTrue(position(walker).dst(5, 7) > 1.5f, "Inside the heart at tick " + tick));
+
+        assertNull(entityData.getComponent(walker, Navigation.class), "Still walking");
+        assertEquals(0, position(walker).dst(9, 7), 0.1f);
+    }
+
+    @Test
+    void aWaypointInsideTheHeartIsPassedFromItsEdge() {
+        heart();
+        EntityId walker = creature(KNIGHT, new Point(5, 4), new Point(5, 6), new Point(8, 4));
+
+        // DK II passes a waypoint inside an obstacle within 0.8 tiles (0x4D3C40, 0x4D2850)
+        run(4 * 60, tick -> assertTrue(position(walker).dst(5, 7) > 1.5f, "Inside the heart at tick " + tick));
+
+        assertNull(entityData.getComponent(walker, Navigation.class), "Still walking");
+        assertEquals(0, position(walker).dst(8, 4), 0.1f);
+    }
+
+    @Test
+    void aWalkerHeldUpByTheHeartWalksInToItsEnd() {
+        heart();
+        EntityId walker = creature(KNIGHT, new Point(5, 4), new Point(5, 6));
+
+        // No headway in 5 of 15 ticks and the obstacles let it through (0x4D3C40)
+        run(4 * 60, tick -> {});
+
+        assertNull(entityData.getComponent(walker, Navigation.class), "Still walking");
+        assertEquals(0, position(walker).dst(5, 6), 0.1f);
+    }
+
+    @Test
+    void aWithdrawingCreatureLandsOnItsEndInsideTheHeart() {
+        heart();
+        EntityId walker = creature(WORKER, new Point(6, 3), new Point(6, 6));
+        Navigation navigation = entityData.getComponent(walker, Navigation.class);
+        entityData.setComponent(walker, new Navigation(navigation.target, null, navigation.navigationPath, false, true));
+
+        // A walk asked with 0x20 / 0x40 isn't held off obstacles near its end and lands on it (0x4D31D0, 0x4D4760)
+        run(4 * 7, tick -> {});
+
+        assertNull(entityData.getComponent(walker, Navigation.class), "Still walking");
+        assertEquals(0, position(walker).dst(6, 6), 0.001f);
+    }
+
+    @Test
+    void theHornedReaperIsNeverPushed() {
+        standing(KNIGHT, 5 + KNIGHT_WIDTH / 4, 5, CreatureState.IDLE);
+        EntityId reaper = creature(REAPER, new Point(5, 5), new Point(5, 4));
+
+        new SeparationSystem(entityData, kwdFile(), map(), positionLookup()).processTick(1 / 4f);
+
+        assertNull(entityData.getComponent(reaper, SeparationPush.class));
+    }
+
+    /**
+     * An intact Dungeon Heart on x 3 to 7 and y 5 to 9, the centre is (5, 7)
+     */
+    private void heart() {
         RoomInstance heart = new RoomInstance(RoomFixtures.room((short) 14, 0));
         for (int x = 3; x <= 7; x++) {
             for (int y = 5; y <= 9; y++) {
@@ -161,23 +237,6 @@ class CreatureSeparationTest {
             case "getRoomInstance" -> heart;
             default -> throw new UnsupportedOperationException(method.getName());
         });
-        EntityId fighter = standing(KNIGHT, 5.3f, 5.4f, CreatureState.FIGHT);
-        entityData.setComponent(fighter, new Mobile(false, false, false, KNIGHT_SPEED));
-
-        run(1, tick -> assertTrue(position(fighter).dst(5, 7) > 1.49f, "Inside the heart at tick " + tick));
-
-        // Against the solid Dungeon Heart Obstacle (0x4D12B0) DK II's pilot adds a full force along its edge (0x4D4760)
-        assertTrue(position(fighter).x > 5.3f + 0.05f, "Not sliding: " + position(fighter));
-    }
-
-    @Test
-    void theHornedReaperIsNeverPushed() {
-        standing(KNIGHT, 5 + KNIGHT_WIDTH / 4, 5, CreatureState.IDLE);
-        EntityId reaper = creature(REAPER, new Point(5, 5), new Point(5, 4));
-
-        new SeparationSystem(entityData, kwdFile(), map(), positionLookup()).processTick(1 / 4f);
-
-        assertNull(entityData.getComponent(reaper, SeparationPush.class));
     }
 
     private EntityId standing(short creatureId, float x, float y, CreatureState state) {

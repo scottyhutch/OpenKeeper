@@ -195,6 +195,9 @@ public final class MovementSystem implements IGameLogicUpdatable {
              */
             if (!steeringOutput.linear.isZero()) {
                 separate(entityId, steerableEntity, pathFollowing, steeringOutput.linear, tpf);
+                if (pathFollowing != null && !pathFollowing.isThroughObstacles()) {
+                    holdOffHeart(steerableEntity, steeringOutput.linear, tpf);
+                }
             }
             if (furnitureCollision != null && entityData.getComponent(entityId, CreatureComponent.class) != null
                     && navigation.navigationPath.size() > 1 && !pathFollowing.isThroughObstacles()) {
@@ -331,21 +334,81 @@ public final class MovementSystem implements IGameLogicUpdatable {
     private Vector2 getHeartContact(EntityId entityId, Position position) {
         CreatureAi creatureAi = entityData.getComponent(entityId, CreatureAi.class);
         Creature creature = getCreature(entityId);
-        if (creatureAi == null || !FIGHTING.contains(creatureAi.getCreatureState()) || creature == null
-                || !(mapInformation instanceof IMapController mapController)) {
+        if (creatureAi == null || !FIGHTING.contains(creatureAi.getCreatureState()) || creature == null) {
             return null;
         }
-        IRoomController room = mapController.getRoomControllerByCoordinates(WorldUtils.vectorToPoint(position.position));
-        if (room == null || !room.isDungeonHeart() || room.getRoomInstance().isDestroyed()) {
+        return getHeartContact(new Vector2(position.position.x, position.position.z), CreatureSizing.getBodyRadius(creature));
+    }
+
+    /**
+     * Something touching the Dungeon Heart Obstacle
+     *
+     * @param position where it is
+     * @param radius its radius
+     * @return the direction from the centre of the heart to it, or null if it
+     * doesn't touch it
+     */
+    private Vector2 getHeartContact(Vector2 position, float radius) {
+        Point center = getIntactHeartCenter(position.x, position.y);
+        if (center == null) {
             return null;
         }
-        Point center = room.getRoomInstance().getCenter();
-        Vector2 normal = new Vector2(position.position.x - center.x, position.position.z - center.y);
+        Vector2 normal = new Vector2(position).sub(center.x, center.y);
         float distance = normal.len();
-        if (distance == 0 || distance > HEART_OBSTACLE_RADIUS + CreatureSizing.getBodyRadius(creature)) {
+        if (distance == 0 || distance > HEART_OBSTACLE_RADIUS + radius) {
             return null;
         }
         return normal.scl(1 / distance);
+    }
+
+    /**
+     * The centre of the intact Dungeon Heart a point is on, where its obstacle
+     * stands
+     *
+     * @param x the x of the point
+     * @param y the y of the point
+     * @return the centre, null if there is no intact heart
+     */
+    private Point getIntactHeartCenter(float x, float y) {
+        if (!(mapInformation instanceof IMapController mapController)) {
+            return null;
+        }
+        IRoomController room = mapController.getRoomControllerByCoordinates(WorldUtils.vectorToPoint(x, y));
+        if (room == null || !room.isDungeonHeart() || room.getRoomInstance().isDestroyed()) {
+            return null;
+        }
+        return room.getRoomInstance().getCenter();
+    }
+
+    private boolean isInHeartObstacle(Vector2 point) {
+        Point center = getIntactHeartCenter(point.x, point.y);
+        return center != null && point.dst2(center.x, center.y) <= HEART_OBSTACLE_RADIUS * HEART_OBSTACLE_RADIUS;
+    }
+
+    /**
+     * Keeps a walking creature that touches the Dungeon Heart Obstacle off it,
+     * it slides along the edge. DK II's pilot finds the solid obstacles a
+     * walking creature touches, within their and its radii, once a game tick
+     * after it notes its headway (0x4D31D0, 0x4D3020, 0x4D4760). A creature
+     * held up too long walks through them, see
+     * {@link FollowWaypoints#isThroughObstacles}.
+     *
+     * @param steerable the creature, its velocity is changed here
+     * @param linear the steering acceleration, changed here
+     * @param tpf the length of the tick
+     */
+    private void holdOffHeart(ISteerableEntity steerable, Vector2 linear, float tpf) {
+        Vector2 normal = getHeartContact(steerable.getPosition(), steerable.getBoundingRadius());
+        if (normal == null) {
+            return;
+        }
+
+        // In the changes of the velocity of a tick and the velocities of a tick, as the pilot works
+        Vector2 force = new Vector2(linear).scl(tpf * tpf);
+        Vector2 tickVelocity = new Vector2(steerable.getLinearVelocity()).scl(tpf);
+        FurnitureContactSolver.solve(new Vector2[]{normal}, 1, tickVelocity, force, FollowWaypoints.MAX_FORCE, new Vector2());
+        linear.set(force).scl(1 / (tpf * tpf));
+        steerable.getLinearVelocity().set(tickVelocity).scl(1 / tpf);
     }
 
     private void processAddedEntities(Set<Entity> addedEntities) {
@@ -367,13 +430,16 @@ public final class MovementSystem implements IGameLogicUpdatable {
             steerableEntity.setMaxAngularSpeed(creature.getTurnSpeed());
         }
         EntitySteeringBehavior steeringBehavior = EntitySteeringFactory.navigateToPoint(navigation.navigationPath, navigation.faceTarget, steerableEntity, navigation.target,
-                this::getCrowd, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER),
+                this::getCrowd, this::isInHeartObstacle, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER),
                 navigation.pursuingAttackTarget);
         if (steeringBehavior == null) {
 
             // The fug, can't navigate, are we there already??
             entityData.removeComponent(entity.getId(), Navigation.class);
             return;
+        }
+        if (steeringBehavior.getPathFollowing() != null) {
+            steeringBehavior.getPathFollowing().setEndInObstacle(navigation.endInObstacle);
         }
         steerableEntitiesByEntityId.put(entity.getId(), steerableEntity);
         steeringBehaviorsBySteerableEntity.put(steerableEntity, steeringBehavior);
@@ -480,8 +546,13 @@ public final class MovementSystem implements IGameLogicUpdatable {
         // apply linear
         steerableEntity.getLinearVelocity().mulAdd(steering.linear, tpf).limit(steerableEntity.getMaxLinearSpeed());
         Vector2 position = steerableEntity.getPosition();
-        movementCollision.move(position, steerableEntity.getLinearVelocity(), tpf,
-                candidate -> canMoveTo(entityId, position, candidate));
+        FollowWaypoints pathFollowing = steeringBehaviorsBySteerableEntity.get(steerableEntity).getPathFollowing();
+        if (pathFollowing != null && pathFollowing.isLanding(steerableEntity.getLinearVelocity())) {
+            land(steerableEntity, pathFollowing.getEnd(), tpf);
+        } else {
+            movementCollision.move(position, steerableEntity.getLinearVelocity(), tpf,
+                    candidate -> canMoveTo(entityId, position, candidate));
+        }
 
         // Update orientation and angular velocity
         if (INDEPENDENT_FACING
@@ -518,6 +589,26 @@ public final class MovementSystem implements IGameLogicUpdatable {
             oldPosition.position.x = steerableEntity.getPosition().x;
             oldPosition.position.z = steerableEntity.getPosition().y;
             entityData.setComponent(entityId, new Position(-steerableEntity.getOrientation(), oldPosition.position));
+        }
+    }
+
+    /**
+     * Goes straight to the end of the walk at the same speed and stops there
+     *
+     * @param steerable the entity
+     * @param end the end of its walk
+     * @param tpf the length of the tick
+     */
+    private static void land(ISteerableEntity steerable, Vector2 end, float tpf) {
+        Vector2 position = steerable.getPosition();
+        Vector2 velocity = steerable.getLinearVelocity();
+        float speed = velocity.len();
+        if (position.dst(end) <= Math.max(speed * tpf, 0.001f)) {
+            position.set(end);
+            velocity.setZero();
+        } else {
+            velocity.set(end).sub(position).setLength(speed);
+            position.mulAdd(velocity, tpf);
         }
     }
 
