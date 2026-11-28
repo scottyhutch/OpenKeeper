@@ -30,7 +30,7 @@ class PlayerCameraStateTest {
      */
     @Test
     void cameraMovesBeforeInitializeWait() {
-        PlayerCameraState cameraState = new PlayerCameraState(null);
+        PlayerCameraState cameraState = new PlayerCameraState(null, null);
 
         assertDoesNotThrow(() -> {
             cameraState.zoomToPoint(new Vector3f(10, 0, 10));

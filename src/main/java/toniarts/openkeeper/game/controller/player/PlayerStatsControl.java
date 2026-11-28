@@ -95,7 +95,7 @@ public final class PlayerStatsControl {
      *
      * @return read only view
      */
-    public Map<Creature, Integer> getSlaps() {
+    public Map<Short, Integer> getSlaps() {
         return Collections.unmodifiableMap(slapsMap);
     }
 
@@ -104,7 +104,7 @@ public final class PlayerStatsControl {
      *
      * @return read only view
      */
-    public Map<Creature, Integer> getPickUps() {
+    public Map<Short, Integer> getPickUps() {
         return Collections.unmodifiableMap(pickUpsMap);
     }
 
@@ -113,7 +113,7 @@ public final class PlayerStatsControl {
      *
      * @return read only view
      */
-    public Map<Creature, Integer> getDrops() {
+    public Map<Short, Integer> getDrops() {
         return Collections.unmodifiableMap(dropsMap);
     }
 

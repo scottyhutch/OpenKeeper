@@ -137,7 +137,7 @@ class LoadGameTest {
 
         assertEquals(1.0, loaded.getGameTimer().getGameTime());
         Keeper keeper = loaded.getLevelInfo().getPlayer(KEEPER_ID);
-        assertEquals(1500, keeper.getGold());
+        assertEquals(1500, loaded.getPlayerController(KEEPER_ID).getGoldControl().getGold());
         IPlayerController player = loaded.getPlayerController(KEEPER_ID);
         assertEquals(game.getPlayerController(KEEPER_ID).getGoldControl().getGoldMax(), player.getGoldControl().getGoldMax());
         assertEquals(1, player.getHandControl().getCount());
@@ -160,7 +160,7 @@ class LoadGameTest {
         loaded.getGameWorldController().addGold(KEEPER_ID, 100);
         assertEquals(goldPiles, loadedEntityData.findEntities(null, Gold.class).size());
         assertEquals(storages, loadedEntityData.findEntities(null, Storage.class).size());
-        assertEquals(1600, keeper.getGold());
+        assertEquals(1600, loaded.getPlayerController(KEEPER_ID).getGoldControl().getGold());
 
         // And the game carries on
         for (int tick = 0; tick < 4; tick++) {
