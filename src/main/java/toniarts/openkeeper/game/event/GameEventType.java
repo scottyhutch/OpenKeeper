@@ -163,5 +163,8 @@ public enum GameEventType {
     CASINO_FIREWORKS,
 
     /** A special was successfully activated; the subject is its object type. */
-    SPECIAL_ACTIVATED
+    SPECIAL_ACTIVATED,
+
+    /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
+    DUNGEON_HEART_OPENING
 }
