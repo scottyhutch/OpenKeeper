@@ -618,6 +618,7 @@ public class PlayerEntityViewState extends AbstractAppState {
                         kwdFile.getObject(ObjectsController.OBJECT_CHICKEN_ID), assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
                 control.setWaterCheck(this::isWater);
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
+                control.setEffectManager(stateManager.getState(EffectManagerState.class));
                 result.addControl(control);
 
                 CreatureFlowerControl flowerControl = new CreatureFlowerControl(e.getId(), entityData, creature, assetManager);

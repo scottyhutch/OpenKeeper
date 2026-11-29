@@ -316,6 +316,7 @@ public final class KmfModelLoader implements AssetLoader {
         }
 
         TransparentSurfaces.prepare(node);
+        KmfModelMarkers.addStatic(node, sourceMesh);
         return node;
     }
 
@@ -580,6 +581,7 @@ public final class KmfModelLoader implements AssetLoader {
         composer.addAnimClip(animation);
         node.addControl(composer);
         // we could also do setCurrentAction here but it wouldn't get serialized
+        KmfModelMarkers.addAnimated(node, anim);
 
         return node;
     }
