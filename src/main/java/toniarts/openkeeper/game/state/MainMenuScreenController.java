@@ -318,6 +318,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         CheckBox ssao = screen.findNiftyControl("ssao", CheckBox.class);
         CheckBox gamma = screen.findNiftyControl("gammaCorrection", CheckBox.class);
         CheckBox hdTextures = screen.findNiftyControl("hdTextures", CheckBox.class);
+        DropDown shadows = screen.findNiftyControl("shadowQuality", DropDown.class);
         DisplayMode mdm = (DisplayMode) res.getSelection();
 
         // TODO: See if we need a restart, but keep in mind that the settings are saved in the restart
@@ -332,6 +333,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         settings.setSetting(Settings.Setting.ANISOTROPY, af.getSelection());
         settings.setSetting(Settings.Setting.SSAO, ssao.isChecked());
         settings.getAppSettings().setGammaCorrection(gamma.isChecked());
+        settings.setSetting(Settings.Setting.SHADOW_LEVEL, shadows.getSelection());
 
         // The asset conversion makes or deletes them at the next start
         Main.getSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
@@ -950,6 +952,10 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         // HD textures
         CheckBox hdTextures = screen.findNiftyControl("hdTextures", CheckBox.class);
         hdTextures.setChecked(Main.getSettings().getBoolean(AssetsConverter.HD_TEXTURES_SETTING));
+        // Shadow quality
+        DropDown shadows = screen.findNiftyControl("shadowQuality", DropDown.class);
+        shadows.addAllItems(Settings.SHADOW_LEVELS);
+        shadows.selectItem(Math.clamp(Main.getUserSettings().getInteger(Settings.Setting.SHADOW_LEVEL), 0, 3));
     }
 
     private void setControlSettingsToGUI() {
