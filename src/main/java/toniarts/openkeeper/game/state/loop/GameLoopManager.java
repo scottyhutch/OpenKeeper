@@ -66,6 +66,7 @@ import toniarts.openkeeper.game.logic.LooseObjectSystem;
 import toniarts.openkeeper.game.logic.JailBreakSystem;
 import toniarts.openkeeper.game.logic.LowManaSystem;
 import toniarts.openkeeper.game.logic.ManaCalculatorLogic;
+import toniarts.openkeeper.game.logic.ManufactureProgressSystem;
 import toniarts.openkeeper.game.logic.MentorHintSystem;
 import toniarts.openkeeper.game.logic.MovementSystem;
 import toniarts.openkeeper.game.logic.NewSpeciesSystem;
@@ -237,7 +238,7 @@ public final class GameLoopManager {
                         gameWorldController.getMapController(), gameWorldController.getCreaturesController(), gameEventService),
                 new PlayerCreatureSystem(entityData, levelInfo.getLevelData(), playerControllers.values()),
                 new ManufactureProgressSystem(entityData, playerControllers.values(),
-                        ManufactureProgressSystem.trapOrders(gameWorldController.getTrapsController())),
+                        ManufactureProgressSystem.manufactureOrders(playerControllers.values())),
                 new PlayerSpellbookSystem(entityData, levelInfo.getLevelData(), playerControllers.values()),
                 new PlayerManufactureSystem(entityData, levelInfo.getLevelData(), playerControllers.values(),
                         gameController.getGameTimer()),
