@@ -279,10 +279,10 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void resetFollowTarget();
 
     /**
-     * Withdraws, or runs from the threat when there is no heart to withdraw to,
-     * going to the flee state first. Like DK II's withdraw (0x4611D0), a
-     * keeper's creature that finds nowhere to go doesn't withdraw at all and
-     * stays in its state.
+     * Withdraws, going to the flee state first. A keeper's creature withdraws
+     * home, as DK II's withdraw (0x4611D0) does, and one that finds nowhere to
+     * go doesn't withdraw at all and stays in its state. Any other creature
+     * runs from its threat.
      *
      * @return true if we withdrew
      */
