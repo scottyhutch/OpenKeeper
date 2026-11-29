@@ -197,7 +197,7 @@ class GamblerAnimationTest {
                 new Class<?>[]{IRoomController.class}, (proxy, method, args) -> "getCasinoPayOut".equals(method.getName()) ? payOut : null);
         IMapController mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
                 new Class<?>[]{IMapController.class}, (proxy, method, args) -> casino);
-        system = new CreatureViewSystem(entityData, kwdFile, mapController);
+        system = new CreatureViewSystem(entityData, kwdFile, null, false, mapController);
     }
 
     /**

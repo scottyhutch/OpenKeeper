@@ -140,7 +140,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private CreatureTrail attackTrail;
     private final GameObject chickenObject;
     private boolean drawnAsChicken;
-    private int ticksPerSecond;
 
     public void setGameTime(java.util.function.DoubleSupplier gameTime) {
         this.gameTime = Objects.requireNonNull(gameTime);
@@ -632,14 +631,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     public void setWaterCheck(Predicate<Vector3f> waterCheck) {
         this.waterCheck = waterCheck;
-    }
-
-    /**
-     * @param ticksPerSecond the logic ticks a second of the level, the walk
-     * and run play less than a cycle a tick
-     */
-    public void setTicksPerSecond(int ticksPerSecond) {
-        this.ticksPerSecond = ticksPerSecond;
     }
 
     private AnimComposer getAnimComposer() {
