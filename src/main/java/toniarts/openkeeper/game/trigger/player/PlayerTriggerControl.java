@@ -265,6 +265,12 @@ public class PlayerTriggerControl extends TriggerControl {
                 return compare(trigger, creaturesController.getDyingCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
                         trigger.getUserData("value", int.class));
 
+            case PLAYER_CREATURES_AT_LEVEL:
+                // The non-worker creatures of the player at or above a level, the level is in the byte where
+                // other conditions keep a player, and the threshold is always the value
+                return compare(trigger, creaturesController.getCreatureCountAtLevel(playerId, trigger.getUserData("level", short.class)),
+                        trigger.getUserData("value", int.class));
+
             case PLAYER_KILLED:
                 // Has this player been defeated, by a certain player or by anyone (0)
                 return getPlayer().isKilledBy(trigger.getUserData("playerId", short.class));
@@ -334,9 +340,6 @@ public class PlayerTriggerControl extends TriggerControl {
         putStub(result, "The door and trap controls only know the availability, their count is a constant 0 and nothing tells blueprints from built",
                 TriggerGeneric.TargetType.PLAYER_DOORS, TriggerGeneric.TargetType.PLAYER_TRAPS);
 
-        // STUB: creatures by level / in the dying state
-        putStub(result, "The player creature control only keeps the creature IDs by type, going through them for these needs the creature controller of every one of them",
-                TriggerGeneric.TargetType.PLAYER_CREATURES_AT_LEVEL);
         return result;
     }
 
