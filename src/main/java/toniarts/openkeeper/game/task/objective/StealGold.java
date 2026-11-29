@@ -164,6 +164,10 @@ public final class StealGold extends AbstractObjectiveTask {
      * can only hold on to half of it
      */
     private void steal(ICreatureController thief, Point goldTile) {
+
+        // The "creature steals" event of the thief's trigger, the original raises it when the steal job starts,
+        // before it looks at the gold
+        thief.markStolen();
         int wanted = thief.getMaxGold() - thief.getGold();
         int taken = wanted - gameWorldController.substractGold(wanted, targetPlayerId, goldTile);
         thief.addGold(taken / 2);

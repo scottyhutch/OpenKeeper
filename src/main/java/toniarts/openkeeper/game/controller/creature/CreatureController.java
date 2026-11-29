@@ -96,6 +96,7 @@ import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SpeedBlur;
 import toniarts.openkeeper.game.component.SpeedChange;
+import toniarts.openkeeper.game.component.StolenLoot;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -4009,6 +4010,17 @@ public final class CreatureController extends EntityController implements ICreat
         PortalGem portalGem = entityData.getComponent(entityId, PortalGem.class);
         return portalGem != null;
     }
+
+    @Override
+    public void markStolen() {
+        entityData.setComponent(entityId, new StolenLoot());
+    }
+
+    @Override
+    public boolean hasStolen() {
+        return entityData.getComponent(entityId, StolenLoot.class) != null;
+    }
+
     @Override
     public void attachPortalGem() {
         entityData.setComponent(entityId, new PortalGem());

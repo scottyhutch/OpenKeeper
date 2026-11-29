@@ -70,6 +70,7 @@ class StealGoldTest {
     private final EntityId thiefId = entityData.createEntity();
     private final List<Integer> goldGiven = new ArrayList<>();
     private final List<Integer> goldLost = new ArrayList<>();
+    private int markedStolen;
 
     @Test
     void thiefGoesForTheNearestGoldHeCanReach() {
@@ -122,6 +123,16 @@ class StealGoldTest {
 
         assertEquals(List.of(THIEF_MAX_GOLD), asked);
         assertEquals(List.of(1250), goldGiven);
+    }
+
+    @Test
+    void thiefIsMarkedAsHavingStolenWhenTheStealStarts() {
+        Task steal = stealGold(0, new ArrayList<>()).getCurrentTask();
+
+        // The marker is there even when the treasury has nothing to give, the original raises the event first
+        steal.executeTask(thief(KEEPER), 0);
+
+        assertEquals(1, markedStolen);
     }
 
     @Test
@@ -261,6 +272,10 @@ class StealGoldTest {
             case "getObjectiveTargetPlayerId" -> objectiveTarget;
             case "getGold" -> entityData.getComponent(thiefId, StolenGold.class) == null ? 0 : 3750;
             case "getMaxGold" -> THIEF_MAX_GOLD;
+            case "markStolen" -> {
+                markedStolen++;
+                yield null;
+            }
             case "addGold" -> {
                 goldGiven.add((Integer) args[0]);
                 yield null;
