@@ -81,6 +81,10 @@ public final class Settings {
         SSAO_INTENSITY(Float.class, 3.92f, SettingCategory.GRAPHICS),
         SSAO_SCALE(Float.class, 0.33f, SettingCategory.GRAPHICS),
         SSAO_BIAS(Float.class, 0.1f, SettingCategory.GRAPHICS),
+        EMBM_ENABLED(Boolean.class, true, SettingCategory.GRAPHICS),
+        EMBM_BUMP_INTENSITY(Float.class, 1f, SettingCategory.GRAPHICS),
+        EMBM_REFLECTION_INTENSITY(Float.class, 1f, SettingCategory.GRAPHICS),
+        EMBM_ANIMATION_SPEED(Float.class, 1f, SettingCategory.GRAPHICS),
         /**
          * DK II's hidden Machine Spec Level, 10 unless set in the registry. The
          * creature trails are drawn only over 3

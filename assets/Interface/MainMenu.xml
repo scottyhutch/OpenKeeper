@@ -454,6 +454,14 @@
                         <text style="menuTextSmall" text=" SSAO" />
                     </panel>
                     <panel childLayout="horizontal" padding="10px">
+                        <control name="checkbox" id="embm">
+                            <effect>
+                                <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>
+                            </effect>
+                        </control>
+                        <text style="menuTextSmall" text=" Enhanced liquids (EMBM)" />
+                    </panel>
+                    <panel childLayout="horizontal" padding="10px">
                         <control name="checkbox" id="gammaCorrection">
                             <effect>
                                 <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>
