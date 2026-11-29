@@ -209,5 +209,8 @@ public enum GameEventType {
     SPECIAL_ACTIVATED,
 
     /** A creature successfully started pursuing an attack target. */
-    CREATURE_CHARGE
+    CREATURE_CHARGE,
+
+    /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
+    DUNGEON_HEART_OPENING
 }
