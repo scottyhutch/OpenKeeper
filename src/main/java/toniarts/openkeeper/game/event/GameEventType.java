@@ -212,5 +212,8 @@ public enum GameEventType {
     CREATURE_CHARGE,
 
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
-    DUNGEON_HEART_OPENING
+    DUNGEON_HEART_OPENING,
+
+    /** Terrain reached full health and changed type; the subject is its original terrain type. */
+    TERRAIN_CONVERTED
 }
