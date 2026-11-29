@@ -209,7 +209,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
                     if (restart) {
                         Creature creature = kwdFile.getCreature(state.creatureId);
                         targetState = drinking ? getDrinkAnimation(entityId, creature) : getGambleAnimation(creature,
-                                mapController.getRoomControllerByCoordinates(taskComponent.targetLocation));
+                                mapController != null ? mapController.getRoomControllerByCoordinates(taskComponent.targetLocation) : null);
                     }
                 } else if (taskComponent != null && taskComponent.taskType == TaskType.WATCH_COMBAT_PIT) {
 
