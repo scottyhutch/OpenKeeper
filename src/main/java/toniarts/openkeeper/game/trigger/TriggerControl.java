@@ -361,11 +361,9 @@ public class TriggerControl extends Control {
                 return false;
 
             case LEVEL_CREATURES:
-                // STUB: creatures of any owner in the world, compared with the value. There is no
-                // way to ask the creature controller for a world wide count (only per player), and
-                // no shipped level uses this condition.
-                logStub(trigger, "no world wide creature count");
-                return false;
+                // The living creatures of any owner in the world, of one type or of all (type 0)
+                return compare(trigger, creaturesController.getCreatureCount(trigger.getUserData("creatureId", short.class)),
+                        trigger.getUserData("value", int.class));
 
             case PARTY_MEMBERS_INCAPACITATED:
 
