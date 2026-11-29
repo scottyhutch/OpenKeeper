@@ -27,6 +27,7 @@ import java.util.Collection;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import toniarts.openkeeper.game.component.LevelIndicator;
+import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
@@ -63,6 +64,9 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
 
     private boolean initialized = false;
     private int loopHandle = SoundEngine.NO_HANDLE;
+    private final EntityData entityData;
+    private final HauledObjectPositionProvider hauledObjectPositionProvider;
+    private Vector3f hauledObjectPosition;
     private final IMapDataInformation<? extends IMapTileInformation> mapData;
     private final boolean uniqueCreatureBed;
     private final int ticksPerSecond;
@@ -101,7 +105,17 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     public ObjectViewControl(EntityId entityId, EntityData entityData, GameObject data, ObjectViewState state,
             AssetManager assetManager, EntityTextParser<GameObject> textParser,
             IMapDataInformation<? extends IMapTileInformation> mapData, boolean uniqueCreatureBed, int ticksPerSecond) {
+        this(entityId, entityData, data, state, assetManager, textParser, mapData, uniqueCreatureBed, ticksPerSecond,
+                EntityDataHauledObjectPositionProvider.INSTANCE);
+    }
+
+    public ObjectViewControl(EntityId entityId, EntityData entityData, GameObject data, ObjectViewState state,
+            AssetManager assetManager, EntityTextParser<GameObject> textParser,
+            IMapDataInformation<? extends IMapTileInformation> mapData, boolean uniqueCreatureBed, int ticksPerSecond,
+            HauledObjectPositionProvider hauledObjectPositionProvider) {
         super(entityId, entityData, data, state, assetManager, textParser);
+        this.entityData = entityData;
+        this.hauledObjectPositionProvider = Objects.requireNonNull(hauledObjectPositionProvider);
         this.mapData = mapData;
         this.uniqueCreatureBed = uniqueCreatureBed;
         this.ticksPerSecond = ticksPerSecond;
@@ -114,7 +128,29 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         components.add(Position.class);
         components.add(LevelIndicator.class);
         components.add(Stored.class);
+        components.add(HauledBy.class);
         return components;
+    }
+
+    private void updateHauledPosition() {
+        HauledBy hauledBy = getEntity().get(HauledBy.class);
+        if (hauledBy == null) {
+            return;
+        }
+
+        Position objectPosition = getEntity().get(Position.class);
+        if (objectPosition == null) {
+            return;
+        }
+
+        if (hauledObjectPosition == null) {
+            hauledObjectPosition = new Vector3f();
+        }
+
+        if (hauledObjectPositionProvider.updateFollowPosition(entityData, hauledBy.entityId,
+                objectPosition, hauledObjectPosition)) {
+            getSpatial().setLocalTranslation(hauledObjectPosition);
+        }
     }
 
     @Override
@@ -271,6 +307,7 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     @Override
     protected void controlUpdate(float tpf) {
         super.controlUpdate(tpf);
+        updateHauledPosition();
         Stored stored = getEntity().get(Stored.class);
         boolean special = stored != null && stored.objectType == ObjectType.SPECIAL;
         if (special != storedSpecial) {
