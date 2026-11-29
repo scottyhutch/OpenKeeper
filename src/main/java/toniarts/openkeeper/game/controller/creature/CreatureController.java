@@ -1572,7 +1572,7 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     private boolean createNavigation(Point currentLocation, Point destination, Point faceTarget) {
-        return createNavigation(currentLocation, destination, faceTarget, null);
+        return createNavigation(currentLocation, destination, faceTarget, null, false);
     }
 
     private boolean createNavigation(Point currentLocation, Point destination, Point faceTarget, Vector2f workPosition) {
@@ -3030,14 +3030,18 @@ public final class CreatureController extends EntityController implements ICreat
             // Check if we are already going there
             Point destination = WorldUtils.vectorToPoint(targetPosition);
             Navigation currentNavigation = entityData.getComponent(entityId, Navigation.class);
-            if (currentNavigation != null && currentNavigation.target.equals(destination)) {
+            boolean continuingPursuit = currentNavigation != null && currentNavigation.pursuingAttackTarget;
+            if (continuingPursuit && currentNavigation.target.equals(destination)) {
                 return;
             }
 
             // Just now simply go where the target currently is
             Point ourPosition = getCreatureCoordinates();
             if (destination != null && !destination.equals(ourPosition)) {
-                createNavigation(ourPosition, destination, null, null, true);
+                boolean failed = createNavigation(ourPosition, destination, null, null, true);
+                if (!failed && !continuingPursuit) {
+                    gameEventService.emit(GameEventType.CREATURE_CHARGE, entityId, getPosition());
+                }
             }
         }
     }

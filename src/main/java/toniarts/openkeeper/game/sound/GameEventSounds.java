@@ -81,6 +81,8 @@ public final class GameEventSounds {
         List<Sound> sounds = new ArrayList<>(2);
         String subject = getCategory(kwdFile, event.subjectKind, event.subjectId);
         switch (event.type) {
+            case CREATURE_CHARGE ->
+                add(sounds, subject, ThingSounds.CREATURE_CHARGE, event.position);
             case CREATURE_LEVEL_UP ->
                 add(sounds, subject, ThingSounds.CREATURE_LEVEL_UP, event.position);
             case CREATURE_REBELLED ->
@@ -105,8 +107,6 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_CLAIM, event.position);
             case CREATURE_REINFORCE_WALL ->
                 add(sounds, subject, ThingSounds.CREATURE_REINFORCE, event.position);
-            case CREATURE_BATTLE_CALL ->
-                add(sounds, subject, ThingSounds.CREATURE_BATTLE_CALL, event.position);
             case CREATURE_SULK ->
                 add(sounds, subject, ThingSounds.CREATURE_SULK, event.position);
             case CREATURE_STORE_GOLD ->
