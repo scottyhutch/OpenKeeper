@@ -59,7 +59,7 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
             TriggerGeneric.TargetType.CREATURE_CONVERTED, TriggerGeneric.TargetType.CREATURE_CLAIMED,
             TriggerGeneric.TargetType.CREATURE_STUNNED, TriggerGeneric.TargetType.CREATURE_DYING,
             TriggerGeneric.TargetType.CREATURE_HUNGER_SATED, TriggerGeneric.TargetType.CREATURE_PICKS_UP_PORTAL_GEM,
-            TriggerGeneric.TargetType.CREATURE_PICKED_UP);
+            TriggerGeneric.TargetType.CREATURE_PICKED_UP, TriggerGeneric.TargetType.CREATURE_ANGRY);
     private static final Set<TriggerGeneric.TargetType> MEASURED_CONDITIONS = EnumSet.of(
             TriggerGeneric.TargetType.CREATURE_HEALTH, TriggerGeneric.TargetType.CREATURE_GOLD_HELD,
             TriggerGeneric.TargetType.CREATURE_EXPERIENCE_LEVEL);
@@ -168,6 +168,15 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
         }
     }
 
+    /**
+     * The creature's anger has just turned full, the mood systems tell its
+     * script at once instead of waiting for the next poll
+     */
+    void onAngry(ICreatureController creature) {
+        instanceControl = creature;
+        fire(TriggerGeneric.TargetType.CREATURE_ANGRY);
+    }
+
     @Override
     protected boolean isActive(TriggerGenericData trigger) {
         TriggerGeneric.TargetType targetType = trigger.getType();
@@ -210,11 +219,9 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
      */
     private static String getStubReason(TriggerGeneric.TargetType targetType) {
         return switch (targetType) {
-            // STUB, events: the creature became angry / afraid. The state changes can not be told
-            // from the outside: the anger is a set of counters (CreatureMood) with no "became
-            // angry" threshold, and the fear of the creature is a state of its AI
-            case CREATURE_ANGRY, CREATURE_AFRAID ->
-                "The state changes can not be told from the outside: the anger is a set of counters (CreatureMood) with no 'became angry' threshold, and the fear of the creature is a state of its AI";
+            // STUB, event: the creature became afraid. The fear of the creature is a state of its AI
+            case CREATURE_AFRAID ->
+                "The fear of the creature is a state of its AI, nothing tells when it turns on";
             // STUB, event: the creature stole gold / a spell / a crate. The stealing job does not
             // report to anybody
             case CREATURE_STEALS ->

@@ -216,7 +216,7 @@ public class CreatureMoodSystemTest {
                         speeches.add((Integer) args[0]);
                     }
                     return null;
-                }), () -> 0.0, 4));
+                }), () -> 0.0, 4), id -> {});
     }
 
     @Test

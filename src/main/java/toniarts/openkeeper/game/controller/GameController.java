@@ -97,6 +97,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     private TriggerControl triggerControl = null;
     private final List<TriggerControl> triggerControls = new ArrayList<>();
     private PlayerTriggerLogicController playerTriggers;
+    private CreatureTriggerLogicController creatureTriggers;
     private final List<IGameLogicUpdatable> controllers = new ArrayList<>();
 
     private GameWorldController gameWorldController;
@@ -171,6 +172,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
     }
 
+    @Override
+    public void onCreatureAngry(EntityId entityId) {
+        creatureTriggers.onAngry(entityId);
+    }
+
     public void createNewGame() {
         createNewGame(null);
     }
@@ -218,7 +224,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         // The triggers
         PartyTriggerLogicController partyTriggers = new PartyTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService);
-        CreatureTriggerLogicController creatureTriggers = new CreatureTriggerLogicController(this, levelInfo, gameTimer,
+        creatureTriggers = new CreatureTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
                 playerService, entityData);
         ObjectTriggerLogicController objectTriggers = new ObjectTriggerLogicController(this, levelInfo, gameTimer,
