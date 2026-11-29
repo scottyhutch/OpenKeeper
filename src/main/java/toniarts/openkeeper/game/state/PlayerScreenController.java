@@ -820,7 +820,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             return;
         }
 
-        new ControlBuilder("savedGames", "table") {
+        Element savedGamesList = new ControlBuilder("savedGames", "table") {
             {
                 parameter("vertical", "on");
                 parameter("displayItems", "8");
@@ -833,6 +833,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 width("90%");
             }
         }.build(parent);
+        ListBoxScrollbarControl.enableFor(savedGamesList);
         ListBox<TableRow> listBox = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("savedGames", ListBox.class);
         DateTimeFormatter dateFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault());
         for (int i = 0; i < savedGames.size(); i++) {
