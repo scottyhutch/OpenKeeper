@@ -1,239 +1,186 @@
-/*
- * Copyright (C) 2026 OpenKeeper
- *
- * OpenKeeper is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- */
+/* Copyright (C) 2026 OpenKeeper, licensed under GPL-3.0-or-later. */
 package toniarts.openkeeper.animation;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-
-import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Geometry;
-import com.jme3.scene.Mesh;
-import com.jme3.scene.VertexBuffer.Type;
-import com.jme3.util.BufferUtils;
-import com.jme3.util.clone.Cloner;
+import com.jme3.scene.*;
 import java.nio.FloatBuffer;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import com.jme3.export.binary.BinaryExporter;
+import com.jme3.export.binary.BinaryImporter;
+import com.jme3.util.clone.Cloner;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 class PoseTrackTest {
-
-    private static final float[] TIMES = {1f / 30f, 2f / 30f, 3f / 30f};
-    private static final float[] BIND_POSE = {
-        0f, 0f, 0f,
-        1f, 1f, 1f,
-        2f, 2f, 2f,
-        3f, 3f, 3f
-    };
-    private static final PoseTrack.PoseFrame[] FRAMES = {
-        frame(new int[]{0, 2}, new float[][]{{0f, 2f, 4f}, {2f, 4f, 6f}},
-                new float[][]{{2f, 4f, 6f}, {4f, 6f, 8f}}, 0.5f),
-        frame(new int[]{1}, new float[][]{{-1f, 0f, 1f}},
-                new float[][]{{1f, 2f, 3f}}, 0.25f),
-        frame(new int[]{0, 3}, new float[][]{{-2f, -2f, -2f}, {1f, 1f, 1f}},
-                new float[][]{{2f, 2f, 2f}, {5f, 5f, 5f}}, 0.75f)
-    };
-
-    @Test
-    void defaultEvaluatorMatchesOriginalFrameSelectionAndInterpolation() {
-        double[] sampleTimes = {
-            -1d,
-            TIMES[0] - 0.000001d,
-            TIMES[0],
-            TIMES[0] + 0.000001d,
-            (TIMES[0] + TIMES[1]) / 2d,
-            TIMES[1],
-            TIMES[2],
-            TIMES[2] + 0.000001d,
-            Double.NEGATIVE_INFINITY,
-            Double.POSITIVE_INFINITY,
-            Double.NaN
-        };
-
-        PoseTrack track = newTrack(PoseTrackEvaluator.standard());
-        for (double time : sampleTimes) {
-            track.getDataAtTime(time, null);
-            assertArrayEquals(evaluateWithOriginalAlgorithm(time), positionData(track), 0.000001f,
-                    "pose output at time " + time);
+    @Test void packedBakeIsReadOnlyAndMatchesSparseSamplingAtFractionalTimes() {
+        var source = track(1f/30);
+        source.getDataAtTime(.25,null);
+        var buffer = source.getTarget().getMesh().getBuffer(VertexBuffer.Type.Position);
+        float before = x(source); buffer.clearUpdateNeeded();
+        var packed = VertexClip.bake(source,1024*1024);
+        assertEquals(before,x(source)); assertFalse(buffer.isUpdateNeeded());
+        float[] out = new float[packed.vertexCount()*3];
+        for (int i=-5;i<120;i++) {
+            double time=i/100.0; packed.sample(time,out); source.getDataAtTime(time,null);
+            var actual=(FloatBuffer)buffer.getData();
+            for (int j=0;j<out.length;j++) assertEquals(actual.get(j),out[j],0);
         }
+        assertThrows(IllegalArgumentException.class,()->VertexClip.bake(source,1));
     }
-
-    @Test
-    void evaluatorCanBeInjectedAndIsInvokedForEachTrackEvaluation() {
-        AtomicInteger evaluations = new AtomicInteger();
-        PoseTrackEvaluator evaluator = (mesh, times, frames, time) -> evaluations.incrementAndGet();
-        PoseTrack track = newTrack(evaluator);
-
-        track.getDataAtTime(0.1, null);
-        track.getDataAtTime(0.2, null);
-
-        assertEquals(2, evaluations.get());
+    @Test void mismatchedPositionAndBindLayoutsAreRejectedBeforeAnySample() {
+        var mesh = new Mesh(); mesh.setBuffer(VertexBuffer.Type.Position,3,new float[]{0,0,0,1,1,1});
+        mesh.setBuffer(VertexBuffer.Type.BindPosePosition,3,new float[]{0,0,0});
+        var target = new Geometry("invalid-layout",mesh);
+        var pose = new Pose("a",new Vector3f[]{new Vector3f()},new int[]{0});
+        assertThrows(IllegalArgumentException.class,()->new PoseTrack(target,new float[]{0},
+                new PoseTrack.PoseFrame[]{new PoseTrack.PoseFrame(new Pose[]{pose,pose},new float[]{0})}));
     }
-
-    @Test
-    void evaluatorCanCacheOnlyTimesWithTheSameStableOutputKey() {
-        AtomicInteger evaluations = new AtomicInteger();
-        PoseTrack track = newTrack(keyedEvaluator(evaluations));
-
-        track.getDataAtTime(0.01, null);
-        track.getDataAtTime(0.02, null);
-        track.getDataAtTime(0.11, null);
-        track.getDataAtTime(0.12, null);
-        track.getDataAtTime(0.02, null);
-
-        assertEquals(3, evaluations.get());
+    @Test void completedHiddenOneShotCanFlushItsFinalPoseWithoutAnotherComposerUpdate() {
+        var track = track(0); Node root = new Node(); root.attachChild(track.getTarget());
+        track.getDataAtTime(.25,null); assertEquals(.5,x(track),1e-6);
+        root.setCullHint(Spatial.CullHint.Always); track.getDataAtTime(1,null);
+        track.refreshPendingPose(); assertEquals(.5,x(track),1e-6);
+        root.setCullHint(Spatial.CullHint.Dynamic); track.refreshPendingPose();
+        assertEquals(2,x(track),1e-6);
+        var buffer = track.getTarget().getMesh().getBuffer(VertexBuffer.Type.Position); buffer.clearUpdateNeeded();
+        track.refreshPendingPose(); assertFalse(buffer.isUpdateNeeded());
     }
-
-    @Test
-    void clonesStartWithAnInvalidEvaluationCache() throws CloneNotSupportedException {
-        AtomicInteger evaluations = new AtomicInteger();
-        PoseTrack track = newTrack(keyedEvaluator(evaluations));
-        track.getDataAtTime(0.01, null);
-
-        PoseTrack clone = track.clone();
-        assertNotSame(track, clone);
-        clone.getDataAtTime(0.01, null);
-
-        assertEquals(2, evaluations.get());
+    @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
+    void unchangedAndHiddenSamplesDoNotDirtyBuffersButReentryUsesCurrentPhase(boolean packed) {
+        var track = track(0); Node owner = new Node(); owner.attachChild(track.getTarget());
+        if (packed) track.preparePackedData(1024*1024);
+        var composer = new com.jme3.anim.AnimComposer();
+        var clip = new com.jme3.anim.AnimClip("test"); clip.setTracks(new PoseTrack[]{track});
+        composer.addAnimClip(clip); owner.addControl(composer); composer.setCurrentAction("test");
+        owner.updateLogicalState(.25f); assertEquals(.5,x(track),1e-6);
+        var positions = track.getTarget().getMesh().getBuffer(VertexBuffer.Type.Position);
+        positions.clearUpdateNeeded(); owner.updateLogicalState(0); assertFalse(positions.isUpdateNeeded());
+        owner.setCullHint(Spatial.CullHint.Always); owner.updateLogicalState(.5f);
+        assertEquals(.75,composer.getTime(),1e-6); assertEquals(.5,x(track),1e-6); assertFalse(positions.isUpdateNeeded());
+        owner.setCullHint(Spatial.CullHint.Dynamic); owner.updateLogicalState(0);
+        assertEquals(1.5,x(track),1e-6); assertTrue(positions.isUpdateNeeded());
+        positions.clearUpdateNeeded(); track.getDataAtTime(100,null); positions.clearUpdateNeeded();
+        track.getDataAtTime(200,null); assertFalse(positions.isUpdateNeeded());
     }
-
-    @Test
-    void jmeClonesHaveIndependentPoseAndEvaluationState() {
-        AtomicInteger evaluations = new AtomicInteger();
-        PoseTrack track = newTrack(keyedEvaluator(evaluations));
-        track.getDataAtTime(0.01, null);
-
-        PoseTrack clone = new Cloner().clone(track);
-        assertNotSame(track, clone);
-        assertNotSame(track.getTarget(), clone.getTarget());
-        clone.getDataAtTime(0.02, null);
-
-        assertEquals(2, evaluations.get());
-    }
-
-    @Test
-    void eachFrameStartsFromBindPoseAndDoesNotRetainPreviousSparseVertices() {
-        PoseTrack track = newTrack(PoseTrackEvaluator.standard());
-
-        track.getDataAtTime(0d, null);
-        assertEquals(1f, positionData(track)[3], 0.000001f,
-                "vertex 1 must remain at its bind-pose value");
-
-        track.getDataAtTime(TIMES[0], null);
-        assertEquals(0f, positionData(track)[0], 0.000001f,
-                "vertex 0 from the previous frame must be reset to bind pose");
-        assertEquals(-0.5f, positionData(track)[3], 0.000001f,
-                "the current frame pose should be applied to vertex 1");
-    }
-
-    @Test
-    void singleFrameAnimationUsesItsOnlyFrameAtAnyTime() {
-        PoseTrack track = new PoseTrack(
-                new Geometry("single-frame", newMesh()),
-                new float[]{TIMES[0]},
-                new PoseTrack.PoseFrame[]{FRAMES[0]},
-                PoseTrackEvaluator.standard());
-
-        float[] expected = {
-            1f, 3f, 5f,
-            1f, 1f, 1f,
-            3f, 5f, 7f,
-            3f, 3f, 3f
-        };
-        for (double time : new double[]{-1d, TIMES[0], 2d, Double.NaN}) {
-            track.getDataAtTime(time, null);
-            assertArrayEquals(expected, positionData(track), 0.000001f);
-        }
-    }
-
-    private static PoseTrack newTrack(PoseTrackEvaluator evaluator) {
-        return new PoseTrack(new Geometry("test-pose", newMesh()), TIMES.clone(), FRAMES.clone(), evaluator);
-    }
-
-    private static Mesh newMesh() {
+    @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
+    void pickingRebuildsCollisionTreeAfterDeformation(boolean packed) {
         Mesh mesh = new Mesh();
-        FloatBuffer bind = BufferUtils.createFloatBuffer(BIND_POSE);
-        mesh.setBuffer(Type.BindPosePosition, 3, bind);
-        mesh.setBuffer(Type.Position, 3, BufferUtils.createFloatBuffer(BIND_POSE));
-        return mesh;
+        mesh.setBuffer(VertexBuffer.Type.Position, 3, new float[]{0,0,0, 1,0,0, 0,1,0});
+        mesh.setBuffer(VertexBuffer.Type.BindPosePosition, 3, new float[]{0,0,0, 1,0,0, 0,1,0});
+        mesh.setBuffer(VertexBuffer.Type.Index, 3, new int[]{0,1,2});
+        Geometry target = new Geometry("pickable", mesh);
+        Pose a = new Pose("a", new Vector3f[]{new Vector3f(), new Vector3f(1,0,0), new Vector3f(0,1,0)}, new int[]{0,1,2});
+        Pose b = new Pose("b", new Vector3f[]{new Vector3f(0,0,1), new Vector3f(1,0,1), new Vector3f(0,1,1)}, new int[]{0,1,2});
+        var track = new PoseTrack(target, new float[]{0,1}, new PoseTrack.PoseFrame[]{
+            new PoseTrack.PoseFrame(new Pose[]{a,b}, new float[]{0}), new PoseTrack.PoseFrame(new Pose[]{a,b}, new float[]{1})});
+        if (packed) track.preparePackedData(1024*1024);
+        var ray = new com.jme3.math.Ray(new Vector3f(.25f,.25f,3), new Vector3f(0,0,-1));
+        target.updateGeometricState(); track.getDataAtTime(0, null);
+        var initial = new com.jme3.collision.CollisionResults(); target.collideWith(ray, initial);
+        assertEquals(3, initial.getClosestCollision().getDistance(), 1e-6);
+        track.getDataAtTime(1, null);
+        var moved = new com.jme3.collision.CollisionResults(); target.collideWith(ray, moved);
+        assertEquals(2, moved.getClosestCollision().getDistance(), 1e-6);
+    }
+    @Test void clipEnvelopeContainsAllSubframesAndSurvivesImport() throws Exception {
+        var track = track(0);
+        var before = track.getTarget().getModelBound().clone();
+        for (int sample = -10; sample <= 110; sample++) {
+            track.getDataAtTime(sample / 50.0, null);
+            var data = (FloatBuffer)track.getTarget().getMesh().getBuffer(VertexBuffer.Type.Position).getData();
+            assertTrue(before.contains(new Vector3f(data.get(0), data.get(1), data.get(2))));
+        }
+        var bytes = new ByteArrayOutputStream(); BinaryExporter.getInstance().save(track, bytes);
+        var imported = (PoseTrack)BinaryImporter.getInstance().load(new ByteArrayInputStream(bytes.toByteArray()));
+        assertTrue(imported.getTarget().getModelBound().contains(new Vector3f(2, 4, 6)));
+        assertEquals(before, imported.getTarget().getModelBound());
+    }
+    @Test void repairsOnlyUnambiguousLegacyTerminalWeights() throws Exception {
+        var original = track(0);
+        var target = original.getTarget();
+        Pose endpoint = new Pose("terminal", new Vector3f[]{new Vector3f(3, 4, 5)}, new int[]{0});
+        var repaired = new PoseTrack(target, new float[]{0}, new PoseTrack.PoseFrame[]{
+            new PoseTrack.PoseFrame(new Pose[]{endpoint, endpoint}, new float[]{Float.NaN})});
+        repaired.getDataAtTime(100, null);
+        assertEquals(3, x(repaired));
+        var bytes = new ByteArrayOutputStream();
+        BinaryExporter.getInstance().save(repaired, bytes);
+        var imported = (PoseTrack) BinaryImporter.getInstance().load(new ByteArrayInputStream(bytes.toByteArray()));
+        imported.getDataAtTime(-1, null);
+        assertEquals(3, x(imported));
+        Pose different = new Pose("invalid", new Vector3f[]{new Vector3f(7, 4, 5)}, new int[]{0});
+        assertThrows(IllegalArgumentException.class, () -> new PoseTrack(target, new float[]{0},
+            new PoseTrack.PoseFrame[]{new PoseTrack.PoseFrame(new Pose[]{endpoint, different}, new float[]{Float.NaN})}));
+    }
+    @Test void rejectsInvalidTimesAndMismatchedVertexPairs() {
+        var target = track(0).getTarget();
+        Pose a = new Pose("a", new Vector3f[]{new Vector3f()}, new int[]{0});
+        Pose b = new Pose("b", new Vector3f[]{new Vector3f()}, new int[]{1});
+        assertThrows(IllegalArgumentException.class, () -> new PoseTrack(target, new float[]{0},
+            new PoseTrack.PoseFrame[]{new PoseTrack.PoseFrame(new Pose[]{a, b}, new float[]{0})}));
+        assertThrows(IllegalArgumentException.class, () -> track(0).getDataAtTime(Double.NaN, null));
+    }
+    static PoseTrack track(float origin) {
+        Mesh mesh = new Mesh();
+        mesh.setBuffer(VertexBuffer.Type.Position, 3, new float[]{0, 0, 0, 9, 9, 9});
+        mesh.setBuffer(VertexBuffer.Type.BindPosePosition, 3, new float[]{0, 0, 0, 9, 9, 9});
+        Pose a = new Pose("a", new Vector3f[]{new Vector3f(0, 0, 0)}, new int[]{0});
+        Pose b = new Pose("b", new Vector3f[]{new Vector3f(2, 4, 6)}, new int[]{0});
+        return new PoseTrack(new Geometry("pose", mesh), new float[]{origin, origin + 1, origin + 2},
+            new PoseTrack.PoseFrame[]{
+                new PoseTrack.PoseFrame(new Pose[]{a, b}, new float[]{0}),
+                new PoseTrack.PoseFrame(new Pose[]{a, b}, new float[]{1}),
+                new PoseTrack.PoseFrame(new Pose[]{a, b}, new float[]{0})});
+    }
+    private static float x(PoseTrack t) {
+        return ((FloatBuffer) t.getTarget().getMesh().getBuffer(VertexBuffer.Type.Position).getData()).get(0);
+    }
+    @Test void interpolatesBetweenDecodedFramesWithoutDroppingSparseVertices() {
+        var t = track(0);
+        t.getDataAtTime(.25, null);
+        assertEquals(.5, x(t), 1e-6);
+        t.getDataAtTime(.75, null);
+        assertEquals(1.5, x(t), 1e-6);
+        t.getDataAtTime(1.5, null);
+        assertEquals(1, x(t), 1e-6);
+        assertEquals(9, ((FloatBuffer) t.getTarget().getMesh().getBuffer(VertexBuffer.Type.Position).getData()).get(3));
+    }
+    @Test void oldConvertedTimeOriginIsNormalizedAndWrapEndpointsAgree() {
+        var t = track(1f / 30);
+        t.getDataAtTime(0, null);
+        assertEquals(0, x(t));
+        t.getDataAtTime(.5, null);
+        assertEquals(1, x(t), 1e-5);
+        t.getDataAtTime(t.getLength(), null);
+        assertEquals(0, x(t), 1e-5);
+    }
+    @Test void clonedTracksDoNotShareMutableSampleCaches() {
+        var a = track(0);
+        a.getDataAtTime(.25, null);
+        var b = a.clone();
+        b.setTarget((Geometry) a.getTarget().deepClone());
+        b.getDataAtTime(.75, null);
+        a.getDataAtTime(.25, null);
+        assertEquals(.5, x(a), 1e-6);
+        assertEquals(1.5, x(b), 1e-6);
     }
 
-    private static PoseTrackEvaluator keyedEvaluator(AtomicInteger evaluations) {
-        return new PoseTrackEvaluator() {
-            @Override
-            public int evaluationKey(Mesh mesh, float[] times, PoseTrack.PoseFrame[] frames, double time) {
-                return time < 0.1 ? 0 : 1;
-            }
-
-            @Override
-            public void evaluate(Mesh mesh, float[] times, PoseTrack.PoseFrame[] frames, double time) {
-                evaluations.incrementAndGet();
-            }
-        };
-    }
-
-    private static PoseTrack.PoseFrame frame(int[] indices, float[][] start, float[][] end, float weight) {
-        Vector3f[] startOffsets = new Vector3f[start.length];
-        Vector3f[] endOffsets = new Vector3f[end.length];
-        for (int i = 0; i < start.length; i++) {
-            startOffsets[i] = new Vector3f(start[i][0], start[i][1], start[i][2]);
-            endOffsets[i] = new Vector3f(end[i][0], end[i][1], end[i][2]);
-        }
-        Pose startPose = new Pose("start", startOffsets, indices);
-        Pose endPose = new Pose("end", endOffsets, indices.clone());
-        return new PoseTrack.PoseFrame(new Pose[]{startPose, endPose}, new float[]{weight});
-    }
-
-    private static float[] evaluateWithOriginalAlgorithm(double time) {
-        float[] result = BIND_POSE.clone();
-        int frameIndex;
-        if (time < TIMES[0]) {
-            frameIndex = 0;
-        } else if (time > TIMES[TIMES.length - 1]) {
-            frameIndex = TIMES.length - 1;
-        } else {
-            int startFrame = 0;
-            for (int i = 0; i < TIMES.length; i++) {
-                if (TIMES[i] < time) {
-                    startFrame = i;
-                }
-            }
-            frameIndex = startFrame + 1;
-        }
-
-        PoseTrack.PoseFrame frame = FRAMES[frameIndex];
-        for (int pair = 0; pair < frame.poses.length / 2; pair++) {
-            Pose startPose = frame.poses[pair * 2];
-            if (startPose == null) {
-                continue;
-            }
-            Pose endPose = frame.poses[pair * 2 + 1];
-            int[] indices = startPose.getIndices();
-            for (int i = 0; i < indices.length; i++) {
-                Vector3f interpolated = FastMath.interpolateLinear(frame.weights[pair],
-                        startPose.getOffsets()[i], endPose.getOffsets()[i], new Vector3f());
-                int offset = indices[i] * 3;
-                result[offset] = interpolated.x;
-                result[offset + 1] = interpolated.y;
-                result[offset + 2] = interpolated.z;
-            }
-        }
-        return result;
-    }
-
-    private static float[] positionData(PoseTrack track) {
-        FloatBuffer buffer = (FloatBuffer) track.getTarget().getMesh().getBuffer(Type.Position).getData();
-        float[] result = new float[buffer.limit()];
-        for (int i = 0; i < result.length; i++) {
-            result[i] = buffer.get(i);
-        }
-        return result;
+    @Test void importedAndSceneClonedTracksRetainInterpolationAndClampTheirEndpoints() throws Exception {
+        var source = track(1f / 30);
+        source.getDataAtTime(.25, null);
+        var sceneClone = new Cloner().clone(source);
+        sceneClone.getDataAtTime(.75, null);
+        assertEquals(1.5, x(sceneClone), 1e-5);
+        assertEquals(.5, x(source), 1e-5);
+        var bytes = new ByteArrayOutputStream();
+        BinaryExporter.getInstance().save(source, bytes);
+        var imported = (PoseTrack) BinaryImporter.getInstance().load(new ByteArrayInputStream(bytes.toByteArray()));
+        imported.getDataAtTime(-10, null);
+        assertEquals(0, x(imported), 1e-5);
+        imported.getDataAtTime(.75, null);
+        assertEquals(1.5, x(imported), 1e-5);
+        imported.getDataAtTime(100, null);
+        assertEquals(0, x(imported), 1e-5);
     }
 }

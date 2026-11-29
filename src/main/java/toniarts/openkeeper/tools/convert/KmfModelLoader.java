@@ -400,7 +400,10 @@ public final class KmfModelLoader implements AssetLoader {
                     var animGeometries = anim.getGeometries();
                     short frameBase = animGeometries.get(geomIndex).getFrameBase();
                     short nextFrameBase = animGeometries.get(geomIndex + 1).getFrameBase();
-                    float geomFactor = (float) ((frame & 0x7f) - frameBase) / (float) (nextFrameBase - frameBase);
+                    // Terminal keys may refer to themselves (including the reader's
+                    // final sentinel). Their position is defined even with no interval.
+                    float geomFactor = nextFrameBase == frameBase ? 0f
+                            : (float) ((frame & 0x7f) - frameBase) / (nextFrameBase - frameBase);
                     var coord = animGeometries.get(geomIndex).getGeometry();
 
                     // Store the frame zero coord
@@ -546,7 +549,8 @@ public final class KmfModelLoader implements AssetLoader {
             Geometry geom = createGeometry(subMeshIndex, anim.getName(), mesh, materials, subMesh.getMaterialIndex());
 
             // Create a pose track for this mesh
-            var poseTrack = new PoseTrack(geom, times, poseFrames.toArray(new PoseFrame[0]), poseTrackEvaluator);
+            // my-build's PoseTrack samples its own packed clips (#1335), it has no use for #1132's evaluator
+            var poseTrack = new PoseTrack(geom, times, poseFrames.toArray(new PoseFrame[0]));
             poseTracks.add(poseTrack);
 
             //Attach the geometry to the node
