@@ -439,7 +439,7 @@ public final class GameClientState extends AbstractPauseAwareState {
 
             // This might take awhile, don't block
             Thread loadingThread = new Thread(() -> {
-                AssetUtils.prewarmAssets(kwdFile, app.getAssetManager(), app);
+                AssetUtils.prewarmAssets(kwdFile, app.getWorldAssetManager(), app);
                 for (Keeper keeper : players) {
                     keeper.setPlayer(kwdFile.getPlayer(keeper.getId()));
                     GameClientState.this.players.put(keeper.getId(), keeper);
@@ -452,7 +452,7 @@ public final class GameClientState extends AbstractPauseAwareState {
                 // Create player state
                 playerState = new PlayerState(playerId, kwdFile, gameClientService.getEntityData(), false, app, campaignLevel, savedGame);
 
-                playerMapViewState = new PlayerMapViewState(app, kwdFile, app.getAssetManager(), players, gameClientService.getEntityData(), playerId,
+                playerMapViewState = new PlayerMapViewState(app, kwdFile, app.getWorldAssetManager(), players, gameClientService.getEntityData(), playerId,
                         true, // Built, but hidden until the viewer possesses a creature
                         savedGame,
                         () -> {
@@ -487,7 +487,7 @@ public final class GameClientState extends AbstractPauseAwareState {
                 mapInformation = playerMapViewState.getMapInformation();
                 fogOfWarInformation = playerMapViewState.getFogOfWarInformation();
                 textParser = new TextParserService(mapInformation, playerMapViewState.getRoomsInformation());
-                playerModelViewState = new PlayerEntityViewState(kwdFile, app.getAssetManager(), gameClientService.getEntityData(), playerId, textParser, app.getRootNode(), mapInformation.getMapData(), fogOfWarInformation);
+                playerModelViewState = new PlayerEntityViewState(kwdFile, app.getWorldAssetManager(), gameClientService.getEntityData(), playerId, textParser, app.getRootNode(), mapInformation.getMapData(), fogOfWarInformation);
                 guardPostCounter = new GuardPostCounter(gameClientService.getEntityData(), playerId,
                         trapId -> kwdFile.getTrapById(trapId).getFlags().contains(Trap.TrapFlag.GUARD_POST));
                 textParser.getRoomTextParser().setPatrolRouteCounter(owner -> guardPostCounter.getAsInt());
@@ -499,7 +499,7 @@ public final class GameClientState extends AbstractPauseAwareState {
                         getGuardPostTrapIds(),
                         getLevelVariable(Variable.MiscVariable.MiscType.GUARD_POST_REPORTING_DISTANCE_TILES),
                         getLevelVariable(Variable.MiscVariable.MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES));
-                effectManagerState = new EffectManagerState(kwdFile, app.getAssetManager());
+                effectManagerState = new EffectManagerState(kwdFile, app.getWorldAssetManager());
                 fullscreenMapState = new FullscreenMapState(app, mapInformation, fogOfWarInformation, playerMapViewState.getRoomsInformation(),
                         gameClientService.getEntityData(), kwdFile, GameClientState.this.players.values(), GameClientState.this::getPlayerName);
 
