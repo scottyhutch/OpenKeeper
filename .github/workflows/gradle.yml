@@ -9,6 +9,10 @@ on:
     branches: [ master ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  checks: write
+
 jobs:
   build:
 
@@ -21,9 +25,11 @@ jobs:
       with:
         java-version: '25'
         distribution: 'temurin'
-    - uses: Trass3r/setup-cpp@master
+    - uses: gradle/actions/setup-gradle@v6
+      with:
+        add-job-summary: 'on-failure'
     - name: Build with Gradle
-      run: ./gradlew build
+      run: ./gradlew build --no-daemon
     - uses: actions/upload-artifact@v7
       with:
         name: distribution

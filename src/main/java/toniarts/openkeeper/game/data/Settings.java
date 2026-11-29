@@ -294,7 +294,7 @@ public final class Settings {
                 logger.log(Logger.Level.WARNING, "Settings file failed to load from " + USER_SETTINGS_FILE + "!", ex);
             }
         }
-        this.settings.setFrameRate(Math.max(MAX_FPS, settings.getFrequency()));
+        this.settings.setFrameRate(Math.min(MAX_FPS, settings.getFrequency()));
 
         // Borderless is a window, the exclusive fullscreen would override it
         if (getBoolean(Setting.BORDERLESS)) {

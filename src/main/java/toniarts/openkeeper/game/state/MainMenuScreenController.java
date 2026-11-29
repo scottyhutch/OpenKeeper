@@ -156,6 +156,8 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         this.state = state;
         this.nifty = nifty;
 
+        if (Main.isAudioDisabled())
+            return;
         String menuSound = SoundManager.getSoundAssetPath(GlobalCategory.FRONT_END, GlobalType.FRONT_END_CKICK);
         if (menuSound != null) {
             this.nifty.registerSound(SOUND_MENU_ID, menuSound);
