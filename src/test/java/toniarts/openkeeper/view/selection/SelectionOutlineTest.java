@@ -21,6 +21,7 @@ import com.jme3.scene.Mesh;
 import com.jme3.scene.VertexBuffer.Type;
 import java.nio.FloatBuffer;
 import com.jme3.math.Vector3f;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -65,6 +66,28 @@ class SelectionOutlineTest {
             assertTrue(positions.get(i) >= 0, "Outline must end at floor level");
         }
         assertEquals(8 * 8, mesh.getVertexCount(), "Only the top rim and four uprights");
+    }
+
+    @Test
+    void bentSegmentsGetSolidBeamsThatCoverTheirEnds() {
+        Vector3f a = new Vector3f(0, 1, 0);
+        Vector3f b = new Vector3f(.25f, 1.05f, .02f);
+        Vector3f c = new Vector3f(.25f, 0.04f, .02f);
+        SelectionOutline mesh = new SelectionOutline(List.of(a, b, c, b));
+        assertEquals(2 * 8, mesh.getVertexCount());
+        var indices = mesh.getIndexBuffer();
+        FloatBuffer positions = mesh.getFloatBuffer(Type.Position);
+        for (int i = 0; i < indices.size(); i += 3) {
+            var p = vertex(positions, indices.get(i));
+            var q = vertex(positions, indices.get(i + 1));
+            var r = vertex(positions, indices.get(i + 2));
+            assertTrue(q.subtract(p).cross(r.subtract(p)).lengthSquared() > 0);
+        }
+        var bounds = (BoundingBox) mesh.getBound();
+        for (Vector3f point : List.of(a, b, c)) {
+            assertTrue(bounds.contains(point));
+        }
+        assertTrue(bounds.getMin(null).y > 0, "Outline must stay over the floor");
     }
 
     private static float beamThickness(SelectionOutline mesh) {

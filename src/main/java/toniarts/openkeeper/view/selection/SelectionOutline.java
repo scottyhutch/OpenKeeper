@@ -19,7 +19,9 @@ package toniarts.openkeeper.view.selection;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.VertexBuffer.Type;
 import com.jme3.util.BufferUtils;
+import com.jme3.math.Vector3f;
 import java.nio.FloatBuffer;
+import java.util.List;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -37,9 +39,10 @@ final class SelectionOutline extends Mesh {
         0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5
     };
     private static final int EDGE_COUNT = 8;
-    private final FloatBuffer positions = BufferUtils.createFloatBuffer(EDGE_COUNT * 8 * 3);
+    private final FloatBuffer positions;
 
     SelectionOutline(float xExtent, float yExtent, float zExtent) {
+        positions = BufferUtils.createFloatBuffer(EDGE_COUNT * 8 * 3);
         short[] indices = new short[EDGE_COUNT * BOX_INDICES.length];
         for (int edge = 0; edge < EDGE_COUNT; edge++) {
             for (int i = 0; i < BOX_INDICES.length; i++) {
@@ -50,6 +53,45 @@ final class SelectionOutline extends Mesh {
         setBuffer(Type.Position, 3, positions);
         setDynamic();
         updatePositions(xExtent, yExtent, zExtent);
+    }
+
+    /**
+     * An outline along any line segments, such as edges bent with the terrain.
+     * Each segment gets a beam of the same thickness, lengthened by the
+     * thickness at both ends so that neighbouring beams close their joints.
+     *
+     * @param segments pairs of points, one pair per segment
+     */
+    SelectionOutline(List<Vector3f> segments) {
+        int count = segments.size() / 2;
+        int[] indices = new int[count * BOX_INDICES.length];
+        positions = BufferUtils.createFloatBuffer(count * 8 * 3);
+        Vector3f along = new Vector3f();
+        Vector3f across = new Vector3f();
+        Vector3f up = new Vector3f();
+        for (int segment = 0; segment < count; segment++) {
+            Vector3f from = segments.get(segment * 2);
+            Vector3f to = segments.get(segment * 2 + 1);
+            to.subtract(from, along).normalizeLocal();
+            along.cross(Math.abs(along.y) < 0.9f ? Vector3f.UNIT_Y : Vector3f.UNIT_X, across).normalizeLocal();
+            along.cross(across, up);
+            for (int vertex = 0; vertex < 8; vertex++) {
+                Vector3f end = (vertex & 1) == 0 ? from : to;
+                float alongSide = (vertex & 1) == 0 ? -1 : 1;
+                float acrossSide = (vertex & 2) == 0 ? -1 : 1;
+                float upSide = (vertex & 4) == 0 ? -1 : 1;
+                positions.put(end.x + (along.x * alongSide + across.x * acrossSide + up.x * upSide) * HALF_THICKNESS);
+                positions.put(end.y + (along.y * alongSide + across.y * acrossSide + up.y * upSide) * HALF_THICKNESS);
+                positions.put(end.z + (along.z * alongSide + across.z * acrossSide + up.z * upSide) * HALF_THICKNESS);
+            }
+            for (int i = 0; i < BOX_INDICES.length; i++) {
+                indices[segment * BOX_INDICES.length + i] = segment * 8 + BOX_INDICES[i];
+            }
+        }
+        positions.flip();
+        setBuffer(Type.Index, 3, indices);
+        setBuffer(Type.Position, 3, positions);
+        updateBound();
     }
 
     void updatePositions(float xExtent, float yExtent, float zExtent) {

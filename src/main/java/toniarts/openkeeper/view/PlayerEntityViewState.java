@@ -116,6 +116,23 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     private static final Logger logger = System.getLogger(PlayerEntityViewState.class.getName());
 
+    private final EventListener<GameEvent> possessionEffectListener = (type, event) -> onShotEvent(event);
+
+    private void onShotEvent(GameEvent event) {
+        if (event.type == GameEventType.SHOT_HIT && event.subjectKind == GameEvent.ThingFlag.SHOT) {
+            stateManager.getApplication().enqueue(() -> {
+                Shot shot = kwdFile.getShotById((short) event.subjectId);
+                // Instant possession shots have no ShotViewState entity to trigger creation effects.
+                if (isInitialized() && shot != null && shot.getProcessType() == Shot.ProcessType.POSSESS_CREATURE) {
+                    Position position = event.entity != null ? entityData.getComponent(event.entity, Position.class) : null;
+                    if (position != null && fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position.position))) {
+                        playShotEffects(shot, position.position);
+                    }
+                }
+            });
+        }
+    }
+
     /**
      * "Creature Dazed Effect", the stars over a creature lying stunned after it was dropped
      */
@@ -307,6 +324,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         shotModelContainer.start();
         EventBus.addListener(ClientEvents.GAME_EVENT, gameEventListener);
         EventBus.addListener(ClientEvents.GENERATED_EFFECT, generatedEffectListener);
+        EventBus.addListener(ClientEvents.GAME_EVENT, possessionEffectListener);
     }
 
     @Override
@@ -506,6 +524,7 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     @Override
     public void cleanup() {
+        EventBus.removeListener(ClientEvents.GAME_EVENT, possessionEffectListener);
         objectModelContainer.stop();
         creatureModelContainer.stop();
         doorModelContainer.stop();
