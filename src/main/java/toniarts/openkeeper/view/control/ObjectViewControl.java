@@ -106,7 +106,7 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
             AssetManager assetManager, EntityTextParser<GameObject> textParser,
             IMapDataInformation<? extends IMapTileInformation> mapData, boolean uniqueCreatureBed, int ticksPerSecond) {
         this(entityId, entityData, data, state, assetManager, textParser, mapData, uniqueCreatureBed, ticksPerSecond,
-                EntityDataHauledObjectPositionProvider.INSTANCE);
+                new EntityDataHauledObjectPositionProvider());
     }
 
     public ObjectViewControl(EntityId entityId, EntityData entityData, GameObject data, ObjectViewState state,
@@ -135,6 +135,7 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     private void updateHauledPosition() {
         HauledBy hauledBy = getEntity().get(HauledBy.class);
         if (hauledBy == null) {
+            hauledObjectPositionProvider.release();
             return;
         }
 
@@ -228,6 +229,7 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
             SoundManager.stopSound(loopHandle);
             loopHandle = SoundEngine.NO_HANDLE;
         }
+        hauledObjectPositionProvider.release();
         super.cleanup();
     }
 

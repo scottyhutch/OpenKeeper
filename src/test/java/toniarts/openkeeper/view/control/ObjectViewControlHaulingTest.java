@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.view.ClientEntityData;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -41,7 +42,8 @@ class ObjectViewControlHaulingTest {
         entityData.setComponents(carried, new HauledBy(hauler), new Position(0.8f, new Vector3f(0, 1.5f, 0)));
 
         // Object 109 skips its starting animation, so this control test needs no asset manager.
-        ObjectViewControl control = new ObjectViewControl(carried, entityData,
+        // The view gets the client's entity data, which refuses single lookups (#609).
+        ObjectViewControl control = new ObjectViewControl(carried, new ClientEntityData(entityData),
                 gameObject("Test", (short) 109, 0), new ObjectViewState(), null, null);
         Node spatial = new Node();
         control.setSpatial(spatial);

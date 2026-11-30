@@ -40,4 +40,11 @@ public interface HauledObjectPositionProvider {
      */
     boolean updateFollowPosition(EntityData entityData, EntityId haulerId,
             Position objectPosition, Vector3f store);
+
+    /**
+     * Releases what the provider keeps of the carrier, when the object is no
+     * longer carried or its view goes away.
+     */
+    default void release() {
+    }
 }

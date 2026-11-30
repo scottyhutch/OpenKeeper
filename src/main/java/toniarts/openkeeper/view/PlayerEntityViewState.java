@@ -124,9 +124,11 @@ public class PlayerEntityViewState extends AbstractAppState {
                 Shot shot = kwdFile.getShotById((short) event.subjectId);
                 // Instant possession shots have no ShotViewState entity to trigger creation effects.
                 if (isInitialized() && shot != null && shot.getProcessType() == Shot.ProcessType.POSSESS_CREATURE) {
-                    Position position = event.entity != null ? entityData.getComponent(event.entity, Position.class) : null;
-                    if (position != null && fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position.position))) {
-                        playShotEffects(shot, position.position);
+                    // The client can't look the creature up, it stands where its model is
+                    Spatial creature = event.entity != null ? getEntitySpatial(event.entity) : null;
+                    Vector3f position = creature != null ? creature.getLocalTranslation() : null;
+                    if (position != null && fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position))) {
+                        playShotEffects(shot, position);
                     }
                 }
             });

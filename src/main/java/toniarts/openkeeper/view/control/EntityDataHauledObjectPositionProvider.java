@@ -19,28 +19,44 @@ package toniarts.openkeeper.view.control;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.WatchedEntity;
 import toniarts.openkeeper.game.component.Position;
 
 /**
  * Default provider that follows the carrier horizontally and keeps the
- * carried object's own height.
+ * carried object's own height. The client can't look the carrier up from the
+ * entity data (#609), so it is watched while it carries the object.
  */
 final class EntityDataHauledObjectPositionProvider implements HauledObjectPositionProvider {
 
-    static final EntityDataHauledObjectPositionProvider INSTANCE = new EntityDataHauledObjectPositionProvider();
-
-    private EntityDataHauledObjectPositionProvider() {
-    }
+    private WatchedEntity hauler;
 
     @Override
     public boolean updateFollowPosition(EntityData entityData, EntityId haulerId,
             Position objectPosition, Vector3f store) {
-        Position haulerPosition = entityData.getComponent(haulerId, Position.class);
+        if (hauler != null && !hauler.getId().equals(haulerId)) {
+            release();
+        }
+        if (hauler == null) {
+            hauler = entityData.watchEntity(haulerId, Position.class);
+        } else {
+            hauler.applyChanges();
+        }
+
+        Position haulerPosition = hauler.get(Position.class);
         if (haulerPosition == null) {
             return false;
         }
 
         store.set(haulerPosition.position.x, objectPosition.position.y, haulerPosition.position.z);
         return true;
+    }
+
+    @Override
+    public void release() {
+        if (hauler != null) {
+            hauler.release();
+            hauler = null;
+        }
     }
 }
