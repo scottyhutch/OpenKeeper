@@ -41,6 +41,8 @@ import toniarts.openkeeper.game.component.ShotTarget;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -85,6 +87,7 @@ class ShotSystemTest {
     private final List<Object[]> effects = new ArrayList<>();
     private final List<EntityId> areaDamages = new ArrayList<>();
     private final List<Object[]> childShots = new ArrayList<>();
+    private final List<Object[]> destructionEvents = new ArrayList<>();
     private ShotSystem shotSystem;
     private double gameTime = 0;
 
@@ -146,6 +149,12 @@ class ShotSystemTest {
                         effects.add(args);
                         return null;
                     }
+                    if (method.getName().equals("emit")) {
+                        assertEquals(GameEventType.SHOT_DESTROYED, args[0]);
+                        assertEquals(ThingFlag.SHOT, args[1]);
+                        destructionEvents.add(args);
+                        return null;
+                    }
                     throw new UnsupportedOperationException(method.getName());
                 });
 
@@ -167,6 +176,7 @@ class ShotSystemTest {
 
         assertEquals(1.9f, positionOf(shot).x, DELTA);
         assertEquals(59, entityData.getComponent(shot, ShotFlight.class).health);
+        assertTrue(destructionEvents.isEmpty());
     }
 
     @Test
@@ -288,6 +298,9 @@ class ShotSystemTest {
         assertEquals(shot, hits.get(0)[0]);
         assertEquals(enemy, hits.get(0)[1]);
         assertNull(positionOf(shot));
+        assertDestruction(ShotFixtures.FIREBALL_ID, new Point(3, 1));
+        shotSystem.processTick(0.25f);
+        assertEquals(1, destructionEvents.size());
     }
 
     @Test
@@ -378,6 +391,7 @@ class ShotSystemTest {
         shotSystem.processTick(0.25f);
 
         assertNull(positionOf(shot));
+        assertDestruction(ShotFixtures.FIREBALL_ID, new Point(1, 1));
     }
 
     @Test
@@ -426,6 +440,7 @@ class ShotSystemTest {
         shotSystem.processTick(0.25f);
         shotSystem.processTick(0.25f);
         assertNull(positionOf(shot));
+        assertDestruction(ShotFixtures.FIREBALL_ID, new Point(4, 1));
     }
 
     @Test
@@ -460,6 +475,7 @@ class ShotSystemTest {
         shotSystem.processTick(0.25f);
         assertNull(positionOf(shot));
         assertTrue(childShots.isEmpty());
+        assertDestruction(ShotFixtures.FIREBALL_ID, new Point(1, 1));
     }
 
     @Test
@@ -569,6 +585,31 @@ class ShotSystemTest {
                 new ShotFlight(ShotFixtures.HAIL_STORM_ID, PLAYER_ID, null, target, 10, 2, new Vector3f(), new Vector3f(1, 1.3f, 1),
                         4, 1));
         return shot;
+    }
+
+    @Test
+    void wallCollisionAndExpiringLifetimeEmitOnlyOneDestruction() {
+        solidTiles.add(new Point(2, 1));
+        EntityId shot = createShot(new Vector3f(1, 1.3f, 1), new Vector3f(0.9f, 0, 0), 0);
+        entityData.setComponent(shot, new ShotFlight(entityData.getComponent(shot, ShotFlight.class), 1));
+        shotSystem.processTick(0.25f);
+        shotSystem.processTick(0.25f);
+        assertDestruction(ShotFixtures.FIREBALL_ID, new Point(1, 1));
+    }
+
+    @Test
+    void externalRemovalDoesNotEmitADestructionCue() {
+        EntityId shot = createShot(new Vector3f(1, 1.3f, 1), Vector3f.ZERO, 0);
+        shotSystem.processTick(0.25f);
+        entityData.removeEntity(shot);
+        shotSystem.processTick(0.25f);
+        assertTrue(destructionEvents.isEmpty());
+    }
+
+    private void assertDestruction(short shotId, Point position) {
+        assertEquals(1, destructionEvents.size());
+        assertEquals((int) shotId, destructionEvents.getFirst()[2]);
+        assertEquals(position, destructionEvents.getFirst()[3]);
     }
 
     private void assertChildShot(EntityId shot, short shotTypeId, Vector3f position) {

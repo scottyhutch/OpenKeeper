@@ -221,5 +221,8 @@ public enum GameEventType {
     CREATURE_STORED_ITEM,
 
     /** A chicken was killed by health depletion; the subject is its object type. */
-    CHICKEN_KILLED
+    CHICKEN_KILLED,
+
+    /** A simulated shot was destroyed; the subject is its shot definition and the position its terminal tile. */
+    SHOT_DESTROYED
 }
