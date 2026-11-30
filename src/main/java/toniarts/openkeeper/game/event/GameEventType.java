@@ -224,5 +224,8 @@ public enum GameEventType {
     CHICKEN_KILLED,
 
     /** A simulated shot was destroyed; the subject is its shot definition and the position its terminal tile. */
-    SHOT_DESTROYED
+    SHOT_DESTROYED,
+
+    /** A chicken is consumed; the subject is the food, at its position or the recipient's when hand-fed. */
+    CHICKEN_EATEN
 }
