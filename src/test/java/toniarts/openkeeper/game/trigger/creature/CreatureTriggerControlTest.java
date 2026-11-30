@@ -19,6 +19,8 @@ package toniarts.openkeeper.game.trigger.creature;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
@@ -26,7 +28,9 @@ import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerControl;
+import toniarts.openkeeper.game.trigger.TriggerActionData;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Trigger;
 import toniarts.openkeeper.tools.convert.map.TriggerFixtures;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
@@ -57,6 +61,56 @@ class CreatureTriggerControlTest {
 
         // A dead creature has no Owner component, asking for its owner would throw
         pollEvents(control(), creature(true, (short) -1));
+    }
+
+    @Test
+    void setObjectiveGivesAHeroTheObjective() throws Exception {
+        List<String> calls = new ArrayList<>();
+
+        setObjective(control(), heroCreature(false, calls));
+
+        assertTrue(calls.contains("setObjective"));
+    }
+
+    @Test
+    void setObjectiveIgnoresACreatureThatIsGone() throws Exception {
+
+        // A dead or removed creature has no Owner component, asking for its owner would throw
+        List<String> calls = new ArrayList<>();
+
+        setObjective(control(), heroCreature(true, calls));
+
+        assertFalse(calls.contains("setObjective"));
+    }
+
+    private static void setObjective(CreatureTriggerControl control, ICreatureController creature) throws Exception {
+        Method setThing = AbstractThingTriggerControl.class.getDeclaredMethod("setThing", Object.class);
+        setThing.setAccessible(true);
+        setThing.invoke(control, creature);
+        TriggerActionData action = new TriggerActionData(2);
+        action.setUserData("playerId", (short) 0);
+        action.setUserData("type", (short) 1);
+        action.setUserData("actionPointId", 0);
+        Method setObjective = CreatureTriggerControl.class.getDeclaredMethod("setObjective", TriggerActionData.class);
+        setObjective.setAccessible(true);
+        setObjective.invoke(control, action);
+    }
+
+    private static ICreatureController heroCreature(boolean dead, List<String> calls) {
+        return proxy(ICreatureController.class, (method, args) -> switch (method.getName()) {
+            case "isDead" ->
+                dead;
+            case "getOwnerId" ->
+                dead ? failOwner() : Player.GOOD_PLAYER_ID;
+            case "isImprisoned", "isUnconscious" ->
+                false;
+            case "setObjective", "setObjectiveTargetPlayerId", "setObjectiveTargetActionPointId" -> {
+                calls.add(method.getName());
+                yield null;
+            }
+            default ->
+                fail(method);
+        });
     }
 
     private CreatureTriggerControl control() {

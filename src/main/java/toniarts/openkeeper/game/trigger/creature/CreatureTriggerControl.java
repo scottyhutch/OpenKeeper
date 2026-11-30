@@ -299,8 +299,9 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
         Thing.HeroParty.Objective jobType = ConversionUtils.parseEnum(trigger.getUserData("type", short.class), Thing.HeroParty.Objective.class);
         int apId = trigger.getUserData("actionPointId", int.class);
 
-        // Heroes only, and not the ones that are prisoners or out cold
-        if (instanceControl.getOwnerId() == Player.GOOD_PLAYER_ID
+        // Heroes only, and not the ones that are prisoners or out cold. A creature that has died or been
+        // removed has no owner left to ask
+        if (!instanceControl.isDead() && instanceControl.getOwnerId() == Player.GOOD_PLAYER_ID
                 && !instanceControl.isImprisoned() && !instanceControl.isUnconscious()) {
             if (apId != 0) {
                 instanceControl.setObjectiveTargetActionPointId(apId);
