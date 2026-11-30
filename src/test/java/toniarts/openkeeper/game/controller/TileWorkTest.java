@@ -16,9 +16,11 @@
  */
 package toniarts.openkeeper.game.controller;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 
@@ -177,6 +179,54 @@ class TileWorkTest {
             released.add(TileWork.goldReleased(SEAM_GOLD, SEAM_HEALTH, health) - before);
         }
         return released;
+    }
+
+    @Test
+    void roomHealingGoesToTheTilesThatNeedIt() {
+        List<IMapTileController> room = List.of(roomTile(10000, 10000), roomTile(2000, 10000), roomTile(10000, 10000));
+
+        assertFalse(TileWork.healRoom(room, 5000));
+
+        assertEquals(7000, room.get(1).getHealth());
+        assertEquals(10000, room.get(0).getHealth());
+    }
+
+    @Test
+    void roomHealingNeverGoesOverTheMaximumAndTellsWhenTheRoomIsWhole() {
+        List<IMapTileController> room = List.of(roomTile(9900, 10000), roomTile(5000, 10000));
+
+        assertTrue(TileWork.healRoom(room, 20000));
+
+        assertEquals(10000, room.get(0).getHealth());
+        assertEquals(10000, room.get(1).getHealth());
+    }
+
+    @Test
+    void roomHealingOfAnUnevenRoomSpendsTheWholeShareOnTheTileThatNeedsIt() {
+        List<IMapTileController> room = List.of(roomTile(10000, 10000), roomTile(10000, 10000), roomTile(0, 10000));
+
+        TileWork.healRoom(room, 6000);
+
+        assertEquals(6000, room.get(2).getHealth());
+    }
+
+    private static IMapTileController roomTile(int health, int maxHealth) {
+        int[] values = {health};
+        return (IMapTileController) Proxy.newProxyInstance(IMapTileController.class.getClassLoader(),
+                new Class<?>[]{IMapTileController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getHealth" ->
+                        values[0];
+                    case "getMaxHealth" ->
+                        maxHealth;
+                    case "setHealth" -> {
+                        values[0] = (Integer) args[0];
+                        yield null;
+                    }
+                    case "isAtFullHealth" ->
+                        values[0] == maxHealth;
+                    default ->
+                        throw new UnsupportedOperationException(method.getName());
+                });
     }
 
     private static Terrain terrain(int terrainId, int maxHealthTerrainId, Terrain.TerrainFlag... flags) {
