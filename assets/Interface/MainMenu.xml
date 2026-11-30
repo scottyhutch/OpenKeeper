@@ -437,6 +437,14 @@
                         </control>
                         <text style="menuTextSmall" text=" Fullscreen" />
                     </panel>
+                    <panel childLayout="horizontal" padding="10px">
+                        <control name="checkbox" id="borderless">
+                            <effect>
+                                <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>
+                            </effect>
+                        </control>
+                        <text style="menuTextSmall" text=" Borderless fullscreen" />
+                    </panel>
                     <panel childLayout="vertical" padding="10px">
                         <text style="menuTextSmall" text="Antialiasing: " />
                         <control width="100px" name="dropDown" id="antialiasing" />
