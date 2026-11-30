@@ -218,5 +218,8 @@ public enum GameEventType {
     TERRAIN_CONVERTED,
 
     /** A worker successfully stored a spellbook or crate; the subject is the worker type. */
-    CREATURE_STORED_ITEM
+    CREATURE_STORED_ITEM,
+
+    /** A chicken was killed by health depletion; the subject is its object type. */
+    CHICKEN_KILLED
 }

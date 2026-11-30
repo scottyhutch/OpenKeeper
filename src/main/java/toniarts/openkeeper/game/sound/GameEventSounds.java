@@ -212,6 +212,8 @@ public final class GameEventSounds {
             }
             case NO_MANA ->
                 add(sounds, subject, ThingSounds.ROOM_NO_MANA, null);
+            case CHICKEN_KILLED ->
+                add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case TERRAIN_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case TERRAIN_CONVERTED ->
