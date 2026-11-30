@@ -73,6 +73,36 @@ class GameEventTest {
     }
 
     @Test
+    void terrainCompletionRoutesTheOriginalTerrainBankAtTheWorkedTile() {
+        Point tile = new Point(5, 7);
+        service.emit(GameEventType.TERRAIN_CONVERTED, ThingFlag.TERRAIN, 2, tile);
+        Object[] args = sent.getFirst();
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getTerrain")
+                        ? SoundFixtures.terrain((short) values[0] == 2 ? "ORIGINAL_TERRAIN" : "FINISHED_WALL") : null);
+        assertEquals(List.of(new GameEventSounds.Sound("ORIGINAL_TERRAIN", ThingSounds.TERRAIN_COMPLETE, tile)),
+                GameEventSounds.getSounds(event, kwdFile));
+        assertNull(args[7], "The positional cue is sent to all players");
+    }
+
+    @Test
+    void workerStorageAcknowledgementUsesTheWorkerBankAndPosition() {
+        Point worker = new Point(4, 7);
+        service.emit(GameEventType.CREATURE_STORED_ITEM, ThingFlag.CREATURE, 1, worker);
+        Object[] args = sent.getFirst();
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getCreature")
+                        ? SoundFixtures.creature("WORKER_BANK") : null);
+        assertEquals(List.of(new GameEventSounds.Sound("WORKER_BANK", ThingSounds.CREATURE_STORE_ITEM, worker)),
+                GameEventSounds.getSounds(event, kwdFile));
+        assertNull(args[7], "The acknowledgement is positional, not an owner-only announcement");
+    }
+
+    @Test
     void heartOpeningKeepsItsPositionAndRecipientAndUsesTheRoomBank() {
         Point centre = new Point(3, 4);
         service.emitToPlayer(GameEventType.DUNGEON_HEART_OPENING, centre, (short) 3);
@@ -98,21 +128,6 @@ class GameEventTest {
                 new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> null);
         GameEvent event = new GameEvent(GameEventType.DUNGEON_HEART_OPENING, null, 0, null, 0, null, new Point(3, 4));
         assertTrue(GameEventSounds.getSounds(event, kwdFile).isEmpty());
-    }
-
-    @Test
-    void terrainCompletionRoutesTheOriginalTerrainBankAtTheWorkedTile() {
-        Point tile = new Point(5, 7);
-        service.emit(GameEventType.TERRAIN_CONVERTED, ThingFlag.TERRAIN, 2, tile);
-        Object[] args = sent.getFirst();
-        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
-                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
-        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getTerrain")
-                        ? SoundFixtures.terrain((short) values[0] == 2 ? "ORIGINAL_TERRAIN" : "FINISHED_WALL") : null);
-        assertEquals(List.of(new GameEventSounds.Sound("ORIGINAL_TERRAIN", ThingSounds.TERRAIN_COMPLETE, tile)),
-                GameEventSounds.getSounds(event, kwdFile));
-        assertNull(args[7], "The positional cue is sent to all players");
     }
 
     @AfterEach

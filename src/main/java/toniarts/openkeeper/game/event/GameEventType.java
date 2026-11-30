@@ -215,5 +215,8 @@ public enum GameEventType {
     DUNGEON_HEART_OPENING,
 
     /** Terrain reached full health and changed type; the subject is its original terrain type. */
-    TERRAIN_CONVERTED
+    TERRAIN_CONVERTED,
+
+    /** A worker successfully stored a spellbook or crate; the subject is the worker type. */
+    CREATURE_STORED_ITEM
 }
