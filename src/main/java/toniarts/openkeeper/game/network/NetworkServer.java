@@ -403,7 +403,6 @@ public final class NetworkServer {
             Serializer.registerClass(StolenLoot.class, new FieldSerializer());
             Serializer.registerClass(Storage.class, new FieldSerializer());
             Serializer.registerClass(Stored.class, new FieldSerializer());
-            Serializer.registerClass(SummonedReaper.class, new FieldSerializer());
             Serializer.registerClass(Senses.class, new FieldSerializer());
             Serializer.registerClass(ShotFlight.class, new FieldSerializer());
             Serializer.registerClass(ShotTarget.class, new FieldSerializer());
