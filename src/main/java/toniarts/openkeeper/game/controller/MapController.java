@@ -589,9 +589,8 @@ public final class MapController extends Container implements IMapController {
             } else {
                 damageTile(point, playerId, creature);
             }
-        } else if (terrain.getFlags().contains(Terrain.TerrainFlag.ROOM) && getRoomControllerByCoordinates(point) != null) {
-            repairRoom(point, creature);
         } else {
+            // TODO: Room healing
             healTile(point, playerId, creature);
         }
     }
@@ -903,23 +902,6 @@ public final class MapController extends Container implements IMapController {
             return;
         }
         captureRoom(room, playerId);
-    }
-
-    /**
-     * Repair a room of the player's own. As in DK II (0x498120) a blow adds a
-     * tick's worth of REPAIR_ROOM_HEALTH to the room as a whole.
-     *
-     * @param point tile coordinate
-     * @param creature the worker, {@code null} if nobody is working
-     */
-    private void repairRoom(Point point, ICreatureController creature) {
-        IRoomController room = getRoomControllerByCoordinates(point);
-        List<IMapTileController> roomTiles = room.getRoomInstance().getCoordinates().stream()
-                .map(p -> getMapData().getTile(p)).toList();
-        int healing = TileWork.perSwing((int) getLevelVariable(Variable.MiscVariable.MiscType.REPAIR_ROOM_HEALTH)
-                / kwdFile.getGameLevel().getTicksPerSec(), getEfficiency(creature));
-        TileWork.healRoom(roomTiles, healing);
-        room.setHealth(roomTiles.stream().mapToInt(IMapTileController::getHealth).sum());
     }
 
     private void captureRoom(IRoomController room, short playerId) {

@@ -108,7 +108,6 @@ import toniarts.openkeeper.game.task.worker.CarryEnemyCreatureToPrison;
 import toniarts.openkeeper.game.task.worker.CarryGoldToTreasuryTask;
 import toniarts.openkeeper.game.task.worker.CarryObjectToStorageTask;
 import toniarts.openkeeper.game.task.worker.ClaimRoomTask;
-import toniarts.openkeeper.game.task.worker.RepairRoomTask;
 import toniarts.openkeeper.game.task.worker.ClaimTileTask;
 import toniarts.openkeeper.game.task.worker.ClaimWallTileTask;
 import toniarts.openkeeper.game.task.worker.DeliverDoorCrateTask;
@@ -202,7 +201,6 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     private final EntitySet crateEntities;
     private final Map<EntityId, Task> fetchCrateTasks = new HashMap<>();
     private boolean crateDeliveryTasksScanned = false;
-    private float secondsSinceRepairScan = 0;
     private final Map<Short, Set<Task>> taskQueues;
     private final Map<Long, Task> tasksByIds = new HashMap<>();
     private final Map<EntityId, Long> tasksIdsByEntities = new HashMap<>();
@@ -291,7 +289,6 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     @Override
     public void processTick(float tpf) {
         removeEscapedThieves();
-        scanRepairRoomTasks(tpf);
         if (taskEntities.applyChanges()) {
             processDeletedTasks(taskEntities.getRemovedEntities());
             processAddedTasks(taskEntities.getAddedEntities());
@@ -824,39 +821,6 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         if (checkNeighbours) {
             for (Point p : WorldUtils.getSurroundingTiles(mapController.getMapData(), tile, false)) {
                 scanTerrainTasks(p, false, false);
-            }
-        }
-    }
-
-    /**
-     * A damaged room of a keeper is work for his imps (DKII.EXE 0x498120).
-     * Nothing tells when the health of a room changes, so the rooms are looked
-     * at once a second.
-     */
-    private void scanRepairRoomTasks(float tpf) {
-        secondsSinceRepairScan += tpf;
-        if (secondsSinceRepairScan < 1f) {
-            return;
-        }
-        secondsSinceRepairScan = 0;
-        for (Set<Task> tasks : taskQueues.values()) {
-            removeObsoleteTileTasks(tasks);
-        }
-        for (IRoomController room : mapController.getRoomControllers()) {
-            short ownerId = room.getOwnerId();
-            if (taskQueues.containsKey(ownerId)) {
-                addRepairRoomTasks(room, ownerId);
-            }
-        }
-    }
-
-    private void addRepairRoomTasks(IRoomController room, short ownerId) {
-        for (Point p : room.getRoomInstance().getCoordinates()) {
-            if (mapController.isRepairableRoom(p, ownerId)) {
-                Task task = new RepairRoomTask(navigationService, mapController, p, ownerId, levelInfo.getLevelData().getGameLevel().getTicksPerSec());
-                if (!taskQueues.get(ownerId).contains(task)) {
-                    addTask(ownerId, task);
-                }
             }
         }
     }

@@ -16,9 +16,6 @@
  */
 package toniarts.openkeeper.game.controller;
 
-import java.util.Comparator;
-import java.util.List;
-import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 
 /**
@@ -172,31 +169,6 @@ public final class TileWork {
      */
     public static int perTick(int ratePerTick, int efficiencyPercentage) {
         return Math.abs(ratePerTick) * (efficiencyPercentage * 4096 / 100) >> 12;
-    }
-
-    /**
-     * Repair a room. DKII.EXE keeps one health pool for the whole room
-     * (0x4E5300, called by the repair at 0x498120), so the work does not depend
-     * on the size of the room. We keep the health in the tiles: the healing is
-     * shared equally, but what a tile cannot take (it is whole already) goes
-     * to the tiles that still need it.
-     *
-     * @param tiles the tiles of the room
-     * @param healing the healing of the room as a whole, positive
-     * @return {@code true} if the room is whole now
-     */
-    public static boolean healRoom(List<IMapTileController> tiles, int healing) {
-        List<IMapTileController> neediestLast = tiles.stream()
-                .sorted(Comparator.comparingInt(tile -> tile.getMaxHealth() - tile.getHealth()))
-                .toList();
-        int remaining = healing;
-        for (int i = 0; i < neediestLast.size(); i++) {
-            IMapTileController tile = neediestLast.get(i);
-            int given = Math.min(tile.getMaxHealth() - tile.getHealth(), remaining / (neediestLast.size() - i));
-            tile.setHealth(tile.getHealth() + given);
-            remaining -= given;
-        }
-        return tiles.stream().allMatch(IMapTileController::isAtFullHealth);
     }
 
 }
