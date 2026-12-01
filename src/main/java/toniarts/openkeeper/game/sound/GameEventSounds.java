@@ -214,7 +214,7 @@ public final class GameEventSounds {
             }
             case NO_MANA ->
                 add(sounds, subject, ThingSounds.ROOM_NO_MANA, null);
-            case CHICKEN_KILLED, SHOT_DESTROYED ->
+            case CHICKEN_KILLED, TRAP_DESTROYED, SHOT_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case TERRAIN_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
@@ -331,6 +331,10 @@ public final class GameEventSounds {
             case KEEPER_SPELL -> {
                 KeeperSpell keeperSpell = kwdFile.getKeeperSpellById(id);
                 yield keeperSpell != null ? keeperSpell.getSoundCategory() : null;
+            }
+            case TRAP -> {
+                Trap trap = kwdFile.getTrapById(id);
+                yield trap != null ? trap.getSoundCategory() : null;
             }
             default ->
                 null;

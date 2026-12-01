@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.SpeedBlur;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.PortalGem;
@@ -54,6 +55,7 @@ import toniarts.openkeeper.game.sound.FootstepSounds;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.KmfModelMarkers;
@@ -285,6 +287,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(CreatureComponent.class);
         components.add(PortalGem.class);
         components.add(Death.class);
+        components.add(TaskComponent.class);
         return components;
     }
 
@@ -664,6 +667,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
         // Play immediately
         if (!Objects.equals(currentState, targetState) || !visualRequestActive) {
+            // Task and animation changes can arrive in the same client update.
+            super.controlUpdate(0);
             if (!playAnimation(state)) { super.setTargetState(previousTarget); holdFailedVisual(); return; }
             activeRequest = null;
             playStateSounds(state);
@@ -674,7 +679,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         // State exit always releases a loop, including transitions hidden by fog.
         stopActivitySounds();
         if (spatial != null && !AnimationLoader.isHidden(spatial)) {
-            int handle = ThingSounds.playCreature(getDataObject(), state, spatial.getWorldTranslation());
+            // Dummy training shares the melee animation, but has its own voice.
+            TaskComponent task = getEntity().get(TaskComponent.class);
+            Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK
+                    && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
+                    ? Creature.AnimationType.TRAINING : state;
+            int handle = ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
             digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
             nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
             playResearchSound(state);
