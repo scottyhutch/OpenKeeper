@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
+import toniarts.openkeeper.game.component.SpeedBlur;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -46,6 +47,7 @@ import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -110,6 +112,21 @@ class PossessedSystemTest {
 
         assertEquals(1, swings);
         assertFalse(entityData.getComponent(creature, Possessed.class).isAttackPending());
+    }
+
+    @Test
+    void speedBlurOfAPossessedCreatureWearsOff() {
+        EntityId creature = possessed(false, Double.NaN);
+        entityData.setComponent(creature, new SpeedBlur(10));
+        PossessedSystem system = system(() -> { });
+
+        gameTime = 9;
+        system.processTick(0.1f);
+        assertNotNull(entityData.getComponent(creature, SpeedBlur.class));
+
+        gameTime = 10;
+        system.processTick(0.1f);
+        assertNull(entityData.getComponent(creature, SpeedBlur.class));
     }
 
     @Test
