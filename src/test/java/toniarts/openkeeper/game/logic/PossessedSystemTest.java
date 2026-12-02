@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.DestroyRoomsFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -258,5 +259,28 @@ class PossessedSystemTest {
                     return null;
                 });
         return new RoomAttackMessages(entityData, playerService, stub(IGameTimer.class, name -> 0.0), 4);
+    }
+
+    @Test
+    void groupRequestSurvivesTheManaCheck() {
+        Keeper keeper = new Keeper(false, (short) 2);
+        PlayerManaControl manaControl = new PlayerManaControl(keeper,
+                Map.of(MiscType.MAXIMUM_MANA_THRESHOLD, TrapFiringFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000)));
+        keeper.setMana(1000);
+        IPlayerController player = stub(IPlayerController.class, name -> switch (name) {
+            case "getKeeper" -> keeper;
+            case "getManaControl" -> manaControl;
+            default -> null;
+        });
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new Possessed(10, 0, false, 0.5, true), new Owner((short) 2, (short) 2));
+        List<Boolean> groupAtSwing = new ArrayList<>();
+
+        gameTime = 1;
+        system(() -> groupAtSwing.add(entityData.getComponent(creature, Possessed.class).attackGroup), List.of(player), null)
+                .processTick(1f);
+
+        assertEquals(0, releases);
+        assertEquals(List.of(true), groupAtSwing);
     }
 }
