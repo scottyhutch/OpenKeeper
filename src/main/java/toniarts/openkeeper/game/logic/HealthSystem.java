@@ -50,6 +50,7 @@ import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.DungeonHeartOpening;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -498,8 +499,10 @@ public final class HealthSystem extends GameTimeCounter {
         int heroLairHealing = health.health != health.maxHealth ? getHeroLairHealing(entityId) : 0;
         delta += heroLairHealing;
 
-        // Regeneration (with little bit optimization if already at full health)
-        if (health.health != health.maxHealth && heroLairHealing == 0) {
+        // Regeneration (with little bit optimization if already at full health). A heart still opening does not
+        // heal, nor does its count move (DKII.EXE 0x4D9A60)
+        if (health.health != health.maxHealth && heroLairHealing == 0
+                && entityData.getComponent(entityId, DungeonHeartOpening.class) == null) {
             entity = regeneratedEntities.getEntity(entityId);
             if (entity != null) {
                 Regeneration regeneration = entity.get(Regeneration.class);

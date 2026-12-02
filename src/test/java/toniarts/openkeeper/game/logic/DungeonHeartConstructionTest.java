@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.DungeonHeartOpening;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
@@ -225,6 +227,51 @@ class DungeonHeartConstructionTest {
         entityData.removeEntity(plug);
         construction.processTick(5);
         assertTrue(openingEvents.isEmpty());
+    }
+
+    @Test
+    void heartDoesNotHealUntilNineSecondsAfterTheStart() {
+        EntityId heart = createHeart();
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID,
+                TICKS_PER_SECOND, gameEventService);
+        assertNotNull(entityData.getComponent(heart, DungeonHeartOpening.class));
+
+        runFor(construction, 8.9f);
+        assertNotNull(entityData.getComponent(heart, DungeonHeartOpening.class));
+
+        runFor(construction, 0.2f);
+        assertNull(entityData.getComponent(heart, DungeonHeartOpening.class));
+    }
+
+    @Test
+    void nineSecondsAreCountedFromTheEndOfTheDelay() {
+        EntityId heart = createHeart();
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 2, PLUG_EFFECT_ID,
+                TICKS_PER_SECOND, gameEventService);
+
+        runFor(construction, 10.9f);
+        assertNotNull(entityData.getComponent(heart, DungeonHeartOpening.class));
+
+        runFor(construction, 0.2f);
+        assertNull(entityData.getComponent(heart, DungeonHeartOpening.class));
+    }
+
+    @Test
+    void heartIsReleasedEvenIfATickSkipsPastTheWholeConstruction() {
+        EntityId heart = createHeart();
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID,
+                TICKS_PER_SECOND, gameEventService);
+
+        construction.processTick(12f);
+
+        assertNull(entityData.getComponent(heart, DungeonHeartOpening.class));
+    }
+
+    private EntityId createHeart() {
+        EntityId heart = entityData.createEntity();
+        entityData.setComponents(heart, new ObjectComponent(FiveByFiveRotatedController.OBJECT_HEART_ID, null),
+                new Owner(PLAYER_ID, PLAYER_ID), new Health(500, 1000));
+        return heart;
     }
 
     private int countEffects(int effectId) {

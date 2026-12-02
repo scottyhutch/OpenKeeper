@@ -27,6 +27,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Damage;
+import toniarts.openkeeper.game.component.DungeonHeartOpening;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Regeneration;
@@ -71,6 +72,27 @@ class OwnLandRegenerationTest {
 
         // The first second only starts the count, then 67 every second
         assertEquals(300 - 40 * 5 + 9 * 67, healthAfterTenSecondsOfHits(entityData, heart));
+    }
+
+    /**
+     * A Dungeon Heart in its opening sequence does not heal (DKII.EXE 0x4D9A60)
+     */
+    @Test
+    void heartDoesNotHealWhileItIsOpening() {
+        EntityData entityData = new DefaultEntityData();
+        EntityId opening = entityData.createEntity();
+        entityData.setComponents(opening, new Health(100, 1000), new Regeneration(67, null), new Owner(OWNER, OWNER),
+                new DungeonHeartOpening());
+        EntityId open = entityData.createEntity();
+        entityData.setComponents(open, new Health(100, 1000), new Regeneration(67, null), new Owner(OWNER, OWNER));
+        HealthSystem healthSystem = healthSystem(entityData);
+
+        for (int tick = 0; tick < 40; tick++) {
+            healthSystem.processTick(0.25f);
+        }
+
+        assertEquals(100, entityData.getComponent(opening, Health.class).health);
+        assertEquals(100 + 9 * 67, entityData.getComponent(open, Health.class).health);
     }
 
     private static int healthAfterTenSecondsOfHits(EntityData entityData, EntityId entity) {

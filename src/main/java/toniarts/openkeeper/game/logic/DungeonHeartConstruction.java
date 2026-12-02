@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import toniarts.openkeeper.game.component.DungeonHeartOpening;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
@@ -54,6 +55,12 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
     private static final double PLUG_PIECES_FALL_TIME = 9;
 
     /**
+     * Seconds from the start of the construction until the heart may heal
+     * (DKII.EXE's dungeon heart tick 0x4D9A60)
+     */
+    private static final double HEALING_START_TIME = 9;
+
+    /**
      * Seconds from the start of the construction to the end of it, when the
      * steps and the arches show up
      */
@@ -82,6 +89,7 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
     private final Map<EntityId, Set<EntityId>> dungeonHeartStairs;
     private final Map<EntityId, Set<EntityId>> dungeonHeartArches;
     private final Map<EntityId, Vector3f> dungeonHeartPositions;
+    private final Set<EntityId> openingHearts;
     private final float delay;
     private final int plugEffectId;
     private final double tickTime;
@@ -119,6 +127,14 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
             Vector3f position = new Vector3f(entityData.getComponent(entityId, Position.class).position);
             position.y = WorldUtils.FLOOR_HEIGHT;
             dungeonHeartPositions.put(entityId, position);
+        }
+
+        // The hearts do not heal until the opening is over
+        openingHearts = entityData.findEntities(
+                new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
+                ObjectComponent.class, Owner.class);
+        for (EntityId heart : openingHearts) {
+            entityData.setComponent(heart, new DungeonHeartOpening());
         }
 
         // We remove these from sight before the start
@@ -202,6 +218,13 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
                 gameEventService.emitEffect(plugEffectId, dungeonHeartPositions.get(entityId), 0);
             }
             plugsRemoved = true;
+        }
+
+        if (!openingHearts.isEmpty() && constructionTimeElapsed > HEALING_START_TIME) {
+            for (EntityId heart : openingHearts) {
+                entityData.removeComponent(heart, DungeonHeartOpening.class);
+            }
+            openingHearts.clear();
         }
 
         if (!archesFadingIn && constructionTimeElapsed >= ARCHES_FADE_IN_TIME) {
