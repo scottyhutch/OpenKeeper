@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectTyp
 import toniarts.openkeeper.game.controller.room.CasinoController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
 import toniarts.openkeeper.game.task.TaskManager;
@@ -69,6 +70,7 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
      * How often the keeper pays or gets the casino's share, in seconds
      */
     public static final int CASINO_SHARE_INTERVAL_SECONDS = 4;
+    private static final int GAMBLING_SOUND_INTERVAL_SECONDS = 8;
 
     private final IEntityPositionLookup entityPositionLookup;
     private final EntityData entityData;
@@ -217,7 +219,7 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
         // The Casino takes its share on its own clock, every four seconds (0x4D6270, 0x456980)
         while ((sharesTaken + 1) * CASINO_SHARE_INTERVAL_SECONDS <= executionDuration && canCoverStake(creature) && !isBigWinner(creature)) {
             sharesTaken++;
-            takeShare(payOut.get() == PayOut.SMILES);
+            takeShare(creature, payOut.get() == PayOut.SMILES);
         }
     }
 
@@ -254,6 +256,11 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
             creature.substractGold(Math.min(creature.getGold(), Math.abs(moneyGoldPerSecond)));
         }
 
+        // DK II requests the gambling cue at the eight-second mark and on a wheel spin (0x456AE9, 0x456B37)
+        if (secondsGambled % GAMBLING_SOUND_INTERVAL_SECONDS == 0) {
+            creature.fireEvent(GameEventType.CREATURE_GAMBLED, creature.getCreatureCoordinates());
+        }
+
         // The jackpot
         int chance = (smiles ? smilesJackpotChance : moneyJackpotChance);
         if (chance > 0 && random.nextInt(chance) == JACKPOT_NUMBER) {
@@ -261,7 +268,7 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
         }
     }
 
-    private void takeShare(boolean smiles) {
+    private void takeShare(ICreatureController creature, boolean smiles) {
         if (smiles) {
             gameWorldController.substractGold(CASINO_SHARE_INTERVAL_SECONDS * smilesGoldPerSecond, playerId);
         } else {
@@ -272,10 +279,12 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
 
         // At a roulette table the gambler spins one of its wheels, as in the original (0x456980). The SpinSystem
         // stops it
-        spinRouletteWheel();
+        if (spinRouletteWheel()) {
+            creature.fireEvent(GameEventType.CREATURE_GAMBLED, creature.getCreatureCoordinates());
+        }
     }
 
-    private void spinRouletteWheel() {
+    private boolean spinRouletteWheel() {
         List<IObjectController> wheels = new ArrayList<>(2);
         for (IObjectController object : entityPositionLookup.getEntityTypesInLocation(getTaskLocation(), IObjectController.class)) {
             ObjectComponent objectComponent = entityData.getComponent(object.getEntityId(), ObjectComponent.class);
@@ -283,9 +292,11 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
                 wheels.add(object);
             }
         }
-        if (!wheels.isEmpty()) {
-            wheels.get(random.nextInt(wheels.size())).spin();
+        if (wheels.isEmpty()) {
+            return false;
         }
+        wheels.get(random.nextInt(wheels.size())).spin();
+        return true;
     }
 
     /**
