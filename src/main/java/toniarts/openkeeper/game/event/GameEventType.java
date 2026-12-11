@@ -257,5 +257,8 @@ public enum GameEventType {
     CREATURE_REPAIR_WALL,
 
     /** A creature started moving away from a threat. */
-    CREATURE_FLED
+    CREATURE_FLED,
+
+    /** A creature landed stunned after being dropped from the hand. */
+    CREATURE_STUNNED_BY_DROP
 }

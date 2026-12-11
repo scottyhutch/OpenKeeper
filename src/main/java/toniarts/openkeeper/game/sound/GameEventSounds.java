@@ -109,6 +109,8 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_TELEPORT_IN, event.position);
             case CREATURE_FLED ->
                 add(sounds, subject, GlobalType.CREATURE_FLEE.getId(), event.position);
+            case CREATURE_STUNNED_BY_DROP ->
+                add(sounds, subject, GlobalType.CREATURE_STUNNED_DROPPED.getId(), event.position);
             case POSSESSED_DIG_BLOCKED ->
                 add(sounds, subject, ThingSounds.CREATURE_DIG_BLOCKED, event.position);
             case GRAVEYARD_VAMPIRE_RISEN ->
