@@ -101,6 +101,9 @@ public final class Settings {
          * creature trails are drawn only over 3
          */
         MACHINE_SPEC_LEVEL(Integer.class, 10, SettingCategory.GRAPHICS),
+        SSAO_BIAS(Float.class, 0.1f, SettingCategory.GRAPHICS),
+        // Effects that are in Dungeon Keeper II's data but the original never shows
+        UNFINISHED_EXTRAS(Boolean.class, false, SettingCategory.GRAPHICS),
         // Lighting
         AMBIENT_LIGHT(Float.class, 0f, SettingCategory.GRAPHICS),
         CHEAP_LIGHTING(Boolean.class, false, SettingCategory.GRAPHICS),

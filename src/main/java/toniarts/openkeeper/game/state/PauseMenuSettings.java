@@ -104,6 +104,7 @@ final class PauseMenuSettings {
         addCheckBox(left, "Gamma correction", "gammaCorrection");
         addDropDown(left, "Shadow quality", "shadowQuality", "100px");
         addCheckBox(left, " Enhanced liquids (EMBM)", "embm");
+        addCheckBox(left, " DK II unfinished extras", "unfinishedExtras");
 
         addDropDown(right, "Bit depth", "bitDepth", "100px");
         addDropDown(right, "Refresh rate", "refreshRate", "100px");
@@ -203,6 +204,8 @@ final class PauseMenuSettings {
         smoothingMethod.selectItemByIndex(String.valueOf(Main.getUserSettings().getSetting(Settings.Setting.MESH_SMOOTHING_METHOD))
                 .trim().toUpperCase(Locale.ROOT).startsWith("PHONG") ? 1 : 0);
         enableMeshSmoothingControls(backend);
+        find("unfinishedExtras", CheckBox.class).setChecked(
+                Main.getUserSettings().getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
     }
 
     /**
@@ -237,6 +240,8 @@ final class PauseMenuSettings {
         settings.setSetting(Settings.Setting.MESH_SMOOTHING_LEVEL, find("meshSmoothingLevel", DropDown.class).getSelection());
         settings.setSetting(Settings.Setting.MESH_SMOOTHING_METHOD,
                 find("meshSmoothingMethod", DropDown.class).getSelectedIndex() == 1 ? "PHONG" : "PN");
+        settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS,
+                find("unfinishedExtras", CheckBox.class).isChecked());
 
         save();
         app.configureAnimationBackend();

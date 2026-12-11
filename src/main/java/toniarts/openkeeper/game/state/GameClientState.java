@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
+import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.ClientEvents;
 import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.event.GameEvent;
@@ -563,6 +564,7 @@ public final class GameClientState extends AbstractPauseAwareState {
             stateManager.attach(playerState);
             textParser = new TextParserService(mapInformation, playerMapViewState.getRoomsInformation());
             playerModelViewState = new PlayerEntityViewState(kwdFile, app.getWorldAssetManager(), gameClientService.getEntityData(), playerId, textParser, app.getRootNode(), mapInformation.getMapData(), fogOfWarInformation);
+            playerModelViewState.setUnfinishedExtras(Main.getUserSettings().getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
             stateManager.attach(playerModelViewState);
             guardPostCounter = new GuardPostCounter(gameClientService.getEntityData(), playerId,
                     trapId -> kwdFile.getTrapById(trapId).getFlags().contains(Trap.TrapFlag.GUARD_POST));
