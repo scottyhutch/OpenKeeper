@@ -704,7 +704,8 @@ class PossessedAttackTest {
         return new CreatureController(entity, entityData, new Creature(), null, null, gameTimer, gameSettings, creaturesController,
                 positionLookup, mapController, levelInfo, null, null, stub(GameEventService.class, (name, args) -> {
                     if (name.equals("emitEffect")) {
-                        triggeredEffects.put((Integer) args[0], (Vector3f) args[1]);
+                        // At a point of a model the target position comes fourth (#1562)
+                        triggeredEffects.put((Integer) args[0], (Vector3f) args[args.length == 5 ? 3 : 1]);
                     } else if (name.equals("emit")) {
                         emittedEvents.add((GameEventType) args[0]);
                     }

@@ -102,6 +102,7 @@ class CollectPayTest {
         assertEquals(300, pay().unpaid);
         assertEquals(0, pay().attempts);
         assertEquals(List.of(true), collectionNotifications, "Partial payment also produces feedback");
+        assertEquals(List.of(200), receipts);
     }
 
     @Test
@@ -122,7 +123,6 @@ class CollectPayTest {
         entityData.removeComponent(goblin, CreaturePay.class);
         task().executeTask(creature(), 0);
         assertEquals(2, collectionNotifications.size());
-        assertEquals(List.of(200), receipts);
     }
 
     @Test

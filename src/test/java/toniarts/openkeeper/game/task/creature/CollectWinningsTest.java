@@ -105,6 +105,8 @@ class CollectWinningsTest {
         assertEquals(100, bigWinner.timeLeft);
         assertEquals(1, bigWinner.slapCount);
         assertEquals(List.of(373), speeches);
+        assertEquals(List.of(false), collectionNotifications, "Partial winnings also produce feedback");
+        assertEquals(List.of(300), receipts);
     }
 
     @Test
@@ -112,7 +114,6 @@ class CollectWinningsTest {
         collectWinnings.executeTask(creature, 0);
 
         assertEquals(List.of(), speeches);
-        assertEquals(List.of(false), collectionNotifications, "Partial winnings also produce feedback");
     }
 
     @Test
@@ -127,7 +128,6 @@ class CollectWinningsTest {
         assertEquals(0, keeperGold);
         assertEquals(2000, gold());
         assertEquals(List.of(false), collectionNotifications);
-        assertEquals(List.of(300), receipts);
     }
 
     @Test

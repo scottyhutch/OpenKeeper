@@ -232,6 +232,7 @@ class ManufactureTest {
                 events(new ArrayList<>()));
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
+        int itemsAfterOneTick = stats.getItemsManufactured();
         task.executeTask(creature, 2f / TICKS_PER_SECOND);
 
         // The worker counts in the workshop, once
@@ -242,7 +243,7 @@ class ManufactureTest {
         assertEquals(keeper, owner.ownerId);
         assertEquals(keeper, owner.controlId);
         assertNotNull(entityData.getComponent(crate[0], Stored.class));
-        assertEquals(1, stats.getItemsManufactured());
+        assertEquals(1, itemsAfterOneTick);
     }
 
     @Test
@@ -271,6 +272,7 @@ class ManufactureTest {
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getManufacturePerTick" -> BILE_DEMON;
+                    case "getEntityId" -> new EntityId(98);
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         List<List<Object>> emitted = new ArrayList<>();

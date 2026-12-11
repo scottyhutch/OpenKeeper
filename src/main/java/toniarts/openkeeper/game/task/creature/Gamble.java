@@ -89,6 +89,7 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
     private final int maxGoldPile;
     private final float gambleInterval;
     private int secondsGambled = 0;
+    private int gamblingCues = 0;
     private int sharesTaken = 0;
     private Vector2f workPosition;
 
@@ -216,6 +217,12 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
             gamble(creature, payOut.get());
         }
 
+        // DK II requests the gambling cue every eight seconds of gambling, and on a wheel spin (0x456AE9, 0x456B37)
+        while ((gamblingCues + 1) * GAMBLING_SOUND_INTERVAL_SECONDS <= executionDuration && canCoverStake(creature) && !isBigWinner(creature)) {
+            gamblingCues++;
+            creature.fireEvent(GameEventType.CREATURE_GAMBLED, creature.getCreatureCoordinates());
+        }
+
         // The Casino takes its share on its own clock, every four seconds (0x4D6270, 0x456980)
         while ((sharesTaken + 1) * CASINO_SHARE_INTERVAL_SECONDS <= executionDuration && canCoverStake(creature) && !isBigWinner(creature)) {
             sharesTaken++;
@@ -256,11 +263,6 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
             creature.substractGold(Math.min(creature.getGold(), Math.abs(moneyGoldPerSecond)));
         }
 
-        // DK II requests the gambling cue at the eight-second mark and on a wheel spin (0x456AE9, 0x456B37)
-        if (secondsGambled % GAMBLING_SOUND_INTERVAL_SECONDS == 0) {
-            creature.fireEvent(GameEventType.CREATURE_GAMBLED, creature.getCreatureCoordinates());
-        }
-
         // The jackpot
         int chance = (smiles ? smilesJackpotChance : moneyJackpotChance);
         if (chance > 0 && random.nextInt(chance) == JACKPOT_NUMBER) {
@@ -279,7 +281,8 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
 
         // At a roulette table the gambler spins one of its wheels, as in the original (0x456980). The SpinSystem
         // stops it
-        if (spinRouletteWheel()) {
+        // On the eight-second mark the timer's cue is the one
+        if (spinRouletteWheel() && (sharesTaken * CASINO_SHARE_INTERVAL_SECONDS) % GAMBLING_SOUND_INTERVAL_SECONDS != 0) {
             creature.fireEvent(GameEventType.CREATURE_GAMBLED, creature.getCreatureCoordinates());
         }
     }

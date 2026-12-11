@@ -435,7 +435,7 @@ class CreatureControllerTest {
             assertEquals(0, f.data.getComponent(f.entity, CreatureAi.class).stateStartTime);
             f.landing.processTick(.25f);
             assertNull(f.data.getComponent(f.entity, CreatureFall.class));
-            assertEquals(List.of(GameEventType.CREATURE_LAND), f.events);
+            assertEquals(List.of(GameEventType.CREATURE_LAND, GameEventType.CREATURE_STUNNED_BY_DROP), f.events);
             assertEquals(50.5, f.data.getComponent(f.entity, CreatureAi.class).stateStartTime);
             f.tick();
             assertEquals(CreatureState.GETTING_UP, f.state());

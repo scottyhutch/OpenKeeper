@@ -777,7 +777,8 @@ class CreatureSupportSpellTest {
                 soundEvents.add(new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
                         (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]));
             } else if (name.equals("sendEffect")) {
-                effects.add(args);
+                // Effect, position and yaw; the model point arguments (#1562) are not looked at here
+                effects.add(args.length == 5 ? new Object[]{args[0], args[3], args[4]} : args);
             }
             return null;
         });

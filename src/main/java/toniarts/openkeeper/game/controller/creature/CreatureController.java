@@ -2948,7 +2948,7 @@ public final class CreatureController extends EntityController implements ICreat
             setDamage(attackTarget, damage);
         }
         gameEventService.emitAt(GameEventType.MELEE_HIT, ThingFlag.CREATURE, creature.getCreatureId(), attackTarget, getPosition());
-        showMeleeHit(attackTarget);
+        showMeleeHit(attackTarget, entityData.getComponent(entityId, CreatureMeleeAttack.class).getAttackType());
     }
 
     /**
@@ -2959,9 +2959,9 @@ public final class CreatureController extends EntityController implements ICreat
      * its data but never starts it.
      *
      * @param attackTarget the target we hit
+     * @param attackType our melee attack type, of the swing
      */
-    private void showMeleeHit(EntityId attackTarget) {
-        Creature.AttackType attackType = creature.getMeleeAttackType();
+    private void showMeleeHit(EntityId attackTarget, Creature.AttackType attackType) {
         boolean blade = attackType == Creature.AttackType.MELEE_BLADE || attackType == Creature.AttackType.MELEE_SCYTHE;
         Vector3f targetPosition = getPosition(entityData, attackTarget);
         if (targetPosition == null || !blade && attackType != Creature.AttackType.MELEE_BLUNT
@@ -2975,7 +2975,7 @@ public final class CreatureController extends EntityController implements ICreat
         if (blade && (material == Material.METAL1 || material == Material.METAL2)) {
             gameEventService.emitEffect(SPARK_SHOWER_EFFECT_ID, entityId, STRIKE_POINT, targetPosition, yaw);
         }
-        if (creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+        if (creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
                 && entityData.getComponent(attackTarget, CreatureComponent.class) != null) {
             gameEventService.emitEffect(BLOOD_DRIP_EFFECT_ID, entityId, ControlPointType.SCYTHE_TIP.getFirstId(),
                     targetPosition, yaw);

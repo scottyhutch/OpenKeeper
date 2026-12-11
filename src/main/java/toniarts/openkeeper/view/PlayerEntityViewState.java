@@ -609,6 +609,8 @@ public class PlayerEntityViewState extends AbstractAppState {
         motionTracks.clear();
         if (!isInitialized()) {
             haulingSounds.cleanup();
+            tortureWheelSounds.cleanup();
+            corpseFliesSounds.cleanup();
             burningSounds.cleanup();
             shotSounds.cleanup();
             super.cleanup();
