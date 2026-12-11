@@ -254,5 +254,8 @@ public enum GameEventType {
     GOLD_COLLECTED,
 
     /** A worker started repairing a damaged wall. */
-    CREATURE_REPAIR_WALL
+    CREATURE_REPAIR_WALL,
+
+    /** A creature started moving away from a threat. */
+    CREATURE_FLED
 }

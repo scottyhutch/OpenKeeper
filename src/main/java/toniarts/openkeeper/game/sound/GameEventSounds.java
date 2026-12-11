@@ -71,10 +71,11 @@ public final class GameEventSounds {
     /**
      * The event is not restarted while the previous one of the same entity and type still plays
      */
-    public static boolean isExclusive(GameEventType type) {
-        return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL
-                || type == GameEventType.POSSESSED_DIG_BLOCKED;
-    }
+        public static boolean isExclusive(GameEventType type) {
+            return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL
+                    || type == GameEventType.POSSESSED_DIG_BLOCKED
+                    || type == GameEventType.CREATURE_FLED;
+        }
 
     /**
      * @return the sounds the event makes, in the order they are played, empty if it makes none
@@ -106,6 +107,8 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_TELEPORT_OUT, event.position);
             case CREATURE_TELEPORT_IN ->
                 add(sounds, subject, ThingSounds.CREATURE_TELEPORT_IN, event.position);
+            case CREATURE_FLED ->
+                add(sounds, subject, GlobalType.CREATURE_FLEE.getId(), event.position);
             case POSSESSED_DIG_BLOCKED ->
                 add(sounds, subject, ThingSounds.CREATURE_DIG_BLOCKED, event.position);
             case GRAVEYARD_VAMPIRE_RISEN ->
