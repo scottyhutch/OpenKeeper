@@ -92,6 +92,7 @@ import toniarts.openkeeper.game.logic.VerminSystem;
 import toniarts.openkeeper.game.logic.WallDeteriorationSystem;
 import toniarts.openkeeper.game.logic.WoodenBridgeDecaySystem;
 import toniarts.openkeeper.game.logic.WorkshopSparkSystem;
+import toniarts.openkeeper.game.logic.WorkshopSteamSystem;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.task.ITaskManager;
@@ -312,6 +313,8 @@ public final class GameLoopManager implements IGameLoopManager {
                 new ShotSystem(entityData, level, gameEventService, gameWorldController.getShotsController(), positionSystem,
                         gameWorldController.getMapController(), playerControllers, gameController.getGameTimer()),
                 new OnFireSystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(), gameEventService),
+                new WorkshopSteamSystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
+                        gameController.getGameTimer(), gameEventService),
                 new WorkshopSparkSystem(entityData, levelInfo.getLevelData(), gameEventService),
                 (IGameLogicUpdatable) taskManager);
 
