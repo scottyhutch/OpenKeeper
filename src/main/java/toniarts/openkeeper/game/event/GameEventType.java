@@ -242,5 +242,11 @@ public enum GameEventType {
     LAVA_SPILL,
 
     /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
-    PORTAL_UNIQUE_ARRIVED
+    PORTAL_UNIQUE_ARRIVED,
+
+    /** A creature withdrew a positive amount of its wages from a gold room. */
+    CREATURE_COLLECTED_PAY,
+
+    /** A creature withdrew a positive amount of its Casino winnings. */
+    CREATURE_COLLECTED_WINNINGS
 }

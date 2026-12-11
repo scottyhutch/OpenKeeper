@@ -54,6 +54,7 @@ class CollectWinningsTest {
     private EntityId creatureId;
     private ICreatureController creature;
     private CollectWinnings collectWinnings;
+    private final List<Boolean> collectionNotifications = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -74,6 +75,9 @@ class CollectWinningsTest {
         assertEquals(4000, keeperGold);
         assertNull(entityData.getComponent(creatureId, CasinoBigWinner.class));
         assertFalse(collectWinnings.isValid(creature));
+        assertEquals(List.of(false), collectionNotifications);
+        collectWinnings.executeTask(creature, 0);
+        assertEquals(List.of(false), collectionNotifications, "Repeated execution must not replay the reaction");
     }
 
     @Test
@@ -104,6 +108,21 @@ class CollectWinningsTest {
         collectWinnings.executeTask(creature, 0);
 
         assertEquals(List.of(), speeches);
+        assertEquals(List.of(false), collectionNotifications, "Partial winnings also produce feedback");
+    }
+
+    @Test
+    void zeroPaymentStaysSilentButAFullPurseDoesNotSuppressSuccessfulWithdrawal() {
+        keeperGold = 0;
+        collectWinnings.executeTask(creature, 0);
+        assertTrue(collectionNotifications.isEmpty());
+        keeperGold = 1000;
+        entityData.setComponent(creatureId, new Gold(2000, 2000));
+        new CollectWinnings(null, null, new Point(2, 2), KEEPER, room(), entityData, gameWorldController())
+                .executeTask(creature, 0);
+        assertEquals(0, keeperGold);
+        assertEquals(2000, gold());
+        assertEquals(List.of(false), collectionNotifications);
     }
 
     @Test
@@ -141,6 +160,11 @@ class CollectWinningsTest {
         return (IGameWorldController) Proxy.newProxyInstance(IGameWorldController.class.getClassLoader(), new Class<?>[]{IGameWorldController.class}, (proxy, method, args) -> {
             if ("getRoomAttackMessages".equals(method.getName())) {
                 return messages;
+            }
+            if ("onCreatureGoldCollected".equals(method.getName())) {
+                assertEquals(creatureId, args[0]);
+                collectionNotifications.add((Boolean) args[1]);
+                return null;
             }
             if ("substractGold".equals(method.getName())) {
                 int amount = (int) args[0];
