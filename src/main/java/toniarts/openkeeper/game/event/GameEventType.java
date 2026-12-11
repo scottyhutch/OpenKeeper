@@ -269,5 +269,10 @@ public enum GameEventType {
     HORNY_READY,
 
     /** A creature manufactures at an anvil; the subject and entity are the anvil. */
-    WORKSHOP_FORGE
+    WORKSHOP_FORGE,
+
+    /** The keeper opened Prison intake using its bar; the subject is the room, at the bar's tile. */
+    PRISON_INTAKE_OPENED,
+    /** The keeper closed Prison intake using its bar; the subject is the room, at the bar's tile. */
+    PRISON_INTAKE_CLOSED
 }

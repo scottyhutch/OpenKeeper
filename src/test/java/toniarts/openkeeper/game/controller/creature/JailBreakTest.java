@@ -337,7 +337,7 @@ class JailBreakTest {
             }
         }
         PrisonController room = new PrisonController(entityData.createEntity(), entityData, null, roomInstance,
-                objectsController, () -> 0);
+                objectsController, () -> 0, null);
         room.construct();
         return room;
     }
