@@ -213,7 +213,7 @@ class PossessedSystemTest {
     @Test
     void keeperIsToldWhenThePossessionEndsForWantOfMana() {
         EntityId creature = entityData.createEntity();
-        entityData.setComponents(creature, new Possessed(10, 0), new Owner((short) 2, (short) 2));
+        entityData.setComponents(creature, new Possessed(10, 0), new Owner((short) 3, (short) 3));
 
         gameTime = 1;
         system(() -> { }, List.of(keeper(9)), messages()).processTick(1f);
@@ -226,7 +226,7 @@ class PossessedSystemTest {
     @Test
     void keeperWithTheManaIsNotTold() {
         EntityId creature = entityData.createEntity();
-        entityData.setComponents(creature, new Possessed(10, 0), new Owner((short) 2, (short) 2));
+        entityData.setComponents(creature, new Possessed(10, 0), new Owner((short) 3, (short) 3));
 
         system(() -> { }, List.of(keeper(10)), messages()).processTick(1f);
 
@@ -235,7 +235,7 @@ class PossessedSystemTest {
     }
 
     private IPlayerController keeper(int mana) {
-        Keeper keeper = new Keeper(false, (short) 2);
+        Keeper keeper = new Keeper(false, (short) 3);
         Map<MiscType, MiscVariable> settings = new EnumMap<>(MiscType.class);
         settings.put(MiscType.MAXIMUM_MANA_THRESHOLD, DestroyRoomsFixtures.destroyRoomsVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000));
         settings.put(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, DestroyRoomsFixtures.destroyRoomsVariable(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 1000));
@@ -252,7 +252,7 @@ class PossessedSystemTest {
         PlayerService playerService = (PlayerService) Proxy.newProxyInstance(PlayerService.class.getClassLoader(),
                 new Class<?>[] {PlayerService.class}, (proxy, method, args) -> {
                     if ("showMentorMessage".equals(method.getName())) {
-                        assertEquals((short) 2, args[3]);
+                        assertEquals((short) 3, args[3]);
                         speech.add((Integer) args[0]);
                     }
                     return null;

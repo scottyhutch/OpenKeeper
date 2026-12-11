@@ -98,6 +98,14 @@ class TaskManagerJobRoomMessageTest {
     }
 
     @Test
+    void aCreatureLookingAtTheJobsItLikesAlsoTells() {
+        buildable = List.of(library);
+
+        assertFalse(createTaskManager().isTaskAvailable(creature, Creature.JobType.RESEARCH));
+        assertEquals(List.of(1506), speeches);
+    }
+
+    @Test
     void aKeeperThatCanNotBuildTheRoomIsNotTold() {
         assertFalse(createTaskManager().assignTask(creature, Creature.JobType.PRAY));
         assertEquals(List.of(), speeches);
@@ -138,6 +146,16 @@ class TaskManagerJobRoomMessageTest {
         libraries.add(jobRoom(casino, true));
         assertFalse(createTaskManager().assignTask(creature, Creature.JobType.DRINK));
         assertEquals(List.of(1508, 205), speeches);
+    }
+
+    @Test
+    void aCreatureWithoutTheStakeDoesNotAskForACasino() {
+        buildable = List.of(casino);
+        settings = Map.of(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND,
+                CreatureSleepFixtures.variable(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, -100));
+
+        assertFalse(createTaskManager().assignTask(creature, Creature.JobType.DRINK));
+        assertEquals(List.of(), speeches);
     }
 
     @Test
