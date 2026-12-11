@@ -197,7 +197,7 @@ class PrisonControllerTest {
         PrisonController prison = buildPrison(entityData, 3);
 
         // A loaded game builds the controller on the saved furniture, without placing it
-        PrisonController loaded = new PrisonController(prison.getEntityId(), entityData, null, prison.getRoomInstance(), null, null);
+        PrisonController loaded = new PrisonController(prison.getEntityId(), entityData, null, prison.getRoomInstance(), null, null, null);
         loaded.construct(prison.getFloorFurniture(), prison.getWallFurniture(), Collections.emptyList());
 
         assertTrue(loaded.isTileAccessible(new Point(2, 1), new Point(2, 2)));
