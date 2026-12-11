@@ -67,6 +67,7 @@ import toniarts.openkeeper.cinematics.CameraSweepData;
 import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
+import toniarts.openkeeper.tools.convert.KmfModelMarkers;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -1081,7 +1082,8 @@ public final class AssetUtils {
     }
 
     /**
-     * Reset translation of spatial and all children
+     * Reset translation of spatial and all children. The KMF control point
+     * markers keep theirs, they mark a spot on the model
      *
      * @param spatial the spatial to reset
      */
@@ -1098,7 +1100,9 @@ public final class AssetUtils {
         spatial.breadthFirstTraversal(new SceneGraphVisitor() {
             @Override
             public void visit(Spatial spatial) {
-                spatial.setLocalTranslation(0, 0, 0);
+                if (spatial.getUserData(KmfModelMarkers.MARKER_ID) == null) {
+                    spatial.setLocalTranslation(0, 0, 0);
+                }
             }
         });
     }
