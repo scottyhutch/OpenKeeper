@@ -109,9 +109,9 @@ public final class PortalGemEffectFixtures {
         };
     }
 
-    public static Creature creature() {
+    public static Creature creature(Creature.CreatureFlag... flags) {
         Creature creature = new Creature();
-        creature.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
+        creature.setFlags(flags.length == 0 ? EnumSet.noneOf(Creature.CreatureFlag.class) : EnumSet.copyOf(java.util.List.of(flags)));
         return creature;
     }
 }

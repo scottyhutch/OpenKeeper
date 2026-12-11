@@ -57,6 +57,8 @@ public abstract class SelectionHandler {
     private final Vector2f pointedPosition = new Vector2f(Vector2f.ZERO);
     private final Vector3f rayNear = new Vector3f();
     private final Vector3f rayDirection = new Vector3f();
+    private static final float OUTLINE_STEP = 0.25f; // Same as the spacing of the terrain deformation
+    private static final float FLOOR_CLEARANCE = 0.04f; // How far over the bent floor the lines stay
     private final Predicate<Point> blocks = this::isBlock;
 
     public SelectionHandler(Main app) {
@@ -79,8 +81,7 @@ public abstract class SelectionHandler {
         // The terrain changed shape under the outline
         TerrainDeformer deformer = getDeformer();
         int version = deformer != null ? deformer.getVersion() : 0;
-        if (deformer != this.deformer || version != deformerVersion) {
-            this.deformer = deformer;
+        if (version != deformerVersion) {
             deformerVersion = version;
             updateSelectionBox();
         }

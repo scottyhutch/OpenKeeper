@@ -73,7 +73,7 @@ class GameClientLoadingLifetimeTest {
             listener.get().onGamePaused();
             listener.get().onManaChange((short) 3, 100, 0, 0);
             listener.get().onTilesChange(List.of());
-            listener.get().onEffect(1, new Vector3f(), 0);
+            listener.get().onEffect(1, null, 0, new Vector3f(), 0);
             listener.get().setPossession(null);
             drain(app);
             client.cleanup();

@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.view.selection;
 
-import com.jme3.math.Vector3f;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.VertexBuffer.Type;
 import com.jme3.util.BufferUtils;
@@ -24,16 +23,16 @@ import com.jme3.math.Vector3f;
 import java.nio.FloatBuffer;
 import java.util.List;
 import toniarts.openkeeper.utils.WorldUtils;
-import toniarts.openkeeper.view.map.TerrainDeformer;
 
-/** The top rim and four uprights, drawn as solid beams that follow the terrain. */
+/**
+ * The top rim and four uprights, drawn as narrow solid beams. Unlike
+ * wide GL lines, triangles retain their width in OpenGL core profiles.
+ */
 final class SelectionOutline extends Mesh {
 
-    // Visually fitted against DK II at matching projected tile size.
+    // Visually fitted against DK II at matching tile size. Keep the thickness in
+    // world units so it follows camera zoom and viewport resolution with the box.
     private static final float HALF_THICKNESS = WorldUtils.TILE_WIDTH / 64f;
-    private static final float OUTLINE_STEP = 0.25f;
-    private static final float FLOOR_CLEARANCE = 0.04f;
-    private static final float TILE_EDGE_MARGIN = 0.01f;
     private static final int[] BOX_INDICES = {
         0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6,
         0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3,
@@ -50,13 +49,10 @@ final class SelectionOutline extends Mesh {
                 indices[edge * BOX_INDICES.length + i] = (short) (edge * 8 + BOX_INDICES[i]);
             }
         }
-
-        positions.flip();
-        indices.flip();
-        setBuffer(Type.Position, 3, positions);
         setBuffer(Type.Index, 3, indices);
-        updateBound();
-        updateCounts();
+        setBuffer(Type.Position, 3, positions);
+        setDynamic();
+        updatePositions(xExtent, yExtent, zExtent);
     }
 
     /**
@@ -123,11 +119,10 @@ final class SelectionOutline extends Mesh {
                         }
                     }
                 }
-                positions.put(point.x).put(point.y).put(point.z);
-            }
-            for (int index : BOX_INDICES) {
-                indices.put(firstVertex + index);
             }
         }
+        positions.flip();
+        getBuffer(Type.Position).updateData(positions);
+        updateBound();
     }
 }
