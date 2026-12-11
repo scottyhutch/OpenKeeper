@@ -251,5 +251,8 @@ public enum GameEventType {
     CREATURE_COLLECTED_WINNINGS,
 
     /** A positive gold receipt, only for its keeper; subjectId is the amount and position is the creature's tile. */
-    GOLD_COLLECTED
+    GOLD_COLLECTED,
+
+    /** A worker started repairing a damaged wall. */
+    CREATURE_REPAIR_WALL
 }

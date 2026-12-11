@@ -132,6 +132,8 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_STORE_ITEM, event.position);
             case CREATURE_REINFORCE_WALL ->
                 add(sounds, subject, ThingSounds.CREATURE_REINFORCE, event.position);
+            case CREATURE_REPAIR_WALL ->
+                add(sounds, subject, ThingSounds.CREATURE_REPAIR, event.position);
             case CREATURE_SULK ->
                 add(sounds, subject, ThingSounds.CREATURE_SULK, event.position);
             case CREATURE_STORE_GOLD ->
