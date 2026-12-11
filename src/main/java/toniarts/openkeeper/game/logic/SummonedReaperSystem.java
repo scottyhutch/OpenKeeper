@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.tools.convert.map.Creature;
 
 /**
  * Keeps the summoned Horned Reapers. The keeper pays nothing for the first 50
@@ -70,12 +71,14 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     private final Map<Short, Keeper> keepers;
     private final ICreaturesController creaturesController;
     private final IGameTimer gameTimer;
+    private final double leaveFadeSeconds;
 
     public SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer) {
+            ICreaturesController creaturesController, IGameTimer gameTimer, int ticksPerSec) {
         this.entityData = entityData;
         this.creaturesController = creaturesController;
         this.gameTimer = gameTimer;
+        leaveFadeSeconds = LEAVE_FADE_TICKS / (double) ticksPerSec;
         keepers = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
             Keeper keeper = playerController.getKeeper();
@@ -96,7 +99,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
             short ownerId = entity.get(Owner.class).ownerId;
 
             if (summonedReaper.isLeaving()) {
-                if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS + LEAVE_FADE_TICKS * tpf) {
+                if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS + leaveFadeSeconds) {
                     creaturesController.createController(entityId).remove();
                 }
             } else if (isDismissed(entityId, ownerId, summonedReaper, gameTime) || hasNothingLeftToAttack(entityId)) {
@@ -162,9 +165,10 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         }
         setSummonedReaper(entityId, summonedReaper, SummonedReaper.NOT_YET, gameTime);
 
-        // He's done, nothing more to do or go to
+        // He's done, nothing more to do or go to. He roars once as he starts to leave (DK II 0x474CC0)
         ICreatureController creatureController = creaturesController.createController(entityId);
         creatureController.unassingCurrentTask();
+        creatureController.playAnimation(Creature.AnimationType.ROAR);
         entityData.removeComponent(entityId, CreatureAi.class);
         entityData.removeComponent(entityId, Navigation.class);
     }
