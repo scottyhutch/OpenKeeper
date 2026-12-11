@@ -130,6 +130,7 @@ public final class GameClientState extends AbstractPauseAwareState {
     private FullscreenMapState fullscreenMapState;
     private MusicLevelState musicLevelState;
     private EffectManagerState effectManagerState;
+    private VictoryFireworksState victoryFireworksState;
     private TextParser textParser;
     private volatile boolean systemMessagesEnabled = true;
     private GuardPostCounter guardPostCounter;
@@ -235,6 +236,10 @@ public final class GameClientState extends AbstractPauseAwareState {
         if (roomSoundState != null) {
             detachOwned(roomSoundState);
             roomSoundState = null;
+        }
+        if (victoryFireworksState != null) {
+            stateManager.detach(victoryFireworksState);
+            victoryFireworksState = null;
         }
         detachOwned(effectManagerState);
         detachOwned(guardPostCounter);
@@ -754,7 +759,16 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onGameEnded(GameResult result) {
-            loading.publish(() -> playerState.endGame(result));
+            loading.publish(() -> {
+                if (playerState != null) {
+                    if (result.isLevelWon() && victoryFireworksState == null) {
+                        victoryFireworksState = VictoryFireworksState.start(stateManager, GameClientState.this,
+                                gameClientService, playerMapViewState, effectManagerState, campaignLevel,
+                                possessedCreature != null);
+                    }
+                    playerState.endGame(result);
+                }
+            });
         }
 
         @Override
