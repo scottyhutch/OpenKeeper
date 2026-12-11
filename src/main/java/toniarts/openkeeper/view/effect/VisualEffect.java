@@ -56,7 +56,9 @@ import java.util.Map.Entry;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public class VisualEffect {
-    
+
+    private static final int CHOSEN_CREATURE_EFFECT_ID = 102;
+
     private static final Logger logger = System.getLogger(VisualEffect.class.getName());
 
     /**
@@ -404,7 +406,7 @@ public class VisualEffect {
     private ParticleEmitter createParticleElement(EffectElement element, ArtResource resource) {
         // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
         int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
-        if (effect.getEffectId() == 102) {
+        if (effect.getEffectId() == CHOSEN_CREATURE_EFFECT_ID) {
             ParticleEmitter emitter = new ChosenCreatureEmitter(effect, element);
             emitter.setMaterial(AssetUtils.createParticleMaterial(resource, assetManager));
             emitter.setImagesX(Math.max(1, resource.getData(ArtResource.KEY_FRAMES)));
