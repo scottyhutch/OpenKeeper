@@ -263,5 +263,8 @@ public enum GameEventType {
     CREATURE_STUNNED_BY_DROP,
 
     /** A gambler spun a roulette wheel or reached a gambling reaction interval. */
-    CREATURE_GAMBLED
+    CREATURE_GAMBLED,
+
+    /** Summon Horny first became available and affordable; delivered only to that keeper. */
+    HORNY_READY
 }

@@ -56,6 +56,7 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
     private int manaLoose;
     private int manaUpkeep;
     private int maxMana;
+    private boolean hornyReadyAnnounced;
     private int attractedCreatures;
     private int portalCreatureCapacity;
     private int goldSpentOnBuilding;
@@ -288,6 +289,11 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         return destroyed && (playerId == 0 || playerId == killerId);
     }
 
+    /** Whether this keeper has already won or lost the game. */
+    public boolean hasResult() {
+        return resultSet;
+    }
+
     /**
      * A player's game result is only ever set once. Claims the right to set it.
      *
@@ -363,6 +369,15 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
 
     public void setMana(int mana) {
         this.mana = mana;
+    }
+
+    /** Whether the one-time Summon Horny readiness announcement has been requested. */
+    public boolean isHornyReadyAnnounced() {
+        return hornyReadyAnnounced;
+    }
+
+    public void setHornyReadyAnnounced(boolean announced) {
+        hornyReadyAnnounced = announced;
     }
 
     public int getMaxMana() {
@@ -501,6 +516,7 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         out.write(manaLoose, "manaLoose", 0);
         out.write(manaUpkeep, "manaUpkeep", 0);
         out.write(maxMana, "maxMana", 0);
+        out.write(hornyReadyAnnounced, "hornyReadyAnnounced", false);
         out.write(dungeonHeartLocation != null ? dungeonHeartLocation.x : 0, "dungeonHeartLocationX", 0);
         out.write(dungeonHeartLocation != null ? dungeonHeartLocation.y : 0, "dungeonHeartLocationY", 0);
         out.write(goldSpentOnBuilding, "goldSpentOnBuilding", 0);
@@ -535,6 +551,7 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         manaLoose = in.readInt("manaLoose", manaLoose);
         manaUpkeep = in.readInt("manaUpkeep", manaUpkeep);
         maxMana = in.readInt("maxMana", maxMana);
+        hornyReadyAnnounced = in.readBoolean("hornyReadyAnnounced", false);
         int x = in.readInt("dungeonHeartLocationX", 0);
         int y = in.readInt("dungeonHeartLocationY", 0);
         dungeonHeartLocation = new Point(x, y);

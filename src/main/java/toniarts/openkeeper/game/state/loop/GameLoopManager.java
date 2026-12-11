@@ -58,6 +58,7 @@ import toniarts.openkeeper.game.logic.GuardPostSystem;
 import toniarts.openkeeper.game.logic.HatedCompanySystem;
 import toniarts.openkeeper.game.logic.HaulingSystem;
 import toniarts.openkeeper.game.logic.HealthSystem;
+import toniarts.openkeeper.game.logic.HornyReadinessSystem;
 import toniarts.openkeeper.game.logic.InfernoSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
@@ -266,6 +267,7 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameEventService),
                 new MentorHintSystem(entityData, level, playerControllers.values(), gameWorldController.getRoomAttackMessages(),
                         gameController.getGameTimer()),
+                new HornyReadinessSystem(level, playerControllers.values(), gameEventService),
                 new PossessedSystem(playerControllers.values(), entityData, gameController,
                         gameWorldController.getCreaturesController(), gameWorldController.getRoomAttackMessages()),
                 new SummonedReaperSystem(entityData, playerControllers.values(), gameWorldController.getCreaturesController(),

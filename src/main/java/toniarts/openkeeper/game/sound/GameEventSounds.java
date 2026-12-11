@@ -177,6 +177,8 @@ public final class GameEventSounds {
             case TILES_TAGGED -> {
                 // The initiating client already played the tag sound on mouse press.
             }
+            case HORNY_READY ->
+                add(sounds, SoundCategory.SPEECH_HORNY, HornyType.HORNG014.getId(), null);
             case SHOT_LAUNCH -> {
                 if (event.subjectKind == ThingFlag.CREATURE_SPELL) {
                     var spell = kwdFile.getCreatureSpellById((short) event.subjectId);
