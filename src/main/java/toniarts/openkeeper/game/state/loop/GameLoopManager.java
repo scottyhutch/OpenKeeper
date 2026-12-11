@@ -47,6 +47,7 @@ import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.logic.DeathSystem;
 import toniarts.openkeeper.game.logic.DecaySystem;
 import toniarts.openkeeper.game.logic.DoorSystem;
+import toniarts.openkeeper.game.logic.DoorPushSystem;
 import toniarts.openkeeper.game.logic.DoorViewSystem;
 import toniarts.openkeeper.game.logic.DungeonHeartCallSystem;
 import toniarts.openkeeper.game.logic.DungeonHeartConstruction;
@@ -63,7 +64,6 @@ import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.game.logic.KeeperAiSystem;
 import toniarts.openkeeper.game.logic.KeeperDefeatSystem;
 import toniarts.openkeeper.game.logic.LooseObjectSystem;
-import toniarts.openkeeper.game.logic.JailBreakSystem;
 import toniarts.openkeeper.game.logic.LowManaSystem;
 import toniarts.openkeeper.game.logic.ManaCalculatorLogic;
 import toniarts.openkeeper.game.logic.ManufactureProgressSystem;
@@ -201,7 +201,6 @@ public final class GameLoopManager implements IGameLoopManager {
         gameLogicThread = new GameLogicManager(
                 gameWorldController.getMapController(),
                 new DecaySystem(entityData),
-                new JailBreakSystem(entityData, levelInfo, gameWorldController.getMapController()),
                 new WoodenBridgeDecaySystem(entityData, gameController.getGameTimer(), gameWorldController,
                         level, gameWorldController.getMapController(),
                         gameController.getLevelVariable(Variable.MiscVariable.MiscType.WOOD_BRIDGE_LIFE_ON_LAVA_SECONDS)),
@@ -287,6 +286,7 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameController.getGameTimer()),
                 creatureViewSystem,
                 new DoorSystem(entityData, gameWorldController.getMapController(), levelInfo),
+                new DoorPushSystem(entityData, positionSystem, gameWorldController.getMapController(), levelInfo.getLevelData()),
                 new DoorViewSystem(entityData, positionSystem, levelInfo),
                 // Authoritative movement/contact belongs to the logic tick.
                 // The former steering thread required cross-thread entity access.

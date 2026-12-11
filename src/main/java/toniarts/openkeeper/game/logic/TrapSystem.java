@@ -249,8 +249,10 @@ public final class TrapSystem implements IGameLogicUpdatable {
 
         // The shot starts half a tile above the door
         Vector3f shotStart = doorEntity.get(Position.class).position.add(0, WorldUtils.TILE_HEIGHT / 2, 0);
-        shotsController.fireShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId, shotStart, target,
-                doorEntity.getId(), 0);
+        if (shotsController.fireShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId, shotStart, target,
+                doorEntity.getId(), 0)) {
+            notifyShotLaunch(trap, shotStart);
+        }
         gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), doorEntity.get(Position.class).position);
         entityData.setComponent(doorEntity.getId(), new TrapFiring(gameTime + trap.getRechargeTime(), TrapFiring.NOT_CHARGING, 0));
     }
@@ -288,6 +290,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
 
         // The trap makes its trigger sound (0x4A80E0)
         gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), trapPosition);
+        notifyShotLaunch(trap, trapPosition);
         // A trap that turns into its shot, like the Boulder Trap, is gone
         if (entityData.getComponent(trapEntity.getId(), TrapComponent.class) == null) {
             return true;
@@ -311,6 +314,13 @@ public final class TrapSystem implements IGameLogicUpdatable {
         }
 
         return true;
+    }
+
+    /** The shot's own launch cue, separate from the trap's activation sound. */
+    private void notifyShotLaunch(Trap trap, Vector3f position) {
+        if (trap.getShotTypeId() != 0) {
+            gameEventService.emit(GameEventType.SHOT_LAUNCH, ThingFlag.SHOT, trap.getShotTypeId(), position);
+        }
     }
 
     /**

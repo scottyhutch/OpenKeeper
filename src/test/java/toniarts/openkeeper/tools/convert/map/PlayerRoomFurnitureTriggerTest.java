@@ -48,6 +48,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.NormalRoomController;
 import toniarts.openkeeper.game.controller.room.TrainingRoomController;
@@ -425,6 +426,7 @@ class PlayerRoomFurnitureTriggerTest {
         final IKwdFile kwd;
         final ILevelInfo level;
         final IGameController game;
+        final PlayerStatsControl stats = new PlayerStatsControl(new toniarts.openkeeper.game.data.Keeper(false, (short) 3));
 
         Fixture(ComparisonType comparison, int threshold, int selector) throws IOException {
             this(comparison,threshold,selector,1);
@@ -441,7 +443,7 @@ class PlayerRoomFurnitureTriggerTest {
             game = proxy(IGameController.class, (name,args) -> switch(name) {
                 case "getPlayerController" -> proxy(IPlayerController.class, (method,a) -> switch(method) {
                     case "getRoomControl" -> owned.get((short)args[0]);
-                    case "getStatsControl" -> new PlayerStatsControl(new toniarts.openkeeper.game.data.Keeper(false, Player.KEEPER1_ID));
+                    case "getStatsControl" -> stats;
                     default -> throw new UnsupportedOperationException(method);
                 });
                 default -> throw new UnsupportedOperationException(name);

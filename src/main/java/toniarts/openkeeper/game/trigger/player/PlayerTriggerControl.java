@@ -47,7 +47,6 @@ import toniarts.openkeeper.game.trigger.TriggerActionData;
 import toniarts.openkeeper.game.trigger.TriggerControl;
 import toniarts.openkeeper.game.trigger.TriggerGenericData;
 import toniarts.openkeeper.tools.convert.map.Creature;
-import toniarts.openkeeper.tools.convert.ConversionUtils;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -253,24 +252,6 @@ public class PlayerTriggerControl extends TriggerControl {
                 return compare(trigger, creaturesController.getAngryCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
                         trigger.getUserData("value", int.class));
 
-            case PLAYER_CREATURES_GROUPED: {
-
-                // Only a possessed creature has a group, and it is always compared to a constant
-                int groupSize = creaturesController.getPossessedGroupSize(playerId);
-                return groupSize >= 0 && compare(trigger, groupSize, trigger.getUserData("value", int.class));
-            }
-
-            case PLAYER_CREATURES_DYING:
-                // The player's unconscious creatures, of one type or of all (type 0)
-                return compare(trigger, creaturesController.getDyingCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
-                        trigger.getUserData("value", int.class));
-
-            case PLAYER_CREATURES_AT_LEVEL:
-                // The non-worker creatures of the player at or above a level, the level is in the byte where
-                // other conditions keep a player, and the threshold is always the value
-                return compare(trigger, creaturesController.getCreatureCountAtLevel(playerId, trigger.getUserData("level", short.class)),
-                        trigger.getUserData("value", int.class));
-
             case PLAYER_KILLED:
                 // Has this player been defeated, by a certain player or by anyone (0)
                 return getPlayer().isKilledBy(trigger.getUserData("playerId", short.class));
@@ -285,6 +266,24 @@ public class PlayerTriggerControl extends TriggerControl {
                 // Many Prison counters can exceed float's exact integer range.
                 return compare(Integer.compare(target, value), trigger.getComparison(), 0);
             }
+
+            case PLAYER_CREATURES_GROUPED: {
+
+                // Only a possessed creature has a group, and it is compared to a value only
+                int groupSize = creaturesController.getPossessedGroupSize(playerId);
+                return groupSize >= 0 && compare(trigger, groupSize, trigger.getUserData("value", int.class));
+            }
+
+            case PLAYER_CREATURES_DYING:
+                // The player's unconscious creatures, of one type or of all (type 0)
+                return compare(trigger, creaturesController.getDyingCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
+                        trigger.getUserData("value", int.class));
+
+            case PLAYER_CREATURES_AT_LEVEL:
+                // The non-worker creatures of the player at or above a level, the level is in the byte where
+                // other conditions keep a player, and the threshold is always the value
+                return compare(trigger, creaturesController.getCreatureCountAtLevel(playerId, trigger.getUserData("level", short.class)),
+                        trigger.getUserData("value", int.class));
 
             case GUI_TRANSITION_ENDS:
                 return !playerService.isInTransition();
@@ -339,7 +338,6 @@ public class PlayerTriggerControl extends TriggerControl {
         // STUB: owned doors / traps by type, blueprints and built ones separately
         putStub(result, "The door and trap controls only know the availability, their count is a constant 0 and nothing tells blueprints from built",
                 TriggerGeneric.TargetType.PLAYER_DOORS, TriggerGeneric.TargetType.PLAYER_TRAPS);
-
         return result;
     }
 
@@ -402,7 +400,7 @@ public class PlayerTriggerControl extends TriggerControl {
 
     private void followCameraPath(TriggerActionData trigger) { // gui part. Only for keeper x
         ActionPoint ap = getActionPoint(trigger.getUserData("actionPointId", short.class));
-        if (ap == null || isPossessing(playerId)) {
+        if (ap == null || isPossessing(getAudienceId())) {
             return;
         }
         playerService.doTransition(trigger.getUserData("pathId", short.class), WorldUtils.ActionPointToVector3f(ap), getAudienceId());
@@ -423,7 +421,7 @@ public class PlayerTriggerControl extends TriggerControl {
 
     private void rotateAroundActionPoint(TriggerActionData trigger) { // AP part
         ActionPoint ap = getActionPoint(trigger.getUserData("actionPointId", short.class));
-        if (ap == null || isPossessing(playerId)) {
+        if (ap == null || isPossessing(getAudienceId())) {
             return;
         }
         boolean isRelative = trigger.getUserData("available", short.class) == 0;
@@ -447,7 +445,7 @@ public class PlayerTriggerControl extends TriggerControl {
     }
 
     private void setWidescreenMode(TriggerActionData trigger) { // Info part
-        if (isPossessing(playerId)) {
+        if (isPossessing(getAudienceId())) {
             return;
         }
         boolean available = trigger.getUserData("available", short.class) != 0;

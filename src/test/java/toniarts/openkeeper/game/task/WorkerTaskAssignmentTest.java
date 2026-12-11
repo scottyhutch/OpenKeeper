@@ -327,6 +327,50 @@ class WorkerTaskAssignmentTest {
     }
 
     @Test
+    void blueprintJobIsTakenFromAnotherWorkerWhenTheFreeOneCantBeReached() {
+        addLand(0, 20, 10);
+        TaskManager taskManager = taskManager();
+        Task held = task(new Point(5, 10), creature -> true);
+        TestTask heldHandler = (TestTask) Proxy.getInvocationHandler(held);
+        heldHandler.assignees.set(3);
+        heldHandler.makesRoom = true;
+        heldHandler.taskType = TaskType.FETCH_TRAP_CRATE;
+        Task unreachable = task(new Point(15, 10), creature -> false);
+        ((TestTask) Proxy.getInvocationHandler(unreachable)).taskType = TaskType.FETCH_DOOR_CRATE;
+        taskManager.addTask(PLAYER_ID, held);
+        taskManager.addTask(PLAYER_ID, unreachable);
+        List<Boolean> results = new ArrayList<>();
+        taskManager.addToUnemployedWorkerQueue(imp(new Point(4, 10)), results::add);
+
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(List.of(Boolean.TRUE), results);
+        assertEquals(1, heldHandler.assignees.get());
+    }
+
+    @Test
+    void blueprintJobHandedOutIsNotTakenBackInTheSamePass() {
+        addLand(0, 20, 10);
+        TaskManager taskManager = taskManager();
+        Task held = task(new Point(5, 10), creature -> true);
+        TestTask heldHandler = (TestTask) Proxy.getInvocationHandler(held);
+        heldHandler.capacity = 1;
+        heldHandler.assignees.set(1);
+        heldHandler.makesRoom = true;
+        heldHandler.taskType = TaskType.FETCH_TRAP_CRATE;
+        taskManager.addTask(PLAYER_ID, held);
+        List<Boolean> results = new ArrayList<>();
+        taskManager.addToUnemployedWorkerQueue(imp(new Point(4, 10)), results::add);
+        taskManager.addToUnemployedWorkerQueue(imp(new Point(3, 10)), results::add);
+
+        taskManager.processUnemployedWorkerQueue();
+
+        // One idle imp takes the job over, the other one doesn't take it from that imp in turn
+        assertEquals(1, results.stream().filter(Boolean::booleanValue).count());
+        assertEquals(1, heldHandler.assignees.get());
+    }
+
+    @Test
     void workerOnItsWayClaimsTheFloorThatDiggingHasLeft() {
 
         // An imp walking to its digging steps on dug floor: it claims it there and lets go of the digging, which
@@ -530,6 +574,7 @@ class WorkerTaskAssignmentTest {
         private final Instant created = Instant.now();
         private final AtomicInteger assignees = new AtomicInteger();
         private boolean makesRoom;
+        private int capacity = 3;
         private TaskType taskType = TaskType.DIG_TILE;
 
         private TestTask(Point location, Predicate<ICreatureController> reachable) {
@@ -549,10 +594,10 @@ class WorkerTaskAssignmentTest {
                 case "getId" -> id;
                 case "getTaskCreated" -> created;
                 case "getAssigneeCount" -> assignees.get();
-                case "isFull" -> assignees.get() >= 3;
+                case "isFull" -> assignees.get() >= capacity;
                 case "canAssign" -> {
                     reachabilityChecks.incrementAndGet();
-                    yield assignees.get() < 3 && reachable.test((ICreatureController) args[0]);
+                    yield assignees.get() < capacity && reachable.test((ICreatureController) args[0]);
                 }
                 case "makeRoomFor" -> {
                     if (makesRoom) {

@@ -52,6 +52,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -98,6 +99,7 @@ class TrapSystemTest {
     private final List<Object[]> flyingShots = new ArrayList<>();
     private final List<Integer> effects = new ArrayList<>();
     private final List<Object> firedSounds = new ArrayList<>();
+    private final List<Launch> launches = new ArrayList<>();
     private final List<EntityId> entities = new ArrayList<>();
     private boolean shotsFly = false;
     private EntityId usedUpTrap;
@@ -107,6 +109,9 @@ class TrapSystemTest {
 
     private record Fired(short trapId, EntityId target) {
 
+    }
+
+    private record Launch(int shotId, Point tile) {
     }
 
     TrapSystemTest() {
@@ -225,6 +230,7 @@ class TrapSystemTest {
         assertEquals(enemy, shot[5]);
         assertEquals(sentry, shot[6]);
         assertEquals(0f, shot[7]);
+        assertEquals(List.of(new Launch(CANNON_BALL, TRAP_TILE)), launches);
     }
 
     @Test
@@ -237,6 +243,9 @@ class TrapSystemTest {
 
         assertTrue(flyingShots.isEmpty());
         assertEquals(List.of(new Fired(SPIKE, enemy)), shots);
+        assertEquals(List.of(new Launch(SPIKE_SHOT, TRAP_TILE)), launches);
+        tick();
+        assertEquals(1, launches.size(), "No second launch while recharging");
     }
 
     @Test
@@ -257,12 +266,14 @@ class TrapSystemTest {
 
         tick();
         assertTrue(shots.isEmpty());
+        assertTrue(launches.isEmpty());
 
         // The trap keeps trying, it didn't start to recharge
         keeper.setMana(250);
         gameTime = 0.25;
         tick();
         assertEquals(List.of(new Fired(SENTRY, enemy)), shots);
+        assertEquals(List.of(new Launch(CANNON_BALL, TRAP_TILE)), launches);
     }
 
     @Test
@@ -368,6 +379,7 @@ class TrapSystemTest {
         tick();
 
         assertTrue(shots.isEmpty());
+        assertTrue(launches.isEmpty());
     }
 
     @Test
@@ -624,6 +636,7 @@ class TrapSystemTest {
 
         // With the sound of the door's trap
         assertEquals(List.of(List.of(GameEventType.TRAP_FIRED, ThingFlag.TRAP, (int) MAGIC_DOOR_TRAP)), firedSounds);
+        assertEquals(List.of(new Launch(DOOR_FIREBALL, TRAP_TILE)), launches);
     }
 
     @Test
@@ -677,6 +690,7 @@ class TrapSystemTest {
 
         tick();
         assertTrue(flyingShots.isEmpty());
+        assertTrue(launches.isEmpty());
 
         // DK II shows the trap's powerless effect instead (0x4A55F0)
         assertEquals(List.of(POWERLESS_EFFECT), effects);
@@ -687,14 +701,35 @@ class TrapSystemTest {
         tick();
         assertEquals(1, flyingShots.size());
         assertEquals(List.of(POWERLESS_EFFECT), effects);
+        assertEquals(List.of(new Launch(DOOR_FIREBALL, TRAP_TILE)), launches);
+    }
+
+    @Test
+    void magicDoorDoesNotAnnounceAShotThatWasNotCreated() {
+        shotsFly = false;
+        addMagicDoor(false);
+        addCreature(IMP, ENEMY, 11, 10);
+        tick();
+        assertTrue(launches.isEmpty());
     }
 
     private void tick() {
         if (trapSystem == null) {
             trapSystem = new TrapSystem(entityData, kwdFile(), () -> gameTime, positionLookup(), playerControllers(),
                     shotsController(), (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
-                            new Class<?>[]{GameEventService.class}, (proxy, method, args) -> "emitEffect".equals(method.getName())
-                            ? effects.add((int) args[0]) : firedSounds.add(List.of(args[0], args[1], args[2]))));
+                            new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
+                                if (method.getName().equals("emitEffect")) {
+                                    effects.add((int) args[0]);
+                                } else if (method.getName().equals("emit") && args[0] == GameEventType.SHOT_LAUNCH) {
+                                    assertEquals(ThingFlag.SHOT, args[1]);
+                                    launches.add(new Launch((int) args[2], WorldUtils.vectorToPoint((Vector3f) args[3])));
+                                } else if (method.getName().equals("emit") && args[0] == GameEventType.TRAP_FIRED) {
+                                    firedSounds.add(List.of(args[0], args[1], args[2]));
+                                } else {
+                                    throw new UnsupportedOperationException(method.getName());
+                                }
+                                return null;
+                            }));
         }
         trapSystem.processTick(0.25f);
     }

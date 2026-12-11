@@ -27,8 +27,8 @@ import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
 import com.jme3.texture.image.ImageRaster;
 import com.jme3.util.BufferUtils;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.WeakIdentityMap;
@@ -43,7 +43,7 @@ import toniarts.openkeeper.view.texture.WorldAssetManager;
  */
 public final class CharredOverlay {
 
-    private static final Logger logger = Logger.getLogger(CharredOverlay.class.getName());
+    private static final Logger logger = System.getLogger(CharredOverlay.class.getName());
 
     private static final String CHARRED_TEXTURE = "CharredTexture";
     private static final String USER_DATA_KEY_CHARRED = "charred";

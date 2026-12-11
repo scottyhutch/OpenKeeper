@@ -63,6 +63,7 @@ import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
 import toniarts.openkeeper.tools.convert.map.Door;
@@ -143,7 +144,11 @@ public class PlayerEntityViewState extends AbstractAppState {
     /**
      * The control point of the creature animations at the head
      */
-    private static final int HEAD_CONTROL_POINT = 5000;
+    private static final int HEAD_CONTROL_POINT = ControlPointType.HEAD.getFirstId();
+    /**
+     * "Blood Pool Effect", under the head of a creature that died and left a body
+     */
+    private static final int BLOOD_POOL_EFFECT_ID = 140;
 
     /**
      * "Level up Effect", the sparkles around a creature that gained a level
@@ -926,20 +931,38 @@ public class PlayerEntityViewState extends AbstractAppState {
 
         updateDazedEffect(object, viewState, position);
 
-        // Trigger the death effect once, when the creature actually dies
+        // Trigger the death effects once, when the creature actually dies
         if (!wasAlreadyDead && viewState.state == Creature.AnimationType.DEATH_POSE) {
-            int deathEffectId = creature.getDeathEffectId();
-            if (deathEffectId == 0) {
-                // use the default puddle of blood
-                deathEffectId = 129;
-            }
-            stateManager.getState(EffectManagerState.class).load(nodeCreatures, object.getWorldTranslation(), deathEffectId, true, control.getOwnerId());
+            showDeathEffects(object, control, creature.getDeathEffectId());
         }
 
         // Dead bodies are charred
         if (viewState.state == Creature.AnimationType.DEATH_POSE) {
             CharredOverlay.apply(object, assetManager);
         }
+    }
+
+    private void showDeathEffects(Spatial object, IEntityViewControl control) {
+        showDeathEffects(object, control, control.getDeathEffectId());
+    }
+
+    /**
+     * Like the original, a dying creature plays its own death effect where it is, and the body it leaves gets a
+     * pool of blood once, on the floor under the head of the shown animation. A creature without a head point, like
+     * the knights, gets the pool where it is.
+     */
+    private void showDeathEffects(Spatial object, IEntityViewControl control, int deathEffectId) {
+        EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
+        Vector3f position = object.getWorldTranslation();
+        effectManagerState.load(nodeCreatures, position.clone(), deathEffectId, false, control.getOwnerId());
+
+        Vector3f bloodPool = position.clone();
+        Vector3f head = new Vector3f();
+        if (object instanceof Node creatureNode && AnimationLoader.getControlPoint(creatureNode, HEAD_CONTROL_POINT, head) != null) {
+            creatureNode.localToWorld(head, head);
+            bloodPool.set(head.x, position.y, head.z);
+        }
+        effectManagerState.load(nodeCreatures, bloodPool, BLOOD_POOL_EFFECT_ID, false, control.getOwnerId());
     }
 
     /**

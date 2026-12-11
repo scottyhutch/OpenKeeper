@@ -45,7 +45,7 @@ class FailedCreatureDeathTest {
                 data.setComponent(id,new Position(0,i,0,0));
                 update.invoke(view,owner,data.getEntity(id,Position.class,CreatureViewState.class));
             }
-            assertEquals(1,plays[0]);
+            assertEquals(2,plays[0]); // the death effect and the blood pool under the head (#1561)
             assertEquals(Creature.AnimationType.IDLE_1,control.getCurrentState());
             assertEquals(Creature.AnimationType.DEATH_POSE,control.getRequestedState());
             // A new actual logical death, after returning to life, is presented again.
@@ -53,7 +53,7 @@ class FailedCreatureDeathTest {
             update.invoke(view,owner,data.getEntity(id,Position.class,CreatureViewState.class));
             data.setComponent(id,new CreatureViewState((short)1,3,Creature.AnimationType.DEATH_POSE,3));
             update.invoke(view,owner,data.getEntity(id,Position.class,CreatureViewState.class));
-            assertEquals(2,plays[0]);
+            assertEquals(4,plays[0]);
         } finally {
             control.cleanup();
             var clock = PlayerEntityViewState.class.getDeclaredField("presentationClock"); clock.setAccessible(true);

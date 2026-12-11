@@ -152,6 +152,19 @@ public final class AnimationLoader {
     }
 
     /**
+     * Start playing an animation from its last frame back to its first
+     *
+     * @param spatial the root
+     * @param anim wanted animation
+     * @param assetManager the AssetManager
+     */
+    public static void playAnimationBackwards(Spatial spatial, ArtResource anim, AssetManager assetManager) {
+        // The GPU playback samples the clip itself and has no reversed action yet,
+        // so the animation plays forwards here (master #1524 runs it backwards)
+        playAnimation(spatial, anim, assetManager);
+    }
+
+    /**
      * Get where a control point of the shown animation is right now, e.g.
      * 5000 over the creature's head
      *

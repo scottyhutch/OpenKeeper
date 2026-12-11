@@ -221,13 +221,13 @@ public final class KmfModelLoader implements AssetLoader {
         StringBuilder points = new StringBuilder();
         int previousId = -2;
         for (AnimControl control : controls.stream()
-                .filter(c -> c.getId() >= firstId && c.getId() < firstId + 1000 && spriteChildren.containsKey(c.getSprite()))
-                .sorted(Comparator.comparingInt(AnimControl::getId)).toList()) {
+                .filter(c -> c.getControlPointId() >= firstId && c.getControlPointId() < firstId + 1000 && spriteChildren.containsKey(c.getSpriteIndex()))
+                .sorted(Comparator.comparingInt(AnimControl::getControlPointId)).toList()) {
             if (!points.isEmpty()) {
-                points.append(control.getId() == previousId + 1 ? ',' : ';');
+                points.append(control.getControlPointId() == previousId + 1 ? ',' : ';');
             }
-            points.append(spriteChildren.get(control.getSprite())).append(':').append(control.getVertex());
-            previousId = control.getId();
+            points.append(spriteChildren.get(control.getSpriteIndex())).append(':').append(control.getVertexIndex());
+            previousId = control.getControlPointId();
         }
         return points.toString();
     }
@@ -315,6 +315,7 @@ public final class KmfModelLoader implements AssetLoader {
             index++;
         }
 
+        KmfModelMarkers.addStatic(node, sourceMesh);
         TransparentSurfaces.prepare(node);
         KmfModelMarkers.addStatic(node, sourceMesh);
         return node;
@@ -400,10 +401,7 @@ public final class KmfModelLoader implements AssetLoader {
                     var animGeometries = anim.getGeometries();
                     short frameBase = animGeometries.get(geomIndex).getFrameBase();
                     short nextFrameBase = animGeometries.get(geomIndex + 1).getFrameBase();
-                    // Terminal keys may refer to themselves (including the reader's
-                    // final sentinel). Their position is defined even with no interval.
-                    float geomFactor = nextFrameBase == frameBase ? 0f
-                            : (float) ((frame & 0x7f) - frameBase) / (nextFrameBase - frameBase);
+                    float geomFactor = calculateGeometryFactor(frame, frameBase, nextFrameBase);
                     var coord = animGeometries.get(geomIndex).getGeometry();
 
                     // Store the frame zero coord
@@ -568,10 +566,10 @@ public final class KmfModelLoader implements AssetLoader {
 
         // The control points follow a vertex of a sprite, an id may be listed more than once, the first one counts
         for (AnimControl control : anim.getControls()) {
-            String key = ANIM_CONTROL_POINT + control.getId();
-            int controlSprite = control.getSprite();
+            String key = ANIM_CONTROL_POINT + control.getControlPointId();
+            int controlSprite = control.getSpriteIndex();
             if (controlSprite < geometryIndices.size() && geometryIndices.get(controlSprite) >= 0 && node.getUserData(key) == null) {
-                node.setUserData(key, geometryIndices.get(controlSprite) + " " + control.getVertex());
+                node.setUserData(key, geometryIndices.get(controlSprite) + " " + control.getVertexIndex());
             }
         }
         if (frontPoint != null) {
@@ -584,10 +582,19 @@ public final class KmfModelLoader implements AssetLoader {
         var composer = new AnimComposer();
         composer.addAnimClip(animation);
         node.addControl(composer);
-        // we could also do setCurrentAction here but it wouldn't get serialized
-        KmfModelMarkers.addAnimated(node, anim);
 
         return node;
+    }
+
+    static float calculateGeometryFactor(int frame, int frameBase, int nextFrameBase) {
+
+        // A zero-duration transition represents a single pose.
+        if (frameBase == nextFrameBase) {
+            return 0f;
+        }
+
+        return (float) ((frame & 0x7f) - frameBase)
+                / (nextFrameBase - frameBase);
     }
 
     private VertexBuffer[] createIndices(final List<List<Triangle>> trianglesList) {

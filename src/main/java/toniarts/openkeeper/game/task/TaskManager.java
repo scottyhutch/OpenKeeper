@@ -577,6 +577,14 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             Point p = WorldUtils.vectorToPoint(entity.get(Position.class).position);
             IMapTileInformation tile = mapController.getMapData().getTile(p);
             short playerId = tile.getOwnerId();
+
+            // Nobody owns water, the imps of every keeper fetch what lies on it (DKII.EXE 0x46B9C0)
+            if (mapController.isWater(p)) {
+                for (short keeperId : taskQueues.keySet()) {
+                    createFetchObjectTask(entity, keeperId);
+                }
+                continue;
+            }
             if (!taskQueues.containsKey(playerId)) {
                 continue;
             }
@@ -889,7 +897,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             tasksByIds.put(task.getId(), task);
             logger.log(Level.INFO, "Added task {0} for player {1}!", new Object[]{task, playerId});
         } else {
-            logger.log(Level.WARNING, "Already a task {0} for player {1}!", new Object[]{task, playerId});
+            logger.log(Level.DEBUG, "Already a task {0} for player {1}!", new Object[]{task, playerId});
         }
     }
 
@@ -1990,10 +1998,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 workerTasks.add(new TaskWorkerPriority(task, creature, points, dropRing, sameWork, workResult));
             }
 
-            // A worker whose digging is done brings home the gold it carries before it takes other work
+            // A worker whose digging is done brings home the gold it carries before it takes other work. It still
+            // remembers its digging and its last gold tile when it is back
             boolean bringsGoldHome = digging && creature.getGold() > 0 && !hasMoreDigging(taskQueue, creature);
             if (bringsGoldHome && assignGoldToTreasuryTask(creature)) {
-                setCurrentWork(creature, TaskType.CARRY_GOLD_TO_TREASURY, null);
                 workResult.accept(Boolean.TRUE);
                 goingHome.add(creature);
                 continue;
@@ -2002,7 +2010,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
         goingHome.forEach(unemployedWorkers::remove);
 
-        // Go through the tasks and assign workers
+        // Go through the tasks and assign workers. A task handed out in this pass isn't taken back from the worker
+        // that just got it
+        Set<Task> handedOut = new HashSet<>();
         while (!unemployedWorkers.isEmpty() && !priorizedTasks.isEmpty()) {
 
             // With each iteration we sort to fill the jobs as even as possible (assignee count changes)
@@ -2021,7 +2031,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 ICreatureController carrier = task.isFull() ? getCarrierFurtherAway(task, taskWorkerPriority.creature) : null;
 
                 // A nearer worker takes a full claim over, the one that had it looks for work again (#1177)
-                if (carrier == null && task.isFull() && (isFreeBlueprintJobLeft(priorizedTasks, taskWorkerPriority)
+                if (carrier == null && task.isFull() && (handedOut.contains(task) || isFreeBlueprintJobLeft(priorizedTasks, taskWorkerPriority)
                         || !task.makeRoomFor(taskWorkerPriority.creature))) {
                     iter.remove();
                     continue;
@@ -2039,6 +2049,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
                 // Assign task
                 taskWorkerPriority.task.assign(taskWorkerPriority.creature, true);
+                handedOut.add(taskWorkerPriority.task);
                 setCurrentWork(taskWorkerPriority.creature, taskWorkerPriority.task.getTaskType(),
                         isMiningGold(taskWorkerPriority.task) ? taskWorkerPriority.task.getTaskLocation() : null);
                 taskWorkerPriority.workResult.accept(Boolean.TRUE);
@@ -2144,7 +2155,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     /**
      * A worker takes a trap or door blueprint job away from another one only
-     * when no blueprint job is free for it (DKII.EXE 0x464A80)
+     * when no blueprint job is free for it (DKII.EXE 0x464A80). A free one it
+     * can't be given doesn't count
      *
      * @param tasks the tasks left to hand out
      * @param taken the full task the worker wants
@@ -2152,7 +2164,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      */
     private static boolean isFreeBlueprintJobLeft(List<TaskWorkerPriority> tasks, TaskWorkerPriority taken) {
         return isBlueprintJob(taken.task) && tasks.stream().anyMatch(other -> other.creature == taken.creature
-                && isBlueprintJob(other.task) && !other.task.isFull());
+                && isBlueprintJob(other.task) && !other.task.isFull() && other.task.canAssign(other.creature));
     }
 
     private static boolean isBlueprintJob(Task task) {

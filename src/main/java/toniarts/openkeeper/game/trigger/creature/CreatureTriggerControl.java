@@ -89,7 +89,7 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
         eventStates.put(TriggerGeneric.TargetType.CREATURE_ATTACKED, ICreatureController::isAttacked);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_IMPRISONED, ICreatureController::isImprisoned);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_TORTURED, ICreatureController::isTortured);
-        eventStates.put(TriggerGeneric.TargetType.CREATURE_CONVERTED, creature -> !creature.isDead() && creature.getOwnerId() != getPlayerId());
+        eventStates.put(TriggerGeneric.TargetType.CREATURE_CONVERTED, creature -> creature.getOwnerId() != getPlayerId());
         eventStates.put(TriggerGeneric.TargetType.CREATURE_CLAIMED, ICreatureController::isClaimed);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_STUNNED, ICreatureController::isStunned);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_DYING, ICreatureController::isUnconscious);
@@ -266,15 +266,17 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
 
             case REMOVE_FROM_MAP:
                 instanceControl.removeFromMap();
+
+                // The creature is gone, its tree is done with it: no death event and no more actions on it
+                setTreeArmed(false);
                 return true;
 
             case SET_FIGHT_FLAG:
-                if (instanceControl != null) {
-                    instanceControl.setWillFight(trigger.getUserData("available", short.class) == 1); // 1 = Fight (DK II 0x49AC80)
-                }
+                instanceControl.setWillFight(trigger.getUserData("available", short.class) == 1); // 1 = Fight (DK II 0x49AC80)
                 return true;
 
             case ZOOM_TO:
+
                 // DK II ignores the zoom while the keeper is possessing a creature, as it does the action point zooms
                 if (!isPossessing(getAudienceId())) {
                     getPlayerService().zoomViewToEntity(instanceControl.getEntityId(), getAudienceId());

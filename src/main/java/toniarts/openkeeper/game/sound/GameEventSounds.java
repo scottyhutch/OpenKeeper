@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.sound;
 
 import toniarts.openkeeper.game.controller.ObjectsController;
+import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -71,7 +72,8 @@ public final class GameEventSounds {
      * The event is not restarted while the previous one of the same entity and type still plays
      */
     public static boolean isExclusive(GameEventType type) {
-        return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL;
+        return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL
+                || type == GameEventType.POSSESSED_DIG_BLOCKED;
     }
 
     /**
@@ -93,12 +95,22 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_TELEPORT_OUT, event.position);
             case CREATURE_TELEPORT_IN ->
                 add(sounds, subject, ThingSounds.CREATURE_TELEPORT_IN, event.position);
+            case POSSESSED_DIG_BLOCKED ->
+                add(sounds, subject, ThingSounds.CREATURE_DIG_BLOCKED, event.position);
             case GRAVEYARD_VAMPIRE_RISEN ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.GRAVE001.getId(), null);
             case CREATURE_LEFT ->
                 addCreatureLeftSpeech(sounds, kwdFile.getCreature((short) event.subjectId));
-            case CREATURE_HURT ->
-                add(sounds, subject, ThingSounds.CREATURE_HIT, event.position);
+            case CREATURE_HURT -> {
+                if (event.subjectKind == ThingFlag.OBJECT && event.subjectId == FiveByFiveRotatedController.OBJECT_HEART_ID) {
+                    var heart = kwdFile.getDungeonHeart();
+                    if (heart != null) {
+                        add(sounds, heart.getSoundCategory(), GlobalType.ROOM_DUNGEON_HEART_DAMAGE.getId(), event.position);
+                    }
+                } else {
+                    add(sounds, subject, ThingSounds.CREATURE_HIT, event.position);
+                }
+            }
             case CREATURE_DIE ->
                 add(sounds, subject, ThingSounds.CREATURE_DIE, event.position);
             case PRISON_SKELETON_RISEN ->
@@ -145,8 +157,17 @@ public final class GameEventSounds {
             case TILES_TAGGED -> {
                 // The initiating client already played the tag sound on mouse press.
             }
-            case SHOT_LAUNCH ->
-                add(sounds, subject, ThingSounds.SHOT_LAUNCH, event.position);
+            case SHOT_LAUNCH -> {
+                if (event.subjectKind == ThingFlag.CREATURE_SPELL) {
+                    var spell = kwdFile.getCreatureSpellById((short) event.subjectId);
+                    Shot shot = spell != null ? kwdFile.getShotById(spell.getShotTypeId()) : null;
+                    if (shot != null && spell.getSoundEvent() > 0) {
+                        add(sounds, shot.getSoundCategory(), spell.getSoundEvent(), event.position);
+                    }
+                } else {
+                    add(sounds, subject, ThingSounds.SHOT_LAUNCH, event.position);
+                }
+            }
             case SHOT_HIT ->
                 addShotHit(sounds, event, kwdFile, subject);
             case TRAP_FIRED -> // From the trap's own bank, the Magic Door's trap's too (0x4A80E0, 0x4A55F0)

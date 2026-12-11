@@ -86,7 +86,7 @@ public enum GameEventType {
 
     // Shots and spells
     /**
-     * The subject is a shot type or a keeper spell
+     * The subject is a shot type, keeper spell or creature spell
      */
     SHOT_LAUNCH,
     /**
@@ -230,5 +230,8 @@ public enum GameEventType {
     SHOT_DESTROYED,
 
     /** A chicken is consumed; the subject is the food, at its position or the recipient's when hand-fed. */
-    CHICKEN_EATEN
+    CHICKEN_EATEN,
+
+    /** A possessed worker tried to dig solid rock that cannot be mined. */
+    POSSESSED_DIG_BLOCKED
 }

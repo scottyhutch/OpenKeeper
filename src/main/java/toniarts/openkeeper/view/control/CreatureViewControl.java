@@ -288,6 +288,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(PortalGem.class);
         components.add(Death.class);
         components.add(TaskComponent.class);
+        components.add(PortalGem.class);
+        components.add(Death.class);
         return components;
     }
 
@@ -545,9 +547,22 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (portalGemEffect == null || portalGemRendered || AnimationLoader.isHidden(spatial)) {
             return;
         }
+
         portalGemRendered = true;
+
+        Node root = (Node) spatial;
+        Vector3f point = AnimationLoader.getControlPoint(
+                root, KmfModelMarkers.PORTAL_GEM, new Vector3f());
+
+        if (point != null) {
+            portalGemEffect.request(root.localToWorld(point, point));
+            return;
+        }
+
+        // Fall back to the markers for static models.
         spatial.depthFirstTraversal(child -> {
-            if (Integer.valueOf(KmfModelMarkers.PORTAL_GEM).equals(child.getUserData(KmfModelMarkers.MARKER_ID))
+            if (Integer.valueOf(KmfModelMarkers.PORTAL_GEM)
+                    .equals(child.getUserData(KmfModelMarkers.MARKER_ID))
                     && child.getCullHint() != Spatial.CullHint.Always) {
                 portalGemEffect.request(child.getWorldTranslation());
             }

@@ -17,48 +17,47 @@
 package toniarts.openkeeper.tools.convert.kmf;
 
 /**
- * KMF Anim Control wrapper, a marked vertex of the animation. DK II draws its
- * effects from these, e.g. the speed blur from the ids 1000 to 1999
- * (0x5A3AA0)
+ * KMF Anim Control wrapper<br>
+ * A control point that follows a vertex within an animated sprite.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class AnimControl {
 
-    private int sprite;
-    private int vertex;
-    private int id;
+    private int spriteIndex;
+    private int vertexIndex;
+    private int controlPointId;
+
+    public int getSpriteIndex() {
+        return spriteIndex;
+    }
+
+    protected void setSpriteIndex(int spriteIndex) {
+        this.spriteIndex = spriteIndex;
+    }
+
+    public int getVertexIndex() {
+        return vertexIndex;
+    }
+
+    protected void setVertexIndex(int vertexIndex) {
+        this.vertexIndex = vertexIndex;
+    }
+
+    public int getControlPointId() {
+        return controlPointId;
+    }
+
+    protected void setControlPointId(int controlPointId) {
+        this.controlPointId = controlPointId;
+    }
 
     /**
-     * @return the index of the sprite the vertex is in
+     * Get what DK II uses this control point for
+     *
+     * @return the type of the control point id
      */
-    public int getSprite() {
-        return sprite;
-    }
-
-    protected void setSprite(int sprite) {
-        this.sprite = sprite;
-    }
-
-    /**
-     * @return the index of the vertex in its sprite
-     */
-    public int getVertex() {
-        return vertex;
-    }
-
-    protected void setVertex(int vertex) {
-        this.vertex = vertex;
-    }
-
-    /**
-     * @return the id of the point, its thousands tell what the point is for
-     */
-    public int getId() {
-        return id;
-    }
-
-    protected void setId(int id) {
-        this.id = id;
+    public ControlPointType getControlPointType() {
+        return ControlPointType.of(controlPointId);
     }
 }
