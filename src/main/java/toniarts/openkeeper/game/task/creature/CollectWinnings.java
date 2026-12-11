@@ -96,6 +96,10 @@ public final class CollectWinnings extends AbstractRoomTask {
             gameWorldController.onCreatureGoldCollected(creature.getEntityId(), false);
         }
 
+        if (paid > 0) {
+            gameWorldController.showGoldCollected(creature.getEntityId(), paid);
+        }
+
         // This is a one timer
         executed = true;
     }

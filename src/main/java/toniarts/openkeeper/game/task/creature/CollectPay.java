@@ -120,6 +120,7 @@ public final class CollectPay extends AbstractRoomTask {
             if (collected > 0) {
                 entityData.setComponent(creature.getEntityId(), new GamblingAfterPay());
                 gameWorldController.onCreatureGoldCollected(creature.getEntityId(), true);
+                gameWorldController.showGoldCollected(creature.getEntityId(), collected);
             }
         }
 

@@ -55,6 +55,7 @@ class CollectWinningsTest {
     private ICreatureController creature;
     private CollectWinnings collectWinnings;
     private final List<Boolean> collectionNotifications = new ArrayList<>();
+    private final List<Integer> receipts = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -78,6 +79,9 @@ class CollectWinningsTest {
         assertEquals(List.of(false), collectionNotifications);
         collectWinnings.executeTask(creature, 0);
         assertEquals(List.of(false), collectionNotifications, "Repeated execution must not replay the reaction");
+        assertEquals(List.of(1000), receipts);
+        collectWinnings.executeTask(creature, 0);
+        assertEquals(List.of(1000), receipts);
     }
 
     @Test
@@ -123,6 +127,7 @@ class CollectWinningsTest {
         assertEquals(0, keeperGold);
         assertEquals(2000, gold());
         assertEquals(List.of(false), collectionNotifications);
+        assertEquals(List.of(300), receipts);
     }
 
     @Test
@@ -134,6 +139,14 @@ class CollectWinningsTest {
         assertEquals(2000, gold());
         assertEquals(4000, keeperGold);
         assertNull(entityData.getComponent(creatureId, CasinoBigWinner.class));
+        assertEquals(List.of(1000), receipts, "Display the withdrawal rather than only the retained 200");
+    }
+
+    @Test
+    void zeroWithdrawalDisplaysNothing() {
+        keeperGold = 0;
+        collectWinnings.executeTask(creature, 0);
+        assertTrue(receipts.isEmpty());
     }
 
     private IRoomController room() {
@@ -164,6 +177,11 @@ class CollectWinningsTest {
             if ("onCreatureGoldCollected".equals(method.getName())) {
                 assertEquals(creatureId, args[0]);
                 collectionNotifications.add((Boolean) args[1]);
+                return null;
+            }
+            if ("showGoldCollected".equals(method.getName())) {
+                assertEquals(creatureId, args[0]);
+                receipts.add((Integer) args[1]);
                 return null;
             }
             if ("substractGold".equals(method.getName())) {

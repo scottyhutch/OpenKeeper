@@ -235,6 +235,9 @@ public interface IGameWorldController {
      */
     public IShotsController getShotsController();
 
+    /** Shows a positive gold receipt at the creature, only to its keeper. */
+    void showGoldCollected(EntityId creature, int amount);
+
     /**
      * Announces a successful withdrawal by a creature from a gold room.
      *
