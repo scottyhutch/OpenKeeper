@@ -757,7 +757,14 @@ class CreatureControllerTest {
         try (Fixture f = new Fixture(9)) {
             CreatureSleepFixtures.setMelee(f.definition, Creature.AttackType.MELEE_SCYTHE, Material.FLESH);
             f.definition.getFlags().add(Creature.CreatureFlag.IS_HORNY);
-            f.controller.executeAttack(f.meleeTarget());
+            EntityId door = f.meleeTarget();
+            CreatureMeleeAttack melee = f.data.getComponent(f.entity, CreatureMeleeAttack.class);
+            if (melee != null) {
+                CreatureMeleeAttack typed = new CreatureMeleeAttack(melee);
+                typed.attackType = Creature.AttackType.MELEE_SCYTHE.getValue();
+                f.data.setComponent(f.entity, typed);
+            }
+            f.controller.executeAttack(door);
             f.controller.getStateMachine().update();
             assertTrue(f.events.contains(GameEventType.MELEE_HIT));
             assertEquals(List.of(237), f.effects.stream().map(effect -> (Integer) effect[0]).toList());
@@ -777,6 +784,14 @@ class CreatureControllerTest {
 
     private static void hitWithMelee(Fixture f) {
         EntityId target = f.meleeTarget();
+
+        // The swing has the attack type of the creature, as given when it is made (my-build reads the swing's)
+        CreatureMeleeAttack melee = f.data.getComponent(f.entity, CreatureMeleeAttack.class);
+        if (melee != null) {
+            CreatureMeleeAttack typed = new CreatureMeleeAttack(melee);
+            typed.attackType = f.definition.getMeleeAttackType().getValue();
+            f.data.setComponent(f.entity, typed);
+        }
         CreatureComponent creature = new CreatureComponent();
         creature.creatureId = 6;
         f.data.setComponent(target, creature);
