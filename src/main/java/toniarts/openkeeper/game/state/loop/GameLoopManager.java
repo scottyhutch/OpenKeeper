@@ -94,6 +94,7 @@ import toniarts.openkeeper.game.logic.WallDeteriorationSystem;
 import toniarts.openkeeper.game.logic.WoodenBridgeDecaySystem;
 import toniarts.openkeeper.game.logic.WorkshopSparkSystem;
 import toniarts.openkeeper.game.logic.WorkshopSteamSystem;
+import toniarts.openkeeper.game.logic.WorkshopForgeSystem;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.task.ITaskManager;
@@ -282,6 +283,7 @@ public final class GameLoopManager implements IGameLoopManager {
                 new GuardPostSystem(entityData, gameSettings, levelInfo, gameWorldController.getMapController(), positionSystem,
                         gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager),
+                new WorkshopForgeSystem(entityData, levelInfo.getLevelData(), positionSystem, gameEventService),
                 new CasinoSystem(entityData, gameWorldController.getCreaturesController(),
                         gameWorldController.getMapController(), positionSystem, gameController.getGameTimer(), gameEventService, gameSettings),
                 new NewSpeciesSystem(entityData, gameService,

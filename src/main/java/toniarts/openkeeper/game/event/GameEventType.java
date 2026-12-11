@@ -266,5 +266,8 @@ public enum GameEventType {
     CREATURE_GAMBLED,
 
     /** Summon Horny first became available and affordable; delivered only to that keeper. */
-    HORNY_READY
+    HORNY_READY,
+
+    /** A creature manufactures at an anvil; the subject and entity are the anvil. */
+    WORKSHOP_FORGE
 }
