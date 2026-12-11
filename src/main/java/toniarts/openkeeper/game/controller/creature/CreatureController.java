@@ -2054,6 +2054,11 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     private boolean isTargetToKeep(EntityId target) {
+
+        // One that has left the map, picked up or gone, is no target any more
+        if (entityData.getComponent(target, Position.class) == null) {
+            return false;
+        }
         if (DungeonHeartTarget.isDungeonHeart(entityData, target)) {
             return isHeartToAttack(target);
         }
