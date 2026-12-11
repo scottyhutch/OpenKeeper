@@ -299,10 +299,11 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
         if (type == ServerEvents.ROOM_WANTED || isTooSmall(event)) {
 
             // A full Graveyard is grown like the other rooms, though DK II asks for one only once a game
-            short roomId = type == ServerEvents.ROOM_TOO_SMALL && event.objectType() == ObjectType.CORPSE
+            short roomId = event.roomId() != 0 ? event.roomId()
+                    : type == ServerEvents.ROOM_TOO_SMALL && event.objectType() == ObjectType.CORPSE
                     ? ROOM_GRAVEYARD : ROOMS_WANTED.getOrDefault(event.objectType(), (short) 0);
             addNews(event.playerId(), type == ServerEvents.ROOM_WANTED ? KeeperAi.Message.ROOM_WANTED : KeeperAi.Message.ROOM_TOO_SMALL,
-                    event.roomId() != 0 ? event.roomId() : roomId, null);
+                    roomId, null);
         }
     };
     private final EventListener<RoomTaken> roomTakenListener = (type, event) -> addNews(event.playerId(),

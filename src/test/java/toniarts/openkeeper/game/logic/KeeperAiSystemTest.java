@@ -1343,7 +1343,7 @@ class KeeperAiSystemTest {
 
         // A scared creature backs off with its enemy still its target, still in the fight (DK II state 0xCB)
         EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.BACK_OFF);
-        entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT)));
+        startFight(fighter, createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT));
         createCreature(ENEMY_ID, new Point(8, 8), 100, 100, CreatureState.IDLE);
         gameTime = 10;
         system.processTick(0.25f);
@@ -1381,7 +1381,7 @@ class KeeperAiSystemTest {
 
         // The first one (the newest creature) runs from a fight with no enemy to point the spell at, the second one fights a strong enemy
         EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.FIGHT);
-        entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT)));
+        startFight(fighter, createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT));
         createCreature(ENEMY_ID, new Point(8, 8), 100, 100, CreatureState.IDLE);
         createCreature(PLAYER_ID, new Point(3, 3), 100, 100, CreatureState.FLEE);
         gameTime = 10;
@@ -2509,7 +2509,8 @@ class KeeperAiSystemTest {
 
         // The army is ready but Heal is still to research: no tunnel, a creature goes back through the Portal
         assertEquals(0, getKeeperAi().invasionTargetId);
-        assertEquals(Map.of(other, new Point(5, 4)), dropped);
+        // Newest first (0x503060 order, #1469), so on the tie the last one looked at is the oldest (0x4FA8D0)
+        assertEquals(Map.of(one, new Point(5, 4)), dropped);
     }
 
     @Test

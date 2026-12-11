@@ -280,17 +280,9 @@ class PossessedSystemTest {
 
     @Test
     void groupRequestSurvivesTheManaCheck() {
-        Keeper keeper = new Keeper(false, (short) 2);
-        PlayerManaControl manaControl = new PlayerManaControl(keeper,
-                Map.of(MiscType.MAXIMUM_MANA_THRESHOLD, TrapFiringFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000)));
-        keeper.setMana(1000);
-        IPlayerController player = stub(IPlayerController.class, name -> switch (name) {
-            case "getKeeper" -> keeper;
-            case "getManaControl" -> manaControl;
-            default -> null;
-        });
+        IPlayerController player = keeper(1000);
         EntityId creature = entityData.createEntity();
-        entityData.setComponents(creature, new Possessed(10, 0, false, 0.5, true), new Owner((short) 2, (short) 2));
+        entityData.setComponents(creature, new Possessed(10, 0, false, 0.5, true), new Owner((short) 3, (short) 3));
         List<Boolean> groupAtSwing = new ArrayList<>();
 
         gameTime = 1;

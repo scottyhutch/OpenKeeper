@@ -122,7 +122,7 @@ class CreatureCombatTest {
         controller.navigateToAttackTarget(enemy);
         controller.navigateToAttackTarget(enemy);
 
-        assertFalse(events.contains(GameEventType.CREATURE_BATTLE_CALL));
+        assertFalse(events.contains(GameEventType.CREATURE_CHARGE));
     }
 
     @Test
