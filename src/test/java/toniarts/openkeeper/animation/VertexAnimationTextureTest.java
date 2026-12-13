@@ -20,8 +20,10 @@ import com.jme3.material.MatParamOverride;
 import com.jme3.material.Material;
 import com.jme3.material.MaterialDef;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
+import com.jme3.scene.Node;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.shader.VarType;
 import java.nio.FloatBuffer;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -118,6 +121,30 @@ class VertexAnimationTextureTest {
         assertArrayEquals(positions(cpu), positions(second), 0f);
         assertTrue(shared != second.getTarget().getMesh());
         assertArrayEquals(before, floats(shared), 0f);
+    }
+
+    @Test
+    void controlPointsReadTheShownPoseWithoutChangingTheSceneWhileItIsDrawn() {
+        PoseTrack.PoseFrame[] frames = frames();
+        PoseTrack track = track(frames);
+        PoseTrack cpu = track(frames);
+        Node model = new Node("LOL-Walk");
+        model.attachChild(track.getTarget());
+        cpu.getDataAtTime(0.3, null);
+        VertexTextureBackend.setActive(true);
+        track.getDataAtTime(0.3, null);
+        model.updateGeometricState();
+        Mesh shared = track.getTarget().getMesh();
+
+        // Creature effects read their control points while the scene is drawn
+        Mesh shown = track.getShownPose();
+        assertArrayEquals(positions(cpu), floats(shown), 0f);
+        assertSame(shared, track.getTarget().getMesh());
+        assertDoesNotThrow(() -> model.checkCulling(new Camera(64, 64)));
+
+        // Picking, while the scene is updated, then takes the same copy
+        track.materializePose();
+        assertSame(shown, track.getTarget().getMesh());
     }
 
     @Test

@@ -350,12 +350,18 @@ public final class PoseTrack extends MorphTrack {
      * @return the bytes written
      */
     private long writePositions(double time, float sampleTime) {
-        WeakReference<Mesh> shared = frames == null ? null : SHARED_MESHES.get(frames);
-        if (shared != null && shared.get() == getTarget().getMesh()) {
-            pickingMesh = getTarget().getMesh().cloneForAnim();
-            getTarget().setMesh(pickingMesh);
+        if (drawsSharedMesh()) {
+            getTarget().setMesh(ownMesh());
         }
-        Mesh mesh = getTarget().getMesh();
+        return writePositions(getTarget().getMesh(), time, sampleTime);
+    }
+
+    /**
+     * Blends the pose at the given time into the position buffer of a mesh
+     *
+     * @return the bytes written
+     */
+    private long writePositions(Mesh mesh, double time, float sampleTime) {
         FloatBuffer bindPose = (FloatBuffer) mesh.getBuffer(Type.BindPosePosition).getData();
         VertexBuffer position = mesh.getBuffer(Type.Position);
         FloatBuffer vertices = (FloatBuffer) position.getData();
@@ -406,15 +412,48 @@ public final class PoseTrack extends MorphTrack {
 
     /**
      * On the VERTEX_TEXTURE backend the position buffer isn't kept up to date.
-     * Writes the shown pose into it, for ray picking and control points.
+     * Writes the shown pose into it, for ray picking. This may give the
+     * geometry a mesh of its own, so call it only while the scene is updated,
+     * never while it is drawn.
      */
     public void materializePose() {
+        Mesh shown = getShownPose();
+        if (shown != getTarget().getMesh()) {
+            getTarget().setMesh(shown);
+        }
+    }
+
+    /**
+     * The mesh with the positions of the shown pose, for control points. A
+     * geometry that draws the mesh shared on the VERTEX_TEXTURE backend keeps
+     * it, the positions go into a copy. So this can be called while the scene
+     * is drawn: a geometry changing its mesh then makes jME throw "Scene graph
+     * is not properly updated for rendering".
+     *
+     * @return the mesh with the shown positions
+     */
+    public Mesh getShownPose() {
+        Mesh mesh = drawsSharedMesh() ? ownMesh() : getTarget().getMesh();
         if (positionsStale && !Double.isNaN(lastTime)) {
             positionsStale = false;
             float sampleTime = lastSampleTime;
             lastSampleTime = Float.NaN;
-            writePositions(lastTime, sampleTime);
+            writePositions(mesh, lastTime, sampleTime);
         }
+        return mesh;
+    }
+
+    private boolean drawsSharedMesh() {
+        WeakReference<Mesh> shared = frames == null ? null : SHARED_MESHES.get(frames);
+        return shared != null && shared.get() == getTarget().getMesh();
+    }
+
+    /** The copy of the shared mesh with this geometry's own positions, made once */
+    private Mesh ownMesh() {
+        if (pickingMesh == null) {
+            pickingMesh = getTarget().getMesh().cloneForAnim();
+        }
+        return pickingMesh;
     }
 
     /**
