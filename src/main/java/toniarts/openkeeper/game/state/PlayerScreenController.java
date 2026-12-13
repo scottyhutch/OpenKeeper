@@ -1433,20 +1433,12 @@ public final class PlayerScreenController implements IPlayerScreenController {
         nifty.gotoScreen(IPlayerScreenController.SCREEN_HUD_ID);
 
         hud.layoutLayers();
-        if (roomCycling != null) {
-            roomCycling.close();
-        }
-        roomCycling = new RoomCycling(entityData, state.getPlayerId());
     }
 
     /** Right-click camera navigation uses only the replicated client rooms. */
     public void cycleRoom(String roomId) {
-        if (state == null || roomCycling == null) {
-            return;
-        }
-        var location = roomCycling.next(Short.parseShort(roomId));
-        if (location != null) {
-            state.zoomToPosition(toniarts.openkeeper.utils.WorldUtils.pointToVector3f(location), true);
+        if (state != null) {
+            state.cycleRoom(Short.parseShort(roomId));
         }
     }
 
