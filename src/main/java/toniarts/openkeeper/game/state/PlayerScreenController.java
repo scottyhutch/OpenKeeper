@@ -157,7 +157,6 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private EntityData entityData;
     private EntitySet battles;
     private int battleIndex = -1;
-    private RoomCycling roomCycling;
     private CreatureCardManager creatureCardManager;
     private EntitySet payDayClocks;
     private ResearchEffectControl payDayRing;
@@ -395,10 +394,6 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         spellRechargeLeft.clear();
         stopPossessionGamma();
-        if (roomCycling != null) {
-            roomCycling.close();
-            roomCycling = null;
-        }
         if (creatureCardManager != null) {
             creatureCardManager.cleanup();
             creatureCardManager = null;
