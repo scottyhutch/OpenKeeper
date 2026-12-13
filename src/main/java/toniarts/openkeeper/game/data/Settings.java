@@ -18,25 +18,25 @@ package toniarts.openkeeper.game.data;
 
 import com.jme3.input.KeyInput;
 import com.jme3.system.AppSettings;
+import toniarts.openkeeper.Main;
+import toniarts.openkeeper.utils.display.GraphicsBackend;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.System.Logger;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import toniarts.openkeeper.Main;
+
 import static toniarts.openkeeper.Main.TITLE;
 import static toniarts.openkeeper.Main.getApplicationIcons;
-import toniarts.openkeeper.game.data.CampaignLevel;
 import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.Level;
-import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.MPD;
 import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.Secret;
 
 /**
@@ -289,7 +289,7 @@ public final class Settings {
     private static final int MAX_FPS = 200;
     private static final Path USER_HOME_FOLDER = Paths.get(System.getProperty("user.home"), ".".concat(Main.TITLE));
     private static final Path USER_SETTINGS_FILE = USER_HOME_FOLDER.resolve("openkeeper.properties");
-    public static final List<String> OPENGL = Settings.getRenderers();
+    public static final List<String> RENDERERS = Settings.getRenderers();
     public static final List<Integer> SAMPLES = new ArrayList<>(Arrays.asList(new Integer[]{0, 2, 4, 6, 8, 16}));
     /** Shadow quality, 0 is off */
     public static final List<Integer> SHADOW_LEVELS = List.of(0, 1, 2, 3);
@@ -304,6 +304,8 @@ public final class Settings {
 
         // Init the settings
         this.settings = settings;
+        // jME 3.10 defaults to ANGLE GLES3; retain OpenKeeper's prior LWJGL OpenGL default.
+        this.settings.setRenderer(AppSettings.LWJGL_OPENGL32);
 
         if (Files.exists(USER_SETTINGS_FILE)) {
             try (InputStream in = Files.newInputStream(USER_SETTINGS_FILE);
@@ -345,19 +347,7 @@ public final class Settings {
      * @return list of available renderers
      */
     public static List<String> getRenderers() {
-        List<String> renderers = new ArrayList<>();
-
-        try {
-            for (Field f : AppSettings.class.getFields()) {
-                if (f.getName().startsWith("LWJGL_OPENGL") && f.getType().equals(String.class)) {
-                    renderers.add((String) f.get(AppSettings.class));
-                }
-            }
-        } catch (IllegalAccessException | IllegalArgumentException | SecurityException ex) {
-            logger.log(Logger.Level.ERROR, ex.getMessage());
-        }
-
-        return renderers;
+        return GraphicsBackend.getRendererOptions();
     }
 
     /**

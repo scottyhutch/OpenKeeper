@@ -18,6 +18,7 @@ package toniarts.openkeeper;
 
 import com.jme3.system.AppSettings;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,14 +26,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class MainWindowSettingsTest {
 
     @Test
-    void borderlessClearsFullscreenOnACopyOnly() {
+    void borderlessAsksForTheBorderlessWindowOnACopyOnly() {
         AppSettings stored = new AppSettings(true);
-        stored.setFullscreen(true);
+        stored.setFullscreen(false);
 
         AppSettings window = Main.getWindowSettings(stored, true);
 
-        assertFalse(window.isFullscreen());
-        assertTrue(stored.isFullscreen());
+        assertTrue(window.isFullscreen());
+        assertEquals(AppSettings.FULLSCREEN_MODE_BORDERLESS_WINDOW, window.getFullscreenMode());
+        assertFalse(stored.isFullscreen());
     }
 
     @Test

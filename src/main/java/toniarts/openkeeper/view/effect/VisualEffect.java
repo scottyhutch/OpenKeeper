@@ -404,16 +404,16 @@ public class VisualEffect {
     }
 
     private ParticleEmitter createParticleElement(EffectElement element, ArtResource resource) {
-        // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
-        int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
         if (effect.getEffectId() == CHOSEN_CREATURE_EFFECT_ID) {
             ParticleEmitter emitter = new ChosenCreatureEmitter(effect, element);
             emitter.setMaterial(AssetUtils.createParticleMaterial(resource, assetManager));
-            emitter.setImagesX(Math.max(1, resource.getData(ArtResource.KEY_FRAMES)));
+            emitter.setImagesX(AssetUtils.getAnimationFrameCount(resource, assetManager));
             emitter.setImagesY(1);
             emitter.setSelectRandomImage(resource.getFlags().contains(ArtResource.ArtResourceFlag.RANDOM_START_FRAME));
             return emitter;
         }
+        // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
+        int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
         ParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
                 ParticleMesh.Type.Triangle,
                 poolSize,
