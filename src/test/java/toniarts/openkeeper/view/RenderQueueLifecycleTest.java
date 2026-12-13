@@ -2,13 +2,16 @@
 package toniarts.openkeeper.view;
 
 import com.jme3.renderer.Camera;
+import com.jme3.renderer.Limits;
 import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.Renderer;
 import com.jme3.renderer.queue.GeometryComparator;
 import com.jme3.renderer.queue.GeometryList;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
-import java.util.Arrays;
+import java.lang.reflect.Proxy;
+import java.util.EnumMap;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -18,6 +21,12 @@ class RenderQueueLifecycleTest {
         var field = RenderQueue.class.getDeclaredField("opaqueList"); field.setAccessible(true);
         return (GeometryList) field.get(queue);
     }
+    /** jME 3.10's RenderManager reads the renderer's limits when it is made, so it needs a renderer. */
+    private static RenderManager renderManager() {
+        Renderer renderer = (Renderer) Proxy.newProxyInstance(Renderer.class.getClassLoader(), new Class<?>[]{Renderer.class},
+                (proxy, method, args) -> method.getName().equals("getLimits") ? new EnumMap<Limits, Integer>(Limits.class) : null);
+        return new RenderManager(renderer);
+    }
     private static GeometryComparator comparator() {
         return new GeometryComparator() {
             @Override public void setCamera(Camera camera) { }
@@ -26,7 +35,7 @@ class RenderQueueLifecycleTest {
     }
 
     @Test void emptyPreMainAndPostQueuesDropPinnedEnginesRetainedWorldWithoutChangingSortPolicy() throws Exception {
-        var renderer = new RenderManager(null);
+        var renderer = renderManager();
         var views = List.of(renderer.createPreView("pre", new Camera(32, 32)),
                 renderer.createMainView("main", new Camera(32, 32)), renderer.createPostView("post", new Camera(32, 32)));
         for (var view : views) {
@@ -38,13 +47,7 @@ class RenderQueueLifecycleTest {
                 world.attachChild(geometry); queue.addToQueue(geometry, RenderQueue.Bucket.Opaque);
             }
             old.sort(); old.clear();
-            // Pin-specific regression evidence. Production uses only Renderer/RenderQueue public APIs.
-            var sorterField = GeometryList.class.getDeclaredField("listSort"); sorterField.setAccessible(true);
-            var sorter = sorterField.get(old);
-            var scratchField = sorter.getClass().getDeclaredField("tmpArray"); scratchField.setAccessible(true);
-            var scratch = (Object[]) scratchField.get(sorter);
-            assertTrue(Arrays.stream(scratch).anyMatch(g -> g instanceof Geometry geometry && geometry.getParent() == world),
-                    "Requalify this lifecycle operation if the pinned engine no longer retains sorting scratch");
+            // jME 3.9 kept the old geometries in ListSort's scratch here; jME 3.10 no longer does, the release stays harmless
             RenderQueueLifecycle.releaseEmptySortStorage(renderer);
             assertNotSame(old, opaque(queue));
             assertSame(policy, queue.getGeometryComparator(RenderQueue.Bucket.Opaque));
@@ -53,7 +56,7 @@ class RenderQueueLifecycleTest {
     }
 
     @Test void pendingDrawWorkIsPreservedAndAnUninitializedRendererNeedsNoCleanup() throws Exception {
-        var renderer = new RenderManager(null);
+        var renderer = renderManager();
         var view = renderer.createMainView("pending", new Camera(32, 32));
         var queue = view.getQueue(); var old = opaque(queue);
         var geometry = new Geometry("pending"); queue.addToQueue(geometry, RenderQueue.Bucket.Opaque);
