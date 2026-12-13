@@ -68,7 +68,7 @@ import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.PlayerCamera;
-import toniarts.openkeeper.view.WorkshopCameraCycler;
+import toniarts.openkeeper.view.CameraTargetCycler;
 import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerInteractionState;
@@ -112,7 +112,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     private final LateNightNarration lateNightNarration = new LateNightNarration(Clock.systemDefaultZone());
     private EntitySet heartEntities;
-    private WorkshopCameraCycler workshopCameraCycler;
+    private CameraTargetCycler cameraTargetCycler;
     private boolean paused = false;
     private GameResult gameResult;
 
@@ -187,7 +187,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         if (screen == null) return;
         unregisterPauseKey();
         keeperEntity.release();
-        releaseWorkshopCameraCycler();
+        releaseCameraTargetCycler();
         heartEntities.release();
         heartEntities = null;
 
@@ -227,8 +227,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         if (enabled) {
 
-            if (workshopCameraCycler == null) {
-                workshopCameraCycler = new WorkshopCameraCycler(entityData, playerId);
+            if (cameraTargetCycler == null) {
+                cameraTargetCycler = new CameraTargetCycler(entityData, playerId);
             }
 
             // Get the game state
@@ -313,7 +313,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             registerPauseKey();
         } else {
             unregisterPauseKey();
-            releaseWorkshopCameraCycler();
+            releaseCameraTargetCycler();
 
             detachPlayerStates();
             screen.cleanup();
@@ -331,8 +331,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             startPossession(pendingPossession);
             pendingPossession = null;
         }
-        if (workshopCameraCycler != null) {
-            workshopCameraCycler.update();
+        if (cameraTargetCycler != null) {
+            cameraTargetCycler.update();
         }
         screen.update(tpf);
         autoSave();
@@ -383,10 +383,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         states.clear();
     }
 
-    private void releaseWorkshopCameraCycler() {
-        if (workshopCameraCycler != null) {
-            workshopCameraCycler.close();
-            workshopCameraCycler = null;
+    private void releaseCameraTargetCycler() {
+        if (cameraTargetCycler != null) {
+            cameraTargetCycler.close();
+            cameraTargetCycler = null;
         }
     }
 
@@ -672,8 +672,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void cycleDoor(short doorId) {
-        if (workshopCameraCycler != null && cameraState != null) {
-            Vector3f position = workshopCameraCycler.nextDoor(doorId);
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextDoor(doorId);
             if (position != null) {
                 zoomToPosition(position, true);
             }
@@ -681,8 +681,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void cycleTrap(short trapId) {
-        if (workshopCameraCycler != null && cameraState != null) {
-            Vector3f position = workshopCameraCycler.nextTrap(trapId);
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextTrap(trapId);
             if (position != null) {
                 zoomToPosition(position, true);
             }
