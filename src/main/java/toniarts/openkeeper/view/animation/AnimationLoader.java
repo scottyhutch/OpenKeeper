@@ -6,6 +6,7 @@ import com.jme3.asset.AssetManager;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Geometry;
+import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import java.lang.System.Logger.Level;
@@ -187,16 +188,35 @@ public final class AnimationLoader {
 
             // "geometry index, vertex index", the animation keeps the position buffer up to date (on the
             // VERTEX_TEXTURE backend only when asked)
-            materializePoses(animNode, null);
             int separator = point.indexOf(' ');
             Geometry geometry = (Geometry) animNode.getChild(Integer.parseInt(point, 0, separator, 10));
-            FloatBuffer positions = geometry.getMesh().getFloatBuffer(VertexBuffer.Type.Position);
+            FloatBuffer positions = getShownPose(animNode, geometry).getFloatBuffer(VertexBuffer.Type.Position);
             int vertex = Integer.parseInt(point, separator + 1, point.length(), 10) * 3;
             store.set(positions.get(vertex), positions.get(vertex + 1), positions.get(vertex + 2));
             geometry.localToWorld(store, store);
             return root.worldToLocal(store, store);
         }
         return null;
+    }
+
+    /**
+     * The mesh with the shown pose of an animated geometry. Control points are
+     * read while the scene is drawn (the creature effects), when the scene
+     * graph mustn't change, so on the VERTEX_TEXTURE backend the geometry keeps
+     * its mesh and the pose is written into a copy
+     *
+     * @param animNode the animation model
+     * @param geometry the geometry of the model
+     * @return the mesh to read the positions from
+     */
+    private static Mesh getShownPose(Node animNode, Geometry geometry) {
+        var composer = VertexTextureBackend.isActive() ? animNode.getControl(AnimComposer.class) : null;
+        if (composer != null) for (var clip : composer.getAnimClips()) for (var track : clip.getTracks()) {
+            if (track instanceof PoseTrack pose && pose.getTarget() == geometry) {
+                return pose.getShownPose();
+            }
+        }
+        return geometry.getMesh();
     }
     /** World poses and markers consume the same bounded, pause-aware presentation time. */
     public static void bindPlaybackClock(Spatial spatial, DoubleSupplier clock, double startTime) {
