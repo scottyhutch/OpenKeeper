@@ -117,22 +117,6 @@ public class TriggerControl extends Control {
     }
 
     /**
-     * Looks up an action point of the level. A level can refer to an action
-     * point that doesn't exist (user made levels), that is logged as an error
-     * and the caller is expected to skip whatever it was going to do.
-     *
-     * @param id the action point ID
-     * @return the action point, or {@code null} if the level doesn't have it
-     */
-    protected ActionPoint getActionPoint(int id) {
-        ActionPoint ap = levelInfo.getActionPoint(id);
-        if (ap == null) {
-            logger.log(Level.ERROR, "A trigger refers to action point {0}, but the level doesn't have it!", id);
-        }
-        return ap;
-    }
-
-    /**
      * Get the first trigger of the tree in the level, it tells the trees apart
      *
      * @return the trigger ID
@@ -189,6 +173,22 @@ public class TriggerControl extends Control {
                 restoreNodes(condition, nodes);
             }
         }
+    }
+
+    /**
+     * Looks up an action point of the level. A level can refer to an action
+     * point that doesn't exist (user made levels), that is logged as an error
+     * and the caller is expected to skip whatever it was going to do.
+     *
+     * @param id the action point ID
+     * @return the action point, or {@code null} if the level doesn't have it
+     */
+    protected ActionPoint getActionPoint(int id) {
+        ActionPoint ap = levelInfo.getActionPoint(id);
+        if (ap == null) {
+            logger.log(Level.ERROR, "A trigger refers to action point {0}, but the level doesn't have it!", id);
+        }
+        return ap;
     }
 
     @Override

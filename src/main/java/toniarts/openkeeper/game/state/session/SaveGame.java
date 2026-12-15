@@ -241,15 +241,13 @@ public final class SaveGame {
      */
     private void validate() {
         getLevel();
-        getCampaignLevel();
         getGameTime();
         json.get("nextEntityId").getAsLong();
         for (Keeper player : getPlayers()) {
             Objects.requireNonNull(player, "player");
         }
-        for (Map.Entry<String, JsonElement> stats : json.getAsJsonObject("playerStats").entrySet()) {
-            Short.parseShort(stats.getKey());
-            Objects.requireNonNull(GSON.fromJson(stats.getValue(), PlayerStatsControl.class), "playerStats");
+        for (PlayerStatsControl stats : getPlayerStats().values()) {
+            Objects.requireNonNull(stats, "playerStats");
         }
 
         JsonObject script = json.getAsJsonObject("levelInfo");
@@ -278,16 +276,8 @@ public final class SaveGame {
             savedParty.get("id").getAsLong();
             savedParty.get("partyId").getAsShort();
             Objects.requireNonNull(GSON.fromJson(savedParty.get("type"), PartyType.class), "party type");
-            GSON.fromJson(savedParty.get("leader"), EntityId.class);
-            Objects.requireNonNull(GSON.fromJson(savedParty.getAsJsonArray("members"), ENTITY_IDS_TYPE), "party members");
-        }
-
-        for (Map.Entry<String, JsonElement> room : json.getAsJsonObject("rooms").entrySet()) {
-            Long.parseLong(room.getKey());
-            JsonObject savedRoom = room.getValue().getAsJsonObject();
-            for (String furniture : new String[]{"floorFurniture", "wallFurniture", "pillars"}) {
-                Objects.requireNonNull(GSON.fromJson(savedRoom.get(furniture), ENTITY_IDS_TYPE), furniture);
-            }
+            GSON.fromJson(Objects.requireNonNull(savedParty.get("leader"), "party leader"), EntityId.class);
+            Objects.requireNonNull(savedParty.getAsJsonArray("members"), "party members").forEach(member -> GSON.fromJson(member, EntityId.class));
         }
     }
 

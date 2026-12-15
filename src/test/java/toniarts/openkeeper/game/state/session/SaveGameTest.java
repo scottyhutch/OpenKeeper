@@ -238,7 +238,7 @@ class SaveGameTest {
     void testTriggersRoundTrip() throws Exception {
         double[] time = {0};
         ILevelInfo levelInfo = levelInfo();
-        TriggerControl triggerControl = new TriggerControl(null, levelInfo, () -> time[0], null, null, 1);
+        TriggerControl triggerControl = new TriggerControl(null, levelInfo, () -> time[0], null, null, null, 1);
 
         // Part way through: the actions that run once have run, the repeating trigger is next
         for (int tick = 0; tick < 4; tick++) {
@@ -253,7 +253,7 @@ class SaveGameTest {
         new SaveGame("Test", time[0], levelInfo, List.of(), List.of(triggerControl), List.of(), new DefaultEntityData()).write(file);
         SaveGame saveGame = SaveGame.read(file);
         ILevelInfo loadedLevelInfo = levelInfo();
-        TriggerControl loaded = new TriggerControl(null, loadedLevelInfo, () -> time[0], null, null, 1);
+        TriggerControl loaded = new TriggerControl(null, loadedLevelInfo, () -> time[0], null, null, null, 1);
         saveGame.restoreLevelInfo(loadedLevelInfo);
         saveGame.restoreTriggers(List.of(loaded));
 
@@ -336,7 +336,7 @@ class SaveGameTest {
     @Test
     void testNewerAndOlderVersionsAreRejected() throws Exception {
         Path file = folder.resolve("version.json.gz");
-        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
+        new SaveGame("Test", 1, levelInfo(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
         JsonObject json = readJson(file);
 
         json.addProperty("version", SaveGame.VERSION + 1);
@@ -352,7 +352,7 @@ class SaveGameTest {
     @Test
     void testDamagedFilesAreRejected() throws Exception {
         Path file = folder.resolve("damaged.json.gz");
-        new SaveGame("Test", null, 1, levelInfo(new Keeper(false, (short) 3)), List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
+        new SaveGame("Test", 1, levelInfo(new Keeper(false, (short) 3)), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
         byte[] bytes = Files.readAllBytes(file);
 
         Files.write(file, Arrays.copyOf(bytes, bytes.length / 2));
@@ -370,7 +370,7 @@ class SaveGameTest {
     @Test
     void testBadSectionsAreRejectedOnRead() throws Exception {
         Path file = folder.resolve("sections.json.gz");
-        new SaveGame("Test", null, 1, levelInfo(new Keeper(false, (short) 3)), List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
+        new SaveGame("Test", 1, levelInfo(new Keeper(false, (short) 3)), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
         JsonObject saved = readJson(file);
         JsonObject party = new JsonObject();
         party.addProperty("id", 1);
@@ -386,7 +386,6 @@ class SaveGameTest {
                 "too many flags", json -> json.getAsJsonObject("levelInfo").getAsJsonArray("flags").add(1),
                 "no level score", json -> json.getAsJsonObject("levelInfo").remove("levelScore"),
                 "trigger state of the wrong type", json -> json.getAsJsonObject("triggers").addProperty("1", 5),
-                "room without its furniture", json -> json.getAsJsonObject("rooms").add("7", new JsonObject()),
                 "party without members", json -> json.getAsJsonArray("parties").add(party),
                 "player stats not an object", json -> json.getAsJsonObject("playerStats").addProperty("3", true)));
         for (Map.Entry<String, Consumer<JsonObject>> damage : damages.entrySet()) {
@@ -403,7 +402,7 @@ class SaveGameTest {
         EntityId creature = entityData.createEntity();
         entityData.setComponent(creature, new Owner((short) 3, (short) 3));
         Path file = folder.resolve("unknown.json.gz");
-        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(), List.of(), entityData).write(file);
+        new SaveGame("Test", 1, levelInfo(), List.of(), List.of(), List.of(), entityData).write(file);
 
         // A component class that has since been removed from the game
         JsonObject json = readJson(file);
