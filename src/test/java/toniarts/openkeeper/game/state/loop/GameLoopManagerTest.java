@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.state.loop;
 
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.InvocationTargetException;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import toniarts.openkeeper.game.controller.TreasuryLevelFixtures;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.game.state.session.LocalGameSession;
 import toniarts.openkeeper.game.state.session.SaveGame;
 
@@ -73,13 +75,14 @@ class GameLoopManagerTest {
         Path file = folder.resolve("saves").resolve("paused.json.gz");
 
         // A paused game doesn't run the logic loop's queue, so the game is collected right away
-        CompletableFuture<Void> saved = game.save(file, null);
+        CompletableFuture<Void> saved = game.save(file, null, null);
         saved.get(TIMEOUT, TimeUnit.SECONDS);
 
         SaveGame saveGame = SaveGame.read(file);
         assertEquals(LEVEL_NAME, saveGame.getLevel());
         assertEquals(0, saveGame.getGameTime());
         assertNull(saveGame.getCampaignLevel());
+        assertNull(saveGame.removeClient(PlayerState.ClientSave.class));
     }
 
     @Test
@@ -88,9 +91,22 @@ class GameLoopManagerTest {
         game.start();
         Path file = folder.resolve("running.json.gz");
 
-        game.save(file, null).get(TIMEOUT, TimeUnit.SECONDS);
+        game.save(file, null, null).get(TIMEOUT, TimeUnit.SECONDS);
 
         assertEquals(LEVEL_NAME, SaveGame.read(file).getLevel());
+    }
+
+    @Test
+    void testSaveKeepsTheClientsPart() throws Exception {
+        game = newGame();
+        game.pause();
+        PlayerState.ClientSave client = new PlayerState.ClientSave();
+        client.cameraLocation = new Vector3f(2.5f, 9f, 1f);
+        Path file = folder.resolve("client.json.gz");
+
+        game.save(file, null, client).get(TIMEOUT, TimeUnit.SECONDS);
+
+        assertEquals(client.cameraLocation, SaveGame.read(file).removeClient(PlayerState.ClientSave.class).cameraLocation);
     }
 
     @Test
@@ -99,7 +115,7 @@ class GameLoopManagerTest {
         Path file = folder.resolve("quit.json.gz");
 
         // The loops don't run, so the save is still waiting for its turn when the game is stopped
-        CompletableFuture<Void> saved = game.save(file, null);
+        CompletableFuture<Void> saved = game.save(file, null, null);
         assertFalse(saved.isDone());
         game.stop();
 
@@ -113,7 +129,7 @@ class GameLoopManagerTest {
         game = newGame();
         game.stop();
 
-        ExecutionException ex = assertThrows(ExecutionException.class, () -> game.save(folder.resolve("late.json.gz"), null).get());
+        ExecutionException ex = assertThrows(ExecutionException.class, () -> game.save(folder.resolve("late.json.gz"), null, null).get());
 
         assertInstanceOf(IllegalStateException.class, ex.getCause());
         assertFalse(Files.exists(folder.resolve("late.json.gz")));
@@ -126,7 +142,7 @@ class GameLoopManagerTest {
         failToCollect.set(true);
 
         ExecutionException ex = assertThrows(ExecutionException.class,
-                () -> game.save(folder.resolve("failed.json.gz"), null).get(TIMEOUT, TimeUnit.SECONDS));
+                () -> game.save(folder.resolve("failed.json.gz"), null, null).get(TIMEOUT, TimeUnit.SECONDS));
 
         assertEquals("Not now", ex.getCause().getMessage());
     }
@@ -137,7 +153,7 @@ class GameLoopManagerTest {
         Path notAFolder = Files.writeString(folder.resolve("file"), "not a folder");
 
         // The write is still being waited for when the game stops
-        CompletableFuture<Void> saved = game.save(notAFolder.resolve("failed.json.gz"), null);
+        CompletableFuture<Void> saved = game.save(notAFolder.resolve("failed.json.gz"), null, null);
         assertDoesNotThrow(game::stop);
 
         assertThrows(ExecutionException.class, () -> saved.get(TIMEOUT, TimeUnit.SECONDS));
@@ -148,7 +164,7 @@ class GameLoopManagerTest {
         game = newGame();
         Path file = folder.resolve("interrupted.json.gz");
 
-        CompletableFuture<Void> saved = game.save(file, null);
+        CompletableFuture<Void> saved = game.save(file, null, null);
         Thread.currentThread().interrupt();
         try {
             game.stop();
