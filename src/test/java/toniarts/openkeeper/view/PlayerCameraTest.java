@@ -183,7 +183,7 @@ class PlayerCameraTest {
     void aSecondGlideTakesOverFromTheFirst() throws ReflectiveOperationException {
         PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
         playerCamera.setLookAt(10f, 10f);
-        PlayerCameraState state = new PlayerCameraState(null, null);
+        PlayerCameraState state = new PlayerCameraState(null);
         Field cameraField = PlayerCameraState.class.getDeclaredField("camera");
         cameraField.setAccessible(true);
         cameraField.set(state, playerCamera);

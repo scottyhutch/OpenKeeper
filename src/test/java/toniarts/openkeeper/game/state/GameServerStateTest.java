@@ -77,7 +77,7 @@ class GameServerStateTest {
 
         assertFalse(server.isGameLoaded());
         assertEquals(0, server.getGameTime());
-        ExecutionException ex = assertThrows(ExecutionException.class, () -> server.save(folder.resolve("early.json.gz"), null).get());
+        ExecutionException ex = assertThrows(ExecutionException.class, () -> server.save(folder.resolve("early.json.gz")).get());
         assertInstanceOf(IllegalStateException.class, ex.getCause());
 
         release.countDown();
@@ -93,7 +93,7 @@ class GameServerStateTest {
         Path file = folder.resolve("saved.json.gz");
 
         // The game isn't running, the save is collected when the server is cleaned up
-        CompletableFuture<Void> saved = server.save(file, null);
+        CompletableFuture<Void> saved = server.save(file);
         server.cleanup();
 
         assertTrue(saved.isDone());
@@ -114,7 +114,7 @@ class GameServerStateTest {
 
         // The loaded game is saved on the same campaign level
         Path file = folder.resolve("saved.json.gz");
-        CompletableFuture<Void> saved = server.save(file, null);
+        CompletableFuture<Void> saved = server.save(file);
         server.cleanup();
         saved.get(TIMEOUT, TimeUnit.SECONDS);
         CampaignLevel level = SaveGame.read(file).getCampaignLevel();
