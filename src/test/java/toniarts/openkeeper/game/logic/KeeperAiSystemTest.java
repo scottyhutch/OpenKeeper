@@ -194,7 +194,7 @@ class KeeperAiSystemTest {
     private static final short EATER = 8;
     private static final short WORKER = 7;
     /**
-     * DK II's Skeleton and Rogue: threat 60 and 80, first unk3ea byte 45 and 25
+     * DK II's Skeleton and Rogue: threat 60 and 80, power rating 45 and 25
      */
     private static final short SKELETON = 20;
     private static final short ROGUE = 21;
