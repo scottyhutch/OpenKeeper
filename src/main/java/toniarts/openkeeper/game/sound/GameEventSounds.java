@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.sound;
 
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -74,7 +75,8 @@ public final class GameEventSounds {
         public static boolean isExclusive(GameEventType type) {
             return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL
                     || type == GameEventType.POSSESSED_DIG_BLOCKED
-                    || type == GameEventType.CREATURE_FLED || type == GameEventType.WORKSHOP_FORGE;
+                    || type == GameEventType.CREATURE_FLED || type == GameEventType.WORKSHOP_FORGE
+                    || type == GameEventType.CREATURE_REACTED_TO_GAS;
         }
 
     /**
@@ -115,6 +117,8 @@ public final class GameEventSounds {
                 add(sounds, subject, GlobalType.CREATURE_GAMBLE.getId(), event.position);
             case POSSESSED_DIG_BLOCKED ->
                 add(sounds, subject, ThingSounds.CREATURE_DIG_BLOCKED, event.position);
+            case CREATURE_REACTED_TO_GAS ->
+                add(sounds, subject, ThingSounds.CREATURE_GAS_REACTION, event.position);
             case GRAVEYARD_VAMPIRE_RISEN ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.GRAVE001.getId(), null);
             case CREATURE_LEFT ->

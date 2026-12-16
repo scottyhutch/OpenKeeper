@@ -1259,6 +1259,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 creaturesController.healCreatures(playerId);
             case ObjectsController.OBJECT_SPECIAL_LOCATE_HIDDEN_LAND_ID ->
                 notifyOnSpecialActivated(playerId, objectId);
+            case ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID -> {
+
+                // It is used on a creature, so it goes to the hand and works when dropped on one
+                return false;
+            }
             default -> {
                 logger.log(Level.WARNING, "Unknown special, objectId: {0}", objectId);
                 return false;
@@ -1273,7 +1278,9 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     /**
-     * The "Make Safe" special: claims every unclaimed solid rock wall adjacent to the player's own land
+     * The "Make Safe" special: around every open tile of the player, diagonals included, claims the
+     * unclaimed solid walls and restores the player's own damaged walls to full health. Impenetrable
+     * walls and other keepers' walls are left alone (DKII.EXE 0x4A43E0)
      *
      * @param playerId the player claiming the walls
      */
@@ -1281,18 +1288,30 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         var mapData = mapController.getMapData();
         for (int x = 0; x < mapData.getWidth(); x++) {
             for (int y = 0; y < mapData.getHeight(); y++) {
-                Point p = new Point(x, y);
-                IMapTileController tile = mapData.getTile(p);
-                if (tile == null || tile.getOwnerId() != Player.NEUTRAL_PLAYER_ID) {
+                IMapTileController open = mapData.getTile(x, y);
+                if (open == null || open.getOwnerId() != playerId
+                        || mapController.getTerrain(open).getFlags().contains(Terrain.TerrainFlag.SOLID)) {
                     continue;
                 }
 
-                Terrain terrain = mapController.getTerrain(tile);
-                if (terrain.getMaxHealthTypeTerrainId() == 0 || !mapController.isClaimableWall(p, playerId)) {
-                    continue;
-                }
+                for (Point p : WorldUtils.getSurroundingTiles(mapData, open.getLocation(), true)) {
+                    IMapTileController tile = mapData.getTile(p);
+                    Terrain terrain = mapController.getTerrain(tile);
+                    if (!terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                            || terrain.getFlags().contains(Terrain.TerrainFlag.IMPENETRABLE)) {
+                        continue;
+                    }
 
-                mapController.alterTerrain(p, terrain.getMaxHealthTypeTerrainId(), playerId);
+                    if (tile.getOwnerId() == playerId) {
+                        if (!tile.isAtFullHealth()) {
+                            tile.setHealth(tile.getMaxHealth());
+                        }
+                    } else if (tile.getOwnerId() == Player.NEUTRAL_PLAYER_ID && terrain.getMaxHealthTypeTerrainId() != 0
+                            && (terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE) ? !tile.isAtFullHealth()
+                                    : terrain.getMaxHealthTypeTerrainId() != terrain.getTerrainId())) {
+                        mapController.alterTerrain(p, terrain.getMaxHealthTypeTerrainId(), playerId);
+                    }
+                }
             }
         }
     }
@@ -1560,6 +1579,18 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
                     // Like in DK II, a chicken dropped on a creature that eats chickens is eaten by it, whoever owns it
                     creaturesController.createController(dropOnEntity).eat(objectsController.createController(entity));
+                } else if (dropOnCreature != null && objectComponent != null
+                        && objectComponent.objectId == ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID) {
+
+                    // Like in DK II (0x4A4D80), the Kill Creatures special takes all the health of a creature
+                    // that is not the user's. It is used up either way (0x513760)
+                    Owner owner = entityData.getComponent(dropOnEntity, Owner.class);
+                    Health health = entityData.getComponent(dropOnEntity, Health.class);
+                    if (owner != null && owner.ownerId != playerId && health != null) {
+                        gameEventService.emit(GameEventType.SPECIAL_ACTIVATED, entity, dropPosition);
+                        creaturesController.createController(dropOnEntity).setDamage(health.health);
+                    }
+                    entityData.removeEntity(entity);
                 } else {
                     Vector3f pos = new Vector3f(coordinates.x, 1, coordinates.y);
                     entityData.setComponent(entity, new Position(0, pos));
@@ -1656,7 +1687,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
         // Add position
         // Maybe in the future the physics deal with this and we just need to detect that we are airborne
-        Vector3f pos = new Vector3f(coordinates.x, (tortureOrImprisonment ? WorldUtils.FLOOR_HEIGHT : WorldUtils.DROP_HEIGHT), coordinates.y);
+        Vector3f pos = new Vector3f(coordinates.x, (tortureOrImprisonment ? WorldUtils.FLOOR_HEIGHT : WorldUtils.HAND_DROP_HEIGHT), coordinates.y);
         if (!torture) {
             entityData.setComponent(entity, new Position(0, pos));
         }
@@ -1962,7 +1993,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             Health health = entityData.getComponent(target, Health.class);
             targetFullHealth = health != null && health.health == health.maxHealth;
         }
-        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetFullHealth, manaCost)
+        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetFullHealth, manaCost)
                 || !ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData)) {
             return;
         }
@@ -2158,6 +2189,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     public void setEntityPositionLookup(IEntityPositionLookup entityPositionLookup) {
         this.entityPositionLookup = entityPositionLookup;
+        mapController.setEntityPositionLookup(entityPositionLookup);
     }
 
     @Override

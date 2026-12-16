@@ -31,6 +31,7 @@ import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.es.server.EntityDataHostedService;
 import com.simsilica.ethereal.EtherealHost;
 import toniarts.openkeeper.game.component.Alarm;
+import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.Armour;
 import toniarts.openkeeper.game.component.Attack;
 import toniarts.openkeeper.game.component.AttackTarget;
@@ -88,6 +89,7 @@ import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.Frightened;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
+import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.GameEnded;
 import toniarts.openkeeper.game.component.Gold;
@@ -273,6 +275,7 @@ public final class NetworkServer {
 
             // Our entity components
             Serializer.registerClass(Alarm.class, new FieldSerializer());
+            Serializer.registerClass(AngrySpecialTimer.class, new FieldSerializer());
             Serializer.registerClass(Armour.class, new FieldSerializer());
             Serializer.registerClass(Attack.class, new FieldSerializer());
             Serializer.registerClass(AttackTarget.class, new FieldSerializer());
@@ -335,6 +338,7 @@ public final class NetworkServer {
             Serializer.registerClass(FoodHunt.class, new FieldSerializer());
             Serializer.registerClass(Frightened.class, new FieldSerializer());
             Serializer.registerClass(GamblingAfterPay.class, new FieldSerializer());
+            Serializer.registerClass(GamblingFearless.class, new FieldSerializer());
             Serializer.registerClass(Frozen.class, new FieldSerializer());
             Serializer.registerClass(GameEnded.class, new FieldSerializer());
             Serializer.registerClass(Gold.class, new FieldSerializer());

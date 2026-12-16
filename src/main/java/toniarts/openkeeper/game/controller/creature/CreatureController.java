@@ -58,6 +58,7 @@ import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorTarget;
 import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.FoodHunt;
@@ -132,6 +133,8 @@ import toniarts.openkeeper.game.data.ObjectiveType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.MovementSystem;
@@ -406,6 +409,14 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int POSSESSED_GROUP_RANGE = 7;
 
+    /**
+     * DK II's fight states (state class 0x16). A creature has a fight target
+     * only in these: changing to any other state clears it (0x476D30 runs the
+     * class's exit 0x47A980, which calls 0x45ADC0)
+     */
+    private static final Set<CreatureState> FIGHT_STATES = EnumSet.of(CreatureState.FIGHT,
+            CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL, CreatureState.BACK_OFF);
+
     private final INavigationService navigationService;
     private final ITaskManager taskManager;
     private final IGameTimer gameTimer;
@@ -448,6 +459,9 @@ public final class CreatureController extends EntityController implements ICreat
                     // Consume before enter(): a failed target may immediately fall back to IDLE.
                     entityData.setComponent(entityId, new CreatureAi(ai.stateStartTime,
                             ai.getCreatureState(), ai.creatureId));
+                }
+                if (!FIGHT_STATES.contains(newState)) {
+                    setAttackTarget(null);
                 }
                 super.changeState(newState);
             }
@@ -503,7 +517,7 @@ public final class CreatureController extends EntityController implements ICreat
 
         // Check fleeing, TODO: Always flee? A non-fighter withdraws as soon as an enemy fighter picks it as
         // its target, wherever it is (0x45EC80)
-        if (entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()
+        if (!isFearless() && !isCombatPitFighter()
                 && ((fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())
                 || isFrightened(entityData.getComponent(entityId, CreatureComponent.class).fear))) {
 
@@ -659,7 +673,7 @@ public final class CreatureController extends EntityController implements ICreat
             }
             entityData.removeComponent(entityId, Sidestep.class);
         }
-        if (entityData.getComponent(entityId, Fearless.class) != null || isCombatPitFighter()
+        if (isFearless() || isCombatPitFighter()
                 || stateMachine.isInState(CreatureState.FIGHT) || getAttackTarget() != null || !isThreatTooHigh()) {
             return false;
         }
@@ -4373,7 +4387,7 @@ public final class CreatureController extends EntityController implements ICreat
         // scared at once when an enemy fighter turns on it (0x45EC10)
         BackOff backOff = entityData.getComponent(entityId, BackOff.class);
         int overThreatChecks = 0;
-        if (entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()) {
+        if (!isFearless() && !isCombatPitFighter()) {
             if (creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER && isTargetedByEnemyFighter()) {
                 overThreatChecks = SCARED_OVER_THREAT_CHECKS;
             } else if (getFightThreat() > entityData.getComponent(entityId, CreatureComponent.class).fear) {
@@ -4544,12 +4558,22 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
+     * Fearless by nature, or by the gambling it has done in the Casino (DK II
+     * 0x45EDA0)
+     */
+    private boolean isFearless() {
+        GamblingFearless gambling = entityData.getComponent(entityId, GamblingFearless.class);
+        return entityData.getComponent(entityId, Fearless.class) != null
+                || gambling != null && gambling.isFearless(gameTimer.getGameTime());
+    }
+
+    /**
      * Below a sixth of its health, unless it is fearless or fighting in the
      * Combat Pit (DK II 0x45EDA0, 0x48F250)
      */
     private boolean isBelowSixthOfHealth() {
         Health health = entityData.getComponent(entityId, Health.class);
-        return entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()
+        return !isFearless() && !isCombatPitFighter()
                 && health != null && health.health < health.maxHealth / 6;
     }
 
@@ -5102,6 +5126,17 @@ public final class CreatureController extends EntityController implements ICreat
         } else {
             endPossession();
         }
+    }
+
+    @Override
+    public void setMovementSpeed(boolean running) {
+        Mobile mobile = entityData.getComponent(entityId, Mobile.class);
+        CreatureComponent attributes = entityData.getComponent(entityId, CreatureComponent.class);
+        if (mobile == null || attributes == null) {
+            return;
+        }
+        entityData.setComponent(entityId, new Mobile(mobile.canFly, mobile.canWalkOnWater,
+                mobile.canWalkOnLava, running ? attributes.runSpeed : attributes.speed, running));
     }
 
     @Override
@@ -6000,7 +6035,7 @@ public final class CreatureController extends EntityController implements ICreat
         short keeperId = getOwnerId();
         removeFromRoomStrorage();
         removeLair();
-        entityData.setComponent(entityId, new Owner(Player.GOOD_PLAYER_ID, Player.GOOD_PLAYER_ID));
+        changeOwner(entityId, Player.GOOD_PLAYER_ID);
         entityData.setComponent(entityId, new Objective(Thing.HeroParty.Objective.KILL_PLAYER, keeperId, 0));
 
         // The mentor tells the keeper, like DK II (0x4750B0, message 0x13)
@@ -6008,6 +6043,28 @@ public final class CreatureController extends EntityController implements ICreat
 
         // Start on the objective
         getStateMachine().changeState(CreatureState.IDLE);
+    }
+
+    private void convertCreature(EntityId entity, short playerId) {
+        removeFromRoomStrorage();
+
+        // Remove our lair from the last player
+        removeLair();
+
+        // Set new owner
+        changeOwner(entity, playerId);
+
+        // Remove good player stuff
+        entityData.removeComponent(entity, Objective.class);
+
+        // Reset AI
+        getStateMachine().changeState(CreatureState.IDLE);
+    }
+
+    private void changeOwner(EntityId entity, short playerId) {
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
+        entityData.setComponent(entity, new Owner(playerId, playerId));
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
     }
 
     @Override

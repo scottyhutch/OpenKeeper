@@ -170,7 +170,7 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
 
     /**
      * Increases the experience level of all of the player's creatures by the given amount, capped at the
-     * maximum creature level
+     * maximum creature level, and heals them to full health
      *
      * @param playerId whose creatures to level up
      * @param levelIncrease how many levels to add to each creature's current level
@@ -247,7 +247,7 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
 
     /**
      * Maxes out every anger reason of every creature not owned by the given player, the "Make Unhappy"
-     * special
+     * special. After 100 game ticks all their anger is wiped. Skeletons and Jack are left alone
      *
      * @param playerId the player whose enemies' creatures should be angered
      */

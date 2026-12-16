@@ -718,6 +718,9 @@ class TrapSystemTest {
         assertEquals(1, flyingShots.size());
         assertEquals(List.of(POWERLESS_EFFECT), effects);
         assertEquals(List.of(new Launch(DOOR_FIREBALL, TRAP_TILE)), launches);
+
+        // With the sound of the door's trap
+        assertEquals(List.of(List.of(GameEventType.TRAP_FIRED, ThingFlag.TRAP, (int) MAGIC_DOOR_TRAP)), firedSounds);
     }
 
     @Test

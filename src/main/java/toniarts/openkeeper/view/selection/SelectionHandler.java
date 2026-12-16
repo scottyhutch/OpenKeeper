@@ -10,8 +10,6 @@ import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial.CullHint;
 import toniarts.openkeeper.view.map.TerrainDeformer;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Predicate;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.Main;
@@ -46,7 +44,7 @@ public abstract class SelectionHandler {
 
     /* Visuals for Selection */
     private Geometry wireBoxGeo;
-    private SelectionOutline wireBox;
+    private TerrainDeformer deformer;
     private int deformerVersion;
     private Material matWireBox;
     /* The selected Area */
@@ -57,8 +55,6 @@ public abstract class SelectionHandler {
     private final Vector2f pointedPosition = new Vector2f(Vector2f.ZERO);
     private final Vector3f rayNear = new Vector3f();
     private final Vector3f rayDirection = new Vector3f();
-    private static final float OUTLINE_STEP = 0.25f; // Same as the spacing of the terrain deformation
-    private static final float FLOOR_CLEARANCE = 0.04f; // How far over the bent floor the lines stay
     private final Predicate<Point> blocks = this::isBlock;
 
     public SelectionHandler(Main app) {
@@ -81,7 +77,8 @@ public abstract class SelectionHandler {
         // The terrain changed shape under the outline
         TerrainDeformer deformer = getDeformer();
         int version = deformer != null ? deformer.getVersion() : 0;
-        if (version != deformerVersion) {
+        if (deformer != this.deformer || version != deformerVersion) {
+            this.deformer = deformer;
             deformerVersion = version;
             updateSelectionBox();
         }
@@ -207,27 +204,11 @@ public abstract class SelectionHandler {
 
     public void updateSelectionBox() {
         if (isVisible()) {
-            TerrainDeformer deformer = getDeformer();
-            if (deformer == null) {
-                float dx = selectionArea.getDeltaX();
-                float dy = selectionArea.getDeltaY();
-                float delta = 0.01f;
-
-                Vector2f position = selectionArea.getCenter();
-                wireBoxGeo.setMesh(wireBox);
-                wireBoxGeo.setLocalTranslation(position.x, WorldUtils.FLOOR_HEIGHT, position.y);
-
-                wireBox.updatePositions(WorldUtils.TILE_WIDTH / 2 * dx + delta,
-                        WorldUtils.FLOOR_HEIGHT + delta,
-                        WorldUtils.TILE_WIDTH / 2 * dy + delta);
-            } else {
-                Vector2f start = selectionArea.getStart();
-                Vector2f end = selectionArea.getEnd();
-                float half = WorldUtils.TILE_WIDTH / 2;
-                wireBoxGeo.setLocalTranslation(0, 0, 0);
-                wireBoxGeo.setMesh(new SelectionOutline(createOutline(deformer,
-                        start.x - half, start.y - half, end.x + half, end.y + half)));
-            }
+            Vector2f start = selectionArea.getStart();
+            Vector2f end = selectionArea.getEnd();
+            float half = WorldUtils.TILE_WIDTH / 2;
+            wireBoxGeo.setMesh(new SelectionOutline(start.x - half, start.y - half,
+                    end.x + half, end.y + half, getDeformer()));
 
             // Selection color indicator
             ColorIndicator newSelectionColor = getColorIndicator();
@@ -247,67 +228,13 @@ public abstract class SelectionHandler {
         matWireBox.getAdditionalRenderState().setFaceCullMode(FaceCullMode.Off);
         matWireBox.setColor("Color", selectionColor.getColor());
 
-        this.wireBox = new SelectionOutline(WorldUtils.TILE_WIDTH, WorldUtils.TILE_WIDTH, WorldUtils.TILE_WIDTH);
-        this.wireBox.setDynamic();
-
-        this.wireBoxGeo = new Geometry("wireBox", wireBox);
+        this.wireBoxGeo = new Geometry("wireBox",
+                new SelectionOutline(0, 0, WorldUtils.TILE_WIDTH, WorldUtils.TILE_WIDTH, null));
         this.wireBoxGeo.setMaterial(matWireBox);
         this.wireBoxGeo.setCullHint(CullHint.Never);
         this.wireBoxGeo.setShadowMode(RenderQueue.ShadowMode.Off);
 
         this.app.getRootNode().attachChild(this.wireBoxGeo);
-    }
-
-    /**
-     * The top rim and the uprights of the selected area, from the floor to the
-     * top of the wall, as line segments. They are cut short and moved the same
-     * way as the terrain is, so they stay on the bent floor and walls.
-     *
-     * @return pairs of points, one pair per segment
-     */
-    private static List<Vector3f> createOutline(TerrainDeformer deformer, float minX, float minZ, float maxX, float maxZ) {
-        List<Vector3f> points = new ArrayList<>();
-        float delta = 0.01f;
-        float[][] corners = {{minX, minZ}, {maxX, minZ}, {maxX, maxZ}, {minX, maxZ}};
-
-        // The top, around
-        for (int i = 0; i < corners.length; i++) {
-            float[] from = corners[i];
-            float[] to = corners[(i + 1) % corners.length];
-            addLine(points, deformer, from[0], WorldUtils.TOP_HEIGHT, from[1], to[0], WorldUtils.TOP_HEIGHT, to[1]);
-        }
-
-        // The corners down to the floor
-        for (float[] corner : corners) {
-            addLine(points, deformer, corner[0], WorldUtils.FLOOR_HEIGHT, corner[1], corner[0], WorldUtils.TOP_HEIGHT, corner[1]);
-        }
-
-        points.replaceAll(point -> point.add(0, delta, 0));
-        return points;
-    }
-
-    private static void addLine(List<Vector3f> points, TerrainDeformer deformer,
-            float x1, float y1, float z1, float x2, float y2, float z2) {
-        int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(x2 - x1) + Math.abs(z2 - z1), Math.abs(y2 - y1)) / OUTLINE_STEP));
-        Vector3f previous = null;
-        Vector3f floor = new Vector3f();
-        for (int i = 0; i <= steps; i++) {
-            float t = (float) i / steps;
-            Vector3f point = new Vector3f(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, z1 + (z2 - z1) * t);
-            if (deformer != null) {
-                // The floor mesh is bent only at its vertices, so between them it can lie above the smooth
-                // field. Keep the lines over the floor beneath them.
-                floor.set(point.x, WorldUtils.FLOOR_HEIGHT, point.z);
-                deformer.deform(floor, floor, null);
-                deformer.deform(point, point, null);
-                point.y = Math.max(point.y, floor.y + FLOOR_CLEARANCE);
-            }
-            if (previous != null) {
-                points.add(previous);
-                points.add(point);
-            }
-            previous = point;
-        }
     }
 
     /**

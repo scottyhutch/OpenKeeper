@@ -214,7 +214,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
         taskManager = new TaskManager(entityData, gameWorldController, gameWorldController.getMapController(),
                 gameWorldController.getObjectsController(), gameWorldController.getCreaturesController(),
-                navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings);
+                navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings, gameTimer);
 
         // The hero parties of a loaded game, before the party triggers take them
         if (saveGame != null) {
@@ -683,6 +683,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     @Override
     public void start() {
+
+        // The records of the players' creatures are read from the entities once, from here on the events keep them
+        for (IPlayerController playerController : playerControllers.values()) {
+            playerController.getCreatureControl().start(entityData);
+        }
         controllers.stream().forEach(IGameLogicUpdatable::start);
     }
 
@@ -692,6 +697,9 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         try {
             toniarts.openkeeper.game.logic.GameLogicManager.stopAll(controllers.toArray(IGameLogicUpdatable[]::new));
         } finally { controllers.clear(); }
+        for (IPlayerController playerController : playerControllers.values()) {
+            playerController.getCreatureControl().stop();
+        }
     }
 
     @Override

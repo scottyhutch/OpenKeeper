@@ -77,6 +77,7 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.random.RandomGenerator;
 
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.ALARM;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.BOULDER;
@@ -170,12 +171,20 @@ public final class ShotsController implements IShotsController {
     private final IObjectsController objectsController;
     private final ICreaturesController creaturesController;
     private final GameEventService gameEventService;
+    private final RandomGenerator random;
     private final Map<Shot.ProcessType, IShotProcessor> processors;
     private final Set<Shot.ProcessType> unprocessedTypes = EnumSet.noneOf(Shot.ProcessType.class);
 
     public ShotsController(IKwdFile kwdFile, EntityData entityData, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IGameTimer gameTimer,
             IGameController gameController, IMapController mapController, ILevelInfo levelInfo, IObjectsController objectsController, ICreaturesController creaturesController,
             GameEventService gameEventService) {
+        this(kwdFile, entityData, gameSettings, gameTimer, gameController, mapController, levelInfo, objectsController, creaturesController,
+                gameEventService, RandomGenerator.getDefault());
+    }
+
+    ShotsController(IKwdFile kwdFile, EntityData entityData, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IGameTimer gameTimer,
+            IGameController gameController, IMapController mapController, ILevelInfo levelInfo, IObjectsController objectsController, ICreaturesController creaturesController,
+            GameEventService gameEventService, RandomGenerator random) {
         this.kwdFile = kwdFile;
         this.entityData = entityData;
         this.gameSettings = gameSettings;
@@ -186,6 +195,7 @@ public final class ShotsController implements IShotsController {
         this.objectsController = objectsController;
         this.creaturesController = creaturesController;
         this.gameEventService = gameEventService;
+        this.random = random;
         this.processors = createProcessors();
     }
 
@@ -307,7 +317,10 @@ public final class ShotsController implements IShotsController {
         result.put(WEB_AREA_EFFECT, this::web);
         result.put(BOULDER, this::rollBoulder);
         result.put(JACK_IN_THE_BOX, this::releaseJack);
-        result.put(GAS, this::scare);
+        result.put(GAS, request -> {
+            reactToGas(request);
+            scare(request);
+        });
         result.put(TRIGGER, this::scare);
         result.put(POISON_SPIT, this::poison);
 
@@ -317,6 +330,35 @@ public final class ShotsController implements IShotsController {
         });
 
         return result;
+    }
+
+    /** Workers on either side can react to a gas cloud, with a 50% chance per gas update (DK II 0x4AF8E0). */
+    private void reactToGas(ShotRequest request) {
+        Point centre = WorldUtils.vectorToPoint(request.position());
+        int radius = request.shotData2();
+        IEntityPositionLookup lookup = gameController.getEntityLookupService();
+        for (int y = centre.y - radius; y <= centre.y + radius; y++) {
+            for (int x = centre.x - radius; x <= centre.x + radius; x++) {
+                Point tile = new Point(x, y);
+                if (mapController.getMapData().getTile(tile) == null || mapController.isSolid(tile)) {
+                    continue;
+                }
+                for (EntityId entity : lookup.getEntitiesInLocation(x, y)) {
+                    CreatureComponent creature = entityData.getComponent(entity, CreatureComponent.class);
+                    if (creature == null || !creature.worker) {
+                        continue;
+                    }
+                    Health health = entityData.getComponent(entity, Health.class);
+                    if (health == null || health.health <= 0) {
+                        continue;
+                    }
+                    Vector3f position = EntityController.getPosition(entityData, entity);
+                    if (position != null && tile.equals(WorldUtils.vectorToPoint(position)) && random.nextBoolean()) {
+                        gameEventService.emit(GameEventType.CREATURE_REACTED_TO_GAS, entity, position);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -491,6 +533,16 @@ public final class ShotsController implements IShotsController {
     }
 
     /**
+     * Is the thing a creature with the data flag OpenKeeper calls IS_HORNY,
+     * the Horned Reaper
+     */
+    private boolean isHornedReaper(EntityId thing) {
+        CreatureComponent creatureComponent = thing != null ? entityData.getComponent(thing, CreatureComponent.class) : null;
+        Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
+        return creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY);
+    }
+
+    /**
      * Freezes the target for shot data 1 seconds, unless it already is frozen
      * or is of a creature type that can't be frozen
      *
@@ -524,16 +576,6 @@ public final class ShotsController implements IShotsController {
         }
 
         creaturesController.createController(target).knockDown();
-    }
-
-    /**
-     * Is the thing a creature with the data flag OpenKeeper calls IS_HORNY,
-     * the Horned Reaper
-     */
-    private boolean isHornedReaper(EntityId thing) {
-        CreatureComponent creatureComponent = thing != null ? entityData.getComponent(thing, CreatureComponent.class) : null;
-        Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
-        return creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY);
     }
 
     /**
@@ -828,6 +870,32 @@ public final class ShotsController implements IShotsController {
         }
     }
 
+    /**
+     * What the thing takes of the shot's damage (0x4AC420). The Boulder takes a
+     * quarter of it from fire and lightning, nothing from the rest, whoever
+     * owns it. Other objects and doors of the shooter's own keeper take none.
+     * Traps and creatures take it all.
+     *
+     * @param thing the thing the shot hit
+     * @param shot the shot
+     * @param flight the shot's flight
+     * @return the damage
+     */
+    private int damageTaken(EntityId thing, Shot shot, ShotFlight flight) {
+        Owner owner = entityData.getComponent(thing, Owner.class);
+        boolean own = owner != null && owner.ownerId == flight.ownerId;
+        ObjectComponent object = entityData.getComponent(thing, ObjectComponent.class);
+        if (object != null) {
+            if ("Boulder".equals(kwdFile.getObject(object.objectId).getName())) {
+                Shot.AttackCategory category = shot.getAttackCategory();
+                return category == Shot.AttackCategory.FIRE || category == Shot.AttackCategory.LIGHTNING
+                        ? flight.shotData1 / 4 : 0;
+            }
+            return own ? 0 : flight.shotData1;
+        }
+        return own && entityData.getComponent(thing, DoorComponent.class) != null ? 0 : flight.shotData1;
+    }
+
     @Override
     public void damageArea(EntityId shotEntity) {
         ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
@@ -876,12 +944,14 @@ public final class ShotsController implements IShotsController {
 
         // The shot's data 1 is its damage (0x4AC420), which a door of the shot's own side doesn't take. An
         // invulnerable creature takes none and isn't set alight either
-        if (flight.shotData1 > 0 && !isOwnDoor(thing, flight.ownerId)
-                && entityData.getComponent(thing, Invulnerable.class) == null) {
+        if (flight.shotData1 > 0 && entityData.getComponent(thing, Invulnerable.class) == null) {
             if (shot.getAttackCategory() == Shot.AttackCategory.FIRE) {
                 setAlight(thing);
             }
-            EntityController.setDamage(entityData, thing, flight.shotData1);
+            int damage = damageTaken(thing, shot, flight);
+            if (damage > 0) {
+                EntityController.setDamage(entityData, thing, damage);
+            }
         }
     }
 

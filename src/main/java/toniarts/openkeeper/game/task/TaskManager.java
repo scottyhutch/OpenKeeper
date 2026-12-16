@@ -46,6 +46,7 @@ import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -191,6 +192,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     private final ILevelInfo levelInfo;
     private final IEntityPositionLookup entityPositionLookup;
     private final Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
+    private final IGameTimer gameTimer;
     private final EntityData entityData;
     private final EntitySet taskEntities;
     private final EntitySet unconsciousEntities;
@@ -215,6 +217,15 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             IObjectsController objectsController, ICreaturesController creaturesController, INavigationService navigationService,
             Collection<IPlayerController> players, ILevelInfo levelInfo, IEntityPositionLookup entityPositionLookup,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings) {
+        this(entityData, gameWorldController, mapController, objectsController, creaturesController, navigationService,
+                players, levelInfo, entityPositionLookup, gameSettings, null);
+    }
+
+    public TaskManager(EntityData entityData, IGameWorldController gameWorldController, IMapController mapController,
+            IObjectsController objectsController, ICreaturesController creaturesController, INavigationService navigationService,
+            Collection<IPlayerController> players, ILevelInfo levelInfo, IEntityPositionLookup entityPositionLookup,
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IGameTimer gameTimer) {
+        this.gameTimer = gameTimer;
         this.entityData = entityData;
         this.mapController = mapController;
         this.gameWorldController = gameWorldController;
@@ -1423,7 +1434,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             }
             case GAMBLER -> {
                 return new Gamble(navigationService, mapController, entityPositionLookup, target, creature.getOwnerId(), room, this, entityData,
-                        gameWorldController, objectsController, gameSettings,
+                        gameWorldController, objectsController, gameSettings, gameTimer,
                         room instanceof CasinoController casino ? casino::getPayOut : () -> Casino.PayOut.SMILES,
                         FastMath.rand, levelInfo.getLevelData().getGameLevel().getTicksPerSec());
             }

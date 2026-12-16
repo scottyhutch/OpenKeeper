@@ -108,6 +108,11 @@ public enum GameEventType {
      */
     CALL_TO_ARMS_UNREACHABLE,
     /**
+     * An alarm was raised for a keeper (his Alarm Trap went off), only that
+     * keeper gets this
+     */
+    ALARM_RAISED,
+    /**
      * The keeper tried to place a trap or a door without the gold for it, only
      * that keeper gets this
      */
@@ -124,11 +129,6 @@ public enum GameEventType {
      * subject is the object type of its crate
      */
     WORKSHOP_ITEM_MADE_MESSAGE,
-    /**
-     * An alarm was raised for a keeper (his Alarm Trap went off), only that
-     * keeper gets this
-     */
-    ALARM_RAISED,
 
     // The Torture Chamber
     /**
@@ -274,5 +274,8 @@ public enum GameEventType {
     /** The keeper opened Prison intake using its bar; the subject is the room, at the bar's tile. */
     PRISON_INTAKE_OPENED,
     /** The keeper closed Prison intake using its bar; the subject is the room, at the bar's tile. */
-    PRISON_INTAKE_CLOSED
+    PRISON_INTAKE_CLOSED,
+
+    /** A worker reacted to gas at its position. */
+    CREATURE_REACTED_TO_GAS
 }

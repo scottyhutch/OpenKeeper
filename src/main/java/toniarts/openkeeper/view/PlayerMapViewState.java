@@ -466,13 +466,15 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     @Override
     public void onTilesReveal(List<Point> points, boolean explore, short keeperId) {
         List<Point> revealed = List.copyOf(points);
-        synchronized (fogSeedLock) {
-            if (!fogSeeded) {
-                pendingFogChanges.add(() -> fogOfWarController.revealActionPointTiles(revealed, explore));
-                return;
+        app.enqueue(() -> {
+            synchronized (fogSeedLock) {
+                if (!fogSeeded) {
+                    pendingFogChanges.add(() -> fogOfWarController.revealActionPointTiles(revealed, explore));
+                    return;
+                }
             }
-        }
-        app.enqueue(() -> fogOfWarController.revealActionPointTiles(revealed, explore));
+            fogOfWarController.revealActionPointTiles(revealed, explore);
+        });
     }
 
     @Override

@@ -670,7 +670,8 @@ public final class Main extends SimpleApplication {
      */
     public static void previewSoundSettings(Nifty nifty, float master,
             float music, float voice, float effects) {
-        SoundManager.applyVolumes(master, music, voice, effects, getUserSettings().getBoolean(Settings.Setting.SFX_ENABLED));
+        SoundManager.applyVolumes(master, music, voice, effects,
+                getUserSettings().getBoolean(Settings.Setting.SFX_ENABLED));
         setupNiftySound(nifty, master, music,
                 getUserSettings().getBoolean(Settings.Setting.VOICE_ENABLED));
     }

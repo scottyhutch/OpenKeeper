@@ -21,8 +21,9 @@ import com.jme3.scene.Mesh;
 import com.jme3.scene.VertexBuffer.Type;
 import java.nio.FloatBuffer;
 import com.jme3.math.Vector3f;
-import java.util.List;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.view.map.TerrainDeformer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,7 +31,7 @@ class SelectionOutlineTest {
 
     @Test
     void rendersSolidNondegenerateTriangles() {
-        SelectionOutline mesh = new SelectionOutline(.51f, 1.01f, .51f);
+        SelectionOutline mesh = new SelectionOutline(0, 0, 1, 1, null);
         assertEquals(Mesh.Mode.Triangles, mesh.getMode());
         var indices = mesh.getIndexBuffer();
         FloatBuffer positions = mesh.getFloatBuffer(Type.Position);
@@ -44,50 +45,38 @@ class SelectionOutlineTest {
 
     @Test
     void stretchingASelectionPreservesBeamThicknessAndUpdatesBounds() {
-        SelectionOutline mesh = new SelectionOutline(.51f, 1.01f, .51f);
-        float thickness = beamThickness(mesh);
-        mesh.updatePositions(3.51f, 1.01f, 2.51f);
-        assertEquals(thickness, beamThickness(mesh), 1e-6f);
-        var bounds = (BoundingBox) mesh.getBound();
-        assertEquals(3.51f + thickness / 2, bounds.getXExtent(), 1e-6f);
-        assertEquals((1.01f + thickness / 2) / 2, bounds.getYExtent(), 1e-6f);
-        assertEquals(2.51f + thickness / 2, bounds.getZExtent(), 1e-6f);
-        assertEquals(new Vector3f(0, bounds.getYExtent(), 0), bounds.getCenter());
-        mesh.updatePositions(.51f, 1.01f, .51f);
-        assertEquals(.51f + thickness / 2, ((BoundingBox) mesh.getBound()).getXExtent(), 1e-6f);
+        SelectionOutline singleTile = new SelectionOutline(0, 0, 1, 1, null);
+        SelectionOutline rectangle = new SelectionOutline(0, 0, 7, 5, null);
+        assertEquals(beamThickness(singleTile), beamThickness(rectangle), 1e-6f);
+        var singleBounds = (BoundingBox) singleTile.getBound();
+        var rectangleBounds = (BoundingBox) rectangle.getBound();
+        assertEquals(singleBounds.getXExtent() + 3, rectangleBounds.getXExtent(), 1e-6f);
+        assertEquals(singleBounds.getZExtent() + 2, rectangleBounds.getZExtent(), 1e-6f);
+        assertEquals(singleBounds.getYExtent(), rectangleBounds.getYExtent(), 1e-6f);
     }
 
     @Test
     void hasNoGeometryBelowFloorThatCouldShowThroughLiquids() {
-        SelectionOutline mesh = new SelectionOutline(.51f, 1.01f, .51f);
-        mesh.updatePositions(2.51f, 1.01f, 3.51f);
+        SelectionOutline mesh = new SelectionOutline(0, 0, 5, 7, null);
         FloatBuffer positions = mesh.getFloatBuffer(Type.Position);
         for (int i = 1; i < positions.limit(); i += 3) {
-            assertTrue(positions.get(i) >= 0, "Outline must end at floor level");
+            assertTrue(positions.get(i) >= WorldUtils.FLOOR_HEIGHT, "Outline must end at floor level");
         }
         assertEquals(8 * 8, mesh.getVertexCount(), "Only the top rim and four uprights");
     }
 
     @Test
-    void bentSegmentsGetSolidBeamsThatCoverTheirEnds() {
-        Vector3f a = new Vector3f(0, 1, 0);
-        Vector3f b = new Vector3f(.25f, 1.05f, .02f);
-        Vector3f c = new Vector3f(.25f, 0.04f, .02f);
-        SelectionOutline mesh = new SelectionOutline(List.of(a, b, c, b));
-        assertEquals(2 * 8, mesh.getVertexCount());
-        var indices = mesh.getIndexBuffer();
-        FloatBuffer positions = mesh.getFloatBuffer(Type.Position);
-        for (int i = 0; i < indices.size(); i += 3) {
-            var p = vertex(positions, indices.get(i));
-            var q = vertex(positions, indices.get(i + 1));
-            var r = vertex(positions, indices.get(i + 2));
-            assertTrue(q.subtract(p).cross(r.subtract(p)).lengthSquared() > 0);
-        }
-        var bounds = (BoundingBox) mesh.getBound();
-        for (Vector3f point : List.of(a, b, c)) {
-            assertTrue(bounds.contains(point));
-        }
-        assertTrue(bounds.getMin(null).y > 0, "Outline must stay over the floor");
+    void subdividesSolidBeamsAndMovesTheirVerticesWithTheTerrain() {
+        TerrainDeformer deformer = new TerrainDeformer(8, 8, (x, z) ->
+                new TerrainDeformer.TileShape(x >= 3, 0.15f, 0.1f, new float[3], new float[3]));
+        SelectionOutline flat = new SelectionOutline(2.5f, 2.5f, 4.5f, 4.5f, null);
+        SelectionOutline bent = new SelectionOutline(2.5f, 2.5f, 4.5f, 4.5f, deformer);
+
+        assertEquals(Mesh.Mode.Triangles, bent.getMode());
+        assertTrue(bent.getVertexCount() > flat.getVertexCount());
+        Vector3f expected = vertex(flat.getFloatBuffer(Type.Position), 0);
+        deformer.deform(expected, expected, null);
+        assertEquals(expected, vertex(bent.getFloatBuffer(Type.Position), 0));
     }
 
     private static float beamThickness(SelectionOutline mesh) {

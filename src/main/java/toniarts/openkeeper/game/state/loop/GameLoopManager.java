@@ -73,7 +73,6 @@ import toniarts.openkeeper.game.logic.MovementSystem;
 import toniarts.openkeeper.game.logic.NewSpeciesSystem;
 import toniarts.openkeeper.game.logic.OnFireSystem;
 import toniarts.openkeeper.game.logic.PayDaySystem;
-import toniarts.openkeeper.game.logic.PlayerCreatureSystem;
 import toniarts.openkeeper.game.logic.PlayerManufactureSystem;
 import toniarts.openkeeper.game.logic.PlayerSpellbookSystem;
 import toniarts.openkeeper.game.logic.PossessedMovementSystem;
@@ -244,7 +243,6 @@ public final class GameLoopManager implements IGameLoopManager {
                 new DeathSystem(entityData, gameSettings, positionSystem),
                 new GraveyardSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getMapController(), gameWorldController.getCreaturesController(), gameEventService),
-                new PlayerCreatureSystem(entityData, levelInfo.getLevelData(), playerControllers.values()),
                 new ManufactureProgressSystem(entityData, playerControllers.values(),
                         ManufactureProgressSystem.manufactureOrders(playerControllers.values())),
                 new PlayerSpellbookSystem(entityData, levelInfo.getLevelData(), playerControllers.values()),

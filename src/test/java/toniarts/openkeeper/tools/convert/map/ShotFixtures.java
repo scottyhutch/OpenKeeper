@@ -36,6 +36,7 @@ public final class ShotFixtures {
      * fireball
      */
     public static final short FIREBALL_ID = 1;
+    public static final short GUIDED_BOLT_ID = 35;
 
     /**
      * The Vampire's Raise Dead
@@ -46,6 +47,11 @@ public final class ShotFixtures {
      * The Cyclone of the Wind spell
      */
     public static final short CYCLONE_ID = 41;
+
+    /**
+     * Create Creature, the shot a Skeleton Army shot dies into
+     */
+    public static final short CREATE_CREATURE_ID = 2;
 
     /**
      * The fireball's effect when it hits a thing, "Spot Hit 4"
@@ -99,16 +105,6 @@ public final class ShotFixtures {
      */
     public static final short HAIL_STORM_CLOUD_ID = 17;
 
-    /**
-     * The Guided Bolt
-     */
-    public static final short GUIDED_BOLT_ID = 35;
-
-    /**
-     * Create Creature, the shot a Skeleton Army shot dies into
-     */
-    public static final short CREATE_CREATURE_ID = 2;
-
     private ShotFixtures() {
     }
 
@@ -127,12 +123,22 @@ public final class ShotFixtures {
      * The fireball, with the values of the original data
      */
     public static Shot fireball() {
+        return fireball(Shot.AttackCategory.FIRE);
+    }
+
+    /**
+     * The fireball with another attack category
+     *
+     * @param attackCategory the attack category
+     * @return the shot
+     */
+    public static Shot fireball(Shot.AttackCategory attackCategory) {
         Shot shot = shot(FIREBALL_ID, Shot.ProcessType.NONE, 60, EnumSet.noneOf(Shot.ShotProcessFlag.class));
         shot.setSpeed(0.9f);
         shot.setRadius(0.2f);
         shot.setCollideType(Shot.CollideType.ENEMY_CREATURES);
         shot.setDamageType(Shot.DamageType.HIT_THING);
-        shot.setAttackCategory(Shot.AttackCategory.FIRE);
+        shot.setAttackCategory(attackCategory);
         shot.setHitThingEffectId(FIREBALL_HIT_EFFECT_ID);
         shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_SOLID, Shot.ShotFlag.DIE_WHEN_HIT_THING, Shot.ShotFlag.DIE_OVER_TIME,
                 Shot.ShotFlag.MOVE_TOWARDS_TARGET, Shot.ShotFlag.RECOIL));
@@ -287,6 +293,21 @@ public final class ShotFixtures {
         return creature;
     }
 
+    /**
+     * The Guided Bolt of the Dark Elf and the Elven Archer, with the values of
+     * the original data
+     *
+     * @return the shot
+     */
+    public static Shot guidedBolt() {
+        Shot shot = fireball();
+        shot.setShotId(GUIDED_BOLT_ID);
+        shot.setProcessType(Shot.ProcessType.GUIDED);
+        shot.setSpeed(0.7f);
+
+        return shot;
+    }
+
     public static GameLevel gameLevel(int ticksPerSecond) {
         GameLevel gameLevel = new GameLevel();
         gameLevel.setTicksPerSec(ticksPerSecond);
@@ -386,6 +407,10 @@ public final class ShotFixtures {
         return keeperSpell(castRule, targetRule, manaCost, 0, (short) 1);
     }
 
+    public static KeeperSpell keeperSpell(short keeperSpellId, KeeperSpell.CastRule castRule, KeeperSpell.TargetRule targetRule, int manaCost) {
+        return keeperSpell(castRule, targetRule, manaCost, 0, keeperSpellId);
+    }
+
     public static KeeperSpell keeperSpell(KeeperSpell.CastRule castRule, KeeperSpell.TargetRule targetRule, int manaCost, float rechargeTime, short keeperSpellId) {
         KeeperSpell keeperSpell = new KeeperSpell();
         keeperSpell.setKeeperSpellId(keeperSpellId);
@@ -404,22 +429,4 @@ public final class ShotFixtures {
     }
 
 
-    public static KeeperSpell keeperSpell(short keeperSpellId, KeeperSpell.CastRule castRule, KeeperSpell.TargetRule targetRule, int manaCost) {
-        return keeperSpell(castRule, targetRule, manaCost, 0, keeperSpellId);
-    }
-
-    /**
-     * The Guided Bolt of the Dark Elf and the Elven Archer, with the values of
-     * the original data
-     *
-     * @return the shot
-     */
-    public static Shot guidedBolt() {
-        Shot shot = fireball();
-        shot.setShotId(GUIDED_BOLT_ID);
-        shot.setProcessType(Shot.ProcessType.GUIDED);
-        shot.setSpeed(0.7f);
-
-        return shot;
-    }
 }

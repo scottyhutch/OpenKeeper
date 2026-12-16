@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.Drunk;
 import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.IdleAnimation;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
@@ -275,6 +276,18 @@ public final class CreatureViewSystem extends GameTimeCounter {
             }
             if (!publishMotionAfterTick) publishMotion(entityId, position, state, tpf);
         }
+    }
+
+    private Creature.AnimationType getMovementAnimation(EntityId entityId, CreatureViewState state) {
+        Mobile mobile = entityData.getComponent(entityId, Mobile.class);
+        if (mobile != null && mobile.running) {
+            Creature creature = kwdFile.getCreature(state.creatureId);
+            ArtResource run = creature == null ? null : creature.getAnimation(Creature.AnimationType.RUN);
+            if (run != null && run.getType() != ArtResource.ArtResourceType.NONE) {
+                return Creature.AnimationType.RUN;
+            }
+        }
+        return Creature.AnimationType.WALK;
     }
 
     /**
