@@ -183,6 +183,8 @@ class MakeSafeSpecialTest {
                 roomControl;
             case "getGoldControl" ->
                 goldControl;
+            case "getStatsControl" ->
+                new toniarts.openkeeper.game.controller.player.PlayerStatsControl(keeper);
             default ->
                 null;
         });

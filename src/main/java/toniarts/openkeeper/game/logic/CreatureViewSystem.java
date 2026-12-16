@@ -189,7 +189,9 @@ public final class CreatureViewSystem extends GameTimeCounter {
 
                 // A stale route never makes the dead or the knocked out walk
                 Navigation navigation = entityData.getComponent(entityId, Navigation.class);
-                targetState = navigation.pursuingAttackTarget ? Creature.AnimationType.RUN : getWalkAnimation(entityId);
+                Creature.AnimationType walk = getWalkAnimation(entityId);
+                targetState = navigation.pursuingAttackTarget ? Creature.AnimationType.RUN
+                        : walk == Creature.AnimationType.WALK ? getMovementAnimation(entityId, state) : walk;
             } else if (entityData.getComponent(entityId, Teleport.class) != null) {
                 targetState = Creature.AnimationType.SPECIAL_1; // The Imp's jump
             } else if (entityData.getComponent(entityId, Possessed.class) != null) {

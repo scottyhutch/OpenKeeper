@@ -179,6 +179,8 @@ class DugOutWallTest {
         MapController mapController = new MapController(kwdFile, null,
                 Map.of(MiscType.ATTACK_TILE_HEALTH, CreatureSleepFixtures.variable(MiscType.ATTACK_TILE_HEALTH, 100)),
                 null, entityData, levelInfo, proxy(GameEventService.class, (name, args) -> null), null);
+        mapController.setEntityPositionLookup(proxy(IEntityPositionLookup.class,
+                (name, args) -> ((Point) args[0]).x == 0 ? List.of(trapOnTheFloor) : List.of()));
 
         mapController.damageTile(new Point(0, 0), HERO_ID, null);
         assertNull(entityData.getComponent(trapOnTheFloor, Damage.class));

@@ -69,6 +69,8 @@ class PlayerCreaturesSameWalkTriggerTest {
             ILevelInfo level = stub(ILevelInfo.class, (proxy, method, args) -> switch (method.getName()) {
                 case "getLevelData" ->
                     kwd;
+                case "getPlayer" ->
+                    new Keeper(false, KEEPER);
                 case "getFlag" ->
                     flags[(Integer) args[0]];
                 default -> { // setFlag
@@ -81,6 +83,16 @@ class PlayerCreaturesSameWalkTriggerTest {
 
             // Creates the creature the way the game does: the components, then the announcement
             ICreaturesController creatures = stub(ICreaturesController.class, (proxy, method, args) -> {
+                if (method.getName().equals("getCreatureCount")) {
+                    int count = 0;
+                    for (EntityId existing : entityData.findEntities(null, CreatureComponent.class, Owner.class)) {
+                        if (entityData.getComponent(existing, CreatureComponent.class).creatureId == ((Number) args[1]).shortValue()
+                                && entityData.getComponent(existing, Owner.class).ownerId == ((Number) args[0]).shortValue()) {
+                            count++;
+                        }
+                    }
+                    return count;
+                }
                 EntityId entityId = entityData.createEntity();
                 CreatureComponent creatureComponent = new CreatureComponent();
                 creatureComponent.creatureId = (Short) args[0];
