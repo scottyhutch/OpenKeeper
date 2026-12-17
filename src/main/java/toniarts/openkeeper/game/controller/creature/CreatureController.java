@@ -1350,11 +1350,10 @@ public final class CreatureController extends EntityController implements ICreat
         }
         IEntityController attackTargetController = null;
 
-        // A Horned Reaper picks his prey over the whole map and hunts it down even when it runs (DKII.EXE 0x45E1B0)
         // One that has left the map, picked up or gone, is no target any more
         if (attackTarget == null || entityData.getComponent(attackTarget.entityId, Position.class) == null
                 || isIncapacitated(attackTarget.entityId)
-                || isFleeing(attackTarget.entityId) && !creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                || hasGivenUpChase(attackTarget)
                 || isCaptive(attackTarget.entityId) || isInvisible(attackTarget.entityId)
                 || !isEnemy(attackTarget.entityId)
                 || isUnreachable(attackTarget.entityId)) {
@@ -1381,6 +1380,46 @@ public final class CreatureController extends EntityController implements ICreat
             attackTargetController = creaturesController.createController(attackTarget.entityId);
         }
         return attackTargetController;
+    }
+
+    /**
+     * A target that runs away is kept, and chased while it is out of reach.
+     * After the chase duration of our side, 3 seconds for a good creature and
+     * 7 for an evil one, we give up on it (DK II 0x45F030, 0x470E30). A worker
+     * is also given up once an enemy heart in sight is nearer than it, as the
+     * chase only goes on while the target would be picked again (0x470E30,
+     * 0x45CB00). A Horned Reaper hunts his prey down even when it runs
+     * (0x45E1B0), so he never gives up
+     *
+     * @param attackTarget our target
+     * @return true if we give up on the target
+     */
+    private boolean hasGivenUpChase(AttackTarget attackTarget) {
+
+        // The count starts again when the target stops running
+        if (!isFleeing(attackTarget.entityId)) {
+            if (!Double.isNaN(attackTarget.chaseStartTime)) {
+                entityData.setComponent(entityId, new AttackTarget(attackTarget.entityId));
+            }
+            return false;
+        }
+
+        double now = gameTimer.getGameTime();
+        boolean outOfReach = !isWithinAttackDistance(attackTarget.entityId);
+        if (Double.isNaN(attackTarget.chaseStartTime)) {
+            if (outOfReach) {
+                entityData.setComponent(entityId, new AttackTarget(attackTarget.entityId, now));
+            }
+            return false;
+        }
+        if (!outOfReach || creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+            return false;
+        }
+        return entityData.getComponent(attackTarget.entityId, CreatureComponent.class).worker
+                && getNearestEnemyHeart(getDistanceToCreature(attackTarget.entityId)) != null
+                || now - attackTarget.chaseStartTime >= gameSettings.get(getOwnerId() == Player.GOOD_PLAYER_ID
+                        ? Variable.MiscVariable.MiscType.GOOD_CREATURES_CHASE_ENEMY_DURATION_SECONDS
+                        : Variable.MiscVariable.MiscType.EVIL_CREATURES_CHASE_ENEMY_DURATION_SECONDS).getValue();
     }
 
     /**

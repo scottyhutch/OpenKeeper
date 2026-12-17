@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.Health;
@@ -37,7 +38,9 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -50,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class CreatureAttackTargetTest {
 
     private final EntityData entityData = new DefaultEntityData();
+    private double time;
 
     @Test
     void aTargetWithNoWayToItIsDropped() {
@@ -94,6 +98,57 @@ class CreatureAttackTargetTest {
         assertNull(entityData.getComponent(attacker, AttackTarget.class));
     }
 
+    /**
+     * DK II's fight keeps a target that runs away and chases it while it is
+     * out of reach (0x45F030, 0x470E30). A hero gives the chase up after 3
+     * seconds
+     */
+    @Test
+    void aTargetThatRunsAwayIsChasedForTheChaseDuration() {
+        EntityId target = createCreature((short) 3, 14, 23);
+        entityData.setComponent(target, new CreatureAi(0, CreatureState.FLEE, (short) 14));
+        EntityId attacker = createCreature((short) 1, 13, 22);
+        entityData.setComponent(attacker, new AttackTarget(target));
+        CreatureController controller = createController(attacker, true);
+
+        for (time = 0; time < 3; time += 0.25) {
+            controller.getAttackTarget();
+            assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId, "at " + time);
+        }
+        controller.getAttackTarget();
+        assertNull(entityData.getComponent(attacker, AttackTarget.class));
+    }
+
+    /**
+     * A keeper's creature chases for 7 seconds, and the count starts again
+     * when the target stops running (0x470E30, 0x45F030)
+     */
+    @Test
+    void aKeepersCreatureChasesLongerAndStartsAgainWhenTheTargetStopsRunning() {
+        EntityId target = createCreature((short) 1, 14, 23);
+        entityData.setComponent(target, new CreatureAi(0, CreatureState.FLEE, (short) 14));
+        EntityId attacker = createCreature((short) 3, 13, 22);
+        entityData.setComponent(attacker, new AttackTarget(target));
+        CreatureController controller = createController(attacker, true);
+
+        controller.getAttackTarget();
+        time = 6.75;
+        controller.getAttackTarget();
+        assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId);
+
+        entityData.setComponent(target, new CreatureAi(0, CreatureState.IDLE, (short) 14));
+        controller.getAttackTarget();
+        entityData.setComponent(target, new CreatureAi(0, CreatureState.FLEE, (short) 14));
+        controller.getAttackTarget();
+        time = 13.5;
+        controller.getAttackTarget();
+        assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId);
+
+        time = 13.75;
+        controller.getAttackTarget();
+        assertNull(entityData.getComponent(attacker, AttackTarget.class));
+    }
+
     private EntityId createCreature(short owner, float x, float y) {
         EntityId entity = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
@@ -114,7 +169,11 @@ class CreatureAttackTargetTest {
         });
         ILevelInfo levelInfo = stub(ILevelInfo.class,
                 (name, args) -> "getPlayer".equals(name) ? new Keeper(false, (Short) args[0]) : null);
-        return new CreatureController(entity, entityData, creature, navigationService, null, () -> 0, Map.of(),
+        return new CreatureController(entity, entityData, creature, navigationService, null, () -> time,
+                Map.of(MiscType.GOOD_CREATURES_CHASE_ENEMY_DURATION_SECONDS,
+                        CreatureSleepFixtures.variable(MiscType.GOOD_CREATURES_CHASE_ENEMY_DURATION_SECONDS, 3),
+                        MiscType.EVIL_CREATURES_CHASE_ENEMY_DURATION_SECONDS,
+                        CreatureSleepFixtures.variable(MiscType.EVIL_CREATURES_CHASE_ENEMY_DURATION_SECONDS, 7)),
                 creaturesController, stub(IEntityPositionLookup.class,
                         (name, args) -> "getSensedEntities".equals(name) ? Set.of() : null),
                 null, levelInfo, null, null, null);

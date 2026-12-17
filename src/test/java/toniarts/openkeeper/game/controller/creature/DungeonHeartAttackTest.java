@@ -29,6 +29,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.Damage;
@@ -150,6 +151,24 @@ class DungeonHeartAttackTest {
         entityData.setComponent(hero, new AttackTarget(heart));
 
         assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
+    }
+
+    /**
+     * DK II only chases on while it would pick the same target again
+     * (0x470E30), and a heart nearer than a worker comes before it (0x45CB00)
+     */
+    @Test
+    void creatureGivesUpAWorkerThatRunsFurtherAwayThanTheHeart() {
+        EntityId hero = createCreature(HERO, FIGHTER, new Point(10, 12));
+        EntityId heart = createHeart(KEEPER);
+        EntityId worker = createCreature(KEEPER, IMP, new Point(10, 15));
+        entityData.setComponent(worker, new CreatureAi(0, CreatureState.FLEE, IMP));
+        sensed.put(hero, Set.of(heart, worker));
+        entityData.setComponent(hero, new AttackTarget(worker));
+
+        // It starts to chase the worker, and on the next turn sees the heart is nearer
+        assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
+        assertEquals(heart, createController(hero).getAttackTarget().getEntityId());
     }
 
     @Test
