@@ -174,6 +174,7 @@ import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.component.Spellbook;
 import toniarts.openkeeper.game.component.Spin;
 import toniarts.openkeeper.game.component.StandingVelocity;
+import toniarts.openkeeper.game.component.StayThere;
 import toniarts.openkeeper.game.component.StolenGold;
 import toniarts.openkeeper.game.component.StolenLoot;
 import toniarts.openkeeper.game.component.Storage;
@@ -438,6 +439,7 @@ public final class NetworkServer {
             Serializer.registerClass(SpeedChange.class, new FieldSerializer());
             Serializer.registerClass(Spellbook.class, new FieldSerializer());
             Serializer.registerClass(Spin.class, new FieldSerializer());
+            Serializer.registerClass(StayThere.class, new FieldSerializer());
             Serializer.registerClass(SummonedReaper.class, new FieldSerializer());
             Serializer.registerClass(TaskComponent.class, new FieldSerializer());
             Serializer.registerClass(Teleport.class, new FieldSerializer());
