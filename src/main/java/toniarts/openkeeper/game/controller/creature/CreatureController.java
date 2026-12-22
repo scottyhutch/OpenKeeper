@@ -2916,7 +2916,11 @@ public final class CreatureController extends EntityController implements ICreat
         Vector3f shotPosition = flyingOnCaster ? getPosition() : getShotPosition(castShot.creatureSpellId, getPosition(entityData, castShot.target));
         if (flyingOnCaster || !shotsController.fireShot(creatureSpell.getShotTypeId(), shotData1, creatureSpell.getShotData2(),
                 getOwnerId(), shotPosition, castShot.target, entityId, castShot.range)) {
-            shotPosition = getPosition();
+
+            // Lightning goes from the caster's hands to its target (0x498870)
+            if (levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getProcessType() != Shot.ProcessType.LIGHTNING) {
+                shotPosition = getPosition();
+            }
             shotsController.createShot(creatureSpell.getShotTypeId(), shotData1, creatureSpell.getShotData2(), getOwnerId(), shotPosition, castShot.target, entityId);
 
             // TODO: Of course not like that, the shot is created and it does what it does
@@ -3176,7 +3180,11 @@ public final class CreatureController extends EntityController implements ICreat
             toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = levelInfo.getLevelData().getCreatureSpellById(spell.creatureSpellId);
             if (isAttackRecharged(spell) && creatureSpell.getFlags().contains(CreatureSpellFlag.IS_ATTACKING)) {
                 entityData.setComponent(creatureSpellEntity, new CreatureSpell(spell, gameTimer.getGameTime()));
-                shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(), getPosition(), target, entityId);
+
+                // Lightning goes from the trainee's hands to the wall target, like in a fight (0x498870)
+                Vector3f shotPosition = levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getProcessType() == Shot.ProcessType.LIGHTNING
+                        ? getShotPosition(spell.creatureSpellId, getPosition(entityData, target)) : getPosition();
+                shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(), shotPosition, target, entityId);
                 return;
             }
         }

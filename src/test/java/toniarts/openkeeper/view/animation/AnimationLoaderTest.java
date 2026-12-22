@@ -213,6 +213,38 @@ class AnimationLoaderTest {
         assertEquals(AnimationLoader.PlaybackResult.FAILED, AnimationLoader.playAnimation(root, resource, (n, a) -> { throw new IllegalArgumentException("missing file"); }, false));
         assertSame(live, root.getChild(0)); assertEquals(0, AnimationLoader.getModelRevision(root));
     }
+    @Test void aLoopModeFromTheCallerWrapsAClampClip() {
+        for (LoopMode mode : new LoopMode[]{null, LoopMode.Loop}) {
+            Node root = new Node();
+            AnimationLoader.playAnimation(root,toniarts.openkeeper.tools.convert.map.AnimationFixtures.resource("skeleton",3,30),(name, art) -> {
+                Node wrapper = (Node) model(name, art);
+                wrapper.getChild(0).setUserData(KmfModelLoader.FRAME_FACTOR_FUNCTION,"CLAMP");
+                return wrapper;
+            },false,mode);
+            assertEquals(mode == LoopMode.Loop, AnimationLoader.getWrapPeriod(root) > 0);
+        }
+    }
+    @Test void controlPointsInARangeComeInIdOrder() {
+        Node root = new Node();
+        Node hidden = new Node(); hidden.attachChild(geometry(10,20,30));
+        hidden.setUserData(KmfModelLoader.ANIM_CONTROL_POINT + 5,"0 1");
+        hidden.setCullHint(Spatial.CullHint.Always); root.attachChild(hidden);
+        Node animation = new Node(); animation.attachChild(geometry(1,2,3));
+        animation.setUserData(KmfModelLoader.ANIM_CONTROL_POINT + 1001,"0 1");
+        animation.setUserData(KmfModelLoader.ANIM_CONTROL_POINT + 0,"0 2");
+        animation.setUserData(KmfModelLoader.ANIM_CONTROL_POINT + 2000,"0 0");
+        animation.setUserData(KmfModelLoader.ANIM_FRONT_POINT,"0 0");
+        root.attachChild(animation);
+        var points = AnimationLoader.getControlPoints(root,0,1999);
+        assertEquals(java.util.List.of(0,1001),java.util.List.copyOf(points.keySet()));
+        assertEquals(new com.jme3.math.Vector3f(0,0,0),points.get(0));
+        assertEquals(new com.jme3.math.Vector3f(1,2,3),points.get(1001));
+    }
+    private static com.jme3.scene.Geometry geometry(float x, float y, float z) {
+        var mesh = new com.jme3.scene.Mesh();
+        mesh.setBuffer(com.jme3.scene.VertexBuffer.Type.Position,3,new float[]{99,99,99,x,y,z,0,0,0});
+        return new com.jme3.scene.Geometry("points",mesh);
+    }
     @Test void failureOfAnEndSegmentDoesNotPublishPartialChildren() {
         Node root = new Node(); Spatial live = new Node("live"); root.attachChild(live);
         var resource = new ArtResource("work", ArtResource.ArtResourceType.ANIMATING_MESH);

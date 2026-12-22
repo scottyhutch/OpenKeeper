@@ -19,6 +19,8 @@ import java.lang.System.Logger;
 import java.nio.FloatBuffer;
 import toniarts.openkeeper.animation.PoseTrack;
 import toniarts.openkeeper.animation.VertexTextureBackend;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.kmf.Anim;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
@@ -80,6 +82,11 @@ public final class AnimationLoader {
         return playAnimation(spatial,art,(name,resource)->AssetUtils.loadModel(assets,name,resource),endFrame);
     }
     public static PlaybackResult playAnimation(Spatial spatial, ArtResource art, ModelSource source, boolean endFrame) {
+        return playAnimation(spatial,art,source,endFrame,null);
+    }
+    /** Plays an animation with a caller-provided loop mode, or uses the model's mode when it is null. */
+    public static PlaybackResult playAnimation(Spatial spatial, ArtResource art, ModelSource source, boolean endFrame,
+            LoopMode loopMode) {
         if (!(spatial instanceof Node root) || art == null || art.getType() == ArtResource.ArtResourceType.NONE)
             return PlaybackResult.UNAVAILABLE;
         var cache = root.getControl(PreparedAnimationCache.class);
@@ -102,7 +109,7 @@ public final class AnimationLoader {
             if (prepared.isEmpty()) return PlaybackResult.UNAVAILABLE;
             Node staging = new Node("Animation preparation");
             for (Spatial child : prepared) staging.attachChild(child);
-            var playback = new AnimationPlayback(prepared,art);
+            var playback = new AnimationPlayback(prepared,art,loopMode);
             var control = root.getControl(AnimationControl.class);
             playback.prepare(endFrame,control == null
                     ? AnimationControl.PlaybackPolicy.LOOP : control.getPlaybackPolicy());
@@ -192,24 +199,57 @@ public final class AnimationLoader {
         return getAnimationPoint(root, KmfModelLoader.ANIM_FRONT_POINT, store);
     }
 
+    /**
+     * Get where the control points of the shown animation in an id range are
+     * right now, e.g. the body points below 2000 that the lightning arcs jump
+     * between
+     *
+     * @param root the creature root
+     * @param firstId the first control point id
+     * @param lastId the last control point id
+     * @return the points in the root's local space by id, empty if the shown
+     * animation has none in the range
+     */
+    public static SortedMap<Integer, Vector3f> getControlPoints(Node root, int firstId, int lastId) {
+        SortedMap<Integer, Vector3f> points = new TreeMap<>();
+        for (Spatial child : root.getChildren()) {
+            if (child.getCullHint() == Spatial.CullHint.Always || !(child instanceof Node animNode)) {
+                continue;
+            }
+            for (String key : child.getUserDataKeys()) {
+                if (key.startsWith(KmfModelLoader.ANIM_CONTROL_POINT)) {
+                    int id = Integer.parseInt(key, KmfModelLoader.ANIM_CONTROL_POINT.length(), key.length(), 10);
+                    if (id >= firstId && id <= lastId) {
+                        points.put(id, getVertex(root, animNode, child.getUserData(key), new Vector3f()));
+                    }
+                }
+            }
+        }
+        return points;
+    }
+
     private static Vector3f getAnimationPoint(Node root, String key, Vector3f store) {
         for (Spatial child : root.getChildren()) {
             String point = child.getUserData(key);
             if (point == null || child.getCullHint() == Spatial.CullHint.Always || !(child instanceof Node animNode)) {
                 continue;
             }
-
-            // "geometry index, vertex index", the animation keeps the position buffer up to date (on the
-            // VERTEX_TEXTURE backend only when asked)
-            int separator = point.indexOf(' ');
-            Geometry geometry = (Geometry) animNode.getChild(Integer.parseInt(point, 0, separator, 10));
-            FloatBuffer positions = getShownPose(animNode, geometry).getFloatBuffer(VertexBuffer.Type.Position);
-            int vertex = Integer.parseInt(point, separator + 1, point.length(), 10) * 3;
-            store.set(positions.get(vertex), positions.get(vertex + 1), positions.get(vertex + 2));
-            geometry.localToWorld(store, store);
-            return root.worldToLocal(store, store);
+            return getVertex(root, animNode, point, store);
         }
         return null;
+    }
+
+    private static Vector3f getVertex(Node root, Node animNode, String point, Vector3f store) {
+
+        // "geometry index, vertex index", the animation keeps the position buffer up to date (on the
+        // VERTEX_TEXTURE backend only when asked)
+        int separator = point.indexOf(' ');
+        Geometry geometry = (Geometry) animNode.getChild(Integer.parseInt(point, 0, separator, 10));
+        FloatBuffer positions = getShownPose(animNode, geometry).getFloatBuffer(VertexBuffer.Type.Position);
+        int vertex = Integer.parseInt(point, separator + 1, point.length(), 10) * 3;
+        store.set(positions.get(vertex), positions.get(vertex + 1), positions.get(vertex + 2));
+        geometry.localToWorld(store, store);
+        return root.worldToLocal(store, store);
     }
 
     /**

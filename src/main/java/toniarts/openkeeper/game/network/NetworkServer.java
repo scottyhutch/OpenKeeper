@@ -121,6 +121,7 @@ import toniarts.openkeeper.game.component.KeeperInformation;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.LastHeard;
 import toniarts.openkeeper.game.component.LevelIndicator;
+import toniarts.openkeeper.game.component.LightningStruck;
 import toniarts.openkeeper.game.component.LowMana;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.ManufactureProgress;
@@ -374,6 +375,7 @@ public final class NetworkServer {
             Serializer.registerClass(KeeperSpellCast.class, new FieldSerializer());
             Serializer.registerClass(LastHeard.class, new FieldSerializer());
             Serializer.registerClass(LevelIndicator.class, new FieldSerializer());
+            Serializer.registerClass(LightningStruck.class, new FieldSerializer());
             Serializer.registerClass(LowMana.class, new FieldSerializer());
             Serializer.registerClass(Mana.class, new FieldSerializer());
             Serializer.registerClass(ManufactureProgress.class, new FieldSerializer());

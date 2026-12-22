@@ -31,7 +31,8 @@ final class AnimationPlayback extends AbstractControl {
     /** Runtime playback is not serialized; converted clips remain ordinary AnimComposers. */
     public AnimationPlayback() { setEnabled(false); }
 
-    AnimationPlayback(List<Spatial> prepared, ArtResource resource) {
+    /** The loop mode is the model's own when it is null. */
+    AnimationPlayback(List<Spatial> prepared, ArtResource resource, LoopMode loopMode) {
         models = new Spatial[3]; models[1] = prepared.get(0); int next = 1;
         if (resource.getFlags().contains(ArtResource.ArtResourceFlag.HAS_START_ANIMATION)) models[0] = prepared.get(next++);
         if (resource.getFlags().contains(ArtResource.ArtResourceFlag.HAS_END_ANIMATION)) models[2] = prepared.get(next);
@@ -43,7 +44,8 @@ final class AnimationPlayback extends AbstractControl {
                 composers[i].setEnabled(false);
             }
         }
-        loopMode = actions[1] == null ? LoopMode.DontLoop : AnimationLoader.getLoopModeOnChannel(models[1]);
+        this.loopMode = actions[1] == null ? LoopMode.DontLoop
+                : loopMode != null ? loopMode : AnimationLoader.getLoopModeOnChannel(models[1]);
     }
 
     double age() { return age; }

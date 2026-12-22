@@ -77,8 +77,10 @@ import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.animation.AnimationLoader;
 import toniarts.openkeeper.view.animation.CreatureAnimationRequest;
+import toniarts.openkeeper.view.animation.LoopMode;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.PortalGemEffect;
+import toniarts.openkeeper.view.effect.procedural.ProceduralMeshFactory;
 import toniarts.openkeeper.view.text.EntityTextParser;
 
 /**
@@ -487,10 +489,15 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK
                 && currentState != Creature.AnimationType.RUN && currentState != Creature.AnimationType.STEALTH_WALK
                 && currentState != Creature.AnimationType.DRUNKED_WALK
-                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
+                && currentState != Creature.AnimationType.IN_HAND
+                && currentState != Creature.AnimationType.TORTURED_CHAIR_SKELETON
+                && !isWorkAnimation());
     }
 
     private boolean playAnimation(Creature.AnimationType animation) {
+        // DK II keeps advancing the skeleton descriptor during a shock (0x48C124).
+        // Its animation clock wraps back to the start at the end of each cycle (0x4B3F67).
+        LoopMode playbackMode = animation == Creature.AnimationType.TORTURED_CHAIR_SKELETON ? LoopMode.Loop : null;
         ArtResource resource = getAnimationData(animation);
         boolean variantTextures = resource == getDataObject().getAnimation(getAvailableAnimation(animation))
                 && getDataObject().getFlags() != null && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE);
@@ -498,11 +505,16 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 Spatial model = toniarts.openkeeper.utils.AssetUtils.loadModel(assetManager,name,art);
                 if (variantTextures)
                     CreatureVariantTextures.apply(model,assetManager);
+
+                // Here and not on the played model, a retained model keeps its arcs
+                if (animation == Creature.AnimationType.TORTURED_CHAIR && name.equals(art.getName())
+                        && ((Node) model).getChild(0) instanceof Node seatedMesh)
+                    ProceduralMeshFactory.attachElectricChairBodyArc(seatedMesh,assetManager);
                 double fps = toniarts.openkeeper.animation.AnimationTiming.framesPerSecond(art);
                 if (gameTime == LOCAL_TIME) toniarts.openkeeper.view.animation.TextureAnimationControl.install(model,fps);
                 else toniarts.openkeeper.view.animation.TextureAnimationControl.install(model,()->gameTime.getAsDouble(),fps);
                 return model;
-            }, false)
+            }, false, playbackMode)
                 != AnimationLoader.PlaybackResult.STARTED) return false;
         activeAnimation = resource;
         visualRequestActive = true;
