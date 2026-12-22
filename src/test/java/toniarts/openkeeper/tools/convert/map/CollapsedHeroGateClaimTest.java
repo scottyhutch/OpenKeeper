@@ -79,7 +79,7 @@ class CollapsedHeroGateClaimTest {
                 Player.GOOD_PLAYER_ID, new Keeper(true, Player.GOOD_PLAYER_ID));
         mapController = new MapController(kwdFile, null,
                 Map.of(MiscType.CONVERT_ROOM_HEALTH, CreatureSleepFixtures.variable(MiscType.CONVERT_ROOM_HEALTH, 200)),
-                null, entityData, proxy(ILevelInfo.class, Map.of("getPlayers", players), players), proxy(GameEventService.class, Map.of(), Map.of()));
+                null, entityData, proxy(ILevelInfo.class, Map.of("getPlayers", players), players), proxy(GameEventService.class, Map.of(), Map.of()), null);
         gate = mapController.getRoomControllerByCoordinates(GATE_BY_KEEPER);
     }
 
