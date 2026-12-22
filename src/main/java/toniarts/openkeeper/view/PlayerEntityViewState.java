@@ -1467,7 +1467,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final class CreatureModelContainer extends EntityContainer<Spatial> {
 
         public CreatureModelContainer(EntityData ed) {
-            super(ed, Position.class, CreatureViewState.class); // Stuff with position is on the map
+            super(ed, Position.class, CreatureViewState.class, Owner.class); // Stuff with position is on the map
         }
 
         @Override
@@ -1477,8 +1477,7 @@ public class PlayerEntityViewState extends AbstractAppState {
             updateObject(result, e);
             // A creature placed at the start of the level has its state from time 0, which stays silent
             CreatureViewState view = e.get(CreatureViewState.class);
-            Owner owner = entityData.getComponent(e.getId(), Owner.class);
-            ThingSounds.playArrival(kwdFile.getCreature(view.creatureId), owner != null && owner.ownerId == playerId,
+            ThingSounds.playArrival(kwdFile.getCreature(view.creatureId), e.get(Owner.class).ownerId == playerId,
                     (long) (view.stateStartTime * kwdFile.getGameLevel().getTicksPerSec()), result.getWorldTranslation());
             return result;
         }
