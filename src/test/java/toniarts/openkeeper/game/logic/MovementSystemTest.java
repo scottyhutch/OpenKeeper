@@ -77,12 +77,16 @@ class MovementSystemTest {
     void movingCreatureTurnsAtItsAuthoredRateInsteadOfSnapping() throws Exception {
         EntityData entities = new DefaultEntityData();
         var definition = new toniarts.openkeeper.tools.convert.map.Creature();
-        var field = definition.getClass().getDeclaredField("turnSpeed");
+        var field = definition.getClass().getDeclaredField("turningRate");
         field.setAccessible(true);
-        field.setFloat(definition, .125f); // Synthetic 90 degrees per second.
+        field.setInt(definition, 512); // Synthetic 90 degrees per second.
         var level = (toniarts.openkeeper.tools.convert.map.IKwdFile) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[]{toniarts.openkeeper.tools.convert.map.IKwdFile.class},
-                (proxy, method, args) -> method.getName().equals("getCreature") ? definition : null);
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getCreature" -> definition;
+                    case "getGameLevel" -> toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures.level(4);
+                    default -> null;
+                });
         EntityId id = entities.createEntity();
         var creature = new toniarts.openkeeper.game.component.CreatureComponent();
         creature.creatureId = 7;
@@ -179,9 +183,18 @@ class MovementSystemTest {
     void aWalkReplacingATurnOnTheSameTileFollowsItsPath() throws Exception {
         EntityData entities = new DefaultEntityData();
         var definition = new toniarts.openkeeper.tools.convert.map.Creature();
+
+        // A quarter turn a tick, so the half turn is still going on when the walk replaces it
+        var field = definition.getClass().getDeclaredField("turningRate");
+        field.setAccessible(true);
+        field.setInt(definition, 2048);
         var level = (toniarts.openkeeper.tools.convert.map.IKwdFile) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[]{toniarts.openkeeper.tools.convert.map.IKwdFile.class},
-                (proxy, method, args) -> method.getName().equals("getCreature") ? definition : null);
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getCreature" -> definition;
+                    case "getGameLevel" -> toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures.level(4);
+                    default -> null;
+                });
         EntityId id = entities.createEntity();
         entities.setComponents(id, new toniarts.openkeeper.game.component.CreatureComponent(),
                 new Position((float) Math.PI, new Vector3f(3, 0, 3)), new Mobile(false, false, false, 1),
@@ -298,6 +311,39 @@ class MovementSystemTest {
         float facing = entityData.getComponent(creature, Position.class).rotation;
         double cos = (Math.sin(facing) * 1 + Math.cos(facing) * 2) / Math.sqrt(5);
         assertTrue(cos > Math.cos(0.2), "facing " + Math.toDegrees(Math.acos(cos)) + " degrees away");
+    }
+
+    /**
+     * A new walk to the same tile, asked for while the creature still walks
+     * the last one, is walked from where the creature is when it is asked for.
+     * It isn't kept until the last walk ends, to be walked from its start then
+     */
+    @Test
+    void aNewWalkToTheSameTileDuringTheLastOneIsWalkedAtOnce() {
+        EntityData data = new DefaultEntityData();
+        EntityId id = data.createEntity();
+        data.setComponents(id, new Position(0, new Vector3f(2, 0, 2)), new Mobile(false, false, false, 1),
+                new Navigation(new Point(6, 6), null, List.of(new Vector2(2, 2), new Vector2(2, 6), new Vector2(6, 6))));
+        MovementSystem movement = new MovementSystem(data, map(false, false));
+        try {
+            for (int tick = 0; tick < 4; tick++) {
+                movement.processTick(.25f);
+            }
+            Vector3f asked = data.getComponent(id, Position.class).position.clone();
+            data.setComponent(id, new Navigation(new Point(6, 6), null,
+                    List.of(new Vector2(asked.x, asked.z), new Vector2(2, 6), new Vector2(6, 6))));
+            float furthest = 0;
+            for (int tick = 0; tick < 80 && data.getComponent(id, Navigation.class) != null; tick++) {
+                movement.processTick(.25f);
+                Vector3f position = data.getComponent(id, Position.class).position;
+                furthest = Math.max(furthest, position.x);
+                assertTrue(position.x > furthest - .1f, "it walked back to where the new walk was asked for: " + position);
+            }
+            assertNull(data.getComponent(id, Navigation.class), "the walk never finished");
+            assertEquals(6, data.getComponent(id, Position.class).position.x, .1f);
+        } finally {
+            movement.stop();
+        }
     }
 
     /**
@@ -432,6 +478,7 @@ class MovementSystemTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "isWater" -> water;
                     case "isLava" -> lava;
+                    case "isSolid" -> false;
                     default -> throw new AssertionError(method.getName());
                 });
     }

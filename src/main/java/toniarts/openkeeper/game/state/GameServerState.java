@@ -454,6 +454,16 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
+        public void onGiveGold(short receiverId, int amount, short playerId) {
+            runPlayerAction(() -> {
+                int given = gameWorldController.giveGold(playerId, receiverId, amount);
+                if (given > 0) {
+                    gameService.goldGiven(playerId, receiverId, given);
+                }
+            });
+        }
+
+        @Override
         public void onCancelCallToArms(short playerId) {
             withGame(() -> gameWorldController.getObjectsController().cancelCallToArms(playerId));
         }
@@ -476,6 +486,16 @@ public final class GameServerState extends AbstractAppState {
         @Override
         public void onAddManaCheatTriggered(int amount, short playerId) {
             runPlayerAction(() -> cheatController.addMana(amount, playerId));
+        }
+
+        @Override
+        public void onGiveMana(short receiverId, int amount, short playerId) {
+            runPlayerAction(() -> {
+                int given = gameWorldController.giveMana(playerId, receiverId, amount);
+                if (given > 0) {
+                    gameService.manaGiven(playerId, receiverId, given);
+                }
+            });
         }
 
         @Override

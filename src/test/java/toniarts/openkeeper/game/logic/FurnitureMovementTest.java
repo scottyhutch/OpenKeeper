@@ -64,9 +64,13 @@ class FurnitureMovementTest {
         set(object, "width", .6f);
         Creature definition = new Creature();
         set(definition.getAttributes(), "width", .2f);
-        set(definition, "turnSpeed", .5f);
+        set(definition, "turningRate", 2048);
         IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
-                (p, m, args) -> m.getName().equals("getObject") ? object : definition);
+                (p, m, args) -> switch (m.getName()) {
+                    case "getObject" -> object;
+                    case "getGameLevel" -> CreatureSleepFixtures.level(4);
+                    default -> definition;
+                });
         obstacle(5, 5);
         float[] positions = new float[3];
         for (int allow = 0; allow < 3; allow++) {
@@ -79,8 +83,9 @@ class FurnitureMovementTest {
                 navigation.navigationPath = List.of(new Vector2(4.8f, 5), new Vector2(4.8f, 10),
                         new Vector2(5, 10), new Vector2(5, 5));
             }
+            // Facing the destination, so it walks at once
             data.setComponents(id, creature, new Mobile(false, false, false, 1),
-                    new Position(0, new Vector3f(4.8f, 0, 5)), navigation);
+                    new Position((float) Math.PI / 2, new Vector3f(4.8f, 0, 5)), navigation);
             IMapInformation map = (IMapInformation) Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[]{IMapInformation.class}, (p, m, args) -> false);
             MovementSystem movement = new MovementSystem(data, map, level);
@@ -233,11 +238,12 @@ class FurnitureMovementTest {
         }
         Creature definition = new Creature();
         set(definition.getAttributes(), "width", creatureWidth);
-        set(definition, "turnSpeed", .5f);
+        set(definition, "turningRate", 2048);
         IKwdFile kwd = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (p, m, args) -> switch (m.getName()) {
                     case "getObject" -> extraDefinitions.getOrDefault(((Number) args[0]).shortValue(), bookcase);
                     case "getCreature" -> definition;
+                    case "getGameLevel" -> CreatureSleepFixtures.level(4);
                     default -> throw new AssertionError(m.getName());
                 });
         IMapInformation map = (IMapInformation) Proxy.newProxyInstance(IMapInformation.class.getClassLoader(), new Class<?>[]{IMapInformation.class},
@@ -327,6 +333,7 @@ class FurnitureMovementTest {
                     case "getMapData" -> mapData;
                     case "isWater", "isLava" -> false;
                     case "getRoomControllerByCoordinates" -> null;
+                    case "isSolid" -> ((Point) args[0]).y < 5;
                     default -> throw new AssertionError(m.getName());
                 });
     }

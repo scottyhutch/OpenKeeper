@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
@@ -144,6 +145,19 @@ class GuardTest {
         assertEquals(new Vector2f(14, 13), guard.getTarget(creature));
     }
 
+    @Test
+    void soundsOnceWhenItComesToTheEdgeAndStaysSilentOnItsRounds() {
+        Guard guard = guard(rectangle(10, 10, 5, 4), fixedRandom(0));
+        List<Point> events = new ArrayList<>();
+        ICreatureController creature = creatureAt(new Point(10, 10), events);
+        guard.getTarget(creature);
+        assertTrue(events.isEmpty());
+        for (int i = 0; i < 100; i++) {
+            guard.executeTask(creature, i);
+        }
+        assertEquals(List.of(new Point(10, 10)), events);
+    }
+
     private Guard guard(List<Point> roomTiles, RandomGenerator random) {
         RoomInstance roomInstance = new RoomInstance(new Room());
         roomInstance.addCoordinates(roomTiles);
@@ -172,6 +186,10 @@ class GuardTest {
     }
 
     private static ICreatureController creatureAt(Point p) {
+        return creatureAt(p, new ArrayList<>());
+    }
+
+    private static ICreatureController creatureAt(Point p, List<Point> standingEvents) {
         Creature creature = new Creature();
         ShotFixtures.setSize(creature, 0.3f, 1);
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> {
@@ -179,6 +197,11 @@ class GuardTest {
                 case "getCreatureCoordinates" -> p;
                 case "getPosition" -> WorldUtils.pointToVector3f(p);
                 case "getCreature" -> creature;
+                case "fireEvent" -> {
+                    assertEquals(GameEventType.CREATURE_STANDING_GUARD, args[0]);
+                    standingEvents.add((Point) args[1]);
+                    yield null;
+                }
                 default -> throw new UnsupportedOperationException(method.getName());
             };
         });

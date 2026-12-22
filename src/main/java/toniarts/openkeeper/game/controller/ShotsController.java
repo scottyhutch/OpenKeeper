@@ -127,6 +127,12 @@ public final class ShotsController implements IShotsController {
     private static final int RAISE_DEAD_EFFECT_ID = 324;
 
     /**
+     * Jack, the creature in the Jack in the Box. DKII.EXE names it by number
+     * (0x4B02E0)
+     */
+    public static final short CREATURE_JACK_ID = 46;
+
+    /**
      * How long, in seconds, an alarm lasts. No new alarm is raised for the
      * player meanwhile. Not in the level or shot data: it is the 50 seconds of
      * message 0x2f ("Enemy creatures are rampaging through your Dungeon") in
@@ -141,12 +147,6 @@ public final class ShotsController implements IShotsController {
      * the original doesn't read it
      */
     private static final int ON_FIRE_TICKS = 10;
-
-    /**
-     * Jack, the creature in the Jack in the Box. DKII.EXE names it by number
-     * (0x4B02E0)
-     */
-    private static final short CREATURE_JACK_ID = 46;
 
     /**
      * How far, in tiles, the gas cloud, the Trigger Trap and the Jack in the
@@ -857,6 +857,14 @@ public final class ShotsController implements IShotsController {
         ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
         Shot shot = kwdFile.getShotById(flight.shotId);
 
+        // DK II requests the corpse impact from the shot's bank at the body it hits (0x4AC002).
+        if (shot.getProcessType() == RAISE_DEAD && entityData.getComponent(thing, Death.class) != null) {
+            Vector3f impactPosition = EntityController.getPosition(entityData, thing);
+            if (impactPosition != null) {
+                gameEventService.emit(GameEventType.RAISE_DEAD_HIT, ThingFlag.SHOT, shot.getShotId(), impactPosition);
+            }
+        }
+
         // A shot that hits things does its damage to the thing it hits (0x4ABD60)
         if (shot.getDamageType() == Shot.DamageType.HIT_THING) {
             dealDamage(shotEntity, thing);
@@ -1013,6 +1021,15 @@ public final class ShotsController implements IShotsController {
     private boolean isOwnDoor(EntityId thing, short ownerId) {
         Owner owner = entityData.getComponent(thing, Owner.class);
         return owner != null && owner.ownerId == ownerId && entityData.getComponent(thing, DoorComponent.class) != null;
+    }
+
+    @Override
+    public void processAt(EntityId shotEntity, Shot.ShotProcessFlag moment, Vector3f position) {
+        ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
+        Shot shot = kwdFile.getShotById(flight.shotId);
+        if (shot.getShotProcessFlags().contains(moment)) {
+            process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId, position, null, flight.shooter));
+        }
     }
 
     /**

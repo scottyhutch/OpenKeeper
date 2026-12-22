@@ -301,6 +301,7 @@ public final class CreatureController extends EntityController implements ICreat
      * 0x4780E0)
      */
     private static final float JOB_PICK_INTERVAL_SECONDS = 5f;
+
     /**
      * How long an idle hero does nothing before it tries its objective again, as in DK II (DKII.EXE 0x477850)
      */
@@ -1018,8 +1019,7 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public void idleInPrison() {
         Point tile = getCreatureCoordinates();
-        IRoomController prison = mapController.getRoomControllerByCoordinates(tile);
-        if (prison == null) {
+        if (!(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)) {
             return;
         }
         FoodHunt foodHunt = entityData.getComponent(entityId, FoodHunt.class);
@@ -1058,7 +1058,10 @@ public final class CreatureController extends EntityController implements ICreat
         for (int i = 0; i < NEIGHBOUR_TILES.length; i++) {
             Point offset = NEIGHBOUR_TILES[(first + i) % NEIGHBOUR_TILES.length];
             Point next = new Point(tile.x + offset.x, tile.y + offset.y);
-            if (mapController.getRoomControllerByCoordinates(next) == prison && prison.isTileAccessible(tile, next)) {
+
+            // Not the door, a prisoner in the cage stays in it
+            if (mapController.getRoomControllerByCoordinates(next) == prison && prison.isCageTile(next) == prison.isCageTile(tile)
+                    && prison.isTileAccessible(tile, next)) {
                 createNavigation(tile, next, null);
                 return;
             }
@@ -1282,6 +1285,13 @@ public final class CreatureController extends EntityController implements ICreat
                 }
                 workResult.accept(foundWork);
             });
+            return;
+        }
+
+        // DKII sends a creature that has stood guard back to guard duty before it picks from its jobs. Guard duty is the
+        // only job it returns to like that (0x4778E0 tries the job 0x462850 has set)
+        if (entityData.getComponent(entityId, GuardedRoom.class) != null && taskManager.assignTask(this, Creature.JobType.GUARD)) {
+            workResult.accept(true);
             return;
         }
 
@@ -1547,8 +1557,12 @@ public final class CreatureController extends EntityController implements ICreat
 
                 Point destination = WorldUtils.vectorToPoint(loc);
                 if (!teleport(assignedTask.getTaskType(), destination, workPosition != null ? workPosition : loc)) {
-                    createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition, false, true);
+                    createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition, true);
                 }
+            } else if (there && assignedTask.isFaceTarget() && isStopped()) {
+
+                // Already in place, say dropped there, it still turns to face its target before it starts (DK II 0x4654F0)
+                entityData.setComponent(entityId, new Navigation(getCreatureCoordinates(), assignedTask.getFaceLocation(), List.of()));
             }
         }
     }
@@ -1657,12 +1671,12 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     private boolean createNavigation(Point currentLocation, Point destination, Point faceTarget, Vector2f workPosition,
-            boolean pursuingAttackTarget) {
-        return createNavigation(currentLocation, destination, faceTarget, workPosition, pursuingAttackTarget, false);
+            boolean endInObstacle) {
+        return createNavigation(currentLocation, destination, faceTarget, workPosition, endInObstacle, false);
     }
 
     private boolean createNavigation(Point currentLocation, Point destination, Point faceTarget, Vector2f workPosition,
-            boolean pursuingAttackTarget, boolean endInObstacle) {
+            boolean endInObstacle, boolean pursuingAttackTarget) {
         GraphPath<IMapTileInformation> path = navigationService.findPath(currentLocation, destination, this);
         if (path == null) {
             entityData.setComponent(entityId, new PathRetry(destination, gameTimer.getGameTime()));
@@ -1707,7 +1721,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
         // Task destinations, including beds, can lie inside furniture. Ordinary walks
         // keep contact through their final leg; native job flags remain to be mapped.
-        entityData.setComponent(entityId, new Navigation(destination, faceTarget, navigationPath, pursuingAttackTarget, endInObstacle));
+        entityData.setComponent(entityId, new Navigation(destination, faceTarget, navigationPath, endInObstacle, pursuingAttackTarget));
         return false;
     }
 
@@ -2567,6 +2581,16 @@ public final class CreatureController extends EntityController implements ICreat
         return Optional.ofNullable(shortestDistance);
     }
 
+    private float getPlanarDistanceToCreature(EntityId target) {
+        Position targetPosition = entityData.getComponent(target, Position.class);
+        Vector3f ourPosition = getPosition();
+        if (targetPosition == null || ourPosition == null) {
+            return Float.MAX_VALUE;
+        }
+        return FastMath.sqrt(FastMath.sqr(ourPosition.x - targetPosition.position.x)
+                + FastMath.sqr(ourPosition.z - targetPosition.position.z));
+    }
+
     private boolean isInRange(float range, EntityId target) {
         return range >= getDistanceToCreature(target) || (isStopped() && isAtSameTile(target));
     }
@@ -2606,10 +2630,11 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         // The original turns a creature by its turn speed every turn and starts an attack only once it faces the target
-        // (0x45F030, 0x4B2AE0). The turn speed is in radians per second
+        // (0x45F030, 0x4B2AE0)
         float turn = (float) Math.IEEEremainder(-position.rotation - SteeringUtils.calculateVectorToAngle(
                 new Vector2(targetPosition.x - position.position.x, targetPosition.z - position.position.z)), FastMath.TWO_PI);
-        float maxTurn = creature.getTurnSpeed() / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+        int ticksPerSec = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+        float maxTurn = SteeringUtils.angularSpeed(creature.getTurningRate(), ticksPerSec) / ticksPerSec;
         if (turn != 0) {
             entityData.setComponent(entityId, Position.integrated(position, position.rotation + FastMath.clamp(turn, -maxTurn, maxTurn),
                     position.position.x, position.position.y, position.position.z));
@@ -2628,14 +2653,16 @@ public final class CreatureController extends EntityController implements ICreat
         // TODO: how to apply the damage? Create a component for THIS creature that adds the damage to enemy after the countdown is finished?
         // Always prefer melee if in range
         CreatureMeleeAttack creatureMeleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
-        if (DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)
-                ? isWithinAttackDistance(attackTarget) : isInRange(creatureMeleeAttack.range, attackTarget)) {
+        Optional<CreatureSpell> spellToCast = getPreferredAttackSpell(attackTarget);
+        if ((DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)
+                ? isWithinAttackDistance(attackTarget) : isInRange(creatureMeleeAttack.range, attackTarget))
+                && CombatRules.shouldMelee(spellToCast.isPresent(), spellToCast.isPresent() && levelInfo.getLevelData().getCreatureSpellById(spellToCast.get().creatureSpellId).getFlags().contains(CreatureSpellFlag.CAST_ONLY_ON_CREATURES) && entityData.getComponent(attackTarget, CreatureComponent.class) == null, getPlanarDistanceToCreature(attackTarget), creature.getFightStyle())) {
             if (isAttackRecharged(creatureMeleeAttack)) {
                 swingMelee(attackTarget, creatureMeleeAttack);
                 turnOnUs(attackTarget);
             }
         } else {
-            getPreferredAttackSpell(attackTarget).ifPresent(attack -> castAttackSpell(attack, attackTarget));
+            spellToCast.ifPresent(attack -> castAttackSpell(attack, attackTarget));
         }
     }
 
@@ -2868,7 +2895,8 @@ public final class CreatureController extends EntityController implements ICreat
             // Set the damage, a spell for our own creatures does them none, a shot that makes things has the thing in
             // its value
             if (!creatureSpell.getFlags().contains(CreatureSpellFlag.CREATURE)
-                    && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getAttackCategory() != Shot.AttackCategory.GENERATION) {
+                    && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getAttackCategory() != Shot.AttackCategory.GENERATION
+                    && creatureSpell.getFlags().contains(CreatureSpellFlag.IS_ATTACKING)) {
                 setDamage(castShot.target, shotData1);
             }
         }
@@ -3153,7 +3181,7 @@ public final class CreatureController extends EntityController implements ICreat
             // Just now simply go where the target currently is
             Point ourPosition = getCreatureCoordinates();
             if (destination != null && !destination.equals(ourPosition)) {
-                boolean failed = createNavigation(ourPosition, destination, null, null, true);
+                boolean failed = createNavigation(ourPosition, destination, null, null, false, true);
                 if (!failed && !continuingPursuit) {
                     gameEventService.emit(GameEventType.CREATURE_CHARGE, entityId, getPosition());
                 }
@@ -3424,7 +3452,7 @@ public final class CreatureController extends EntityController implements ICreat
             changeToFlee();
 
             // The walk may end inside the heart's obstacle (DK II's withdraw 0x4611D0 asks for it with 0x20 / 0x40)
-            createNavigation(getCreatureCoordinates(), home, null, null, false, true);
+            createNavigation(getCreatureCoordinates(), home, null, null, true);
             rememberWhereWeWithdrewFrom();
             return true;
         }
@@ -3440,7 +3468,7 @@ public final class CreatureController extends EntityController implements ICreat
         Keeper keeper = levelInfo.getPlayer(getOwnerId());
         if (keeper != null && keeper.getDungeonHeartLocation() != null) {
             Point p = keeper.getDungeonHeartLocation();
-            createNavigation(getCreatureCoordinates(), new Point(p.x - 2, p.y - 2), null);
+            createNavigation(getCreatureCoordinates(), new Point(p.x - 2, p.y - 2), null, null, true);
         } else {
             navigateToRandomPoint();
         }
@@ -4647,7 +4675,7 @@ public final class CreatureController extends EntityController implements ICreat
         // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0)
         Point tile = getCreatureCoordinates();
         if (!(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)) {
-            return true;
+            return false;
         }
         Point door = prison.getDoor();
         if (door == null || tile.equals(door)) {
@@ -5173,6 +5201,14 @@ public final class CreatureController extends EntityController implements ICreat
         if (possessed == null) {
             return;
         }
+
+        // A frozen creature takes no attack input, what was pending is dropped too
+        if (entityData.getComponent(entityId, Frozen.class) != null) {
+            if (possessed.isAttackPending()) {
+                entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, false, Double.NaN));
+            }
+            return;
+        }
         if (attacking) {
             entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, true, gameTimer.getGameTime(), spell));
         } else if (possessed.isAttackPending() && !possessed.attackGroup) {
@@ -5224,6 +5260,11 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
         if (meleeAttack == null || position == null) {
+            return;
+        }
+
+        // A frozen creature can neither hit nor dig, and the recharge timestamp is left as it was
+        if (entityData.getComponent(entityId, Frozen.class) != null) {
             return;
         }
 
@@ -6012,7 +6053,7 @@ public final class CreatureController extends EntityController implements ICreat
         removeLair();
 
         // Set new owner
-        entityData.setComponent(entityId, new Owner(playerId, playerId));
+        changeOwner(entityId, playerId);
 
         // Remove good player stuff
         entityData.removeComponent(entityId, Objective.class);
@@ -6042,22 +6083,6 @@ public final class CreatureController extends EntityController implements ICreat
         gameEventService.emitToPlayer(GameEventType.CREATURE_REBELLED, keeperId);
 
         // Start on the objective
-        getStateMachine().changeState(CreatureState.IDLE);
-    }
-
-    private void convertCreature(EntityId entity, short playerId) {
-        removeFromRoomStrorage();
-
-        // Remove our lair from the last player
-        removeLair();
-
-        // Set new owner
-        changeOwner(entity, playerId);
-
-        // Remove good player stuff
-        entityData.removeComponent(entity, Objective.class);
-
-        // Reset AI
         getStateMachine().changeState(CreatureState.IDLE);
     }
 

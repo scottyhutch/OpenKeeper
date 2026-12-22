@@ -210,7 +210,7 @@ class CreatureAngryTriggerTest {
         try (Fixture f = new Fixture(255, emotionless)) {
             f.data.setComponent(f.entity, new CreatureMood(0, 0, 32767, 0, 0, 0));
             CreatureMoodSystem moods = new CreatureMoodSystem(f.data, f.kwd, List.of(f.player),
-                    () -> 0, f.settings, null, f.scripts::onAngry);
+                    () -> 0, f.settings, null, f.scripts::onAngry, null);
             moods.processTick(.25f);
             assertEquals(emotionless ? 0 : 1, f.flags[0]);
             moods.processTick(.25f);

@@ -18,7 +18,6 @@ package toniarts.openkeeper.game.controller.room;
 
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
-import com.simsilica.es.filter.FieldFilter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -27,15 +26,14 @@ import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.ChickenGenerator;
 import toniarts.openkeeper.game.component.ObjectComponent;
-import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.room.storage.RoomFoodControl;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.Utils;
-import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * The hatchery
@@ -48,12 +46,14 @@ public final class HatcheryController extends NormalRoomController implements IC
     private static final int MAX_COOPS = 36;
 
     private final IGameTimer gameTimer;
+    private final IEntityPositionLookup entityPositionLookup;
     private RoomFoodControl roomFoodControl;
 
-    public HatcheryController(EntityId entityId, EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
+    public HatcheryController(EntityId entityId, EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer, IEntityPositionLookup entityPositionLookup) {
         super(entityId, entityData, kwdFile, roomInstance, objectsController, ObjectType.FOOD);
 
         this.gameTimer = gameTimer;
+        this.entityPositionLookup = entityPositionLookup;
 
         // A loaded Hatchery carries on with its spawn time
         if (entityData.getComponent(entityId, ChickenGenerator.class) == null) {
@@ -83,16 +83,17 @@ public final class HatcheryController extends NormalRoomController implements IC
      * keeper's alike (DKII.EXE 0x4DEB70, called from 0x4DE5D0)
      */
     private void takeInChickens() {
-        for (EntityId chicken : entityData.findEntities(
-                new FieldFilter<>(ObjectComponent.class, "objectId", ObjectsController.OBJECT_CHICKEN_ID),
-                ObjectComponent.class, Position.class)) {
-            Position position = entityData.getComponent(chicken, Position.class);
-            if (position == null || entityData.getComponent(chicken, Stored.class) != null) {
-                continue;
-            }
-            Point tile = WorldUtils.vectorToPoint(position.position);
-            if (roomInstance.hasCoordinate(tile)) {
-                roomFoodControl.addItem(chicken, tile);
+        if (entityPositionLookup == null) {
+            // The lookup isn't there yet while the map's rooms are loaded
+            return;
+        }
+        for (Point tile : roomInstance.getCoordinates()) {
+            for (EntityId chicken : entityPositionLookup.getEntitiesInLocation(tile)) {
+                ObjectComponent object = entityData.getComponent(chicken, ObjectComponent.class);
+                if (object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID
+                        && entityData.getComponent(chicken, Stored.class) == null) {
+                    roomFoodControl.addItem(chicken, tile);
+                }
             }
         }
     }

@@ -543,7 +543,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private FightStyle fightStyle;
     private int meleeDamage; // f14
     private int unk3cb; // f1a
-    private float turnSpeed; // f20, in 2048ths of a full circle per second, 1/4096 fixed point
+    private int turningRate; // f20
     private int nameStringId;
     private int tooltipStringId;
     private int entranceEffectId; // f36
@@ -1196,19 +1196,14 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     }
 
     /**
-     * Maximum regular-AI yaw change in radians per second. The field holds
-     * signed 4.12 storage; DKII interprets its bits as unsigned angle units
-     * (2048 per full turn) a second and divides by the update rate when loading.
-     *
-     * @return the turn speed in radians per second
+     * Unsigned turning rate at 0xF20, in units per second (2048 units per revolution).
      */
-    public float getTurnSpeed() {
-        int angleUnits = Short.toUnsignedInt((short) Math.round(turnSpeed * 4096f));
-        return angleUnits * ((float) Math.PI / 1024f);
+    public int getTurningRate() {
+        return turningRate;
     }
 
-    protected void setTurnSpeed(float turnSpeed) {
-        this.turnSpeed = turnSpeed;
+    protected void setTurningRate(int turningRate) {
+        this.turningRate = turningRate;
     }
 
     public int getNameStringId() {

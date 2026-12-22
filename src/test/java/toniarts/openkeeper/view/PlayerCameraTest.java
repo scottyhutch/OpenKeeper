@@ -130,6 +130,19 @@ class PlayerCameraTest {
     }
 
     @Test
+    void tiltRunsFromStraightDownToAbout81Degrees() throws ReflectiveOperationException {
+        Camera camera = new Camera(800, 600);
+        PlayerCamera playerCamera = playerCamera(camera);
+        playerCamera.switchTo(mode(300, 10f, 4f, 13f, 2f, 0f), 0f);
+
+        playerCamera.pitchAround(1.5f);
+        assertEquals(0f, FastMath.acos(-camera.getDirection().y), 1e-3f);
+
+        playerCamera.pitchAround(-1.5f);
+        assertEquals(FastMath.PI * 460 / 1024, FastMath.acos(-camera.getDirection().y), 1e-3f);
+    }
+
+    @Test
     void switchingModeBlendsOverTime() throws ReflectiveOperationException {
         Thing.Camera standard = mode(220, 10f, 4f, 13f, 2f, 1f);
         Thing.Camera overhead = mode(0, 6f, 4f, 13f, 2f, 0f);
@@ -208,6 +221,19 @@ class PlayerCameraTest {
     }
 
     @Test
+    void movingByNothingKeepsTheView() throws ReflectiveOperationException {
+        PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
+        playerCamera.setLimit(new com.jme3.math.Vector2f(50, 50));
+        playerCamera.setLookAt(20.5f, 30.5f);
+        Vector3f lookAt = playerCamera.getLookAt().clone();
+
+        playerCamera.move(0f, 0f);
+
+        assertEquals(lookAt.x, playerCamera.getLookAt().x, 1e-4f);
+        assertEquals(lookAt.z, playerCamera.getLookAt().z, 1e-4f);
+    }
+
+    @Test
     void glideToAPlaceTakesLongerTheFurtherItGoes() throws ReflectiveOperationException {
 
         // DK II (0x44A270): 25.6 ms for every squared tile of the distance, 2 tiles take 102.4 ms
@@ -251,6 +277,31 @@ class PlayerCameraTest {
 
         assertEquals(40f, playerCamera.getLookAt().z, 1e-3f);
         assertEquals(List.of(glide), removed);
+    }
+
+    @Test
+    void aSecondGlideTakesOverFromTheFirst() throws ReflectiveOperationException {
+        PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
+        playerCamera.setLookAt(10f, 10f);
+        PlayerCameraState state = new PlayerCameraState(null, null);
+        Field cameraField = PlayerCameraState.class.getDeclaredField("camera");
+        cameraField.setAccessible(true);
+        cameraField.set(state, playerCamera);
+        Field containerField = PlayerCameraState.class.getDeclaredField("container");
+        containerField.setAccessible(true);
+        Container container = (Container) containerField.get(state);
+
+        // A long glide, then 0.1 s later a click on a place next to the camera
+        state.zoomToPoint(new Vector3f(10f, 0, 40f));
+        container.update(0.1f);
+        Vector3f nearby = playerCamera.getLookAt().add(1f, 0, 0);
+        state.zoomToPoint(nearby);
+        for (int i = 0; i < 20; i++) {
+            container.update(0.05f);
+        }
+
+        assertEquals(nearby.x, playerCamera.getLookAt().x, 1e-3f);
+        assertEquals(nearby.z, playerCamera.getLookAt().z, 1e-3f);
     }
 
     private static PlayerCameraControl glide(PlayerCamera playerCamera, Vector3f to, List<IControl> removed) {

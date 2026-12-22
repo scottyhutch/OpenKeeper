@@ -32,6 +32,7 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
 import toniarts.openkeeper.game.task.TaskManager;
@@ -178,6 +179,7 @@ public final class Guard extends AbstractCapacityCriticalRoomTask {
                 // The guard has just come to the edge
                 if (tripTime < 0) {
                     tripTime = executionDuration + getTime(ROUND_TICKS, maxExtraTicks);
+                    creature.fireEvent(GameEventType.CREATURE_STANDING_GUARD, creature.getCreatureCoordinates());
                 }
                 if (executionDuration >= tripTime) {
                     EntityId furniture = getRandomFurniture();

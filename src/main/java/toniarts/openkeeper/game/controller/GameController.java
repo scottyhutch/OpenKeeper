@@ -68,6 +68,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -334,6 +335,10 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             short player2 = (short) playerAlliance.getPlayerIdTwo();
             createAlliance(player1, player2);
         }
+        EnumSet<GameLevel.LevFlag> levelFlags = levelInfo.kwdFile.getGameLevel().getLvlFlags();
+        if (levelFlags.contains(GameLevel.LevFlag.IS_SKIRMISH_LEVEL) || levelFlags.contains(GameLevel.LevFlag.IS_MULTIPLAYER_LEVEL)) {
+            applyStartingAlliances(levelInfo.players);
+        }
 
         // Set player availabilities
         // TODO: the player customized game settings
@@ -444,14 +449,6 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 logger.log(Level.ERROR, "Controller " + controller.getClass().getSimpleName() + " failed on this tick!", ex);
             }
         });
-
-        // The Horned Reaper comes for the Portal Gem of a won campaign level, on the logic loop. He is only sent once
-        GameResult result = gameResult;
-        if (campaign && result != null && Boolean.TRUE.equals(result.getData(GameResult.ResultType.LEVEL_WON))) {
-            new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
-                    .sendForPortalGem(result.<Short>getData(GameResult.ResultType.WINNER), gameWorldController.getObjectsController(),
-                            navigationService, gameWorldController.getMapController(), ThreadLocalRandom.current());
-        }
     }
 
     private void updateTimeLimit(float tpf) {
@@ -466,6 +463,30 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         // the level script is what loses or wins the level
         if (isTimeLimitReached(previous, levelInfo.timeLimit)) {
             logger.log(Level.INFO, "Level time limit reached");
+        }
+    }
+
+    /**
+     * Makes the alliances set before a skirmish or multiplayer game mutual, and
+     * allies every keeper with the neutral player
+     *
+     * @param players the participating players by id
+     */
+    static void applyStartingAlliances(Map<Short, Keeper> players) {
+        Keeper neutral = players.get(Player.NEUTRAL_PLAYER_ID);
+        for (Keeper keeper : players.values()) {
+            if (keeper.getId() < Player.KEEPER1_ID) {
+                continue;
+            }
+            for (Keeper other : players.values()) {
+                if (other.getId() >= Player.KEEPER1_ID && other != keeper && other.isAlly(keeper.getId())) {
+                    keeper.createAlliance(other.getId());
+                }
+            }
+            if (neutral != null) {
+                keeper.createAlliance(Player.NEUTRAL_PLAYER_ID);
+                neutral.createAlliance(keeper.getId());
+            }
         }
     }
 
@@ -518,33 +539,44 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         GameResult result = new GameResult();
         result.setData(GameResult.ResultType.LEVEL_WON, win);
         result.setData(GameResult.ResultType.TIME_TAKEN, gameTimer.getGameTime());
-        if (win) {
-            result.setData(GameResult.ResultType.WINNER, playerId);
+        addPlayerStatistics(result, playerId);
+
+        // In DK II each keeper's result is kept apart (DKII.EXE 0x4BE630), so a keeper who loses after the win
+        // doesn't take the win away
+        if (gameResult == null || !gameResult.isLevelWon()) {
+            gameResult = result;
+
+            // The Horned Reaper comes for the Portal Gem of a won campaign level, before the player is told, so
+            // the end of the level can wait for him
+            if (win && campaign) {
+                new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
+                        .sendForPortalGem(playerId, gameWorldController.getObjectsController(),
+                                navigationService, positionSystem, gameWorldController.getMapController(), ThreadLocalRandom.current());
+            }
         }
-        gameResult = result;
-        addPlayerStatistics(playerId);
 
         // Enable the end game state on the player (client)
-        playerService.endGame(gameResult, playerId);
+        playerService.endGame(result, playerId);
     }
 
     /**
      * Adds the player's statistics and the Evil Rating to the game result
      *
+     * @param result the result to add them to
      * @param playerId the player whose game ends
      */
-    private void addPlayerStatistics(short playerId) {
+    private void addPlayerStatistics(GameResult result, short playerId) {
         IPlayerController player = playerControllers.get(playerId);
         if (player == null) {
             return;
         }
         PlayerStatsControl stats = player.getStatsControl();
-        gameResult.setData(GameResult.ResultType.ENEMY_CREATURES_KILLED, stats.getEnemyCreaturesKilled());
-        gameResult.setData(GameResult.ResultType.HEROES_DESTROYED, stats.getHeroesDestroyed());
-        gameResult.setData(GameResult.ResultType.ITEMS_MANUFACTURED, stats.getItemsManufactured());
-        gameResult.setData(GameResult.ResultType.CREATURES_CONVERTED, stats.getCreaturesConverted());
-        gameResult.setData(GameResult.ResultType.ROOMS_CAPTURED, player.getRoomControl().getRoomsCaptured());
-        gameResult.setData(GameResult.ResultType.ROOMS_CAPTURED_VALUE, player.getKeeper().getRoomsCapturedValue());
+        result.setData(GameResult.ResultType.ENEMY_CREATURES_KILLED, stats.getEnemyCreaturesKilled());
+        result.setData(GameResult.ResultType.HEROES_DESTROYED, stats.getHeroesDestroyed());
+        result.setData(GameResult.ResultType.ITEMS_MANUFACTURED, stats.getItemsManufactured());
+        result.setData(GameResult.ResultType.CREATURES_CONVERTED, stats.getCreaturesConverted());
+        result.setData(GameResult.ResultType.ROOMS_CAPTURED, player.getRoomControl().getRoomsCaptured());
+        result.setData(GameResult.ResultType.ROOMS_CAPTURED_VALUE, player.getKeeper().getRoomsCapturedValue());
 
         // The enemy keepers whose Dungeon Heart the player destroyed, as DK II counts them (0x4DA560)
         int keepersVanquished = 0;
@@ -554,9 +586,9 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 keepersVanquished++;
             }
         }
-        gameResult.setData(GameResult.ResultType.ENEMY_KEEPERS_VANQUISHED, keepersVanquished);
-        gameResult.setData(GameResult.ResultType.GOLD_MINED, player.getKeeper().getGoldMined());
-        gameResult.setData(GameResult.ResultType.MANA_STORED, player.getKeeper().getMana());
+        result.setData(GameResult.ResultType.ENEMY_KEEPERS_VANQUISHED, keepersVanquished);
+        result.setData(GameResult.ResultType.GOLD_MINED, player.getKeeper().getGoldMined());
+        result.setData(GameResult.ResultType.MANA_STORED, player.getKeeper().getMana());
 
         int landOwned = 0;
         for (IMapTileController tile : gameWorldController.getMapController().getMapData()) {
@@ -564,7 +596,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 landOwned++;
             }
         }
-        gameResult.setData(GameResult.ResultType.LAND_OWNED, landOwned);
+        result.setData(GameResult.ResultType.LAND_OWNED, landOwned);
 
         // The creatures at the end, imps included, and their average experience level
         int creatures = 0;
@@ -578,8 +610,8 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 }
             }
         }
-        gameResult.setData(GameResult.ResultType.CREATURES_COMMANDED, creatures);
-        gameResult.setData(GameResult.ResultType.CREATURE_TRAINING, creatures > 0 ? (float) levels / creatures : 0f);
+        result.setData(GameResult.ResultType.CREATURES_COMMANDED, creatures);
+        result.setData(GameResult.ResultType.CREATURE_TRAINING, creatures > 0 ? (float) levels / creatures : 0f);
 
         // All the specials there were are the ones found by anyone and the ones still left
         int specials = 0;
@@ -592,13 +624,13 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 specials++;
             }
         }
-        gameResult.setData(GameResult.ResultType.SPECIALS_FOUND, stats.getSpecialsFound());
-        gameResult.setData(GameResult.ResultType.SPECIALS_MAX, specials);
+        result.setData(GameResult.ResultType.SPECIALS_FOUND, stats.getSpecialsFound());
+        result.setData(GameResult.ResultType.SPECIALS_MAX, specials);
 
-        gameResult.setData(GameResult.ResultType.TOTAL_RATING, gameResult.calculateEvilRating());
+        result.setData(GameResult.ResultType.TOTAL_RATING, result.calculateEvilRating());
 
-        gameResult.setData(GameResult.ResultType.OWN_CREATURES_KILLED, stats.getOwnCreaturesKilled());
-        gameResult.setData(GameResult.ResultType.LEVEL_RATING, gameResult.calculateLevelRating(
+        result.setData(GameResult.ResultType.OWN_CREATURES_KILLED, stats.getOwnCreaturesKilled());
+        result.setData(GameResult.ResultType.LEVEL_RATING, result.calculateLevelRating(
                 gameSettings.get(Variable.MiscVariable.MiscType.LEVEL_RATING).getValue(),
                 gameSettings.get(Variable.MiscVariable.MiscType.AVERAGE_TIME).getValue(),
                 levelInfo.kwdFile.getGameLevel().getTicksPerSec()));

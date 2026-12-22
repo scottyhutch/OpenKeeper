@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.game.navigation.steering;
 
-import com.badlogic.gdx.ai.steer.behaviors.ReachOrientation;
 import com.badlogic.gdx.math.Vector2;
 import toniarts.openkeeper.utils.Point;
 import java.util.List;
@@ -45,11 +44,10 @@ public final class EntitySteeringFactory {
      * @param crowd the sum of the radii of the creatures round a waypoint
      * @param inObstacle whether a point is inside an obstacle
      * @param worker whether the entity walks like a worker
-     * @param chase whether the entity chases an attack target
      * @return the steering, null if there is nothing to do
      */
     public static EntitySteeringBehavior navigateToPoint(List<Vector2> path, final Point faceTarget, final ISteerableEntity steerable, final Point p,
-            ToDoubleFunction<Vector2> crowd, Predicate<Vector2> inObstacle, boolean worker, boolean chase) {
+            ToDoubleFunction<Vector2> crowd, Predicate<Vector2> inObstacle, boolean worker) {
         if (path.size() > 1 || faceTarget != null) {
 
             EntitySteeringBehavior prioritySteering = new EntitySteeringBehavior(steerable);
@@ -80,20 +78,14 @@ public final class EntitySteeringFactory {
 //                prioritySteering.add(ca);
 
                 // Navigate
-                prioritySteering.add(new FollowWaypoints(steerable, path, crowd, inObstacle, worker, chase));
+                prioritySteering.add(new FollowWaypoints(steerable, path, crowd, inObstacle, worker));
             }
 
             if (faceTarget != null) {
 
-                // Add reach orientation, from where the path ends. That can be off the middle of the tile, even on
-                // the tile to face
-                ReachOrientation orient = new ReachOrientation(steerable,
-                        new TargetLocation(WorldUtils.pointToVector2(faceTarget),
-                                path.isEmpty() ? WorldUtils.pointToVector2(p) : path.getLast()));
-                orient.setDecelerationRadius(0.2f);
-                orient.setTimeToTarget(0.001f);
-                orient.setAlignTolerance(0.1f);
-                prioritySteering.add(orient);
+                // Work spots can be off-center, even on the tile being faced.
+                prioritySteering.setFinalOrientation(new TargetLocation(WorldUtils.pointToVector2(faceTarget),
+                        path.isEmpty() ? WorldUtils.pointToVector2(p) : path.getLast()));
             }
 
             return prioritySteering;

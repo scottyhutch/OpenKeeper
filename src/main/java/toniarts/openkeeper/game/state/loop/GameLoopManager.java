@@ -55,7 +55,6 @@ import toniarts.openkeeper.game.logic.FreezeSystem;
 import toniarts.openkeeper.game.logic.GameLogicManager;
 import toniarts.openkeeper.game.logic.GraveyardSystem;
 import toniarts.openkeeper.game.logic.GuardPostSystem;
-import toniarts.openkeeper.game.logic.HatedCompanySystem;
 import toniarts.openkeeper.game.logic.HaulingSystem;
 import toniarts.openkeeper.game.logic.HealthSystem;
 import toniarts.openkeeper.game.logic.HornyReadinessSystem;
@@ -219,12 +218,10 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameController.getGameTimer()),
                 new CreatureMoodSystem(entityData, levelInfo.getLevelData(), playerControllers.values(),
                         gameController.getGameTimer(), gameSettings, gameWorldController.getRoomAttackMessages(),
-                        gameController::onCreatureAngry),
+                        gameController::onCreatureAngry, gameWorldController.getMapController()),
                 new CreatureDisturbanceSystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 payDaySystem,
-                new HatedCompanySystem(entityData, levelInfo.getLevelData(), gameSettings, gameWorldController.getMapController(),
-                        gameController.getGameTimer()),
                 new SlapSystem(entityData, levelInfo.getLevelData(), playerControllers.values(), gameSettings,
                         gameWorldController.getObjectsController(), gameWorldController.getRoomAttackMessages(),
                         gameController::onCreatureAngry),
@@ -245,7 +242,8 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameWorldController.getMapController(), gameWorldController.getCreaturesController(), gameEventService),
                 new ManufactureProgressSystem(entityData, playerControllers.values(),
                         ManufactureProgressSystem.manufactureOrders(playerControllers.values())),
-                new PlayerSpellbookSystem(entityData, levelInfo.getLevelData(), playerControllers.values()),
+                new PlayerSpellbookSystem(entityData, levelInfo.getLevelData(), playerControllers.values(),
+                        gameWorldController.getObjectsController()),
                 new PlayerManufactureSystem(entityData, levelInfo.getLevelData(), playerControllers.values(),
                         gameController.getGameTimer()),
                 (IGameLogicUpdatable) gameController,
@@ -270,7 +268,8 @@ public final class GameLoopManager implements IGameLoopManager {
                 new PossessedSystem(playerControllers.values(), entityData, gameController,
                         gameWorldController.getCreaturesController(), gameWorldController.getRoomAttackMessages()),
                 new SummonedReaperSystem(entityData, playerControllers.values(), gameWorldController.getCreaturesController(),
-                        gameController.getGameTimer(), levelInfo.getLevelData().getGameLevel().getTicksPerSec()),
+                        gameController.getGameTimer(), levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
+                        gameController.getNavigationService(), positionSystem, gameWorldController.getDoorsController()),
                 new CallToArmsSystem(entityData, level, playerControllers.values(),
                         gameWorldController.getCreaturesController(), gameController.getGameTimer(), gameEventService),
                 new CreatureLandingSystem(entityData, gameWorldController.getMapController(),

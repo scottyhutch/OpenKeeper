@@ -73,6 +73,6 @@ class CreaturePursuitAnimationTest {
     }
 
     private Navigation navigation(int x, boolean pursuit) {
-        return new Navigation(new Point(x, 1), null, List.of(), pursuit);
+        return new Navigation(new Point(x, 1), null, List.of(), false, pursuit);
     }
 }
