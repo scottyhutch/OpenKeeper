@@ -174,6 +174,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private WatchedEntity possessedCreature;
     private EntitySet possessedCreatureHypnotised;
     private boolean possessedCreatureHealthShown;
+    private int possessedCreatureLevelShown;
     private int lastImpCount = -1;
     private EntitySet spellCasts;
     private final Map<Short, Float> spellRechargeLeft = new HashMap<>();
@@ -226,7 +227,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             if (battles != null && battles.applyChanges()) {
                 showBattleButton();
             }
-            updatePossessionHealth();
+            updatePossessedCreature();
             updateCallToArms();
             if (screen != null && SCREEN_POSSESSION_ID.equals(screen.getScreenId())) {
                 updatePossessionActiveAbilities();
@@ -385,12 +386,12 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * Sizes the possession HUD health bar by the possessed creature's health.
-     * The creature is watched for its health while the possession screen is
-     * up, and released when the possession ends. Called from the render
-     * thread, like the rest of the screen update.
+     * Sizes the possession HUD health bar by the possessed creature's health,
+     * and shows the spells of its level. The creature is watched while the
+     * possession screen is up, and released when the possession ends. Called
+     * from the render thread, like the rest of the screen update.
      */
-    private void updatePossessionHealth() {
+    private void updatePossessedCreature() {
         WatchedEntity target = watchPossessedCreature();
         if (target == null) {
             return;
@@ -399,6 +400,14 @@ public final class PlayerScreenController implements IPlayerScreenController {
             return;
         }
         possessedCreatureHealthShown = true;
+
+        // The creature may have gained a level, and with it a spell
+        CreatureExperience experience = target.get(CreatureExperience.class);
+        Creature creature = state.getPossessionCreature();
+        if (experience != null && creature != null && experience.level != possessedCreatureLevelShown) {
+            initPossessionAttacks(creature);
+            updatePossessionSelectedItem(possessionAction);
+        }
 
         Health health = target.get(Health.class);
         Element bar = screen.findElementById("creature-health");
@@ -1406,6 +1415,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         WatchedEntity target = watchPossessedCreature();
         CreatureExperience experience = target != null ? target.get(CreatureExperience.class) : null;
         int level = experience != null ? experience.level : 1;
+        possessedCreatureLevelShown = level;
         int index = 1;
         for (Creature.Spell spell : creature.getSpells()) {
             if (spell.getLevelAvailable() <= level) {
