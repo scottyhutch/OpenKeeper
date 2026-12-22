@@ -26,8 +26,10 @@ import java.util.List;
 import java.util.function.BiFunction;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.Peaceful;
 import toniarts.openkeeper.game.controller.CreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
@@ -36,7 +38,6 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.PrisonController;
-import toniarts.openkeeper.game.logic.CreatureFallSystem;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -90,8 +91,8 @@ class ActAsDroppedTest {
      * 0x4810E0)
      */
     @ParameterizedTest
-    @CsvSource({"false, IDLE", "true, FALLEN"})
-    void aCreatureActingAsDroppedOnOrdinaryGroundLandsStunned(boolean actAsDropped, CreatureState state) {
+    @ValueSource(booleans = {false, true})
+    void aCreatureActingAsDroppedOnOrdinaryGroundStartsLikeAHandDrop(boolean actAsDropped) {
         EntityData entityData = new DefaultEntityData();
         Thing.GoodCreature hero = new Thing.GoodCreature();
         hero.setCreatureId(DWARF);
@@ -100,9 +101,10 @@ class ActAsDroppedTest {
         hero.setFlags(EnumSet.of(actAsDropped ? Thing.Creature.CreatureFlag.ACT_AS_DROPPED : Thing.Creature.CreatureFlag.WILL_FIGHT));
 
         EntityId entityId = creaturesController(entityData).spawnCreature(hero, new Vector2f(8, 8));
-        new CreatureFallSystem(entityData).processTick(0.25f);
 
-        assertEquals(state, entityData.getComponent(entityId, CreatureAi.class).getCreatureState());
+        // The game logic lands it on its first tick
+        assertEquals(actAsDropped, entityData.getComponent(entityId, CreatureFall.class) != null);
+        assertEquals(!actAsDropped, entityData.getComponent(entityId, CreatureAi.class) != null);
     }
 
     private static CreaturesController creaturesController(EntityData entityData) {

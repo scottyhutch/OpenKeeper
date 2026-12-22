@@ -118,7 +118,7 @@ class TortureAdmissionTest {
             EntityId victim = factory.spawnCreature((short) 6, (short) 1, 1, new Vector2f(1, 0), ICreaturesController.SpawnType.DROP);
             assertNull(f.data.getComponent(victim, CreatureTortured.class));
             assertNull(f.data.getComponent(victim, Stored.class));
-            assertEquals(CreatureState.IDLE, f.data.getComponent(victim, CreatureAi.class).getCreatureState());
+            assertEquals(CreatureFall.FallType.DROPPED, f.data.getComponent(victim, CreatureFall.class).fallType);
             assertEquals(1, f.data.getComponent(victim, Position.class).position.x);
             assertEquals(1, f.data.getComponent(victim, Owner.class).controlId);
             assertEquals(0, f.control.getCurrentCapacity());

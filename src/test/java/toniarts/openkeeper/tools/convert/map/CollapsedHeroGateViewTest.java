@@ -22,7 +22,9 @@ import com.jme3.scene.Node;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
@@ -45,8 +47,16 @@ class CollapsedHeroGateViewTest {
     private static final short GATE_TERRAIN_ID = 33;
 
     private final List<String> models = new ArrayList<>();
+    private final Map<Object, Object> cache = new HashMap<>();
     private final AssetManager assetManager = (AssetManager) Proxy.newProxyInstance(getClass().getClassLoader(),
             new Class<?>[]{AssetManager.class}, (proxy, method, args) -> {
+                if (method.getName().equals("getFromCache")) {
+                    return cache.get(args[0]);
+                }
+                if (method.getName().equals("addToCache")) {
+                    cache.put(args[0], args[1]);
+                    return null;
+                }
                 if (!method.getName().equals("loadModel")) {
                     throw new UnsupportedOperationException(method.getName());
                 }
