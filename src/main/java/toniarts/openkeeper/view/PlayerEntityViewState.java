@@ -424,6 +424,7 @@ public class PlayerEntityViewState extends AbstractAppState {
             for (MotionTrack track : motionTracks.values()) track.followHauler();
         }
         lightningStruckContainer.update();
+        lightningStruckContainer.showArcs();
         doorModelContainer.update();
         trapModelContainer.update();
         roomEffectContainer.update();
@@ -1562,41 +1563,68 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     /**
+     * A creature struck by lightning
+     */
+    private static final class StruckCreature {
+
+        private LightningStruck struck;
+        private CreatureViewState latestState;
+        private double shownStateStartTime = Double.NEGATIVE_INFINITY; // The animation may have changed already since the strike
+    }
+
+    /**
      * The creatures struck by lightning. Like in DK II (0x48BE50), arcs jump
      * over a struck creature's body for a game tick each time its animation
-     * changes while its lightning timer runs. The object is when the shown
-     * animation started.
+     * changes while its lightning timer runs.
      */
-    private final class LightningStruckContainer extends EntityContainer<double[]> {
+    private final class LightningStruckContainer extends EntityContainer<StruckCreature> {
+
+        private final Map<EntityId, StruckCreature> struckCreatures = new HashMap<>();
 
         public LightningStruckContainer(EntityData ed) {
             super(ed, LightningStruck.class, CreatureViewState.class);
         }
 
         @Override
-        protected double[] addObject(Entity e) {
-
-            // The animation may have changed already since the strike
-            double[] stateStartTime = {Double.NEGATIVE_INFINITY};
-            updateObject(stateStartTime, e);
-            return stateStartTime;
+        protected StruckCreature addObject(Entity e) {
+            StruckCreature creature = new StruckCreature();
+            updateObject(creature, e);
+            struckCreatures.put(e.getId(), creature);
+            return creature;
         }
 
         @Override
-        protected void updateObject(double[] stateStartTime, Entity e) {
-            CreatureViewState viewState = e.get(CreatureViewState.class);
-            LightningStruck struck = e.get(LightningStruck.class);
-            if (viewState.stateStartTime > stateStartTime[0] && viewState.stateStartTime >= struck.startTime
-                    && viewState.stateStartTime < struck.endTime
-                    && creatureModelContainer.getObject(e.getId()) instanceof Node creature) {
-                ProceduralMeshFactory.showLightningStruckArcs(creature, 1f / kwdFile.getGameLevel().getTicksPerSec(), assetManager);
-            }
-            stateStartTime[0] = viewState.stateStartTime;
+        protected void updateObject(StruckCreature creature, Entity e) {
+            creature.struck = e.get(LightningStruck.class);
+            creature.latestState = e.get(CreatureViewState.class);
         }
 
         @Override
-        protected void removeObject(double[] stateStartTime, Entity e) {
+        protected void removeObject(StruckCreature creature, Entity e) {
+
             // The arcs go out by themselves
+            struckCreatures.remove(e.getId());
+        }
+
+        /**
+         * Starts the arcs of the creatures whose shown animation has changed.
+         * A creature with interpolated motion shows its animations later than
+         * they arrive
+         */
+        void showArcs() {
+            for (Map.Entry<EntityId, StruckCreature> entry : struckCreatures.entrySet()) {
+                StruckCreature creature = entry.getValue();
+                MotionTrack motion = motionTracks.get(entry.getKey());
+                CreatureViewState shownState = motion != null ? motion.appliedState : creature.latestState;
+                if (shownState == null || shownState.stateStartTime <= creature.shownStateStartTime) {
+                    continue;
+                }
+                creature.shownStateStartTime = shownState.stateStartTime;
+                if (shownState.stateStartTime >= creature.struck.startTime && shownState.stateStartTime < creature.struck.endTime
+                        && getEntitySpatial(entry.getKey()) instanceof Node model) {
+                    ProceduralMeshFactory.showLightningStruckArcs(model, 1f / kwdFile.getGameLevel().getTicksPerSec(), assetManager);
+                }
+            }
         }
     }
 
