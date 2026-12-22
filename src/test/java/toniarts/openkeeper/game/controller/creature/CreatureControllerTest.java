@@ -51,6 +51,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.IdleAnimation;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.PathRetry;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Objective;
@@ -1137,7 +1138,7 @@ class CreatureControllerTest {
             assertTrue(f.controller.flee());
             assertNull(f.data.getComponent(f.entity, WithdrawnFrom.class));
 
-            // Its walk to the heart may end inside the heart's obstacle
+            // Its walk may end inside furniture or the heart's obstacle
             assertTrue(f.data.getComponent(f.entity, Navigation.class).endInObstacle);
         }
     }
@@ -1617,6 +1618,38 @@ class CreatureControllerTest {
             f.controller.navigateToAssignedTask();
 
             assertNull(f.data.getComponent(f.entity, Navigation.class));
+        }
+    }
+
+    /**
+     * In DK II a walk that finds no path ends where the creature stands, and
+     * its job with it. A worker lets go of the job, the others keep theirs and
+     * look again later
+     */
+    @Test
+    void workerLetsGoOfAJobItHasNoWayTo() {
+        try (Fixture f = new Fixture(9)) {
+            f.startWork(TaskType.CARRY_CREATURE_TO_LAIR);
+            f.tasks.put(-1L, proxy(Task.class, (method, args) -> switch (method) {
+                case "getTarget" -> new Vector2f(8, 8);
+                case "getTaskType" -> TaskType.CARRY_CREATURE_TO_LAIR;
+                case "getWorkPosition" -> null;
+                case "isFaceTarget" -> false;
+                case "unassign" -> { f.oldJobUnassignments++; yield null; }
+                default -> throw new UnsupportedOperationException(method);
+            }));
+            f.walkable = tile -> false;
+
+            f.controller.navigateToAssignedTask();
+
+            assertNotNull(f.data.getComponent(f.entity, TaskComponent.class));
+
+            f.data.setComponent(f.entity, workerComponent());
+            f.time = PathRetry.RETRY_DELAY;
+            f.controller.navigateToAssignedTask();
+
+            assertNull(f.data.getComponent(f.entity, TaskComponent.class));
+            assertEquals(1, f.oldJobUnassignments);
         }
     }
 

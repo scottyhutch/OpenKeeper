@@ -1295,13 +1295,6 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
 
-        // DKII sends a creature that has stood guard back to guard duty before it picks from its jobs. Guard duty is the
-        // only job it returns to like that (0x4778E0 tries the job 0x462850 has set)
-        if (entityData.getComponent(entityId, GuardedRoom.class) != null && taskManager.assignTask(this, Creature.JobType.GUARD)) {
-            workResult.accept(true);
-            return;
-        }
-
         short owner = getOwnerId();
         if (owner == Player.NEUTRAL_PLAYER_ID || owner == Player.GOOD_PLAYER_ID) {
 
@@ -1557,7 +1550,13 @@ public final class CreatureController extends EntityController implements ICreat
 
                 Point destination = WorldUtils.vectorToPoint(loc);
                 if (!teleport(assignedTask.getTaskType(), destination, workPosition != null ? workPosition : loc)) {
-                    createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition, true);
+                    boolean noPath = createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition, true);
+
+                    // A worker with no way to its job lets go of it, and of what it carries, and looks for work again.
+                    // In DK II a walk that finds no path ends where the creature stands, and the job ends with it
+                    if (noPath && isWorker()) {
+                        unassingCurrentTask();
+                    }
                 }
             } else if (there && assignedTask.isFaceTarget() && isStopped()) {
 
@@ -3451,7 +3450,7 @@ public final class CreatureController extends EntityController implements ICreat
             }
             changeToFlee();
 
-            // The walk may end inside the heart's obstacle (DK II's withdraw 0x4611D0 asks for it with 0x20 / 0x40)
+            // The walk may end inside furniture or the heart's obstacle (DK II's withdraw 0x4611D0 asks for it with 0x20 / 0x40)
             createNavigation(getCreatureCoordinates(), home, null, null, true);
             rememberWhereWeWithdrewFrom();
             return true;
@@ -3468,6 +3467,8 @@ public final class CreatureController extends EntityController implements ICreat
         Keeper keeper = levelInfo.getPlayer(getOwnerId());
         if (keeper != null && keeper.getDungeonHeartLocation() != null) {
             Point p = keeper.getDungeonHeartLocation();
+
+            // The walk may end inside furniture or the heart's obstacle (DK II's withdraw 0x4611D0 asks for it with 0x20 / 0x40)
             createNavigation(getCreatureCoordinates(), new Point(p.x - 2, p.y - 2), null, null, true);
         } else {
             navigateToRandomPoint();
