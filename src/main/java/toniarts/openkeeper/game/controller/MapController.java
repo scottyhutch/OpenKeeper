@@ -229,8 +229,14 @@ public final class MapController extends Container implements IMapController {
 
         // Create a controller for it, a loaded game has the room already
         EntityId entityId = saveGame != null && mapTile.getRoomId() != null ? mapTile.getRoomId() : entityData.createEntity();
+        RoomComponent savedRoom = entityData.getComponent(entityId, RoomComponent.class);
         IRoomController roomController = RoomControllerFactory.constructRoom(entityId, entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer, gameEventService, entityPositionLookup);
         if (saveGame != null) {
+
+            // The new controller starts the room over, a collapsed Hero Gate stays collapsed
+            if (savedRoom != null) {
+                entityData.setComponent(entityId, savedRoom);
+            }
             saveGame.restoreRoom(roomController);
         } else {
             roomController.construct();
