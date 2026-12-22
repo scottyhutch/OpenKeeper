@@ -1610,6 +1610,7 @@ class CreatureControllerTest {
             f.tasks.put(-1L, proxy(Task.class, (method, args) -> switch (method) {
                 case "getTarget" -> new Vector2f(3, 5);
                 case "getWorkPosition" -> new Vector2f(3.3f, 4);
+                case "isFaceTarget" -> false;
                 default -> throw new UnsupportedOperationException(method);
             }));
 

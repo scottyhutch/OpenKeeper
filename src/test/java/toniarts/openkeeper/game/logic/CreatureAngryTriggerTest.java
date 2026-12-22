@@ -245,6 +245,8 @@ class CreatureAngryTriggerTest {
         final Map<MiscType, MiscVariable> settings = Map.of(
                 MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
                 CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550),
+                MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
+                CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150),
                 MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS,
                 CreatureSleepFixtures.variable(MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS, 1),
                 MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY,

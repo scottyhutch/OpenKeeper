@@ -216,6 +216,7 @@ class TortureAdmissionTest {
             case "getCreature" -> ((Number) args[0]).shortValue() == 1 ? imp : creature;
             case "getImp" -> imp;
             case "getCreatureStats" -> null;
+            case "getGameLevel" -> CreatureSleepFixtures.level(4);
             default -> null;
         });
         final IRoomController room = proxy(IRoomController.class, (name, args) -> switch (name) {
@@ -234,6 +235,8 @@ class TortureAdmissionTest {
             @Override protected int getNumberOfAccessibleTiles() { return devices.size(); }
         };
         final IGameController game = proxy(IGameController.class, (name, args) -> {
+            if (name.equals("getPlayerController")) return null;
+            if (name.equals("getGameEventService")) return proxy(toniarts.openkeeper.game.event.GameEventService.class, (event, values) -> null);
             if (!name.equals("onCreatureTortured")) throw new UnsupportedOperationException(name);
             EntityId victim = (EntityId) args[0];
             assertNotNull(data.getComponent(victim, Stored.class));

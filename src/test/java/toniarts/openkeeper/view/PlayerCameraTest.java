@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.view;
 
+import com.jme3.app.state.AbstractAppState;
 import com.jme3.math.FastMath;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
@@ -287,6 +288,9 @@ class PlayerCameraTest {
         Field cameraField = PlayerCameraState.class.getDeclaredField("camera");
         cameraField.setAccessible(true);
         cameraField.set(state, playerCamera);
+        Field initializedField = AbstractAppState.class.getDeclaredField("initialized");
+        initializedField.setAccessible(true);
+        initializedField.set(state, true);
         Field containerField = PlayerCameraState.class.getDeclaredField("container");
         containerField.setAccessible(true);
         Container container = (Container) containerField.get(state);
