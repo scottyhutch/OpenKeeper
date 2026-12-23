@@ -68,6 +68,7 @@ class EventLogTest {
     @Test
     void aFileThatCantBeReadIsALevelException(@TempDir Path folder) throws IOException {
         Path file = Files.writeString(folder.resolve("Text.properties"), "1=hello\n");
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.getFileStore(file).supportsFileAttributeView("posix"), "no such permissions here (Windows)");
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
         org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(file), "the files are readable whatever their permissions (root?)");
         assertThrows(LevelWorld.LevelException.class, () -> EventLog.Texts.load(folder, null));
