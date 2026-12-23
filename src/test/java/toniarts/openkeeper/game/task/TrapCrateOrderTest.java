@@ -88,6 +88,8 @@ class TrapCrateOrderTest {
                 assignees;
             case "getTaskCreated" ->
                 CREATED;
+            case "getId" ->
+                0L;
             case "toString" ->
                 taskType + " (" + assignees + " workers, " + points + " points)";
             case "hashCode" ->

@@ -154,6 +154,18 @@ class WorkerTaskOrderTest {
     }
 
     @Test
+    void equalTasksAreTakenInTheOrderTheyWereCreated() {
+
+        // Two tagged tiles at the same distance, created in the same moment of the clock: the one that was created
+        // first is first, whatever order they come in, so that the same game plays the same again
+        TaskManager.TaskWorkerPriority first = new TaskManager.TaskWorkerPriority(task(TaskType.DIG_TILE, 0, 102, null, 7), null, 102, Integer.MAX_VALUE, false, null);
+        TaskManager.TaskWorkerPriority second = new TaskManager.TaskWorkerPriority(task(TaskType.DIG_TILE, 0, 102, null, 8), null, 102, Integer.MAX_VALUE, false, null);
+
+        assertEquals(List.of(first, second), sorted(first, second));
+        assertEquals(List.of(first, second), sorted(second, first));
+    }
+
+    @Test
     void diggingImpCarriesOnDigging() {
 
         // The imp just dug a tile, another marked tile is 20 tiles away: it digs on, although there is
@@ -266,6 +278,10 @@ class WorkerTaskOrderTest {
     }
 
     private static Task task(TaskType taskType, int assignees, int points, Point location) {
+        return task(taskType, assignees, points, location, 0);
+    }
+
+    private static Task task(TaskType taskType, int assignees, int points, Point location, long id) {
         return (Task) Proxy.newProxyInstance(Task.class.getClassLoader(), new Class<?>[]{Task.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getTaskType" ->
@@ -276,6 +292,8 @@ class WorkerTaskOrderTest {
                 location;
             case "getTaskCreated" ->
                 CREATED;
+            case "getId" ->
+                id;
             case "toString" ->
                 taskType + " (" + assignees + " workers, " + points + " points)";
             case "hashCode" ->

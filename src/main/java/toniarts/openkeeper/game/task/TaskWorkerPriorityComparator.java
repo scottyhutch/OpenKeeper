@@ -78,8 +78,9 @@ final class TaskWorkerPriorityComparator implements Comparator<TaskManager.TaskW
             return result;
         }
 
-        // If the same, compare by date added
-        return o1.task().getTaskCreated().compareTo(o2.task().getTaskCreated());
+        // If the same, the task that was added first. The ids go up as the tasks are created, while the clock can
+        // read the same for two tasks, and then the order would be left to chance
+        return Long.compare(o1.task().getId(), o2.task().getId());
     }
 
     private static boolean isCrateForBlueprint(Task task) {
