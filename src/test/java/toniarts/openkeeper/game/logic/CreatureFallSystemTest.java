@@ -32,6 +32,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
@@ -177,6 +178,17 @@ class CreatureFallSystemTest {
 
         assertEquals(CreatureState.IDLE, entityData.getComponent(creature, CreatureAi.class).getCreatureState());
         assertEquals(List.of(GameEventType.CREATURE_LAND), events);
+    }
+
+    @Test
+    void knockedOutCreatureStaysDownWhenItLands() {
+        EntityId creature = drop(new CreatureFall(), 3f);
+        entityData.setComponent(creature, new Unconscious(0));
+
+        fallSystem.processTick(10f);
+        landingSystem.processTick(TURN);
+
+        assertEquals(CreatureState.UNCONSCIOUS, entityData.getComponent(creature, CreatureAi.class).getCreatureState());
     }
 
     @Test
