@@ -118,6 +118,7 @@ the three servers, their order, the tests that go through every tool and this ta
 | `build_room` | headless | `owner`, `type`, `x1`, `x2`, `y1`, `y2` |
 | `load_level` | headless | `computer`, `computerPlayer`, `level`, `personality`, `players`, `seed`, `substeps`, `unfinishedExtras` |
 | `level_step` | headless | `seconds`, `ticks` |
+| `level_run` | headless | `every`, `minutes`, `out` |
 | `level_errors` | headless | `clear`, `full`, `kind` |
 | `level_hash` | headless | `detail`, `limit`, `part` |
 | `level_status` | headless, game, read only | none |
@@ -387,6 +388,37 @@ run as time passes: speech, messages, flags, new creatures, the end of the level
 
 `problems` is there when something went wrong in this step: how many `exceptions`, `errors` and `warnings` the game
 threw or logged. `level_errors` says what they were.
+
+### level_run
+
+Lets the level run for `minutes` game minutes in one call (at most 600), for a run that nobody steers in between: a
+computer player against another, an idle keeper, a soak run. What happened is written as numbers to two files in the
+folder `out` (default `mcp-runs/<level>-seed<seed>` in the working directory of the server), and the answer stays
+short: the game time, `speed` (game seconds per real second), the folder, the number of rows, each player's last
+`gold`, `mana`, `cr_total` (creatures), `tiles_owned` and `heart_hp`, the `result` and, if there were any, how many
+`problems` the game logged (see `level_errors`). A further call with the same folder goes on with the same files, a
+call with another folder starts new ones. Files that are in the folder are replaced.
+
+- `samples.csv`: `tick,player,metric,value`, a sample at tick 3, then every `every` ticks (default a game minute)
+  and at the end of the call. The metrics, for each player: `gold`, `mana`, `cr_total`, `cr_<creature id>`,
+  `tiles_owned`, `tile_<terrain id>` (the tiles of the player by terrain, the rooms are terrains), `heart_hp`, and
+  counted from the first recorded tick: `gold_in`, `gold_out`, `mana_in`, `mana_out` (the sums of the rises and drops
+  per tick), `arrivals`, `gone`, and the creature ticks by state, `st_<state>` for the creatures and `sti_<state>` for
+  the imps (`WORK_MOVING` is a creature in `WORK` that still walks to it).
+- `events.csv`: `tick,player,event,id,detail`: `arrive`, `gone` and `owner_change` of a creature (`id`: the creature
+  type; `detail`: the entity, or the owner before), `gold_drop` and `mana_drop` (`detail`: the amount) and `defeat`.
+
+Ticks of the level that pass outside `level_run` (`level_step`) are not counted in the sums.
+
+```json
+{"name": "level_run", "arguments": {"minutes": 30, "out": "runs/small-seed1"}}
+```
+```json
+{"level":"Small","seed":1,"fromTick":0,"ticks":7200,"time":1800.0,"realSeconds":41.3,"speed":44,
+ "folder":"/home/me/runs/small-seed1","rows":{"samples":3120,"events":412},
+ "players":[{"id":3,"gold":21050,"mana":48211,"cr_total":23,"tiles_owned":402,"heart_hp":100000}, ...],
+ "result":{"ended":false,"won":false}}
+```
 
 ### level_errors
 

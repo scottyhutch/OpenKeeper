@@ -45,7 +45,7 @@ class ToolRegistryTest {
     private static final List<String> SYNTHETIC = List.of("new_world", "reset", "step", "world_summary", "list_creatures",
             "creature_info", "tile_info", "spawn_creature", "drop_creature", "build_room");
     private static final List<String> HEADLESS = List.of("new_world", "reset", "step", "world_summary", "list_creatures",
-            "creature_info", "tile_info", "spawn_creature", "drop_creature", "build_room", "load_level", "level_step", "level_errors", "level_hash",
+            "creature_info", "tile_info", "spawn_creature", "drop_creature", "build_room", "load_level", "level_step", "level_run", "level_errors", "level_hash",
             "level_status", "level_summary", "level_creatures", "level_map", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_tag_tiles", "level_build_room",
             "level_pick_up", "level_drop", "level_drop_all", "level_gather_fighters", "level_slap", "level_camera", "level_pause", "level_resume",
             "level_call_to_arms", "level_cancel_call_to_arms", "level_cast_spell", "level_place_door", "level_place_trap", "level_sell", "level_lock_door", "level_events");

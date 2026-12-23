@@ -31,6 +31,8 @@ import io.modelcontextprotocol.spec.McpSchema;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,7 @@ import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.utils.WorldUtils;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The level tools on campaign level 1 of the user's Dungeon Keeper II files. They need the DK2 folder and the
@@ -410,6 +413,37 @@ class RealLevelTest {
         ok("level_errors", "clear", true);
         assertEquals(0, ((Number) ok("level_errors").get("different")).intValue());
         assertTrue(error("level_errors", "kind", "nonsense").contains("'kind' must be exception, error or warning"));
+    }
+
+    @Test
+    void levelRunWritesTheRunAsSamplesAndEvents(@TempDir Path folder) throws IOException {
+        ok("load_level", "level", "1");
+        McpSchema.CallToolResult raw = raw("level_run", "minutes", 2, "out", folder.toString());
+        assertFalse(raw.isError(), () -> text(raw));
+        assertTrue(text(raw).length() < 1000, () -> "a short answer: " + text(raw));
+        Map<String, Object> run = ok("level_run", "minutes", 1, "out", folder.toString());
+        assertEquals(480, ((Number) run.get("fromTick")).intValue());
+        assertEquals(720, ((Number) run.get("ticks")).intValue());
+        assertEquals(folder.toAbsolutePath().normalize().toString(), run.get("folder"));
+        Map<String, Object> keeper = RealLevelTest.<List<Map<String, Object>>>get(run, "players").stream()
+                .filter(p -> ((Number) p.get("id")).longValue() == KEEPER).findFirst().orElseThrow();
+        assertEquals(4, ((Number) keeper.get("cr_total")).intValue());
+        assertTrue(((Number) keeper.get("heart_hp")).intValue() > 0);
+
+        // The files: the columns of the recordings, a sample a game minute for each player and metric
+        List<String> samples = Files.readAllLines(folder.resolve("samples.csv"));
+        assertEquals("tick,player,metric,value", samples.get(0));
+        assertEquals(((Number) get(run.get("rows"), "samples")).intValue(), samples.size() - 1);
+        for (int tick : List.of(3, 240, 480, 720)) {
+            for (String metric : List.of("gold", "mana", "cr_total", "cr_1", "tiles_owned", "heart_hp", "gold_in", "mana_out", "sti_IDLE")) {
+                assertEquals(1, samples.stream().filter(l -> l.startsWith(tick + ",3," + metric + ",")).count(), tick + " " + metric);
+            }
+        }
+        assertTrue(samples.contains("720,3,cr_1,4"), "the four imps of the keeper");
+        assertTrue(samples.stream().anyMatch(l -> l.matches("720,3,tile_\\d+,\\d+")));
+        assertTrue(samples.stream().noneMatch(l -> l.startsWith("0,")), "no sample before the level has placed its things");
+        assertEquals("tick,player,event,id,detail", Files.readAllLines(folder.resolve("events.csv")).get(0));
+        assertTrue(error("level_run", "minutes", 0).contains("'minutes' must be from"));
     }
 
     private static Map<Integer, Object> computerPlayers(Map<String, Object> loaded) {

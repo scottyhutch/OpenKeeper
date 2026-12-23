@@ -16,6 +16,8 @@
  */
 package toniarts.openkeeper.mcp;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -35,8 +37,12 @@ import toniarts.openkeeper.tools.convert.map.Room;
  */
 final class LevelTools {
 
+    /** The most game minutes of one level_run call */
+    static final int MAX_RUN_MINUTES = 600;
     /** The computer player types by name */
     private static final List<String> PERSONALITIES = Arrays.stream(AI.AIType.values()).map(Enum::name).toList();
+    /** The tick of the first sample of level_run, as the recordings of the original game have it */
+    private static final int FIRST_SAMPLE_TICK = 3;
     /** How many lines of a part level_hash returns unless more are asked for */
     static final int MAX_HASH_LINES = 100;
     /** How many problems level_errors lists unless all are asked for */
@@ -44,6 +50,7 @@ final class LevelTools {
 
     private final Supplier<LevelConfig> config;
     private LevelWorld level;
+    private RunRecorder recorder;
 
     LevelTools(Supplier<LevelConfig> config) {
         this.config = config;
@@ -88,6 +95,17 @@ final class LevelTools {
                 Map.of("ticks", Map.of("type", "integer", "minimum", 1, "description", "Logic ticks to run"),
                         "seconds", Map.of("type", "number", "exclusiveMinimum", 0, "description", "Game seconds to run")),
                 List.of(), ToolRegistry.HEADLESS_ONLY, env -> env.level()::step);
+        r.tool("level_run", "Lets the loaded level run for game minutes in one call, for a run without an agent in between, and writes "
+                + "what happened as numbers to two files: samples.csv (tick,player,metric,value: gold, mana, creatures by type, tiles "
+                + "by terrain, heart health, gold and mana flow, arrivals, creature time by state, for each player) and events.csv "
+                + "(tick,player,event,id,detail: creatures that come and go, gold and mana drops, a keeper's defeat). A further call "
+                + "with the same folder goes on with the same files. Returns only the game time, the speed, the folder, each player's "
+                + "last numbers, the result and how many problems the game logged (see level_errors)",
+                Map.of("minutes", Map.of("type", "number", "exclusiveMinimum", 0, "maximum", MAX_RUN_MINUTES, "description", "Game minutes to run"),
+                        "out", Map.of("type", "string", "description", "The folder for the two files, made if it is not there; files in it "
+                                + "are replaced. Default: mcp-runs/<level>-seed<seed> in the working directory of the server"),
+                        "every", Map.of("type", "integer", "minimum", 1, "description", "Ticks between two samples, default a game minute")),
+                List.of("minutes"), ToolRegistry.HEADLESS_ONLY, env -> env.level()::run);
         r.tool("level_errors", "What went wrong in the loaded level since load_level: every exception of the game logic (the game logs and "
                 + "swallows them and goes on) and every WARNING and ERROR line of the game's log. The same problem is listed once with its "
                 + "count and the game time of the first and the last time. Short by default: the first " + MAX_PROBLEMS + " problems, an "
@@ -110,6 +128,10 @@ final class LevelTools {
 
     /** Stops the loaded level, if any */
     void close() {
+        if (recorder != null) {
+            recorder.close();
+            recorder = null;
+        }
         if (level != null) {
             level.close();
             level = null;
@@ -233,6 +255,70 @@ final class LevelTools {
         result.put("exceptions", counts.exceptions());
         result.put("errors", counts.errors());
         result.put("warnings", counts.warnings());
+        return result;
+    }
+
+    private Object run(ToolArgs args) {
+        LevelWorld w = level();
+        long ticks = Math.max(1, Math.round(args.number("minutes", Double.MIN_VALUE, MAX_RUN_MINUTES) * 60 * w.ticksPerSecond()));
+        long every = args.integer("every", 1, Integer.MAX_VALUE, Math.round(60 * w.ticksPerSecond()));
+        Path folder = (args.has("out") ? Path.of(args.string("out")) : Path.of("mcp-runs", w.name() + "-seed" + w.seed())).toAbsolutePath().normalize();
+        if (recorder == null || !recorder.folder().equals(folder)) {
+            if (recorder != null) {
+                recorder.close();
+            }
+            try {
+                recorder = new RunRecorder(w, folder);
+            } catch (IOException | RuntimeException e) {
+                recorder = null;
+                throw new ToolException("can't write to " + folder + ": " + e);
+            }
+        }
+        ProblemLog.Counts problemsBefore = w.problems().counts();
+        long from = w.ticks();
+        long started = System.nanoTime();
+        Map<Short, Map<String, Long>> sample;
+        for (long i = 0;; i++) {
+            recorder.observe();
+            if (i == ticks) {
+                sample = recorder.sample();
+                break;
+            }
+            // The first sample is after the level has placed its things, then one every so many ticks
+            if (w.ticks() == FIRST_SAMPLE_TICK || (w.ticks() > 0 && w.ticks() % every == 0)) {
+                recorder.sample();
+            }
+            w.step(1);
+        }
+        double seconds = (System.nanoTime() - started) / 1e9;
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("level", w.name());
+        result.put("seed", w.seed());
+        result.put("fromTick", from);
+        result.put("ticks", w.ticks());
+        result.put("time", w.time());
+        result.put("realSeconds", Math.round(seconds * 10) / 10.0);
+        result.put("speed", Math.round(ticks / w.ticksPerSecond() / Math.max(seconds, 0.001)));
+        result.put("folder", folder.toString());
+        result.put("rows", Map.of("samples", recorder.sampleRows(), "events", recorder.eventRows()));
+        List<Map<String, Object>> players = new ArrayList<>();
+        sample.forEach((id, metrics) -> {
+            Map<String, Object> player = new LinkedHashMap<>();
+            player.put("id", id);
+            for (String metric : List.of("gold", "mana", "cr_total", "tiles_owned", "heart_hp")) {
+                if (metrics.containsKey(metric)) {
+                    player.put(metric, metrics.get(metric));
+                }
+            }
+            players.add(player);
+        });
+        result.put("players", players);
+        Boolean won = w.won();
+        result.put("result", Map.of("ended", won != null, "won", Boolean.TRUE.equals(won)));
+        ProblemLog.Counts problems = w.problems().counts().since(problemsBefore);
+        if (!problems.isEmpty()) {
+            result.put("problems", counts(problems));
+        }
         return result;
     }
 
