@@ -535,6 +535,9 @@ public final class CreaturesController implements ICreaturesController {
             case PLACE -> {
                 creatureState = CreatureState.IDLE;
             }
+            case RISE -> {
+                creatureState = CreatureState.RISING;
+            }
             case DROP -> {
                 creatureState = getCreatureStateByMapLocation(new Vector2f(x, y), ownerId, entity);
                 if (creatureState == CreatureState.IDLE) {
