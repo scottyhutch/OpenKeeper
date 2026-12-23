@@ -57,6 +57,7 @@ import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedAbility;
+import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TrapComponent;
@@ -481,8 +482,8 @@ public final class HealthSystem extends GameTimeCounter {
      * it is above level 1 and its keeper's Graveyards have more places than the
      * keeper has other such creatures alive. It reappears in the middle of the
      * keeper's first Graveyard, one level lower, at full health and with no
-     * experience towards the next level, free of any Prison or Torture Chamber.
-     * One killed in the Temple's pool dies (DKII.EXE 0x48FFC0, 0x4DDCA0,
+     * experience towards the next level, free of any Prison or Torture Chamber
+     * and no longer a fighter in the Combat Pit. One killed in the Temple's pool dies (DKII.EXE 0x48FFC0, 0x4DDCA0,
      * 0x48AFA0)
      *
      * @param entityId the entity whose health ran out
@@ -528,7 +529,9 @@ public final class HealthSystem extends GameTimeCounter {
         }
         entityData.removeComponent(entityId, Stored.class);
         entityData.removeComponent(entityId, CreatureImprisoned.class);
+        entityData.removeComponent(entityId, PrisonEscape.class);
         entityData.removeComponent(entityId, CreatureTortured.class);
+        entityData.removeComponent(entityId, CombatPitFighter.class);
         entityData.removeComponent(entityId, AttackTarget.class);
         entityData.removeComponent(entityId, Navigation.class);
         Position position = entityData.getComponent(entityId, Position.class);
