@@ -17,6 +17,7 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -44,7 +45,7 @@ class MapTagPreviewTest {
             case "isPendingTagged" -> false;
             default -> true;
         });
-        MapViewController view = new MapViewController(assets, kwd, info, fog, (short)1, false, false) {
+        MapViewController view = new MapViewController(assets, kwd, info, fog, new EffectManagerState(kwd, assets), (short)1, false, false) {
             @Override protected void updateProgress(float progress) { }
         };
         Material shared = new Material(assets, "MatDefs/DkLighting/Vertex.j3md");

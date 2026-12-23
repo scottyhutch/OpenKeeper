@@ -128,7 +128,7 @@ class CameraPathLevelEndTest {
         };
         set(GameClientState.class, client, "playerState", playerState);
 
-        PlayerCameraState cameraState = new PlayerCameraState(null);
+        PlayerCameraState cameraState = new PlayerCameraState(null, null);
         set(AbstractAppState.class, cameraState, "initialized", true);
         set(PlayerCameraState.class, cameraState, "app", app);
         set(PlayerCameraState.class, cameraState, "stateManager", stateManager);
