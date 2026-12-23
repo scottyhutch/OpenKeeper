@@ -65,7 +65,7 @@ public final class WorldTools {
      * @param json the JSON mapper
      */
     public WorldTools(McpJsonMapper json) {
-        this(json, LevelConfig::fromEnvironment);
+        this(json, LevelConfig::fromEnvironment, Boolean.getBoolean(LevelSetupTools.PROPERTY));
     }
 
     /**
@@ -73,9 +73,24 @@ public final class WorldTools {
      * @param levelConfig where the Dungeon Keeper II files are, asked when a level is loaded
      */
     WorldTools(McpJsonMapper json, Supplier<LevelConfig> levelConfig) {
+        this(json, levelConfig, false);
+    }
+
+    /**
+     * @param json the JSON mapper
+     * @param levelConfig where the Dungeon Keeper II files are, asked when a level is loaded
+     * @param setup whether the tools that set a game up for a test are served as well
+     */
+    WorldTools(McpJsonMapper json, Supplier<LevelConfig> levelConfig, boolean setup) {
         this.json = json;
         this.levelTools = new LevelTools(levelConfig);
-        bind(ToolRegistry.Surface.HEADLESS, new ToolRegistry.Env(levelTools::level, new SyntheticTools(), levelTools));
+        ToolRegistry.Env env = new ToolRegistry.Env(levelTools::level, new SyntheticTools(), levelTools);
+        bind(ToolRegistry.Surface.HEADLESS, env);
+        if (setup) {
+            for (ToolRegistry.Tool tool : ToolRegistry.setup().all()) {
+                tools.put(tool.name(), new Bound(tool.definition(), tool.arguments(), tool.binder().apply(env)));
+            }
+        }
     }
 
     private WorldTools(McpJsonMapper json, ToolRegistry.Surface surface, Supplier<WorldSource> source) {

@@ -23,6 +23,7 @@ import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -38,10 +39,12 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.creature.PartyController;
+import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent;
@@ -51,6 +54,7 @@ import toniarts.openkeeper.game.logic.GameLogicManager;
 import toniarts.openkeeper.game.sound.SoundRng;
 import toniarts.openkeeper.game.state.loop.GameLoopManager;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
+import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.task.AbstractTask;
 import toniarts.openkeeper.mcp.AttackWatcher;
 import toniarts.openkeeper.mcp.ProblemLog;
@@ -109,9 +113,9 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     }
 
     /** The levels of the campaign, the other maps are played without what only a campaign level has */
-    private static final Pattern CAMPAIGN_LEVEL = Pattern.compile("(?i)level\\d+[a-z]?");
+    private static final Pattern CAMPAIGN_LEVEL = Pattern.compile("(?i)level(\\d+)([a-z]?)");
 
-    private final EntityData entityData = new DefaultEntityData();
+    private final EntityData entityData;
     private final String name;
     private final IKwdFile level;
     private final GameController game;
@@ -163,12 +167,35 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
      */
     public LevelWorld(Path dkIIFolder, Path mapFile, String name, Path textsFolder, String textsName, long seed, int substeps,
             List<Short> seats, List<Short> computer, AI.AIType personality) {
+        this(dkIIFolder, mapFile, name, textsFolder, textsName, seed, substeps, seats, computer, personality, null);
+    }
+
+    /**
+     * Loads a level and goes on with a saved game of it
+     *
+     * @param dkIIFolder the Dungeon Keeper II folder
+     * @param mapFile the level's .kwd file
+     * @param name the name of the level
+     * @param textsFolder the converted interface texts, may be {@code null}
+     * @param textsName the name of the level's text file without its extension, may be {@code null}
+     * @param seed the seed of the game's randoms, a save does not keep where they were
+     * @param computer the keepers that the computer plays with the settings of the level, a save does not keep them
+     * @param saveGame the saved game
+     */
+    public LevelWorld(Path dkIIFolder, Path mapFile, String name, Path textsFolder, String textsName, long seed, List<Short> computer,
+            SaveGame saveGame) {
+        this(dkIIFolder, mapFile, name, textsFolder, textsName, seed, 1, null, computer, null, saveGame);
+    }
+
+    private LevelWorld(Path dkIIFolder, Path mapFile, String name, Path textsFolder, String textsName, long seed, int substeps,
+            List<Short> seats, List<Short> computer, AI.AIType personality, SaveGame saveGame) {
         if (substeps < 1) {
             throw new IllegalArgumentException("substeps must be at least 1");
         }
         this.name = name;
         this.seed = seed;
         this.substeps = substeps;
+        entityData = saveGame != null ? saveGame.createEntityData() : new DefaultEntityData();
         EventLog.Texts eventTexts = EventLog.Texts.load(textsFolder, textsName);
         // All the chance of the game logic: the shared random of jME, the game's own and the one of the AI library.
         // The sounds have theirs, it changes what the sound log shows
@@ -186,7 +213,10 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
             level = KwdFile.load(base, mapFile);
             events = new EventLog(level, eventTexts, this::time, () -> ticks);
             ticksPerSecond = level.getGameLevel().getTicksPerSec();
-            manager = new GameLoopManager(level, service(), keepers(seats, computer, personality), campaign());
+            ticks = saveGame != null ? Math.round(saveGame.getGameTime() * ticksPerSecond) : 0;
+            List<Keeper> keepers = keepers(seats, computer, personality);
+            manager = saveGame != null ? new GameLoopManager(level, service(), saveGame)
+                    : new GameLoopManager(level, service(), keepers, campaign());
             game = (GameController) manager.getGameController();
             // The loops are not started, their logic is run by hand. The manager logs and swallows what its
             // systems throw, this reports it as well
@@ -547,6 +577,26 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
 
     public IMapController map() {
         return world().getMapController();
+    }
+
+    /** The game's own cheats, for a test that sets a game up */
+    public ICheatController cheats() {
+        return new CheatController(level, game, entityData, manager.getPayDaySystem());
+    }
+
+    /**
+     * Writes the game as one of the game's own save games
+     *
+     * @param file the file
+     * @throws IOException if it can't be written
+     */
+    public void save(Path file) throws IOException {
+        Matcher campaignLevel = CAMPAIGN_LEVEL.matcher(name);
+        new SaveGame(game.getLevelInfo().getLevelData().getFileName(),
+                campaignLevel.matches() ? new CampaignLevel(CampaignLevel.LevelType.Level, Integer.parseInt(campaignLevel.group(1)),
+                        campaignLevel.group(2)) : null,
+                game.getGameTimer().getGameTime(), game.getLevelInfo(), game.getPlayerControllers().values(), game.getTriggerControls(),
+                world().getCreaturesController().getCreatedParties(), map().getRoomControllers(), entityData).write(file);
     }
 
     public Map<String, String> errors() {

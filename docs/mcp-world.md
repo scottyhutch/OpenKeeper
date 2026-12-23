@@ -1181,6 +1181,21 @@ volume or pitch. A `sound_missing` entry is a game event that has no sound, for 
 no sound category or the category has no event of that kind, which is what to look for. The sounds the view makes on its own, such
 as animations, rooms, doors, the interface and music, are not game events and are **not visible** here.
 
+### Test set-up tools
+
+Six more tools set a headless level up for a test, past the rules of the game. The server only has them when it is started with `-DmcpWorld.setupTools=true`; without it they are not listed and a call says `unknown tool`. Leave the switch off for a game that is played: an agent that has them can win any level.
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `setup_spawn` | `creature`, `x`, `y`, `level`, `owner` | Puts a new creature of a type (name or id) on a tile, for any player. Returns its entity id |
+| `setup_set` | `player`, `gold`, `mana`, `entity`, `health` | Sets the gold (no more than the treasuries hold) or the mana of a player, or the health of an entity |
+| `setup_unlock` | `player`, `what` | Makes all `rooms`, `spells` or `doors_traps` available, as the game's own cheats do; all three without `what` |
+| `setup_terrain` | `x1`, `y1`, `x2`, `y2`, `to`, `player` | `to: "dug"` digs the tiles out at once, `to: "claimed"` also claims them for the player. Rooms and rock stay |
+| `setup_save` | `file` | Writes the level as one of the game's own save games |
+| `setup_load` | `file`, `seed`, `computer` | Loads a save game and makes it the current level, at the game time of the save. Returns what `load_level` returns |
+
+A save keeps the entities, the players and the level script. It does not keep where the randoms were, which keepers the computer played with the settings of the level (give `computer` again), or the tasks that were handed out, so a loaded game goes on like the saved one but not tick for tick: its `level_hash` differs.
+
 ## The running game (the bridge)
 
 Besides the headless worlds, an agent can read the game that runs in the GUI, and act in it as the keeper. The bridge

@@ -151,6 +151,15 @@ final class ToolRegistry {
     }
 
     /**
+     * The tools that set a game up for a test, a headless server has them only when it is started with them
+     */
+    static ToolRegistry setup() {
+        ToolRegistry registry = new ToolRegistry();
+        LevelSetupTools.register(registry);
+        return registry;
+    }
+
+    /**
      * Adds a tool
      *
      * @param name the name, unique

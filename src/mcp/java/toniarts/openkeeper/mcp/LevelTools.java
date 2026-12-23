@@ -173,10 +173,29 @@ final class LevelTools {
         if (args.has("unfinishedExtras")) {
             settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS, args.bool("unfinishedExtras"));
         }
+        AI.AIType type = personality;
+        return open(seed, substeps, () -> new LevelWorld(source.dk2(), source.mapFile(), source.name(), source.textsFolder(), source.textsName(),
+                seed, substeps, players, computer, type));
+    }
+
+    /** Where the levels are loaded from */
+    LevelConfig config() {
+        return config.get();
+    }
+
+    /**
+     * Stops the loaded level and makes another one the current level
+     *
+     * @param seed the seed the level is made with
+     * @param substeps the substeps the level is made with
+     * @param maker makes the level
+     * @return the answer of load_level
+     */
+    Object open(long seed, int substeps, Supplier<LevelWorld> maker) {
+        Settings settings = Settings.getInstance();
         close();
         try {
-            level = new LevelWorld(source.dk2(), source.mapFile(), source.name(), source.textsFolder(), source.textsName(), seed, substeps,
-                    players, computer, personality);
+            level = maker.get();
         } catch (LevelWorld.LevelException e) {
             throw new ToolException(e.getMessage());
         }
@@ -207,7 +226,7 @@ final class LevelTools {
         return result;
     }
 
-    private static List<Short> seats(ToolArgs args, String name) {
+    static List<Short> seats(ToolArgs args, String name) {
         return args.integers(name).stream().map(id -> (short) Math.clamp(id, Short.MIN_VALUE, Short.MAX_VALUE)).toList();
     }
 

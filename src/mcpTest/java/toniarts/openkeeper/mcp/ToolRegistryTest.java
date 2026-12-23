@@ -184,7 +184,8 @@ class ToolRegistryTest {
         // and every declared argument is read somewhere
         Set<String> declared = new HashSet<>();
         registry.all().forEach(tool -> declared.addAll(tool.arguments()));
-        java.util.regex.Pattern read = java.util.regex.Pattern.compile("\\b(?:args|a)\\.(?:string|integer|integers|number|bool|given|has)\\(\"(\\w+)\"");
+        ToolRegistry.setup().all().forEach(tool -> declared.addAll(tool.arguments()));
+        java.util.regex.Pattern read = java.util.regex.Pattern.compile("\\b(?:args|a)\\.(?:string|text|integer|integers|number|bool|given|has)\\(\"(\\w+)\"");
         Set<String> reads = new HashSet<>();
         try (java.util.stream.Stream<Path> files = Files.list(Path.of("src", "mcp", "java", "toniarts", "openkeeper", "mcp"))) {
             for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
