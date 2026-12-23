@@ -79,7 +79,7 @@ class LeaveMultiplayerTest {
         stateManager = new AppStateManager(app);
         ClientInfo player = new ClientInfo(0, null, 0);
         player.setKeeper(new Keeper(false, Player.KEEPER1_ID));
-        client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null);
+        client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null, null);
         stateManager.attach(client);
         field(GameClientState.class, "stateManager").set(client, stateManager);
         field(GameClientState.class, "initialized").set(client, true);
@@ -110,7 +110,7 @@ class LeaveMultiplayerTest {
         field(MainMenuState.class, "stateManager").set(menu, stateManager);
         field(MainMenuState.class, "app").set(menu, app);
         stateManager.attach(menu);
-        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, null, new DefaultEntityData(), false, app, null);
+        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, null, new DefaultEntityData(), false, app, null, null);
         playerState.initialize(stateManager, app);
         stateManager.attach(playerState);
 
