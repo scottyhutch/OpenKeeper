@@ -44,6 +44,7 @@ import toniarts.openkeeper.Main;
 import toniarts.openkeeper.cinematics.CameraSweepData;
 import toniarts.openkeeper.cinematics.CameraSweepDataEntry;
 import toniarts.openkeeper.cinematics.Cinematic;
+import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
@@ -102,11 +103,11 @@ class CameraPathLevelEndTest {
                     }
                     return null;
                 });
-        client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), service, app, null);
+        client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), service, app, null, null);
         stateManager.attach(client);
         client.initialize(stateManager, app);
 
-        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, null, entityData, true, app, null);
+        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, null, entityData, true, app, null, null);
         stateManager.attach(playerState);
         playerState.initialize(stateManager, app);
         playerState.interactionState = new PlayerInteractionState(null, null, entityData, null, null) {
@@ -135,7 +136,7 @@ class CameraPathLevelEndTest {
         stateManager.attach(cameraState);
 
         server.onDoTransition((short) 231, new Vector3f(5, 0, 5));
-        server.onGameEnded(false);
+        server.onGameEnded(new GameResult());
         var runQueuedTasks = LegacyApplication.class.getDeclaredMethod("runQueuedTasks");
         runQueuedTasks.setAccessible(true);
         runQueuedTasks.invoke(app);

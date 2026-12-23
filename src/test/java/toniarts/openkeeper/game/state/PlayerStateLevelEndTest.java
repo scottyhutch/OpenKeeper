@@ -35,6 +35,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
@@ -85,10 +86,10 @@ class PlayerStateLevelEndTest {
                     }
                     return null;
                 });
-        GameClientState client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), service, app, null);
+        GameClientState client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), service, app, null, null);
         stateManager.attach(client);
 
-        playerState = new PlayerState(Player.KEEPER1_ID, null, entityData, true, app, null);
+        playerState = new PlayerState(Player.KEEPER1_ID, null, entityData, true, app, null, null);
         playerState.initialize(stateManager, app);
         set(GameClientState.class, client, "playerState", playerState);
     }
@@ -119,7 +120,7 @@ class PlayerStateLevelEndTest {
         };
         set(PlayerState.class, playerState, "possessionState", possession);
 
-        server.onGameEnded(false);
+        server.onGameEnded(new GameResult());
         var runQueuedTasks = LegacyApplication.class.getDeclaredMethod("runQueuedTasks");
         runQueuedTasks.setAccessible(true);
         runQueuedTasks.invoke(app);
