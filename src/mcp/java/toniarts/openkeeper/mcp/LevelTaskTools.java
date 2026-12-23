@@ -81,6 +81,9 @@ final class LevelTaskTools {
     private Object tasks(ToolArgs args) {
         WorldSource w = source.get();
         short player = (short) args.integer("player", Short.MIN_VALUE, Short.MAX_VALUE, LevelWorld.KEEPER);
+        if (Sight.human() && player != LevelWorld.KEEPER) {
+            throw new ToolException("the tasks of another player are not yours to see, 'player' can only be " + LevelWorld.KEEPER);
+        }
         TaskType kind = null;
         if (args.has("kind")) {
             String wanted = args.string("kind").toUpperCase(Locale.ROOT);
@@ -105,12 +108,20 @@ final class LevelTaskTools {
                 info.put("state", ai == null ? null : String.valueOf(ai.getCreatureState()));
                 idleInfo.add(info);
             }
+            // A task where the keeper does not see is a tag in the dark: whether there is anything to dig is not told
+            Sight sight = Sight.of(w);
             List<Task> all = w.taskManager().getTasks(player).stream()
-                    .filter(task -> wantedKind == null || task.getTaskType() == wantedKind).toList();
+                    .filter(task -> wantedKind == null || task.getTaskType() == wantedKind)
+                    .filter(task -> task.getTaskLocation() == null || sight.tile(task.getTaskLocation())).toList();
             List<Object> shown = new ArrayList<>();
             Instant now = Instant.now();
             for (Task task : all.subList(0, Math.min(limit, all.size()))) {
-                shown.add(describe(task, idle, now));
+                Map<String, Object> described = describe(task, idle, now);
+                if (sight.limited()) {
+                    // The game numbers the tasks of all players in one row
+                    described.remove("id");
+                }
+                shown.add(described);
             }
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("player", player);
@@ -131,7 +142,9 @@ final class LevelTaskTools {
         if (idle.isEmpty()) {
             return 0;
         }
+        Sight sight = Sight.of(w);
         return (int) w.taskManager().getTasks(player).stream().limit(limit)
+                .filter(task -> task.getTaskLocation() == null || sight.tile(task.getTaskLocation()))
                 .filter(task -> !(task.isFull() && task.getMaxAllowedNumberOfAsignees() > 0))
                 .filter(task -> idle.stream().noneMatch(task::isReachable)).count();
     }

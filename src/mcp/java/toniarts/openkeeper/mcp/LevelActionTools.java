@@ -331,7 +331,8 @@ final class LevelActionTools {
 
     private static EntityId creature(WorldSource w, ToolArgs args, String name) {
         EntityId id = new EntityId(args.integer(name, 0, Long.MAX_VALUE));
-        if (!w.read(() -> w.entityData().getComponent(id, CreatureComponent.class) != null)) {
+        // A creature the keeper does not see is none to it
+        if (!w.read(() -> w.entityData().getComponent(id, CreatureComponent.class) != null && Sight.of(w).entity(id))) {
             throw new ToolException("no creature with id " + id.getId() + ", see level_creatures");
         }
         return id;
@@ -343,16 +344,63 @@ final class LevelActionTools {
         Point a = LevelReadTools.tile(w, args, "x1", "y1");
         Point b = LevelReadTools.tile(w, args, "x2", "y2");
         boolean tag = !args.has("tag") || args.bool("tag");
+        List<Integer> rectangle = List.of(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y));
+        if (Sight.human()) {
+            return tagTilesAsSeen(w, rectangle, tag);
+        }
         int tagged = act(() -> w.tagTiles(a.x, a.y, b.x, b.y, tag));
         lookAtRectangle(w, a, b);
-        return Map.of("tagged", tagged, "rectangle", List.of(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)));
+        return Map.of("tagged", tagged, "rectangle", rectangle);
+    }
+
+    /**
+     * Tags as a player does who sees no more than its screen shows: the game tags what can be dug, and the answer
+     * counts only the tiles the keeper sees. The others are {@code blind}: they look tagged to the keeper whatever is
+     * there, and the imps dig what of them turns out to be diggable once they get there
+     */
+    private static Object tagTilesAsSeen(WorldSource w, List<Integer> r, boolean tag) {
+        List<Point> seen = new ArrayList<>();
+        List<Point> blind = new ArrayList<>();
+        Sight sight = w.read(() -> Sight.of(w));
+        w.read(() -> {
+            for (int y = r.get(1); y <= r.get(3); y++) {
+                for (int x = r.get(0); x <= r.get(2); x++) {
+                    Point p = new Point(x, y);
+                    (sight.tile(p) ? seen : blind).add(p);
+                }
+            }
+            return null;
+        });
+        long before = w.read(() -> seen.stream().filter(p -> w.map().getMapData().getTile(p).isSelected(LevelWorld.KEEPER)).count());
+        act(() -> w.tagTiles(r.get(0), r.get(1), r.get(2), r.get(3), tag));
+        long after = w.read(() -> {
+            sight.vigil().tagBlind(blind, tag);
+            return seen.stream().filter(p -> w.map().getMapData().getTile(p).isSelected(LevelWorld.KEEPER)).count();
+        });
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("tagged", Math.abs(after - before));
+        result.put("blind", blind.size());
+        result.put("rectangle", r);
+        if (!blind.isEmpty()) {
+            result.put("note", "blind: tiles you have not explored. They are tagged without knowing what is there; what can be dug of them is dug when the imps reach it");
+        }
+        return result;
+    }
+
+    /** A tile of an action: in human mode nothing but tagging is done where the keeper does not see */
+    private static Point seenTile(WorldSource w, ToolArgs args, String xName, String yName) {
+        Point p = LevelReadTools.tile(w, args, xName, yName);
+        if (!w.read(() -> Sight.of(w).tile(p))) {
+            throw new ToolException("the tile [" + p.x + ", " + p.y + "] is not explored: to you it is rock in the dark, nothing but level_tag_tiles works there");
+        }
+        return p;
     }
 
     private Object buildRoom(ToolArgs args) {
         WorldSource w = acting();
         Room room = room(w, args.string("type"));
-        Point a = LevelReadTools.tile(w, args, "x1", "y1");
-        Point b = LevelReadTools.tile(w, args, "x2", "y2");
+        Point a = seenTile(w, args, "x1", "y1");
+        Point b = seenTile(w, args, "x2", "y2");
         // The game's build does not ask this, only the room tab of a player does
         List<Room> available = w.read(() -> KeeperActions.availableRooms(w));
         if (!available.contains(room)) {
@@ -410,7 +458,7 @@ final class LevelActionTools {
     private Object drop(ToolArgs args) {
         WorldSource w = acting();
         EntityId id = creature(w, args);
-        Point p = LevelReadTools.tile(w, args, "x", "y");
+        Point p = seenTile(w, args, "x", "y");
         String failure = act(() -> w.drop(id, p.x, p.y));
         if (failure != null) {
             throw new ToolException(failure);
@@ -421,7 +469,7 @@ final class LevelActionTools {
 
     Object dropAll(ToolArgs args) {
         WorldSource w = acting();
-        Point p = LevelReadTools.tile(w, args, "x", "y");
+        Point p = seenTile(w, args, "x", "y");
         boolean fightersOnly = args.has("fighters") && args.bool("fighters");
         List<Object> dropped = new ArrayList<>();
         String stopped = null;
@@ -482,7 +530,7 @@ final class LevelActionTools {
 
     Object gatherFighters(ToolArgs args) {
         WorldSource w = acting();
-        Point p = LevelReadTools.tile(w, args, "x", "y");
+        Point p = seenTile(w, args, "x", "y");
         int minHealth = (int) args.integer("minHealth", 0, 100, DEFAULT_MIN_HEALTH);
         int guard = (int) args.integer("guard", 0, Integer.MAX_VALUE, 0);
         Map<String, List<Object>> leftOut = new LinkedHashMap<>();
@@ -623,7 +671,7 @@ final class LevelActionTools {
 
     private Object setCallToArms(ToolArgs args) {
         WorldSource w = acting();
-        Point p = LevelReadTools.tile(w, args, "x", "y");
+        Point p = seenTile(w, args, "x", "y");
         boolean moved = w.read(() -> KeeperActions.callToArms(w) != null);
         int cost = w.read(() -> KeeperActions.callToArmsCost(w));
         String failure = act(() -> w.callToArms(p.x, p.y));
@@ -673,11 +721,13 @@ final class LevelActionTools {
             throw new ToolException("give the place of the cast: a tile ('x' and 'y') or a creature ('id')");
         }
         EntityId target = creature ? creature(w, args) : null;
-        Point p = creature ? null : LevelReadTools.tile(w, args, "x", "y");
+        Point p = creature ? null : normalized(spell.getName()).equals("sightofevil") ? LevelReadTools.tile(w, args, "x", "y") : seenTile(w, args, "x", "y");
         int cost = w.read(() -> KeeperActions.castCost(w, spell.getId()));
+        boolean blind = !creature && !w.read(() -> Sight.of(w).tile(p));
         String failure = act(() -> w.castSpell(spell.getId(), target, creature ? 0 : p.x, creature ? 0 : p.y));
         if (failure != null) {
-            throw new ToolException(failure);
+            // Why a place in the dark refuses a cast would tell what is there
+            throw new ToolException(blind ? spell.getName() + " can't be cast on [" + p.x + ", " + p.y + "], a tile you have not explored" : failure);
         }
         Point at = creature ? w.read(() -> w.tileOf(target)) : p;
         if (at != null) {
@@ -704,7 +754,7 @@ final class LevelActionTools {
         Door door = doors.stream().filter(d -> normalized(d.getName()).equals(normalized(wanted))).findFirst()
                 .orElseThrow(() -> new ToolException("unknown door '" + wanted + "', the doors of this level are "
                 + doors.stream().map(Door::getName).toList()));
-        Point p = LevelReadTools.tile(w, args, "x", "y");
+        Point p = seenTile(w, args, "x", "y");
         String failure = act(() -> w.placeDoor(door.getDoorId(), p.x, p.y));
         if (failure != null) {
             throw new ToolException(failure);
@@ -726,7 +776,7 @@ final class LevelActionTools {
         Trap trap = traps.stream().filter(t -> normalized(t.getName()).equals(normalized(wanted))).findFirst()
                 .orElseThrow(() -> new ToolException("unknown trap '" + wanted + "', the traps of this level are "
                 + traps.stream().map(Trap::getName).toList()));
-        Point p = LevelReadTools.tile(w, args, "x", "y");
+        Point p = seenTile(w, args, "x", "y");
         String failure = act(() -> w.placeTrap(trap.getTrapId(), p.x, p.y));
         if (failure != null) {
             throw new ToolException(failure);
@@ -743,7 +793,7 @@ final class LevelActionTools {
 
     private Object lockDoor(ToolArgs args) {
         WorldSource w = acting();
-        Point p = LevelReadTools.tile(w, args, "x", "y");
+        Point p = seenTile(w, args, "x", "y");
         boolean locked = args.bool("locked");
         KeeperActions.Lock lock = act(() -> w.lockDoor(p.x, p.y, locked));
         if (lock.refusal() != null) {
@@ -767,8 +817,8 @@ final class LevelActionTools {
         if (args.has("x2") != args.has("y2")) {
             throw new ToolException("give both 'x2' and 'y2', or neither for a single tile");
         }
-        Point a = LevelReadTools.tile(w, args, "x1", "y1");
-        Point b = args.has("x2") ? LevelReadTools.tile(w, args, "x2", "y2") : a;
+        Point a = seenTile(w, args, "x1", "y1");
+        Point b = args.has("x2") ? seenTile(w, args, "x2", "y2") : a;
         KeeperActions.Sale sale = act(() -> w.sell(a.x, a.y, b.x, b.y));
         if (sale.refusal() != null) {
             throw new ToolException(sale.refusal());

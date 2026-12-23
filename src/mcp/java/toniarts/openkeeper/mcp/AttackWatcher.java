@@ -82,7 +82,10 @@ public final class AttackWatcher {
         for (Map.Entry<EntityId, List<EntityId>> entry : byTarget.entrySet()) {
             EntityId target = entry.getKey();
             Map<String, Object> info = new LinkedHashMap<>(Attacks.describe(source, target));
-            info.put("attackers", entry.getValue().stream().map(a -> Attacks.describe(source, a)).toList());
+            // An attacker the keeper does not see is only known to be there
+            Sight sight = Sight.of(source);
+            info.put("attackers", entry.getValue().stream()
+                    .map(a -> sight.entity(a) ? Attacks.describe(source, a) : Map.<String, Object>of("kind", Sight.UNSEEN)).toList());
             attacked.put(target, info);
             Double last = logged.get(target);
             if (last == null || now - last >= DEBOUNCE_SECONDS) {
@@ -109,7 +112,8 @@ public final class AttackWatcher {
         List<Map<String, Object>> attackers = (List<Map<String, Object>>) info.get("attackers");
         StringBuilder by = new StringBuilder();
         for (Map<String, Object> attacker : attackers) {
-            by.append(by.length() == 0 ? "" : ", ").append(attacker.get("type")).append(" of player ").append(attacker.get("owner"));
+            by.append(by.length() == 0 ? "" : ", ").append(Sight.UNSEEN.equals(attacker.get("kind")) ? "something unseen"
+                    : attacker.get("type") + " of player " + attacker.get("owner"));
         }
         String what = Boolean.TRUE.equals(info.get("heart")) ? "Dungeon Heart" : info.get("kind") + " " + info.get("type");
         String text = (destroyed ? what + " of player " + info.get("owner") + " at " + info.get("tile") + " destroyed" + " (was attacked by " + by + ")"

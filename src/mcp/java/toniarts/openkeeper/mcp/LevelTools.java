@@ -259,11 +259,12 @@ final class LevelTools {
         result.put("events", events.stream().limit(LevelReadTools.MAX_STEP_EVENTS).map(LevelReadTools::describe).toList());
         Map<String, String> errors = new LinkedHashMap<>(w.errors());
         errors.keySet().removeAll(errorsBefore.keySet());
-        if (!errors.isEmpty()) {
+        // What goes wrong inside the game is the referee's to read, a player sees the game only
+        if (!errors.isEmpty() && !Sight.human()) {
             result.put("errors", errors);
         }
         ProblemLog.Counts problems = w.problems().counts().since(problemsBefore);
-        if (!problems.isEmpty()) {
+        if (!problems.isEmpty() && !Sight.human()) {
             result.put("problems", counts(problems));
         }
         return result;
