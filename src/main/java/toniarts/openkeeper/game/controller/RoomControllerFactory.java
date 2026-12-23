@@ -86,7 +86,7 @@ public final class RoomControllerFactory {
                 return constructNormal(entity, entityData, roomName, kwdFile, roomInstance, objectsController, gameTimer, gameSettings, entityPositionLookup);
             }
             case DOUBLE_QUAD -> {
-                return constructDoubleQuad(entity, entityData, roomName, kwdFile, roomInstance, objectsController, gameTimer, gameEventService);
+                return constructDoubleQuad(entity, entityData, roomName, kwdFile, roomInstance, objectsController, gameTimer, gameSettings, gameEventService);
             }
             case QUAD -> {
                 // Only the bridges are built of quads
@@ -101,11 +101,11 @@ public final class RoomControllerFactory {
         }
     }
 
-    private static IRoomController constructDoubleQuad(EntityId entity, EntityData entityData, String roomName, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer, GameEventService gameEventService) {
+    private static IRoomController constructDoubleQuad(EntityId entity, EntityData entityData, String roomName, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, GameEventService gameEventService) {
         if (roomName.equalsIgnoreCase("Prison")) {
             return new PrisonController(entity, entityData, kwdFile, roomInstance, objectsController, gameTimer, gameEventService);
         } else if (roomName.equalsIgnoreCase("Combat Pit")) {
-            return new CombatPitController(entity, entityData, kwdFile, roomInstance, objectsController, gameTimer);
+            return new CombatPitController(entity, entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer);
         } else if (roomName.equalsIgnoreCase("Temple")) {
             return new TempleController(entity, entityData, kwdFile, roomInstance, objectsController, gameTimer);
         }

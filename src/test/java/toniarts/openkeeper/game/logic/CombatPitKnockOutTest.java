@@ -105,7 +105,7 @@ class CombatPitKnockOutTest {
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = FIGHTER;
         entityData.setComponents(fighter, creatureComponent, owner,
-                new Health(10, 100), new Damage(damage), new CombatPitFighter(pit));
+                new Health(10, 100), new Damage(damage), new CombatPitFighter(pit, 20));
         return fighter;
     }
 

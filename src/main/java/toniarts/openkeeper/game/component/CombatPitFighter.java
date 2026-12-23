@@ -26,12 +26,19 @@ public final class CombatPitFighter implements EntityComponent {
 
     public EntityId pit;
 
+    /**
+     * The part of all damage the fighter takes, in percent. All of it in a game
+     * that was saved before the fighters had it
+     */
+    public int damageTakenPercentage = 100;
+
     public CombatPitFighter() {
         // For serialization
     }
 
-    public CombatPitFighter(EntityId pit) {
+    public CombatPitFighter(EntityId pit, int damageTakenPercentage) {
         this.pit = pit;
+        this.damageTakenPercentage = damageTakenPercentage;
     }
 
 }
