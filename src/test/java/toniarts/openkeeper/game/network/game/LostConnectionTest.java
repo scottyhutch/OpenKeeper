@@ -68,7 +68,7 @@ class LostConnectionTest {
         game.stopHostingOnConnection(guest);
 
         // Talking to a player who isn't there throws in the middle of the game logic
-        assertDoesNotThrow(() -> game.onGoldGiven(Player.KEEPER1_ID, Player.KEEPER2_ID, 100));
+        assertDoesNotThrow(() -> game.onManaChange(Player.KEEPER1_ID, 100, 0, 0));
     }
 
     @Test
