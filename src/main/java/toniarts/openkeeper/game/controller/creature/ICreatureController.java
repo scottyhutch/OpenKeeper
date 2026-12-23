@@ -111,6 +111,9 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public void idleInPrison();
 
+    /**
+     * @return the party, {@code null} if it never was in one or has left it
+     */
     public IPartyController getParty();
 
     public StateMachine<ICreatureController, CreatureState> getStateMachine();
