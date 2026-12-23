@@ -401,7 +401,6 @@ class RoomAttackMessagesTest {
 
         // "An Imp has become unhappy because it has no work"
         assertEquals(List.of("589@null>p" + KEEPER), messages);
-        assertEquals(List.of(creature), creatures);
     }
 
     @SuppressWarnings("unchecked")

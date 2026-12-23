@@ -394,6 +394,8 @@ public final class ShotFixtures {
         spell.setShotDelay(shotDelay);
         spell.setShotOffset(0, 0, 0);
         creature.setSpells(List.of(spell));
+        // Lightning hurts it, but doesn't knock it down
+        creature.setFlags3(EnumSet.of(Creature.CreatureFlag3.IS_IMMUNE_TO_LIGHTNING));
         return creature;
     }
 
