@@ -82,6 +82,7 @@ class GameLogicManagerTest {
         manager.processTick(0.25f);
         assertEquals(List.of("first", "second"), events);
     }
+
     @Test
     void aCorpseOfALoadedGameDecaysOnSchedule() {
         DefaultEntityData entityData = new DefaultEntityData();
@@ -102,5 +103,50 @@ class GameLogicManagerTest {
 
         manager.processTick(1f);
         assertNull(entityData.getComponent(corpse, Death.class));
+    }
+
+    @Test
+    void errorsOfSystemsAndActionsGoToTheListenerAndTheTickGoesOn() {
+        List<String> errors = new ArrayList<>();
+        GameLogicManager manager = new GameLogicManager(new IGameLogicUpdatable() {
+            @Override
+            public void start() {
+            }
+
+            @Override
+            public void stop() {
+            }
+
+            @Override
+            public void processTick(float tpf) {
+                throw new IllegalStateException("system");
+            }
+        }, new IGameLogicUpdatable() {
+            @Override
+            public void start() {
+            }
+
+            @Override
+            public void stop() {
+            }
+
+            @Override
+            public void processTick(float tpf) {
+                events.add("second system");
+            }
+        });
+        manager.setErrorListener((source, e) -> errors.add(source + ": " + e.getMessage()));
+        manager.enqueueAction(() -> {
+            throw new IllegalArgumentException("action");
+        });
+
+        manager.processTick(0.25f);
+        assertEquals(List.of("queued action: action", ": system"), errors);
+        assertEquals(List.of("second system"), events);
+
+        // Without a listener, as in the game, the errors are only logged
+        manager.setErrorListener(null);
+        manager.processTick(0.25f);
+        assertEquals(2, errors.size());
     }
 }

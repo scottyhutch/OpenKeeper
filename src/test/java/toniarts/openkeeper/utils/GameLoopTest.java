@@ -16,6 +16,9 @@
  */
 package toniarts.openkeeper.utils;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import toniarts.openkeeper.game.logic.GameLogicManager;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;

@@ -106,17 +106,18 @@ import java.io.UncheckedIOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 
@@ -133,7 +134,12 @@ public final class GameLoopManager implements IGameLoopManager {
      */
     private static final long SAVE_TIMEOUT = 30;
 
-    private final List<GameLoop> loops = new ArrayList<>();
+    // Read from other threads (a reader of the game, see readConsistent) while stop() empties it
+    private final List<GameLoop> loops = new CopyOnWriteArrayList<>();
+    private volatile boolean stopped;
+
+    // The player actions that this thread queues can be cancelled, see sendCancellable
+    private final ThreadLocal<AtomicBoolean> cancellation = new ThreadLocal<>();
 
     // Saves that are asked for but not yet collected or written. The files are written on a thread
     // that is not a daemon, so the JVM doesn't exit in the middle of it.
@@ -357,6 +363,27 @@ public final class GameLoopManager implements IGameLoopManager {
         gameService.setGamePaused(false);
     }
 
+    /**
+     * Is the game paused. A paused game runs no loop and so no player action.
+     *
+     * @return true if paused
+     */
+    public boolean isPaused() {
+        for (GameLoop loop : loops) {
+            return loop.isPaused();
+        }
+        return false;
+    }
+
+    /**
+     * Has the game been stopped, see {@link #stop()}. A stopped game runs no loop and no player action.
+     *
+     * @return true if stopped
+     */
+    public boolean isStopped() {
+        return stopped;
+    }
+
     @Override
     public void start() {
         loops.stream().forEach(GameLoop::start);
@@ -369,6 +396,7 @@ public final class GameLoopManager implements IGameLoopManager {
      */
     @Override
     public void stop() {
+        stopped = true;
         finishSaves();
 
         // The game logic last: stopping it tears down what the animation and steering loops still use
@@ -440,7 +468,7 @@ public final class GameLoopManager implements IGameLoopManager {
             @Override
             public void run() {
                 pendingCollects.remove(this);
-                hold(0, () -> {
+                readConsistent(() -> {
                     if (!saveGame.isDone()) {
                         try {
                             saveGame.complete(new SaveGame(
@@ -465,7 +493,7 @@ public final class GameLoopManager implements IGameLoopManager {
         gameLogicThread.enqueueAction(collect);
 
         // A paused logic loop doesn't run the queue, but then no player action runs either
-        if (loops.get(0).isPaused()) {
+        if (isPaused()) {
             collect.run();
         }
 
@@ -484,16 +512,38 @@ public final class GameLoopManager implements IGameLoopManager {
         return write;
     }
 
-    private <T> T hold(int loop, Supplier<T> action) {
-        if (loop == loops.size()) {
+    private static <T> T hold(GameLoop[] held, int loop, Supplier<T> action) {
+        if (loop == held.length) {
             return action.get();
         }
-        return loops.get(loop).hold(() -> hold(loop + 1, action));
+        return held[loop].hold(() -> hold(held, loop + 1, action));
     }
 
     @Override
     public IGameController getGameController() {
         return gameController;
+    }
+
+    /**
+     * The server side entities of the game
+     *
+     * @return the server entity data
+     */
+    public EntityData getServerEntityData() {
+        return gameService.getServerEntityData();
+    }
+
+    /**
+     * Reads the game state while all loops are held between two frames, also
+     * while the game is paused. Copy what is needed inside the reader, keep it
+     * short, and never call this from the render thread
+     *
+     * @param <T> the type of the result
+     * @param reader reads the state
+     * @return what the reader returns
+     */
+    public <T> T readConsistent(Supplier<T> reader) {
+        return hold(loops.toArray(GameLoop[]::new), 0, reader);
     }
 
     /**
@@ -504,7 +554,34 @@ public final class GameLoopManager implements IGameLoopManager {
      * @param action the player action
      */
     public void runPlayerAction(Runnable action) {
-        gameLogicThread.enqueueAction(action);
+        AtomicBoolean cancelled = cancellation.get();
+        gameLogicThread.enqueueAction(cancelled == null ? action : () -> {
+            if (!cancelled.get()) {
+                action.run();
+            }
+        });
+    }
+
+    /**
+     * Runs a sender that queues player actions on this thread (a click through the game session), so that these
+     * actions can be cancelled: one that has not run yet when the flag is set never runs. A paused game keeps its
+     * queue, so what the sender queued would run when the game goes on, even if its caller gave up on it by then
+     *
+     * @param cancelled the flag that cancels the actions, set it from any thread
+     * @param sender sends the actions
+     */
+    public void sendCancellable(AtomicBoolean cancelled, Runnable sender) {
+        AtomicBoolean before = cancellation.get();
+        cancellation.set(cancelled);
+        try {
+            sender.run();
+        } finally {
+            if (before == null) {
+                cancellation.remove();
+            } else {
+                cancellation.set(before);
+            }
+        }
     }
 
     public PayDaySystem getPayDaySystem() {
