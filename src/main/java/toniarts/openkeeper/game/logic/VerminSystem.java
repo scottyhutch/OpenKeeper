@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -88,7 +89,7 @@ public final class VerminSystem implements IGameLogicUpdatable {
      */
     public VerminSystem(EntityData entityData, IMapController mapController, IObjectsController objectsController,
             Collection<IPlayerController> players) {
-        this(entityData, mapController, objectsController, players, new Random());
+        this(entityData, mapController, objectsController, players, Utils.getRandom());
     }
 
     VerminSystem(EntityData entityData, IMapController mapController, IObjectsController objectsController,

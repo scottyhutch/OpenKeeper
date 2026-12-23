@@ -105,7 +105,7 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
     public CreatureTorturingSystem(EntityData entityData, ICreaturesController creaturesController, IMapController mapController,
             GameEventService gameEventService, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
             Map<Short, IPlayerController> playerControllers, int ticksPerSecond) {
-        this(entityData, creaturesController, mapController, gameEventService, gameSettings, playerControllers, ticksPerSecond, new Random());
+        this(entityData, creaturesController, mapController, gameEventService, gameSettings, playerControllers, ticksPerSecond, Utils.getRandom());
     }
 
     CreatureTorturingSystem(EntityData entityData, ICreaturesController creaturesController, IMapController mapController,

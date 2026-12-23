@@ -19,7 +19,6 @@ package toniarts.openkeeper.game.controller.creature;
 import com.badlogic.gdx.ai.fsm.State;
 import com.badlogic.gdx.ai.msg.Telegram;
 import com.simsilica.event.EventBus;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.event.KeeperAttacked;
@@ -29,6 +28,7 @@ import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.utils.Utils;
 
 /**
  * State machine for creature AI. TODO: needs to be hierarchial so that this
@@ -1371,7 +1371,7 @@ public enum CreatureState implements State<ICreatureController> {
             // The Horned Reaper's own main state, as in DK II (state 0xEE, 0x4748E0). One time in three it wanders a
             // little first. Otherwise it attacks the nearest enemy creature it can reach, then the nearest enemy
             // Dungeon Heart (0x45E1B0, both handed to 0x48F390 as the target), and with neither it leaves
-            if (ThreadLocalRandom.current().nextInt(3) == 0) {
+            if (Utils.getRandom().nextInt(3) == 0) {
                 entity.getStateMachine().changeState(REAPER_WANDER);
                 entity.navigateToRandomPoint();
             } else if (entity.huntNearestEnemy() || entity.attackNearestEnemyHeart()) {

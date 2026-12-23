@@ -18,7 +18,6 @@ package toniarts.openkeeper.game.controller;
 
 import java.util.Collection;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
@@ -32,6 +31,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -392,7 +392,7 @@ public final class RoomAttackMessages {
         show(Message.HEART_DESTROYED, ownerId, (short) 0, null);
 
         // DK II picks one of the four variants for them all
-        int speechId = Message.KEEPER_DEFEATED.defaultSpeechId + ThreadLocalRandom.current().nextInt(4);
+        int speechId = Message.KEEPER_DEFEATED.defaultSpeechId + Utils.getRandom().nextInt(4);
         for (short playerId : playerIds) {
             if (playerId != ownerId) {
                 show(Message.KEEPER_DEFEATED, playerId, (short) 0, null, speechId, ownerId);

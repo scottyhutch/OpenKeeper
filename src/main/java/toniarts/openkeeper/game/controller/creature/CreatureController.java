@@ -176,8 +176,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 
 /**
@@ -3580,7 +3580,7 @@ public final class CreatureController extends EntityController implements ICreat
                 }
             }
         }
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        Random random = Utils.getRandom();
         if (heart != null) {
             Point reference = heart.getRoomInstance().getReferenceTile();
             Point corner = new Point(reference.x + (random.nextBoolean() ? -2 : 2), reference.y + (random.nextBoolean() ? -2 : 2));
@@ -3656,7 +3656,7 @@ public final class CreatureController extends EntityController implements ICreat
                 mapController.getMapData().getHeight(),
                 (x, y) -> navigationService.isReachable(ourLocation, new Point(x, y), this),
                 (x, y) -> mapController.getMapData().getTile(x, y).getOwnerId() == getOwnerId() && !mapController.isSolid(new Point(x, y)),
-                ThreadLocalRandom.current());
+                Utils.getRandom());
     }
 
     @Override
@@ -4670,7 +4670,7 @@ public final class CreatureController extends EntityController implements ICreat
         // to its end only, so it may find nothing this time (0x461BB0)
         Point tile = getCreatureCoordinates();
         int side = OWN_LAND_WANDER_DISTANCE * 2;
-        for (int i = ThreadLocalRandom.current().nextInt(side * 4); i < side * 4; i++) {
+        for (int i = Utils.getRandom().nextInt(side * 4); i < side * 4; i++) {
             int offset = i % side - OWN_LAND_WANDER_DISTANCE;
             Point destination = switch (i / side) {
                 case 0 -> new Point(tile.x + offset, tile.y - OWN_LAND_WANDER_DISTANCE);

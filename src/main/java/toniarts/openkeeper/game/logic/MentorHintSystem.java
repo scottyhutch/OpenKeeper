@@ -24,7 +24,6 @@ import com.simsilica.es.filter.FieldFilter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
@@ -38,6 +37,7 @@ import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.utils.Utils;
 
 /**
  * The mentor's advice that no event brings up, given from each keeper's own
@@ -133,10 +133,10 @@ public final class MentorHintSystem implements IGameLogicUpdatable {
             messages.hint(playerId, EMPTY_DUNGEON_HINT);
         }
         if (tick > 0 && tick % ((long) GENERAL_HINT_SECONDS * ticksPerSecond) == 0) {
-            messages.hint(playerId, FIRST_GENERAL_HINT + ThreadLocalRandom.current().nextInt(GENERAL_HINTS));
+            messages.hint(playerId, FIRST_GENERAL_HINT + Utils.getRandom().nextInt(GENERAL_HINTS));
         }
         if (tick > 0 && tick % ((long) QUIET_HINT_SECONDS * ticksPerSecond) == 0 && countCreatures(playerId, true) == 0) {
-            messages.quietHint(playerId, 1 + ThreadLocalRandom.current().nextInt(QUIET_HINTS));
+            messages.quietHint(playerId, 1 + Utils.getRandom().nextInt(QUIET_HINTS));
         }
     }
 

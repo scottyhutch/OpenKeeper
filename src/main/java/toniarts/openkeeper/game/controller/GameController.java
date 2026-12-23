@@ -77,7 +77,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.concurrent.ThreadLocalRandom;
+import toniarts.openkeeper.utils.Utils;
 
 /**
  * The game controller, runs the game simulation itself
@@ -564,7 +564,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             if (win && campaign) {
                 new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
                         .sendForPortalGem(playerId, gameWorldController.getObjectsController(),
-                                navigationService, positionSystem, gameWorldController.getMapController(), ThreadLocalRandom.current());
+                                navigationService, positionSystem, gameWorldController.getMapController(), Utils.getRandom());
             }
         }
 

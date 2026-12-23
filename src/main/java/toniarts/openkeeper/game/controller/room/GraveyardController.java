@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.storage.RoomCorpseControl;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -52,7 +53,6 @@ public final class GraveyardController extends NormalRoomController {
      */
     public static final short OBJECT_CRYPT_ID = 75;
     private static final int TILES_PER_CRYPT = 10;
-    private static final Random RANDOM = new Random();
 
     private final IGameTimer gameTimer;
     private final Set<Point> cryptTiles = new HashSet<>();
@@ -142,7 +142,7 @@ public final class GraveyardController extends NormalRoomController {
         super.constructObjects();
 
         cryptTiles.clear();
-        for (Point p : chooseCryptTiles(map, getCryptCount(roomInstance.getCoordinates().size()), RANDOM)) {
+        for (Point p : chooseCryptTiles(map, getCryptCount(roomInstance.getCoordinates().size()), Utils.getRandom())) {
             Point tile = new Point(start.x + p.x, start.y + p.y);
             removeFloorFurniture(tile);
             floorFurniture.add(objectsController.loadObject(OBJECT_CRYPT_ID, roomInstance.getOwnerId(), tile.x, tile.y));

@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -70,7 +71,7 @@ public final class CasinoSystem implements IGameLogicUpdatable {
     private final IEntityPositionLookup entityPositionLookup;
     private final IGameTimer gameTimer;
     private final GameEventService gameEventService;
-    private final Random random = new Random();
+    private final Random random = Utils.getRandom();
     private final int payTimeMissedAngerPercentage;
     private final EntitySet bigWinners;
     private final EntitySet discos;

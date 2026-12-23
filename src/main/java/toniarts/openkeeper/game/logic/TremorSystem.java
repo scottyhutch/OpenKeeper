@@ -32,6 +32,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 
 /**
  * Shakes the ground under the active tremors (the Tremor keeper spell). Every
@@ -78,7 +79,7 @@ public final class TremorSystem implements IGameLogicUpdatable {
      */
     public TremorSystem(EntityData entityData, IGameTimer gameTimer, IMapController mapController,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings) {
-        this(entityData, gameTimer, mapController, gameSettings, new Random());
+        this(entityData, gameTimer, mapController, gameSettings, Utils.getRandom());
     }
 
     TremorSystem(EntityData entityData, IGameTimer gameTimer, IMapController mapController,

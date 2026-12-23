@@ -78,6 +78,7 @@ import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.random.RandomGenerator;
+import toniarts.openkeeper.utils.Utils;
 
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.ALARM;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.BOULDER;
@@ -179,7 +180,7 @@ public final class ShotsController implements IShotsController {
             IGameController gameController, IMapController mapController, ILevelInfo levelInfo, IObjectsController objectsController, ICreaturesController creaturesController,
             GameEventService gameEventService) {
         this(kwdFile, entityData, gameSettings, gameTimer, gameController, mapController, levelInfo, objectsController, creaturesController,
-                gameEventService, RandomGenerator.getDefault());
+                gameEventService, Utils.getRandom());
     }
 
     ShotsController(IKwdFile kwdFile, EntityData entityData, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IGameTimer gameTimer,

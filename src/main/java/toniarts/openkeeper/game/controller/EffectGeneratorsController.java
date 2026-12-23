@@ -27,6 +27,7 @@ import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /** Runs the map's scripted effect generators on the simulation thread. */
@@ -39,7 +40,7 @@ public final class EffectGeneratorsController implements IGameLogicUpdatable {
 
     public EffectGeneratorsController(Collection<Thing.EffectGenerator> things,
             IMapInformation<?> map, IGameTimer timer, GameEventService events) {
-        this(things, map, timer, events, RandomGenerator.getDefault());
+        this(things, map, timer, events, Utils.getRandom());
     }
 
     EffectGeneratorsController(Collection<Thing.EffectGenerator> things,

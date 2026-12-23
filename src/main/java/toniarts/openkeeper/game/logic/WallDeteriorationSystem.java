@@ -24,6 +24,7 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 
 /**
  * Wears down the keepers' reinforced walls at random. Every tick each keeper
@@ -58,7 +59,7 @@ public final class WallDeteriorationSystem implements IGameLogicUpdatable {
      */
     public WallDeteriorationSystem(IMapController mapController, Collection<IPlayerController> players,
             int tilesPerTick, int healthChange) {
-        this(mapController, players, tilesPerTick, healthChange, new Random());
+        this(mapController, players, tilesPerTick, healthChange, Utils.getRandom());
     }
 
     WallDeteriorationSystem(IMapController mapController, Collection<IPlayerController> players,

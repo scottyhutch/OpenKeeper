@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -62,7 +63,7 @@ public final class WorkshopSteamSystem implements IGameLogicUpdatable {
     private final IMapController mapController;
     private final IGameTimer gameTimer;
     private final GameEventService gameEventService;
-    private final Random random = new Random();
+    private final Random random = Utils.getRandom();
     private final EntitySet rooms;
 
     public WorkshopSteamSystem(EntityData entityData, IKwdFile kwdFile, IMapController mapController, IGameTimer gameTimer,
