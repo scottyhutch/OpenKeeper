@@ -146,9 +146,21 @@ public final class WorldTools {
         for (ToolRegistry.Tool tool : ToolRegistry.standard().tools(surface)) {
             // In human mode the tools that look behind the game are a referee's
             if (Sight.serves(tool.name())) {
-                tools.put(tool.name(), new Bound(tool.definition(), tool.arguments(), tool.binder().apply(env), cost(tool, costs)));
+                double cost = cost(tool, costs);
+                tools.put(tool.name(), new Bound(cost > 0 && Sight.referee() ? withReferee(tool.definition()) : tool.definition(),
+                        tool.arguments(), tool.binder().apply(env), cost));
             }
         }
+    }
+
+    /** The tool with the referee's argument in its schema, so that a client that checks the schema lets it through */
+    @SuppressWarnings("unchecked")
+    private static McpSchema.Tool withReferee(McpSchema.Tool definition) {
+        Map<String, Object> schema = new LinkedHashMap<>(definition.inputSchema());
+        Map<String, Object> properties = new LinkedHashMap<>((Map<String, Object>) schema.getOrDefault("properties", Map.of()));
+        properties.put(Sight.REFEREE_ARGUMENT, Map.of("type", "boolean", "description", "For a referee: this call costs no game time"));
+        schema.put("properties", properties);
+        return McpSchema.Tool.builder(definition.name(), schema).description(definition.description()).build();
     }
 
     /**
