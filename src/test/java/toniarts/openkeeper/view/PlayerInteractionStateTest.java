@@ -20,13 +20,16 @@ import com.jme3.collision.CollisionResults;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Geometry;
+import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
 import com.jme3.scene.shape.Box;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.view.animation.AnimationLoader;
 import toniarts.openkeeper.view.control.EntityViewControl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -67,5 +70,21 @@ class PlayerInteractionStateTest {
         root.attachChild(mesh);
 
         assertNull(PlayerInteractionState.findEntityViewControl(mesh));
+    }
+
+    @Test
+    void picksASmoothedCreatureDrawnAsPatches() {
+        var root = new Node("Creatures");
+        var body = new Geometry("Imp_Run_0", new Box(0.5f, 0.5f, 0.5f));
+        body.getMesh().setPatchVertexCount(3);
+        body.getMesh().setMode(Mesh.Mode.Patch);
+        root.attachChild(body);
+        root.updateGeometricState();
+
+        var results = new CollisionResults();
+        AnimationLoader.pick(root, new Ray(new Vector3f(0.1f, 2, 0.2f), new Vector3f(0, -1, 0)), results);
+
+        assertSame(body, results.getClosestCollision().getGeometry());
+        assertEquals(Mesh.Mode.Patch, body.getMesh().getMode(), "still drawn as patches");
     }
 }

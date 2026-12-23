@@ -554,8 +554,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         if (playerEntityViewState == null) {
             playerEntityViewState = stateManager.getState(Short.toString(player.getPlayerId()), PlayerEntityViewState.class);
         }
-        AnimationLoader.materializePoses(playerEntityViewState.getRoot(), ray);
-        playerEntityViewState.getRoot().collideWith(ray, results);
+        AnimationLoader.pick(playerEntityViewState.getRoot(), ray, results);
 
         IEntityViewControl hit = null;
         for (int i = 0; i < results.size(); i++) {

@@ -3,6 +3,7 @@ package toniarts.openkeeper.view.animation;
 
 import com.jme3.anim.AnimComposer;
 import com.jme3.asset.AssetManager;
+import com.jme3.collision.CollisionResults;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Geometry;
@@ -334,6 +335,33 @@ public final class AnimationLoader {
                 }
             }
         });
+    }
+    /**
+     * Collects what the ray hits in the models as they are drawn. A smoothed
+     * mesh is drawn as patches and jME finds no hits in those (since 3.10), a
+     * patch of three is a triangle to the ray. Call it only while the scene is
+     * updated, like {@link #materializePoses}.
+     *
+     * @param root the models
+     * @param ray the pick ray
+     * @param results gets the hits
+     */
+    public static void pick(Spatial root, Ray ray, CollisionResults results) {
+        materializePoses(root, ray);
+        List<Mesh> patches = new ArrayList<>();
+        root.depthFirstTraversal(node -> {
+            if (node instanceof Geometry geometry && geometry.getMesh() != null
+                    && geometry.getMesh().getMode() == Mesh.Mode.Patch
+                    && (geometry.getWorldBound() == null || geometry.getWorldBound().intersects(ray))) {
+                geometry.getMesh().setMode(Mesh.Mode.Triangles);
+                patches.add(geometry.getMesh());
+            }
+        });
+        try {
+            root.collideWith(ray, results);
+        } finally {
+            patches.forEach(mesh -> mesh.setMode(Mesh.Mode.Patch));
+        }
     }
     /**
      * Shows the current poses with the current backend, for animations that
