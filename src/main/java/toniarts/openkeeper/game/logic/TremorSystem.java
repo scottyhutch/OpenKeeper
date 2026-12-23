@@ -181,8 +181,11 @@ public final class TremorSystem implements IGameLogicUpdatable {
 
     @Override
     public void stop() {
-        tremors.release();
-        tremors = null;
+        // A game that is left before it starts is stopped too
+        if (tremors != null) {
+            tremors.release();
+            tremors = null;
+        }
     }
 
 }

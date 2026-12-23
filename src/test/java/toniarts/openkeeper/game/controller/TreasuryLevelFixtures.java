@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.state.session.SaveGame;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.GameMap;
@@ -112,6 +113,8 @@ public final class TreasuryLevelFixtures {
         Terrain treasuryTerrain = TerrainFixtures.terrain(TREASURY_ID, flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.OWNABLE), 0, 100, 100, TREASURY_ID);
         Room treasury = HeroGateFixtures.heroGateRoom((short) 1, "Treasury", Room.TileConstruction.NORMAL,
                 Room.RoomFlag.PLACEABLE_ON_LAND);
+        Room heart = HeroGateFixtures.heroGateRoom((short) 2, "Dungeon Heart", Room.TileConstruction._5_BY_5_ROTATED);
+        Creature imp = CreatureSleepFixtures.worker();
         GameObject pillar = GameObjectFixtures.gameObject("Treasury Pillar");
         GameObject gold = GameObjectFixtures.gameObject("Gold", GameObject.ObjectFlag.OBJECT_TYPE_GOLD);
         GameLevel gameLevel = CreatureSleepFixtures.level(LEVEL_NAME, 4);
@@ -143,6 +146,10 @@ public final class TreasuryLevelFixtures {
                     (short) args[0] == TREASURY_ID ? treasuryTerrain : rock;
                 case "getRoomByTerrain" ->
                     treasury;
+                case "getDungeonHeart" ->
+                    heart;
+                case "getImp" ->
+                    imp;
                 case "getObject" ->
                     ((Number) args[0]).intValue() == ObjectsController.OBJECT_GOLD_PILE_ID
                     || ((Number) args[0]).intValue() == ObjectsController.OBJECT_GOLD_ID ? gold : pillar;

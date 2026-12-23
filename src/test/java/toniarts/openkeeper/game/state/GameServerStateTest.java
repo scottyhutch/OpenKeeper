@@ -16,21 +16,27 @@
  */
 package toniarts.openkeeper.game.state;
 
-import com.jme3.app.state.AppStateManager;
+import com.jme3.app.AppTask;
+import com.jme3.app.LegacyApplication;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.base.DefaultEntityData;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.controller.TreasuryLevelFixtures;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.Keeper;
@@ -61,7 +67,15 @@ class GameServerStateTest {
     Path folder;
 
     private final CountDownLatch release = new CountDownLatch(1);
+    private Main app;
     private GameServerState server;
+
+    @BeforeEach
+    void createApplication() throws ReflectiveOperationException {
+        Constructor<Main> constructor = Main.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        app = constructor.newInstance();
+    }
 
     @AfterEach
     void stopServer() {
@@ -96,8 +110,7 @@ class GameServerStateTest {
         CompletableFuture<Void> saved = server.save(file, null);
         server.cleanup();
 
-        assertTrue(saved.isDone());
-        assertFalse(saved.isCompletedExceptionally());
+        saved.get(TIMEOUT, TimeUnit.SECONDS);
         assertEquals(TreasuryLevelFixtures.LEVEL_FILE_NAME, SaveGame.read(file).getLevel());
     }
 
@@ -106,7 +119,7 @@ class GameServerStateTest {
         SaveGame saveGame = TreasuryLevelFixtures.savedGame(folder.resolve("loaded.json.gz"), new CampaignLevel(CampaignLevel.LevelType.Level, 6, "a"), 3);
 
         server = new GameServerState(LEVEL, saveGame, new LocalGameSession(saveGame.createEntityData()));
-        server.initialize(new AppStateManager(null), null);
+        start(server);
         awaitLoaded();
 
         assertFalse(server.isMultiplayer());
@@ -141,13 +154,27 @@ class GameServerStateTest {
             }
         });
         GameServerState state = new GameServerState(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, new LocalGameSession(held), null);
-        state.initialize(new AppStateManager(null), null);
+        start(state);
         return state;
     }
 
-    private void awaitLoaded() throws InterruptedException {
+    private void start(GameServerState state) {
+        app.getStateManager().attach(state);
+        state.initialize(app.getStateManager(), app);
+    }
+
+    /**
+     * Waits for the game, it is published by the tasks of the render thread
+     */
+    private void awaitLoaded() throws Exception {
+        Field field = LegacyApplication.class.getDeclaredField("taskQueue");
+        field.setAccessible(true);
+        Queue<?> tasks = (Queue<?>) field.get(app);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT);
         while (!server.isGameLoaded() && System.nanoTime() < deadline) {
+            while (!tasks.isEmpty()) {
+                ((AppTask<?>) tasks.remove()).invoke();
+            }
             Thread.sleep(10);
         }
         assertTrue(server.isGameLoaded(), "The game didn't load");

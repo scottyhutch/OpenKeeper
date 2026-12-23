@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.TreasuryLevelFixtures;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.data.CampaignLevel;
+import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.game.state.session.GameSessionListener;
@@ -231,7 +232,8 @@ class GameLoopManagerTest {
         session.addGameSessionListener((GameSessionListener) Proxy.newProxyInstance(GameSessionListener.class.getClassLoader(),
                 new Class<?>[]{GameSessionListener.class}, (proxy, method, args) -> {
                     if ("onGameEnded".equals(method.getName())) {
-                        results.add((Boolean) args[0]);
+                        GameResult result = (GameResult) args[0];
+                        results.add(result.getData(GameResult.ResultType.LEVEL_WON));
                     }
                     return null;
                 }));

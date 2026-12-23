@@ -124,9 +124,11 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
 
         hearts = entityData.getEntities(new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
                 ObjectComponent.class, Owner.class, Health.class);
-        processAddedHearts(hearts);
         defeats = entityData.getEntities(new FieldFilter(KeeperDefeated.class, "creaturesGone", false), KeeperDefeated.class);
         endedGames = entityData.getEntities(KeeperComponent.class, GameEnded.class);
+
+        // Last, a heart that is destroyed already ends its keeper's game right away
+        processAddedHearts(hearts);
     }
 
     @Override

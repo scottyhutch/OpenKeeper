@@ -44,7 +44,6 @@ import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.DestroyRoomsFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
-import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -351,21 +350,9 @@ class PossessedSystemTest {
 
     @Test
     void possessionGoesOnWhileTheOwnerCanPayTheMana() {
-        Keeper keeper = new Keeper(false, (short) 2);
-        keeper.setMana(1000);
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, Map.of(MiscType.MAXIMUM_MANA_THRESHOLD,
-                TrapFiringFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000)));
-        IPlayerController owner = stub(IPlayerController.class, name -> switch (name) {
-            case "getKeeper" ->
-                keeper;
-            case "getManaControl" ->
-                manaControl;
-            default ->
-                null;
-        });
         EntityId creature = entityData.createEntity();
-        entityData.setComponents(creature, new Possessed(10, 0, true, 5), new Owner((short) 2, (short) 2));
-        PossessedSystem system = system(() -> { }, List.of(owner), null);
+        entityData.setComponents(creature, new Possessed(10, 0, true, 5), new Owner((short) 3, (short) 3));
+        PossessedSystem system = system(() -> { }, List.of(keeper(1000)), null);
 
         gameTime = 1;
         system.processTick(0.5f);

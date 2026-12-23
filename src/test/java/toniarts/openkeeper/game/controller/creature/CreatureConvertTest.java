@@ -67,8 +67,21 @@ class CreatureConvertTest {
 
     @Test
     void convertedFollowerNoLongerFollowsThePartyLeader() {
-        ICreatureController leader = stub(ICreatureController.class, "getEntityId", entityData.createEntity());
+        EntityId leaderId = entityData.createEntity();
+        entityData.setComponent(leaderId, new Position(0, new Vector3f(5, 0, 5)));
+        ICreatureController leader = stub(ICreatureController.class, "getEntityId", leaderId);
         IPartyController party = stub(IPartyController.class, "getPartyLeader", leader);
+        ICreaturesController creatures = (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
+                new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getPartyById" ->
+                        party;
+                    case "isValidEntity" ->
+                        true;
+                    case "createController" ->
+                        leader;
+                    default ->
+                        null;
+                });
         EntityId hero = entityData.createEntity();
         entityData.setComponents(hero, new Owner(Player.GOOD_PLAYER_ID, Player.GOOD_PLAYER_ID), new CreatureComponent(),
                 new Position(0, new Vector3f(5, 0, 4)), new Health(100, 100), new Fearless(), new Gold(0, 1000), new Party(1),
@@ -76,7 +89,7 @@ class CreatureConvertTest {
         CreatureController controller = new CreatureController(hero, entityData,
                 CreatureFlagFixtures.creature((short) 5, EnumSet.noneOf(Creature.CreatureFlag.class)), null,
                 stub(ITaskManager.class, null, null), () -> 0,
-                Map.of(MONEY_STAKE, CreatureSleepFixtures.variable(MONEY_STAKE, 1)), stub(ICreaturesController.class, "getPartyById", party),
+                Map.of(MONEY_STAKE, CreatureSleepFixtures.variable(MONEY_STAKE, 1)), creatures,
                 stub(IEntityPositionLookup.class, "getSensedEntities", Set.of()), null, null, null, null, null);
         controller.getStateMachine().changeState(CreatureState.IDLE);
         assertEquals(CreatureState.FOLLOW, controller.getStateMachine().getCurrentState());
