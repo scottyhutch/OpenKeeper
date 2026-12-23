@@ -249,7 +249,8 @@ class ToolRegistryTest {
     // ------------------------------------------------------------ the documentation
     @Test
     void theToolTableOfTheDocumentationIsTheOneOfTheRegistry() throws IOException {
-        String doc = Files.readString(Path.of("docs", "mcp-world.md"));
+        // Git checks the file out with the line endings of the system
+        String doc = Files.readString(Path.of("docs", "mcp-world.md")).replace("\r\n", "\n");
         String begin = "<!-- tools:begin -->\n";
         int from = doc.indexOf(begin);
         int to = doc.indexOf("<!-- tools:end -->");
