@@ -27,6 +27,7 @@ import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.KeeperComponent;
+import toniarts.openkeeper.game.component.KeeperResult;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
@@ -567,8 +568,14 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             }
         }
 
-        // Enable the end game state on the player (client)
-        playerService.endGame(result, playerId);
+        // Enable the end game state on the player (client), with every result so far for a skirmish's debriefing
+        entityData.setComponent(entityData.createEntity(), new KeeperResult(playerId, result));
+        Map<Short, GameResult> results = new HashMap<>();
+        for (EntityId entity : entityData.findEntities(null, KeeperResult.class)) {
+            KeeperResult keeperResult = entityData.getComponent(entity, KeeperResult.class);
+            results.put(keeperResult.playerId, keeperResult.result);
+        }
+        playerService.endGame(result.withPlayers(results), playerId);
     }
 
     /**

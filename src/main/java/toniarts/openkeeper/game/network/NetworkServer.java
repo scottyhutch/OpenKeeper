@@ -118,6 +118,7 @@ import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.KeeperDefeated;
 import toniarts.openkeeper.game.component.KeeperInformation;
+import toniarts.openkeeper.game.component.KeeperResult;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.LastHeard;
 import toniarts.openkeeper.game.component.LevelIndicator;
@@ -379,6 +380,7 @@ public final class NetworkServer {
             Serializer.registerClass(KeeperComponent.class, new FieldSerializer());
             Serializer.registerClass(KeeperDefeated.class, new FieldSerializer());
             Serializer.registerClass(KeeperInformation.class, new FieldSerializer());
+            Serializer.registerClass(KeeperResult.class, new FieldSerializer());
             Serializer.registerClass(KeeperSpellCast.class, new FieldSerializer());
             Serializer.registerClass(LastHeard.class, new FieldSerializer());
             Serializer.registerClass(LevelIndicator.class, new FieldSerializer());

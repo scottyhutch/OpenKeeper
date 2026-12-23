@@ -62,4 +62,38 @@ class SettingsLevelResultTest {
         assertEquals(2, settings.getLevelAttempts(level9));
         assertEquals(60, settings.getOverallEvilRating());
     }
+
+    @Test
+    void wonSecretOrMyPetDungeonLevelDoesNotMoveTheCampaignOn() {
+        CampaignLevel secret1 = new CampaignLevel(CampaignLevel.LevelType.Secret, 1);
+        CampaignLevel mpd1 = new CampaignLevel(CampaignLevel.LevelType.MPD, 1);
+        Object levelNumber = settings.getSetting(Settings.Setting.LEVEL_NUMBER);
+
+        settings.recordLevelResult(secret1, true, 10);
+        settings.recordLevelResult(mpd1, true, 10);
+
+        assertEquals(levelNumber, settings.getSetting(Settings.Setting.LEVEL_NUMBER));
+        assertEquals(Settings.LevelStatus.COMPLETED, settings.getLevelStatus(mpd1));
+    }
+
+    @Test
+    void wonSecretLevelIsCompleted() {
+        CampaignLevel secret1 = new CampaignLevel(CampaignLevel.LevelType.Secret, 1);
+
+        settings.recordLevelResult(secret1, true, 10);
+
+        assertEquals(Settings.SecretLevelStatus.COMPLETED, settings.getSecredLevelStatus(secret1));
+    }
+
+    @Test
+    void secretLevelCountsItsAttemptsApart() {
+        CampaignLevel secret1 = new CampaignLevel(CampaignLevel.LevelType.Secret, 1);
+        CampaignLevel level1 = new CampaignLevel(CampaignLevel.LevelType.Level, 1);
+        settings.recordLevelResult(secret1, false, 10);
+
+        // The secret level adds nothing to the overall Evil Rating either
+        assertEquals(1, settings.getLevelAttempts(secret1));
+        assertEquals(0, settings.getLevelAttempts(level1));
+        assertEquals(0, settings.getOverallEvilRating());
+    }
 }
