@@ -6,6 +6,9 @@ uniform sampler2D m_DiffuseMap;
 #ifdef DISCARD_ALPHA
 uniform float m_AlphaDiscardThreshold;
 #endif
+#ifdef OPACITY
+uniform float m_Opacity;
+#endif
 
 varying vec2 texCoord;
 varying vec3 vVertexColor;
@@ -117,5 +120,8 @@ void main() {
     colour += vGlow;
     colour += embmReflection;
     float alpha = max(diffuse.a, max(max(vGlow.r, vGlow.g), vGlow.b));
+    #ifdef OPACITY
+        alpha *= m_Opacity;
+    #endif
     gl_FragColor = vec4(colour, alpha);
 }

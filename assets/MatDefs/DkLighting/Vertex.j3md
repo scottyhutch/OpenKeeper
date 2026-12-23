@@ -42,6 +42,8 @@ MaterialDef DK Terrain Lighting {
         Int VertexAnimationFrameB
         Float VertexAnimationWeight
 
+        // Scales the alpha of a model that fades in. Unset = as it is
+        Float Opacity
 
         // Vertex ambient: a per-terrain-type constant, 0..1,
         // already converted from the file's 0..511 channel + over-bright
@@ -152,6 +154,7 @@ MaterialDef DK Terrain Lighting {
             ANIMATED_TILES : NumberOfTiles
             ALPHA_COVERAGE : UseAlphaCoverage
             DISCARD_ALPHA : AlphaDiscardThreshold
+            OPACITY : Opacity
             AMBIENT_MAP : AmbientMap
             LIGHT_DATA : LightData
             IGNORE_OBJECT_LIGHTS : IgnoreObjectLights
