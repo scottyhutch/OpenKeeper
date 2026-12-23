@@ -393,7 +393,7 @@ class CreatureStateTest {
                                 ((Consumer<Boolean>) args[0]).accept(false);
                                 yield null;
                             }
-                            case "navigateToRandomPoint", "navigateToDungeonHeart" -> {
+                            case "navigateToRandomPoint" -> {
                                 walked.set(true);
                                 yield null;
                             }
