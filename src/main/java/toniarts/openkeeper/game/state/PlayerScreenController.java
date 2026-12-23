@@ -1437,7 +1437,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
 
         for (Element element : contentPanel.getChildren()) {
-            element.markForRemoval();
+
+            // The new icon has the same id, it is only found when the old one is gone
+            element.markForRemoval(() -> updatePossessionSelectedItem(possessionAction));
         }
 
         createCreatureMeleeIcon(creature.getFirstPersonMeleeResource().getName()).build(contentPanel);
@@ -1613,8 +1615,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * FIXME not applied when enter possession twice Focus active Action element
-     * on GUI
+     * Focus active Action element on GUI
      *
      * @param action
      */
