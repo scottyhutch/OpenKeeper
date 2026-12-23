@@ -1061,7 +1061,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
         for (IRoomController room : mapController.getRoomsByFunction(ObjectType.TRAINEE, playerId)) {
             if (!room.getObjectControl(ObjectType.TRAINEE).isFullCapacity()) {
-                if (player.getGoldControl().getGold() < Math.abs(gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND).getValue())) {
+                if (!canPayForTraining(player)) {
                     messages.cannotAffordTraining(playerId);
                 }
                 return;
@@ -1608,8 +1608,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * build one, that the room is needed (message 0x29), and with every room
      * of the type full, that it is too small (message 0x2A). DK II's two other
      * reasons, a room that can't be reached (0x2B) and one that doesn't work
-     * yet (0x2C), are not told. A creature at the Training Room's top level
-     * doesn't look for one (0x485240), so it tells nothing about it
+     * yet (0x2C), are not told. A creature that has outgrown the Training Room,
+     * or whose keeper has less gold than a second of training costs, doesn't
+     * look for one (0x485240), so it doesn't ask for one
      *
      * @param creature the creature that wanted the job
      * @param jobType the job the creature wanted
@@ -1627,7 +1628,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             case DRINK -> hasGamblingStake(creature) ? ObjectType.GAMBLER : null;
             default -> null;
         };
-        if (messages == null || objectType == null || !playerControllers.containsKey(playerId)) {
+        if (messages == null || objectType == null || !playerControllers.containsKey(playerId)
+                || jobType == Creature.JobType.TRAIN && !canPayForTraining(playerControllers.get(playerId))) {
             return;
         }
         List<IRoomController> rooms = mapController.getRoomsByFunction(objectType, playerId);
@@ -1652,6 +1654,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * DK II's Drink job (0x4560F0) only looks for a Casino when the creature
      * holds more gold than the stake
      */
+    private boolean canPayForTraining(IPlayerController player) {
+        return player.getGoldControl().getGold() >= Math.abs(gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND).getValue());
+    }
+
     private boolean hasGamblingStake(ICreatureController creature) {
         return creature.getGold() > Math.abs(gameSettings.get(Variable.MiscVariable.MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND).getValue());
     }
