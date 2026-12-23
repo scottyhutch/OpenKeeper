@@ -94,7 +94,12 @@ final class StateHash {
         Map<String, List<String>> parts = new LinkedHashMap<>();
         parts.put("time", List.of(String.valueOf(w.ticks())));
         // The whole game in every mode: the hash is the referee's
-        parts.put("players", LevelReadTools.players(w, Sight.all(w)).stream().map(StateHash::text).toList());
+        // and of the fields it always had, so that a game keeps its hash: a keeper's defeat is in the entities anyway
+        parts.put("players", LevelReadTools.players(w, Sight.all(w)).stream().map(p -> {
+            Map<Object, Object> hashed = new LinkedHashMap<>((Map<?, ?>) p);
+            hashed.remove("defeated");
+            return text(hashed);
+        }).toList());
         parts.put("flags", List.of(text(new TreeMap<>(w.flags()))));
         EntityData entityData = w.entityData();
         for (Class<? extends EntityComponent> type : COMPONENT_TYPES) {
