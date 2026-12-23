@@ -29,6 +29,7 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
@@ -125,6 +126,11 @@ public final class WorldTools {
                     .callHandler((exchange, request) -> call(request.name(), request.arguments())).build());
         }
         return result;
+    }
+
+    /** The level that load_level loaded in the headless server, a {@link ToolException} if there is none */
+    synchronized LevelWorld level() {
+        return levelTools.level();
     }
 
     /** Stops the real level, if one is loaded */

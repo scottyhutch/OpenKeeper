@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.mcp;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,9 @@ import toniarts.openkeeper.tools.convert.map.Room;
  * running next to it. A tool that needs a level says so when none is loaded.
  */
 final class LevelTools {
+
+    /** How many problems level_errors lists unless all are asked for */
+    static final int MAX_PROBLEMS = 20;
 
     private final Supplier<LevelConfig> config;
     private LevelWorld level;
@@ -56,10 +60,19 @@ final class LevelTools {
                 List.of("level"), ToolRegistry.HEADLESS_ONLY, env -> env.level()::load);
         r.tool("level_step", "Lets the game time of the loaded level run, and with it the level's scripts. Give ticks or seconds, at most "
                 + WorldTools.MAX_STEP_TICKS + " ticks a call, more is capped. Returns the game time, the new events (messages, speech, "
-                + "flag changes, the end of the game; the first " + LevelReadTools.MAX_STEP_EVENTS + ", see level_events for all) and the errors of the game logic",
+                + "flag changes, the end of the game; the first " + LevelReadTools.MAX_STEP_EVENTS + ", see level_events for all), the errors of the game logic and, "
+                + "as problems, how many exceptions, errors and warnings the game logged in this step (see level_errors)",
                 Map.of("ticks", Map.of("type", "integer", "minimum", 1, "description", "Logic ticks to run"),
                         "seconds", Map.of("type", "number", "exclusiveMinimum", 0, "description", "Game seconds to run")),
                 List.of(), ToolRegistry.HEADLESS_ONLY, env -> env.level()::step);
+        r.tool("level_errors", "What went wrong in the loaded level since load_level: every exception of the game logic (the game logs and "
+                + "swallows them and goes on) and every WARNING and ERROR line of the game's log. The same problem is listed once with its "
+                + "count and the game time of the first and the last time. Short by default: the first " + MAX_PROBLEMS + " problems, an "
+                + "exception with the top frame of its stack. Returns the totals by kind and the problems",
+                Map.of("full", Map.of("type", "boolean", "description", "true: all problems, the exceptions with their whole stack. Default false"),
+                        "kind", Map.of("type", "string", "enum", List.of("exception", "error", "warning"), "description", "Only the problems of this kind"),
+                        "clear", Map.of("type", "boolean", "description", "true: forget the problems after this answer. Default false")),
+                List.of(), ToolRegistry.HEADLESS_ONLY, env -> env.level()::errors);
     }
 
     /** Stops the loaded level, if any */
@@ -116,6 +129,7 @@ final class LevelTools {
         boolean capped = ticks > WorldTools.MAX_STEP_TICKS;
         ticks = Math.min(ticks, WorldTools.MAX_STEP_TICKS);
         Map<String, String> errorsBefore = new LinkedHashMap<>(w.errors());
+        ProblemLog.Counts problemsBefore = w.problems().counts();
         long lastEvent = w.lastEvent();
         w.step((int) ticks);
         Map<String, Object> result = new LinkedHashMap<>();
@@ -132,6 +146,59 @@ final class LevelTools {
         errors.keySet().removeAll(errorsBefore.keySet());
         if (!errors.isEmpty()) {
             result.put("errors", errors);
+        }
+        ProblemLog.Counts problems = w.problems().counts().since(problemsBefore);
+        if (!problems.isEmpty()) {
+            result.put("problems", counts(problems));
+        }
+        return result;
+    }
+
+    private static Map<String, Object> counts(ProblemLog.Counts counts) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("exceptions", counts.exceptions());
+        result.put("errors", counts.errors());
+        result.put("warnings", counts.warnings());
+        return result;
+    }
+
+    private Object errors(ToolArgs args) {
+        LevelWorld w = level();
+        boolean full = args.has("full") && args.bool("full");
+        String kind = args.has("kind") ? args.string("kind") : null;
+        if (kind != null && !List.of("exception", "error", "warning").contains(kind)) {
+            throw new ToolException("'kind' must be exception, error or warning, was " + kind);
+        }
+        ProblemLog log = w.problems();
+        Map<String, Object> result = counts(log.counts());
+        List<ProblemLog.Problem> problems = log.problems().stream().filter(p -> kind == null || p.kind().equals(kind)).toList();
+        List<Map<String, Object>> listed = new ArrayList<>();
+        for (ProblemLog.Problem p : full ? problems : problems.subList(0, Math.min(MAX_PROBLEMS, problems.size()))) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("kind", p.kind());
+            entry.put("source", p.source());
+            entry.put("text", p.text());
+            entry.put("count", p.count());
+            entry.put("first", p.first());
+            entry.put("last", p.last());
+            if (p.at() != null) {
+                entry.put("at", p.at());
+            }
+            if (full && p.stack() != null) {
+                entry.put("stack", p.stack());
+            }
+            listed.add(entry);
+        }
+        result.put("different", problems.size());
+        if (listed.size() < problems.size()) {
+            result.put("more", problems.size() - listed.size());
+        }
+        if (log.dropped() > 0) {
+            result.put("notKept", log.dropped());
+        }
+        result.put("problems", listed);
+        if (args.has("clear") && args.bool("clear")) {
+            log.clear();
         }
         return result;
     }

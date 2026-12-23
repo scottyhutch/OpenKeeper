@@ -366,6 +366,51 @@ class RealLevelTest {
     }
 
     @Test
+    void levelErrorsListsTheExceptionsWithStackAndCountAndTheLogLines() throws ReflectiveOperationException {
+        ok("load_level", "level", "1");
+        ok("level_step", "ticks", 2);
+        Map<String, Object> clean = ok("level_errors");
+        long warningsBefore = ((Number) clean.get("warnings")).longValue();
+        assertEquals(0, ((Number) clean.get("exceptions")).intValue(), () -> String.valueOf(clean));
+
+        LevelWorld w = tools.level();
+        Field field = w.logicManager().getClass().getDeclaredField("updatables");
+        field.setAccessible(true);
+        ((IGameLogicUpdatable[]) field.get(w.logicManager()))[1] = new FailingSystem();
+        w.logicManager().enqueueAction(()
+                -> System.getLogger("toniarts.openkeeper.game.controller.Example").log(System.Logger.Level.WARNING, "Creature 7 is lost"));
+        Map<String, Object> step = ok("level_step", "ticks", 3);
+        assertEquals(3, ((Number) get(step.get("problems"), "exceptions")).intValue(), () -> String.valueOf(step));
+        assertEquals(1, ((Number) get(step.get("problems"), "warnings")).intValue(), () -> String.valueOf(step));
+
+        // Short: one line a problem, the exception with its count and where it was thrown
+        Map<String, Object> errors = ok("level_errors", "kind", "exception");
+        assertEquals(3, ((Number) errors.get("exceptions")).intValue());
+        assertEquals(warningsBefore + 1, ((Number) errors.get("warnings")).longValue());
+        List<Map<String, Object>> problems = get(errors, "problems");
+        assertEquals(1, problems.size(), () -> String.valueOf(problems));
+        assertEquals("FailingSystem", problems.get(0).get("source"));
+        assertEquals("java.lang.IllegalStateException: broken on purpose", problems.get(0).get("text"));
+        assertEquals(3, ((Number) problems.get(0).get("count")).intValue());
+        assertEquals(0.5, ((Number) problems.get(0).get("first")).doubleValue());
+        assertEquals(1.0, ((Number) problems.get(0).get("last")).doubleValue());
+        assertTrue(String.valueOf(problems.get(0).get("at")).contains("FailingSystem.processTick"), () -> String.valueOf(problems));
+        assertFalse(problems.get(0).containsKey("stack"));
+
+        // Full: the whole stack. The log line is there as well
+        List<Map<String, Object>> full = get(ok("level_errors", "full", true), "problems");
+        Map<String, Object> exception = full.stream().filter(p -> p.get("kind").equals("exception")).findFirst().orElseThrow();
+        assertTrue(String.valueOf(exception.get("stack")).contains("GameLogicManager.processTick"), () -> String.valueOf(exception));
+        assertTrue(full.stream().anyMatch(p -> p.get("kind").equals("warning") && p.get("text").equals("Creature 7 is lost") && p.get("source").equals("Example")),
+                () -> String.valueOf(full));
+
+        // Cleared, and a level that is loaded anew starts without the problems of the last one
+        ok("level_errors", "clear", true);
+        assertEquals(0, ((Number) ok("level_errors").get("different")).intValue());
+        assertTrue(error("level_errors", "kind", "nonsense").contains("'kind' must be exception, error or warning"));
+    }
+
+    @Test
     void tagsWithReversedCornersLikeWithOrderedOnes() {
         LevelWorld w = loadWorld();
         int ordered = w.tagTiles(13, 23, 15, 25, true);

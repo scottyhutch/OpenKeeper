@@ -141,8 +141,8 @@ class McpWorldServerTest {
         assertNotNull(((Map<?, ?>) initialize.get("capabilities")).get("tools"));
 
         List<?> tools = (List<?>) result(responses.get(2)).get("tools");
-        // The ten tools of the synthetic world, then the thirty four of the real level
-        assertEquals(44, tools.size());
+        // The ten tools of the synthetic world, then those of the real level
+        assertEquals(ToolRegistry.standard().names(ToolRegistry.Surface.HEADLESS).size(), tools.size());
         Map<?, ?> step = (Map<?, ?>) tools.get(2);
         assertEquals("step", step.get("name"));
         assertEquals("object", ((Map<?, ?>) step.get("inputSchema")).get("type"));

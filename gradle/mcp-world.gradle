@@ -28,6 +28,12 @@ dependencies {
     mcpImplementation "io.modelcontextprotocol.sdk:mcp:2.2.0"
 }
 
+// The game's System.Loggers stay on java.util.logging here, as in the tests: the server sets the log level there and
+// reads the warnings and errors of a game from it (level_errors)
+[configurations.mcpRuntimeClasspath, configurations.mcpTestRuntimeClasspath].each {
+    it.exclude group: 'org.apache.logging.log4j', module: 'log4j-jpl'
+}
+
 def mcpTestTask = tasks.register('mcpTest', Test) {
     group = 'verification'
     description = 'Runs the tests of the MCP world server'

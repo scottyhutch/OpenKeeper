@@ -41,6 +41,7 @@ import toniarts.openkeeper.game.logic.GameLogicManager;
 import toniarts.openkeeper.game.state.loop.GameLoopManager;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.mcp.AttackWatcher;
+import toniarts.openkeeper.mcp.ProblemLog;
 import toniarts.openkeeper.mcp.Vigil;
 import toniarts.openkeeper.mcp.WorldSource;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -103,6 +104,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     private final LoopDriver driver;
     private final KeeperActions actions;
     private final Map<String, String> errors = new LinkedHashMap<>();
+    private final ProblemLog problems = new ProblemLog(this::time);
     private final EventLog events;
     private final AttackWatcher attacks;
     private final Vigil vigil;
@@ -134,6 +136,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
         EventLog.Texts eventTexts = EventLog.Texts.load(textsFolder, textsName);
         // The game logic draws from the shared random of jME
         FastMath.rand.setSeed(seed);
+        problems.install();
         try {
             String base = PathUtils.fixFilePath(dkIIFolder.toString());
             level = KwdFile.load(base, mapFile);
@@ -150,6 +153,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
             // A file that is no level makes the reader take some of its bytes for a length and ask for that much
             // memory at once: that allocation fails with an OutOfMemoryError, which leaves nothing behind
         } catch (ReflectiveOperationException | RuntimeException | OutOfMemoryError e) {
+            problems.uninstall();
             throw new LevelException("the level '" + name + "' can't be loaded: " + e, e);
         }
         driver.start();
@@ -349,6 +353,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
 
     private void error(String source, Exception e) {
         errors.merge(source, String.valueOf(e), (a, b) -> a);
+        problems.exception(source, e);
     }
 
     /** The manager of the game logic systems, to put something into its tick in a test */
@@ -404,7 +409,8 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     }
 
     public double time() {
-        return ticks / (double) ticksPerSecond;
+        // 0 while the level is loaded, the ticks per second are the level's
+        return ticks == 0 ? 0 : ticks / (double) ticksPerSecond;
     }
 
     public IKwdFile level() {
@@ -429,6 +435,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
 
     public Map<String, String> errors() {
         return Collections.unmodifiableMap(errors);
+    }
+
+    /** What went wrong since the level was loaded: the exceptions with their stacks and the warnings and errors of the log */
+    public ProblemLog problems() {
+        return problems;
     }
 
     public int width() {
@@ -531,5 +542,6 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     /** Stops the game logic, the world can't be stepped afterwards */
     public void close() {
         driver.stop();
+        problems.uninstall();
     }
 }

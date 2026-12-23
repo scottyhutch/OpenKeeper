@@ -118,6 +118,7 @@ the three servers, their order, the tests that go through every tool and this ta
 | `build_room` | headless | `owner`, `type`, `x1`, `x2`, `y1`, `y2` |
 | `load_level` | headless | `level`, `seed`, `substeps` |
 | `level_step` | headless | `seconds`, `ticks` |
+| `level_errors` | headless | `clear`, `full`, `kind` |
 | `level_status` | headless, game, read only | none |
 | `level_summary` | headless, game, read only | none |
 | `level_creatures` | headless, game, read only | `idle`, `owner`, `short`, `state`, `type`, `x1`, `x2`, `y1`, `y2` |
@@ -361,6 +362,31 @@ artifact of this harness.
 Like `step`: `ticks` or `seconds`, at most 2400 ticks a call. The answer has the game time, `newEvents` (how many
 events the step caused) and the first 50 of them, and the errors of the game logic, if any. The scripts of the level
 run as time passes: speech, messages, flags, new creatures, the end of the level.
+
+`problems` is there when something went wrong in this step: how many `exceptions`, `errors` and `warnings` the game
+threw or logged. `level_errors` says what they were.
+
+### level_errors
+
+What went wrong in the loaded level since `load_level`. The game logs and swallows what its systems throw and goes on,
+so a run can look fine and still be broken. This lists every exception of the game logic and every WARNING and ERROR
+line that the game wrote to its log. The same problem is listed once, with its `count` and the game time of the
+`first` and the `last` time: an exception is the same when its class and the top of its stack are, a log line when
+its logger and its text without the numbers are.
+
+Optional: `full` (true: all problems, and each exception with its whole `stack`; by default the first 20, an exception
+with `at`, the top frame of its stack), `kind` (`exception`, `error` or `warning`) and `clear` (true: forget the
+problems after this answer). At most 200 different problems are kept, the rest is only counted (`notKept`).
+
+```json
+{"name": "level_errors", "arguments": {}}
+```
+```json
+{"exceptions":412,"errors":0,"warnings":3,"different":2,
+ "problems":[{"kind":"exception","source":"CreatureAiSystem","text":"java.lang.NullPointerException: ...","count":412,
+              "first":61.25,"last":164.0,"at":"toniarts.openkeeper.game.controller.creature.CreatureController.x(CreatureController.java:1)"},
+             {"kind":"warning","source":"TaskManager","text":"...","count":3,"first":12.5,"last":90.0}]}
+```
 
 ### level_status
 
