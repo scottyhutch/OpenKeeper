@@ -1475,6 +1475,10 @@ public class PlayerEntityViewState extends AbstractAppState {
     private void removeModel(Spatial spatial, Entity e) {
         motionTracks.remove(e.getId());
         spatial.removeFromParent();
+        EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
+        if (effectManagerState != null && spatial instanceof Node model) {
+            effectManagerState.removeEffects(model);
+        }
 
         // Stop driving the light first, or update() would re-create it
         trackedLights.remove(e.getId());
