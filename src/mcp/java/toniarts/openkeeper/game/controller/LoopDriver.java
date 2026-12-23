@@ -28,7 +28,7 @@ import toniarts.openkeeper.utils.GameLoop;
 /**
  * Runs the loops of a {@link GameLoopManager} by hand, one tick at a time, on the calling thread. The loops must
  * not be started: their threads would run the same systems. Time only moves when {@link #step} is called, which
- * makes a run deterministic apart from what the game itself leaves to chance.
+ * makes a run repeatable when the randoms of the game are given a seed.
  * <p>
  * It is the way the headless {@link LevelWorld} runs its game, and the way the tests drive a game that a
  * {@code RunningGameSource} reads.

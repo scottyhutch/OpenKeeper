@@ -31,6 +31,8 @@ import toniarts.openkeeper.tools.convert.map.Room;
  */
 final class LevelTools {
 
+    /** How many lines of a part level_hash returns unless more are asked for */
+    static final int MAX_HASH_LINES = 100;
     /** How many problems level_errors lists unless all are asked for */
     static final int MAX_PROBLEMS = 20;
 
@@ -50,9 +52,9 @@ final class LevelTools {
                 + LevelConfig.ASSETS_PROPERTY + " or " + LevelConfig.ASSETS_ENVIRONMENT + ", default " + LevelConfig.DEFAULT_ASSETS
                 + "); says what is missing if they are not there. Returns the level, the map size, the keepers and the room types",
                 Map.of("level", Map.of("type", "string", "description", "A level number such as 1 or 6a, or the name of a map file such as level1"),
-                        "seed", Map.of("type", "integer", "description", "Seed of the game's shared random (FastMath.rand), default "
-                                + WorldTools.DEFAULT_SEED + ". The run is NOT deterministic with it: several game systems use their own "
-                                + "unseeded randoms and the game's timer is global"),
+                        "seed", Map.of("type", "integer", "description", "Seed of all the randoms of the game logic, default "
+                                + WorldTools.DEFAULT_SEED + ". The same level, seed and calls at the same ticks give the same run, "
+                                + "level_hash proves it"),
                         "substeps", Map.of("type", "integer", "minimum", 1, "maximum", 8, "description",
                                 "EXPERIMENTAL, leave it at the default 1: the game moves the creatures in its logic tick, once a tick. More runs "
                                 + "the whole logic manager this many times per logic tick, with a smaller time step each. Systems that count "
@@ -73,6 +75,16 @@ final class LevelTools {
                         "kind", Map.of("type", "string", "enum", List.of("exception", "error", "warning"), "description", "Only the problems of this kind"),
                         "clear", Map.of("type", "boolean", "description", "true: forget the problems after this answer. Default false")),
                 List.of(), ToolRegistry.HEADLESS_ONLY, env -> env.level()::errors);
+        r.tool("level_hash", "A fingerprint of the whole state of the loaded level: every component of every entity, the players and the "
+                + "flags. Two runs of a level with the same seed and the same calls have the same hash at the same tick, so it proves that "
+                + "a run was repeated, and a hash that differs shows that something changed the game. Returns the game time, the seed and "
+                + "the hash",
+                Map.of("detail", Map.of("type", "boolean", "description", "true: also the hash of each part of the state (time, players, flags "
+                        + "and each component type), to find where two runs part. Default false"),
+                        "part", Map.of("type", "string", "description", "The name of a part as detail lists them, such as Position: also its "
+                                + "content, one line an entity (the id, then the component)"),
+                        "limit", Map.of("type", "integer", "minimum", 1, "description", "The most lines of the part to return, default " + MAX_HASH_LINES)),
+                List.of(), ToolRegistry.HEADLESS_ONLY, env -> env.level()::hash);
     }
 
     /** Stops the loaded level, if any */
@@ -159,6 +171,32 @@ final class LevelTools {
         result.put("exceptions", counts.exceptions());
         result.put("errors", counts.errors());
         result.put("warnings", counts.warnings());
+        return result;
+    }
+
+    private Object hash(ToolArgs args) {
+        LevelWorld w = level();
+        Map<String, List<String>> state = StateHash.state(w);
+        Map<String, String> hashes = StateHash.hashes(state);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("level", w.name());
+        result.put("seed", w.seed());
+        result.put("ticks", w.ticks());
+        result.put("time", w.time());
+        result.put("hash", StateHash.total(hashes));
+        if (args.has("detail") && args.bool("detail")) {
+            result.put("parts", hashes);
+        }
+        if (args.has("part")) {
+            String part = args.string("part");
+            List<String> lines = state.get(part);
+            if (lines == null) {
+                throw new ToolException("no part '" + part + "', the state has " + state.keySet());
+            }
+            result.put("part", part);
+            result.put("count", lines.size());
+            result.put("lines", lines.subList(0, (int) Math.min(lines.size(), args.integer("limit", 1, Integer.MAX_VALUE, MAX_HASH_LINES))));
+        }
         return result;
     }
 

@@ -39,7 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 @ExtendWith(Dk2SettingGuard.class)
 class LevelToolsTest {
 
-    private static final List<String> LEVEL_TOOLS = List.of("load_level", "level_step", "level_errors", "level_status", "level_summary", "level_creatures",
+    private static final List<String> LEVEL_TOOLS = List.of("load_level", "level_step", "level_errors", "level_hash", "level_status", "level_summary", "level_creatures",
             "level_map", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_tag_tiles", "level_build_room", "level_pick_up", "level_drop", "level_drop_all", "level_gather_fighters", "level_slap", "level_camera", "level_pause", "level_resume", "level_call_to_arms", "level_cancel_call_to_arms", "level_cast_spell", "level_place_door", "level_place_trap", "level_sell", "level_lock_door", "level_events");
 
     private WorldTools tools(String dk2, String assets) {
@@ -79,7 +79,7 @@ class LevelToolsTest {
     @Test
     void theLevelToolsNeedALoadedLevel() {
         WorldTools tools = tools(null, null);
-        for (String tool : List.of("level_step", "level_errors", "level_status", "level_summary", "level_creatures", "level_events")) {
+        for (String tool : List.of("level_step", "level_errors", "level_hash", "level_status", "level_summary", "level_creatures", "level_events")) {
             assertTrue(error(tools, tool).contains("no level is loaded, call load_level first"), tool);
         }
         assertTrue(error(tools, "level_tile", "x", 1, "y", 1).contains("no level is loaded"));

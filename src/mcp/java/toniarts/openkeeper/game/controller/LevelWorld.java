@@ -16,12 +16,14 @@
  */
 package toniarts.openkeeper.game.controller;
 
+import com.badlogic.gdx.math.MathUtils;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -29,17 +31,23 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.controller.creature.PartyController;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.GameLogicManager;
+import toniarts.openkeeper.game.sound.SoundRng;
 import toniarts.openkeeper.game.state.loop.GameLoopManager;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
+import toniarts.openkeeper.game.task.AbstractTask;
 import toniarts.openkeeper.mcp.AttackWatcher;
 import toniarts.openkeeper.mcp.ProblemLog;
 import toniarts.openkeeper.mcp.Vigil;
@@ -49,6 +57,7 @@ import toniarts.openkeeper.tools.convert.map.KwdFile;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 
 /**
  * A headless game on a real campaign level, loaded from the user's Dungeon Keeper II files. It runs the real
@@ -122,7 +131,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
      * @param name the name of the level
      * @param textsFolder the converted interface texts, may be {@code null}
      * @param textsName the name of the level's text file without its extension, may be {@code null}
-     * @param seed the seed of the game's shared random
+     * @param seed the seed of the game's randoms
      * @param substeps the movement and work of a logic tick is run this many times in smaller steps, 1 is the
      * plain tick, 4 is what the real game's frame rate gives the imps
      */
@@ -134,8 +143,16 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
         this.seed = seed;
         this.substeps = substeps;
         EventLog.Texts eventTexts = EventLog.Texts.load(textsFolder, textsName);
-        // The game logic draws from the shared random of jME
+        // All the chance of the game logic: the shared random of jME, the game's own and the one of the AI library.
+        // The sounds have theirs, it changes what the sound log shows
         FastMath.rand.setSeed(seed);
+        Utils.getRandom().setSeed(seed);
+        MathUtils.random.setSeed(seed);
+        SoundRng.setRandom(new Random(seed));
+        // The numbers that the game hands out per process, a level that is loaded second starts with them like the first
+        restart(Position.class, "EPOCHS", 0);
+        restart(PartyController.class, "PARTY_ID_GENERATOR", 1);
+        restart(AbstractTask.class, "ID_GENENERATOR", 0);
         problems.install();
         try {
             String base = PathUtils.fixFilePath(dkIIFolder.toString());
@@ -160,6 +177,19 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
         actions = new KeeperActions(this, clicks(), () -> {
         });
         Arrays.setAll(flags, this::flag);
+    }
+
+    /** Sets a counter that a class of the game keeps for the whole process, a game without that counter has nothing to set */
+    private static void restart(Class<?> type, String counter, long value) {
+        try {
+            Field field = type.getDeclaredField(counter);
+            field.setAccessible(true);
+            ((AtomicLong) field.get(null)).set(value);
+        } catch (NoSuchFieldException e) {
+            // This game does not count it
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static boolean isKeeper(Object player) {

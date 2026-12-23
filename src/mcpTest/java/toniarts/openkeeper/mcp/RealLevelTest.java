@@ -18,6 +18,7 @@ package toniarts.openkeeper.mcp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -408,6 +409,37 @@ class RealLevelTest {
         ok("level_errors", "clear", true);
         assertEquals(0, ((Number) ok("level_errors").get("different")).intValue());
         assertTrue(error("level_errors", "kind", "nonsense").contains("'kind' must be exception, error or warning"));
+    }
+
+    /** Loads level 1, slaps an imp and lets two game minutes pass: the hash of the state then */
+    private Map<String, Object> playAndHash(long seed) {
+        ok("load_level", "level", "1", "seed", seed);
+        ok("level_slap", "id", creatures("owner", KEEPER).get(0).get("id"));
+        ok("level_step", "seconds", 120);
+        return ok("level_hash", "detail", true);
+    }
+
+    @Test
+    void theSameSeedRepeatsTheRun() {
+        Map<String, Object> first = playAndHash(5);
+        Map<String, Object> again = playAndHash(5);
+        assertEquals(5, ((Number) first.get("seed")).intValue());
+        assertEquals(480, ((Number) first.get("ticks")).intValue());
+        assertEquals(first.get("parts"), again.get("parts"));
+        assertEquals(first.get("hash"), again.get("hash"));
+        Map<String, String> parts = get(first, "parts");
+        assertTrue(parts.keySet().containsAll(List.of("time", "players", "flags", "Position", "Health", "MapTile")), () -> String.valueOf(parts.keySet()));
+
+        // The hash follows the game
+        ok("level_step", "ticks", 1);
+        assertNotEquals(first.get("hash"), ok("level_hash").get("hash"));
+
+        // A part can be read, to see what differs between two runs
+        Map<String, Object> positions = ok("level_hash", "part", "Position", "limit", 3);
+        assertEquals(3, ((List<?>) positions.get("lines")).size());
+        assertTrue(((Number) positions.get("count")).intValue() > 3);
+        assertTrue(String.valueOf(((List<?>) positions.get("lines")).get(0)).matches("\\d+ Position\\(.*"), () -> String.valueOf(positions));
+        assertTrue(error("level_hash", "part", "Nonsense").contains("no part 'Nonsense'"));
     }
 
     @Test

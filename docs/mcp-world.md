@@ -119,6 +119,7 @@ the three servers, their order, the tests that go through every tool and this ta
 | `load_level` | headless | `level`, `seed`, `substeps` |
 | `level_step` | headless | `seconds`, `ticks` |
 | `level_errors` | headless | `clear`, `full`, `kind` |
+| `level_hash` | headless | `detail`, `limit`, `part` |
 | `level_status` | headless, game, read only | none |
 | `level_summary` | headless, game, read only | none |
 | `level_creatures` | headless, game, read only | `idle`, `owner`, `short`, `state`, `type`, `x1`, `x2`, `y1`, `y2` |
@@ -341,8 +342,8 @@ entity id, as in the synthetic world.
 ### load_level
 
 Loads a level and makes it the current one (a level that was loaded before is stopped). `level` is a number such as
-`1` or `6a`, or the name of a map file such as `level1` (any case; `Level 1` works too). Optional: `seed` (the shared
-random of the game, default 1; a run is **not deterministic** with it, see Limits) and `substeps` (1 to 8, default 1,
+`1` or `6a`, or the name of a map file such as `level1` (any case; `Level 1` works too). Optional: `seed` (of all the
+randoms of the game logic, default 1: the same level, seed and calls give the same run, see `level_hash`) and `substeps` (1 to 8, default 1,
 **experimental**): the whole logic manager runs this many times per logic tick, each with a smaller time step. Leave it
 at 1: the game moves the creatures in its logic tick, once a tick. Systems that count their calls rather than time
 (movement, triggers, the keeper AI) run `substeps` times as often per game second with more, so what you see then is an
@@ -386,6 +387,25 @@ problems after this answer). At most 200 different problems are kept, the rest i
  "problems":[{"kind":"exception","source":"CreatureAiSystem","text":"java.lang.NullPointerException: ...","count":412,
               "first":61.25,"last":164.0,"at":"toniarts.openkeeper.game.controller.creature.CreatureController.x(CreatureController.java:1)"},
              {"kind":"warning","source":"TaskManager","text":"...","count":3,"first":12.5,"last":90.0}]}
+```
+
+### level_hash
+
+A fingerprint of the whole state of the loaded level: every component of every entity, the players and the flags of
+the level. Two runs of the same level with the same `seed` and the same calls at the same ticks have the same hash, so
+the hash proves that a run was repeated, and two hashes that differ show that something changed the game: another
+seed, another build, another setting.
+
+Optional: `detail` (true: `parts`, the hash of each part of the state: `time`, `players`, `flags` and one part for each
+component type that an entity has, such as `Position`), `part` (the name of a part: also its content as `lines`, one
+line an entity with its id and the component) and `limit` (the most lines, default 100). To find where two runs part,
+step both and compare `parts`, then read the part that differs first.
+
+```json
+{"name": "level_hash", "arguments": {}}
+```
+```json
+{"level":"level1","seed":1,"ticks":2400,"time":600.0,"hash":"455fe6085872f84e"}
 ```
 
 ### level_status
@@ -1235,9 +1255,10 @@ The tools are the same read tools and actions as for a headless level, with the 
   capacity on this level (a Training Room or Library has no training posts or bookcases), so the creatures other
   than the imps mostly stay idle. The imps claim and reinforce walls.
 - Left out of the game loop: the keeper AI, level scripts and triggers, possession and the dungeon heart.
-- The seed sets the game's shared random (`FastMath.rand`), but a run is **not deterministic**: several systems use
-  their own unseeded randoms, `FastMath.rand` is shared with the synthetic world, and the GdxAI timepiece is global.
-  Two runs with the same seed can differ.
+- The seed of the synthetic world sets only jME's shared random (`FastMath.rand`), so two of its runs with the same
+  seed can differ. A real level sets all the randoms of the game logic and can be repeated, see `load_level` and
+  `level_hash`. The randoms are the process's: stepping the synthetic world between two steps of a level changes
+  the level's run.
 - One synthetic world and one real level at a time. Calls run one after another.
 - The things on a tile are known only after the first tick of a new world.
 - The real level runs the game's own logic systems and the level's triggers, but without a client: no camera, sound,
