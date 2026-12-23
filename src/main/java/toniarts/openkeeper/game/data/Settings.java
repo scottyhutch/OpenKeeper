@@ -101,7 +101,7 @@ public final class Settings {
          * creature trails are drawn only over 3
          */
         MACHINE_SPEC_LEVEL(Integer.class, 10, SettingCategory.GRAPHICS),
-        // Effects that are in Dungeon Keeper II's data but the original never shows
+        // Effects and a Combat Pit cheer that Dungeon Keeper II has but never shows. The cheer goes by the host's setting
         UNFINISHED_EXTRAS(Boolean.class, false, SettingCategory.GRAPHICS),
         // Lighting
         AMBIENT_LIGHT(Float.class, 0f, SettingCategory.GRAPHICS),

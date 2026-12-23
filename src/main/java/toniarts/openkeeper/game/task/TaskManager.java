@@ -1650,14 +1650,14 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         messages.roomTooSmall(playerId, rooms.get(0).getRoom());
     }
 
-    /**
-     * DK II's Drink job (0x4560F0) only looks for a Casino when the creature
-     * holds more gold than the stake
-     */
     private boolean canPayForTraining(IPlayerController player) {
         return player.getGoldControl().getGold() >= Math.abs(gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND).getValue());
     }
 
+    /**
+     * DK II's Drink job (0x4560F0) only looks for a Casino when the creature
+     * holds more gold than the stake
+     */
     private boolean hasGamblingStake(ICreatureController creature) {
         return creature.getGold() > Math.abs(gameSettings.get(Variable.MiscVariable.MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND).getValue());
     }

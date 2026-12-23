@@ -91,12 +91,12 @@ class TaskManagerCombatPitNeededTest {
         roomControl = new PlayerRoomControl(keeper, List.of(combatPit, trainingRoom));
         roomControl.setTypeAvailable(combatPit, true, true);
         EventBus.addListener(ServerEvents.ROOM_WANTED, listener);
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(Player.KEEPER1_ID), new Gold(0, 0));
     }
 
     @AfterEach
     void stopListening() {
         EventBus.removeListener(ServerEvents.ROOM_WANTED, listener);
-        entityData.setComponents(entityData.createEntity(), new KeeperComponent(Player.KEEPER1_ID), new Gold(0, 0));
     }
 
     @Test
