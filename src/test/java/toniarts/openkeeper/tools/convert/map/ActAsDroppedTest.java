@@ -24,13 +24,17 @@ import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.function.BiFunction;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.JailBreaker;
 import toniarts.openkeeper.game.component.Peaceful;
+import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.controller.CreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -105,6 +109,34 @@ class ActAsDroppedTest {
         // The game logic lands it on its first tick
         assertEquals(actAsDropped, entityData.getComponent(entityId, CreatureFall.class) != null);
         assertEquals(!actAsDropped, entityData.getComponent(entityId, CreatureAi.class) != null);
+    }
+
+    /**
+     * A creature the level script creates takes the flags of the action, the
+     * same way as a placed creature takes its own (DKII.EXE 0x518AD0)
+     */
+    @Test
+    void aCreatureCreatedByTheScriptTakesTheFlagsOfItsAction() {
+        EntityData entityData = new DefaultEntityData();
+        CreaturesController controller = creaturesController(entityData);
+
+        EntityId fighter = controller.spawnCreature(DWARF, Player.GOOD_PLAYER_ID, 1, new Vector2f(3, 3),
+                EnumSet.of(Thing.Creature.CreatureFlag.WILL_FIGHT, Thing.Creature.CreatureFlag.RETURN_TO_HERO_LAIR,
+                        Thing.Creature.CreatureFlag.FREE_FRIENDS_ON_JAIL_BREAK), true);
+        EntityId dropped = controller.spawnCreature(DWARF, Player.GOOD_PLAYER_ID, 1, new Vector2f(3, 3),
+                EnumSet.of(Thing.Creature.CreatureFlag.ACT_AS_DROPPED), false);
+
+        assertEquals(CreatureState.IDLE, entityData.getComponent(fighter, CreatureAi.class).getCreatureState());
+        assertEquals(false, entityData.getComponent(fighter, Peaceful.class) != null);
+        assertEquals(true, entityData.getComponent(fighter, ReturnToHeroLair.class) != null);
+        assertEquals(true, entityData.getComponent(fighter, JailBreaker.class) != null);
+        assertEquals(true, entityData.getComponent(fighter, CreatureComponent.class).diesInstantly);
+
+        assertEquals(CreatureState.IMPRISONED, entityData.getComponent(dropped, CreatureAi.class).getCreatureState());
+        assertEquals(true, entityData.getComponent(dropped, Peaceful.class) != null);
+        assertEquals(false, entityData.getComponent(dropped, ReturnToHeroLair.class) != null);
+        assertEquals(false, entityData.getComponent(dropped, JailBreaker.class) != null);
+        assertEquals(false, entityData.getComponent(dropped, CreatureComponent.class).diesInstantly);
     }
 
     private static CreaturesController creaturesController(EntityData entityData) {

@@ -57,6 +57,7 @@ import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.ObjectsController;
+import toniarts.openkeeper.game.controller.room.TempleController;
 import toniarts.openkeeper.game.event.ClientEvents;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GeneratedEffect;
@@ -254,6 +255,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Set<Spatial> shockedCreatures = new HashSet<>();
     private final Map<Node, Node> chairArcs = new HashMap<>();
     private final Set<Node> shockedChairMeshes = new HashSet<>();
+    private final Map<EntityId, VisualEffect> candleFlames = new HashMap<>();
     private Spatial hiddenSpatial;
     private boolean disposed;
     private final Map<EntityId, Short> lightOwners = new HashMap<>(); // Owner a PLAYER_COLOURED light was built for
@@ -792,6 +794,25 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
         nodeObjects.attachChild(result);
         return result;
+    }
+
+    /**
+     * The candles of the Temple burn all the time. DKII.EXE starts the misc
+     * effect of the candlestick again every four seconds (0x4A29E0), the
+     * effect emits its flames for three and lets them burn out.
+     */
+    private void lightCandlestick(Spatial candlestick, Entity e) {
+        short objectId = e.get(ObjectViewState.class).objectId;
+        EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
+        if (objectId != TempleController.OBJECT_TEMPLE_CANDLESTICK_ID || effectManagerState == null) {
+            return;
+        }
+        VisualEffect flames = effectManagerState.load(nodeShots, e.get(Position.class).position.clone(),
+                kwdFile.getObject(objectId).getMiscEffectId(), true, Player.NEUTRAL_PLAYER_ID, true);
+        if (flames != null) {
+            flames.getEffectNode().setCullHint(candlestick.getLocalCullHint());
+            candleFlames.put(e.getId(), flames);
+        }
     }
 
     boolean isWater(Vector3f position) {
@@ -1360,6 +1381,10 @@ public class PlayerEntityViewState extends AbstractAppState {
             boolean baseVisible = (!(control instanceof ObjectViewControl objectViewControl) || objectViewControl.getCurrentState().visible)
                     && isTrapShown(control);
             applyFogCullHint(spatial, tile, baseVisible);
+            VisualEffect flames = candleFlames.get(control.getEntityId());
+            if (flames != null) {
+                flames.getEffectNode().setCullHint(spatial.getLocalCullHint());
+            }
         }
     }
 
@@ -1492,6 +1517,7 @@ public class PlayerEntityViewState extends AbstractAppState {
             logger.log(Level.TRACE, "ObjectModelContainer.addObject({0})", e);
             Spatial result = createObjectModel(e);
             updateObject(result, e);
+            lightCandlestick(result, e);
             return result;
         }
 
@@ -1504,6 +1530,10 @@ public class PlayerEntityViewState extends AbstractAppState {
 
         @Override
         protected void removeObject(Spatial object, Entity e) {
+            VisualEffect flames = candleFlames.remove(e.getId());
+            if (flames != null) {
+                flames.removeEffect();
+            }
             removeModel(object, e);
         }
 

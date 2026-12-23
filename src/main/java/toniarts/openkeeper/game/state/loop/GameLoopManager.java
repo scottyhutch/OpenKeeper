@@ -192,7 +192,7 @@ public final class GameLoopManager implements IGameLoopManager {
         final GameEventService gameEventService = gameController.getGameEventService();
 
         payDaySystem = new PayDaySystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(),
-                playerControllers.values(), gameSettings, gameWorldController.getRoomAttackMessages());
+                playerControllers.values(), gameSettings, gameWorldController.getRoomAttackMessages(), gameEventService);
 
         // The creatures' motion is published after they have moved
         final CreatureViewSystem creatureViewSystem = new CreatureViewSystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(),

@@ -88,7 +88,7 @@ public final class Settings {
         MESH_SMOOTHING_LEVEL(Integer.class, 3, SettingCategory.GRAPHICS),
         MESH_SMOOTHING_METHOD(String.class, "PN", SettingCategory.GRAPHICS),
         SSAO(Boolean.class, false, SettingCategory.GRAPHICS),
-        SSAO_SAMPLE_RADIUS(Float.class, 5.94f, SettingCategory.GRAPHICS),
+        SSAO_SAMPLE_RADIUS(Float.class, 0.5f, SettingCategory.GRAPHICS), // In tiles
         SSAO_INTENSITY(Float.class, 3.92f, SettingCategory.GRAPHICS),
         SSAO_SCALE(Float.class, 0.33f, SettingCategory.GRAPHICS),
         SSAO_BIAS(Float.class, 0.1f, SettingCategory.GRAPHICS),
