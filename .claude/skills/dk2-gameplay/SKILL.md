@@ -18,7 +18,7 @@ These notes were written against a development build of OpenKeeper. The current 
 3. **Gold** is dug from gold seams and carried home by imps.
 4. **Rooms** need claimed floor and gold; imps build them. Start: Treasury if needed, Lair, Hatchery.
 5. **Creatures.** Imps are workers. Fighters come through the Portal. Dwarves and the Lord of the Land are enemies.
-6. **The hand** picks up creatures and drops them: fighters only on your own claimed land, imps also on unclaimed floor (never rock, water, lava or a door). **[C]** A pick-up and drop also wakes an idle imp.
+6. **The hand** picks up creatures and drops them: fighters only on your own claimed land, imps also on unclaimed floor (never rock, water, lava or a door). **[C]** A pick-up and drop also wakes an idle imp. Never drop an imp on the middle tile of your own Dungeon Heart: it is destroyed and turned back into mana. **[C]**
 
 Read every speech and message as it comes (`level_events`) and act on it before the next step; a missed hint costs more time than checking.
 
@@ -63,7 +63,7 @@ Read every speech and message as it comes (`level_events`) and act on it before 
 | enemy lord | melee | very strong: needs a big troop or Thunderbolts **[O]** |
 
 **4. Placement.**
-- Dropped creatures are briefly stunned: melee about 2 tiles from the attacker, not adjacent; ranged 3–4 tiles away with a free line of sight (`level_line_of_sight`). **[?]**
+- A dropped creature lies stunned for its type's stun time (Goblin 1 s, Warlock and Troll 2 s, Mistress and Salamander 3 s, Giant and Dark Angel 4 s, Bile Demon 5 s; Imp, Firefly, Dwarf and Fairy not at all), and each hit by a fighter while it lies there makes that longer. **[C]** So drop melee about 2 tiles from the attacker, not adjacent; ranged 3–4 tiles away with a free line of sight (`level_line_of_sight`). **[O]**
 - Or `level_call_to_arms` about 2 tiles from the enemy (needs the spell researched and mana; if refused, use drops). **[O]**
 - Drop the group on one area in one go (`level_drop_all`, `level_gather_fighters`), not one by one over a minute.
 - **No fighters on the middle 3x3 of the Heart**; use the floor around it. **[O]**
@@ -135,7 +135,8 @@ Your claimed land is what keeps an army going far from home:
 **Mana** **[C]**
 - Comes from your land (each owned tile gives what its terrain type gives; a bridge tile 1) and from the Dungeon Heart (usually 30 per game second).
 - Goes to imps (7 per second each), some traps (upkeep and per shot), a Call to Arms banner while it stands, and spells. `level_summary.manaPerSecond` shows income and expense; the maximum is 200 000.
-- At 0 mana it just stays at 0: no code was found that removes imps then (the original does **[G]**).
+- The income counted each second has a ceiling: the level's maximum mana gain per second (500 on the first levels) plus what your owned mana sources add to it. More land beyond that gives nothing.
+- Low mana costs imps. While your mana is under the level's warning threshold (100) and not growing, the mentor warns you, up to four times, one evaluation period (10 s) apart. After the fourth warning one imp is destroyed every period while the mana stays low, until only the level's minimum number of imps (4) is left. The numbers are level settings; these are level 1's.
 
 **Create Imp** costs mana, not gold: the price depends on how many you own now: up to 4 imps 1500, 5 imps 3000, 6 imps 4500, and so on, 1500 more for each (8 imps: 7500). Fewer than 4 imps: the Heart gives new ones for free after a while. **[C]** Cast it as shown under "Casting spells".
 
