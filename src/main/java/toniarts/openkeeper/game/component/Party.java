@@ -26,7 +26,7 @@ import com.simsilica.es.EntityComponent;
 public final class Party implements EntityComponent {
 
     public long partyId;
-    public boolean activeMember; // False once it has left. It still belongs to the party's list, the level triggers count it
+    public boolean activeMember = true; // Old saves don't have it. False once it has left. It still belongs to the party's list, the level triggers count it
 
     public Party() {
         // For serialization

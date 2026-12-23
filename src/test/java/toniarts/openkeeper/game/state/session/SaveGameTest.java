@@ -62,6 +62,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.MapTile;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Party;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -545,6 +546,26 @@ class SaveGameTest {
 
         EntityData loaded = SaveGame.read(file).createEntityData();
         assertEquals(3, loaded.getComponent(creature, Owner.class).ownerId, "The other components still load");
+    }
+
+    @Test
+    void testPartyOfAnOldSaveIsStillActive() throws Exception {
+        EntityData entityData = new DefaultEntityData();
+        EntityId member = entityData.createEntity();
+        EntityId left = entityData.createEntity();
+        entityData.setComponent(member, new Party(1, true));
+        entityData.setComponent(left, new Party(1, false));
+        Path file = folder.resolve("party.json.gz");
+        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(), List.of(), entityData).write(file);
+
+        // Saved before the component knew who has left
+        JsonObject json = readJson(file);
+        json.getAsJsonObject("components").getAsJsonObject("Party").getAsJsonObject(Long.toString(member.getId())).remove("activeMember");
+        writeJson(file, json);
+
+        EntityData loaded = SaveGame.read(file).createEntityData();
+        assertTrue(loaded.getComponent(member, Party.class).activeMember);
+        assertFalse(loaded.getComponent(left, Party.class).activeMember);
     }
 
     @Test
