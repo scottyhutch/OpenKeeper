@@ -69,6 +69,7 @@ class TaskManagerJobRoomMessageTest {
     private final Keeper keeper = new Keeper(false, Player.KEEPER1_ID);
     private List<Room> buildable = List.of();
     private Map<MiscType, MiscVariable> settings = Map.of();
+    private int level;
     private final ICreatureController creature = RoomTileWorld.stub(ICreatureController.class, (proxy, method, args) -> switch (method.getName()) {
         case "getOwnerId" ->
             Player.KEEPER1_ID;
@@ -76,6 +77,8 @@ class TaskManagerJobRoomMessageTest {
             new Point(1, 1);
         case "getGold" ->
             100;
+        case "getLevel" ->
+            level;
         default ->
             RoomTileWorld.defaultValue(proxy, method);
     });
@@ -224,7 +227,7 @@ class TaskManagerJobRoomMessageTest {
         // With the Training Room full the keeper hears that it is too small instead
         libraries.clear();
         libraries.add(jobRoom(trainingRoom, true));
-        assertFalse(trainingTaskManager(0).assignTask(creature, Creature.JobType.TRAIN));
+        assertFalse(trainingTaskManager(100).assignTask(creature, Creature.JobType.TRAIN));
         assertEquals(List.of(201), speeches);
     }
 
@@ -287,7 +290,7 @@ class TaskManagerJobRoomMessageTest {
         IMapController mapController = RoomTileWorld.stub(IMapController.class, (proxy, method, args) -> switch (method.getName()) {
             case "getMapData" ->
                 mapData;
-            case "getRoomsByFunction" ->
+            case "getRoomsByFunction", "getRoomControllers" ->
                 libraries;
             default ->
                 RoomTileWorld.defaultValue(proxy, method);

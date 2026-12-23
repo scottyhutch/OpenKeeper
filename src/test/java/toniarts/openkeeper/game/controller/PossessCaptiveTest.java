@@ -186,10 +186,12 @@ class PossessCaptiveTest {
             case "getRoomControl" ->
                 new PlayerRoomControl(keeper, List.of());
             case "getGoldControl" ->
-                new PlayerGoldControl(keeper);
+                new PlayerGoldControl(keeper, entityData);
             case "getManaControl" ->
                 new PlayerManaControl(keeper, Map.of(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD,
-                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, MANA)));
+                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, MANA),
+                        Variable.MiscVariable.MiscType.MAXIMUM_MANA_GAIN_PER_SECOND,
+                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 500)));
             case "getCreatureControl" ->
                 new PlayerCreatureControl(keeper, null, List.of());
             case "getSpellControl" ->
@@ -209,7 +211,7 @@ class PossessCaptiveTest {
             default ->
                 null;
         }), levelInfo, entityData, Map.of(Variable.MiscVariable.MiscType.MINIMUM_IMP_THRESHOLD, new Variable.MiscVariable()),
-                Map.of(KEEPER_ID, player), () -> 0, proxy(GameEventService.class, (name, args) -> null));
+                Map.of(KEEPER_ID, player), () -> 0, proxy(GameEventService.class, (name, args) -> null), null);
         worldHolder[0].setEntityPositionLookup(lookup[0]);
         return worldHolder[0];
     }
