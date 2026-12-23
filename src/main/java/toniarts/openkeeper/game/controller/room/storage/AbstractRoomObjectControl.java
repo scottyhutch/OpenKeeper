@@ -94,6 +94,15 @@ public abstract class AbstractRoomObjectControl<V> implements IRoomObjectControl
 
     @Override
     public void destroy() {
+
+        // The creatures at work are not in the room anymore. A control that is dropped as the room has one already counts none
+        if (getObjectType().isOccupiedByCreatures() && getCurrentCapacity() > 0) {
+            for (EntityId creature : entityData.findEntities(new FieldFilter<>(Stored.class, "room", parent.getEntityId()), Stored.class)) {
+                if (contains(creature)) {
+                    entityData.removeComponent(creature, Stored.class);
+                }
+            }
+        }
         entityData.removeEntity(entityId);
     }
 
