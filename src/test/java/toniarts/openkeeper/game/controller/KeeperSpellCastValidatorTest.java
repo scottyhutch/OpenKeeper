@@ -133,6 +133,12 @@ class KeeperSpellCastValidatorTest {
     }
 
     @Test
+    void captiveCannotBePossessedButCanBeHealed() {
+        assertTrue(isValidCastOnCaptive(heal));
+        assertFalse(isValidCastOnCaptive(possession));
+    }
+
+    @Test
     void ownCreatureSpellCannotBeCastOnTheHornedReaper() {
         KeeperSpell heal = ShotFixtures.keeperSpell(KeeperSpell.CastRule.ANY_LAND, KeeperSpell.TargetRule.OWN_CREATURES, 0);
         Creature reaper = CreatureFlagFixtures.creature((short) 2, EnumSet.of(Creature.CreatureFlag.IS_HORNY));
@@ -143,7 +149,7 @@ class KeeperSpellCastValidatorTest {
 
     @Test
     void spellWithoutTargetCannotBeCastOnCreatures() {
-        assertFalse(KeeperSpellCastValidator.isValidCast(chicken, kwdFile, mapInformation, ownTile, player, null, null, false, false, 0));
+        assertFalse(KeeperSpellCastValidator.isValidCast(chicken, kwdFile, mapInformation, ownTile, player, null, null, false, false, false, 0));
     }
 
     @Test
@@ -212,7 +218,7 @@ class KeeperSpellCastValidatorTest {
     }
 
     private boolean isValidCastOnGround(KeeperSpell keeperSpell, int x, int y) {
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(x, y), player, null, null, false, false, 0);
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(x, y), player, null, null, false, false, false, 0);
     }
 
     private boolean isValidCast(KeeperSpell keeperSpell, Creature target, short owner, boolean isChicken) {
@@ -220,7 +226,11 @@ class KeeperSpellCastValidatorTest {
     }
 
     private boolean isValidCast(KeeperSpell keeperSpell, Creature target, short owner, boolean isChicken, boolean fullHealth) {
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, ownTile, player, target, owner, isChicken, fullHealth, keeperSpell.getManaCost());
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, ownTile, player, target, owner, isChicken, false, fullHealth, keeperSpell.getManaCost());
+    }
+
+    private boolean isValidCastOnCaptive(KeeperSpell keeperSpell) {
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, ownTile, player, creature, PLAYER_ID, false, true, false, keeperSpell.getManaCost());
     }
 
 }

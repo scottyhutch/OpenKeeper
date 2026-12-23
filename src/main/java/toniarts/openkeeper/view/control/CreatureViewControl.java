@@ -40,10 +40,13 @@ import java.util.function.Predicate;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CastShot;
+import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureTortured;
+import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.SpeedBlur;
@@ -51,7 +54,6 @@ import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
-import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.controller.SlapRules;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.data.Settings.Setting;
@@ -374,6 +376,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(CreatureImprisoned.class);
         components.add(SpeedBlur.class);
         components.add(Health.class);
+        components.add(CreatureTortured.class);
+        components.add(CombatPitFighter.class);
         components.add(CreatureComponent.class);
         components.add(PortalGem.class);
         components.add(Death.class);
@@ -1129,6 +1133,17 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     public boolean isChicken() {
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
         return creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
+    }
+
+    /**
+     * Whether the creature is held in a Prison, on a torture device or in a
+     * Combat Pit, its own keeper's included
+     *
+     * @return true if the creature is held
+     */
+    public boolean isCaptive() {
+        return getOwnerId() != getControlId() || getEntity().get(CreatureTortured.class) != null
+                || getEntity().get(CombatPitFighter.class) != null;
     }
 
     /**
