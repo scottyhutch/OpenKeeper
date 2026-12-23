@@ -578,6 +578,10 @@ The map in one call, read only. Use it instead of asking `level_tile` tile by ti
             "D": "room Dungeon Heart (mine)"}}
 ```
 
+With the fog on the overview also has `explored`, about the whole map and not only the asked area:
+`{"tiles": 310, "of": 2304, "area": [5, 5, 22, 21], "darkBeyond": ["east", "south"]}`. `area` is the rectangle around all
+the keeper has seen, `darkBeyond` the sides where the map goes on past it: where to tunnel to find more.
+
 **Filtered hits** (at least one filter, all must hold):
 
 | Argument | Tiles |
@@ -744,6 +748,10 @@ claim on the way; dug tiles are claimed afterwards too.
 Water, lava, rock, gems, another keeper's walls, locked doors and doors that are not ours are in the way. Then the answer is
 `reachable: false` with `reason` and `blocked` `[{why, rect}]` (at most 8), the obstacles of the way that has fewest of them;
 if water or lava alone block it, the reason says so (bridges are not planned).
+
+With the fog on (`fog` and `human` mode) nobody knows what the unexplored tiles are. A way that only they block has
+`reachable: "unknown"`: `path` has a `{"blind": [x1, y1, x2, y2]}` step for each stretch through the dark, and `tag` holds
+those rectangles too. Tagging them is what a player does: the imps dig what can be dug and the keeper sees what they find.
 
 ### level_line_of_sight
 

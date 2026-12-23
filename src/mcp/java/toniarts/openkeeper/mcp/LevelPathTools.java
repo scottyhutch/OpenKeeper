@@ -55,7 +55,8 @@ final class LevelPathTools {
                 + "many tiles to dig), claimTiles (floor to claim on the way; dug tiles get claimed too), path [{dig or claim: "
                 + "[x1, y1, x2, y2]}] in order from the start, and tag [[x1, y1, x2, y2]] (the dig rectangles, each is a "
                 + "level_tag_tiles call as it is). Water, lava, rock, gems, another keeper's walls and doors are in the way: then "
-                + "reachable is false, with reason and blocked [{why, rect}] (no bridges are planned)",
+                + "reachable is false, with reason and blocked [{why, rect}] (no bridges are planned). With the fog on, a way that only "
+                + "the unexplored blocks has reachable \"unknown\": its {blind: rect} steps are in tag too, a tunnel into the dark",
                 Map.of("toX", column, "toY", row,
                         "x", Map.of("type", "integer", "minimum", 0, "description", "Start tile column, with y; default our land"),
                         "y", Map.of("type", "integer", "minimum", 0, "description", "Start tile row, with x; default our land")),
@@ -98,10 +99,16 @@ final class LevelPathTools {
         Map<String, Object> result = new LinkedHashMap<>();
         List<DigPathPlanner.Run> runs = DigPathPlanner.runs(way, ground);
         List<DigPathPlanner.Run> blocked = runs.stream().filter(r -> r.cell().obstacle()).toList();
-        result.put("reachable", blocked.isEmpty());
+        // What is not explored is no wall: a player tags a tunnel into the dark and sees what the imps find
+        boolean dark = !blocked.isEmpty() && blocked.stream().allMatch(r -> r.cell() == DigPathPlanner.Cell.UNSEEN);
+        result.put("reachable", blocked.isEmpty() ? Boolean.TRUE : dark ? "unknown" : Boolean.FALSE);
         result.put("from", List.of(way.get(0).x, way.get(0).y));
         result.put("to", List.of(to.x, to.y));
-        if (!blocked.isEmpty()) {
+        if (dark) {
+            result.put("reason", "unknown: part of the way is not explored. The blind steps are a straight tunnel into the dark: tag them too "
+                    + "(level_tag_tiles takes tiles you do not see), the imps dig what can be dug and you see what they find. "
+                    + "Sight of Evil shows a place before you dig to it");
+        } else if (!blocked.isEmpty()) {
             boolean liquidOnly = blocked.stream().allMatch(r -> r.cell().liquid());
             result.put("reason", liquidOnly
                     ? "water or lava alone blocks the way: it needs a bridge, which is not planned here"
@@ -120,6 +127,9 @@ final class LevelPathTools {
                 tag.add(run.rect());
             } else if (run.cell() == DigPathPlanner.Cell.CLAIM) {
                 steps.add(Map.of("claim", run.rect()));
+            } else if (run.cell() == DigPathPlanner.Cell.UNSEEN) {
+                steps.add(Map.of("blind", run.rect()));
+                tag.add(run.rect());
             }
         }
         result.put("path", steps);

@@ -1,6 +1,8 @@
 package toniarts.openkeeper.mcp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
@@ -118,9 +120,27 @@ class DigPathPlannerTest {
     }
 
     @Test
-    void doorsAndUnexploredGroundAreInTheWay() {
+    void aDoorIsInTheWay() {
         assertEquals("a door that is locked or not ours", why(to(2, 0, "oD.")));
-        assertEquals("not explored", why(to(2, 0, "o?.")));
+    }
+
+    @Test
+    void aWayThroughUnexploredGroundIsUnknownAndItsBlindStepsAreTagged() {
+        Map<String, Object> answer = to(2, 0, "o?.");
+
+        assertEquals("unknown", answer.get("reachable"), answer::toString);
+        assertNull(answer.get("blocked"), answer::toString);
+        assertTrue(String.valueOf(answer.get("reason")).startsWith("unknown: part of the way is not explored"), answer::toString);
+        assertEquals(List.of(Map.of("blind", List.of(1, 0, 1, 0)), Map.of("claim", List.of(2, 0, 2, 0))), answer.get("path"), answer::toString);
+        assertEquals(List.of(List.of(1, 0, 1, 0)), answer.get("tag"), answer::toString);
+    }
+
+    @Test
+    void rockBehindTheDarkStillBlocks() {
+        Map<String, Object> answer = to(3, 0, "o?X.");
+
+        assertEquals(false, answer.get("reachable"), answer::toString);
+        assertNull(answer.get("tag"), answer::toString);
     }
 
     @SuppressWarnings("unchecked")

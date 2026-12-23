@@ -406,6 +406,56 @@ final class LevelMapTools {
             legend.entrySet().stream().sorted(Map.Entry.comparingByValue())
                     .forEach(e -> sorted.put(String.valueOf(e.getKey()), e.getValue()));
             result.put("legend", sorted);
+            if (vigil != null) {
+                result.put("explored", explored());
+            }
+        }
+
+        /**
+         * What the keeper has seen of the whole map: the rectangle around it,
+         * how much that is, and the sides where the map goes on in the dark
+         */
+        private Map<String, Object> explored() {
+            int width = map.getMapData().getWidth();
+            int height = map.getMapData().getHeight();
+            int x1 = width;
+            int y1 = height;
+            int x2 = -1;
+            int y2 = -1;
+            int seen = 0;
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    if (vigil.sees(new Point(x, y))) {
+                        seen++;
+                        x1 = Math.min(x1, x);
+                        y1 = Math.min(y1, y);
+                        x2 = Math.max(x2, x);
+                        y2 = Math.max(y2, y);
+                    }
+                }
+            }
+            Map<String, Object> explored = new LinkedHashMap<>();
+            explored.put("tiles", seen);
+            explored.put("of", width * height);
+            if (seen == 0) {
+                return explored;
+            }
+            explored.put("area", List.of(x1, y1, x2, y2));
+            List<String> dark = new ArrayList<>();
+            if (y1 > 1) {
+                dark.add("north");
+            }
+            if (x2 < width - 2) {
+                dark.add("east");
+            }
+            if (y2 < height - 2) {
+                dark.add("south");
+            }
+            if (x1 > 1) {
+                dark.add("west");
+            }
+            explored.put("darkBeyond", dark);
+            return explored;
         }
 
         private char character(Point p, Map<String, Character> chars, Map<Character, String> legend) {

@@ -1003,7 +1003,8 @@ abstract class AdviceContract {
         Map<String, Object> answer = (Map<String, Object>) new LevelPathTools(this::source, true)
                 .path(new ToolArgs(Map.of("toX", dark.x, "toY", dark.y), Set.of("toX", "toY", "x", "y")));
 
-        assertEquals(false, answer.get("reachable"), answer::toString);
-        assertTrue(String.valueOf(answer.get("blocked")).contains("not explored"), answer::toString);
+        assertEquals("unknown", answer.get("reachable"), answer::toString);
+        assertTrue(String.valueOf(answer.get("reason")).contains("not explored"), answer::toString);
+        assertTrue(String.valueOf(answer.get("path")).contains("blind"), answer::toString);
     }
 }

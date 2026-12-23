@@ -348,6 +348,12 @@ abstract class LevelMapContract {
         assertEquals("on", overview.get("fog"));
         Map<String, String> legend = get(overview, "legend");
         assertEquals("not seen (fog)", legend.get("?"));
+        Map<String, Object> explored = get(overview, "explored");
+        int tiles = ((Number) explored.get("tiles")).intValue();
+        assertTrue(tiles > 0 && tiles < ((Number) explored.get("of")).intValue(), explored::toString);
+        assertNotNull(explored.get("area"), explored::toString);
+        assertNotNull(explored.get("darkBeyond"), explored::toString);
+        assertNull(ok().get("explored"), "without fog there is nothing to say");
 
         Set<Point> diggable = hitTiles("diggable", true);
         Map<String, Object> answer = parse(raw(foggy, "diggable", true, "limit", 100000));
