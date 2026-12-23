@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -89,6 +90,9 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
         }
     }
 
+    /** The levels of the campaign, the other maps are played without what only a campaign level has */
+    private static final Pattern CAMPAIGN_LEVEL = Pattern.compile("(?i)level\\d+[a-z]?");
+
     private final EntityData entityData = new DefaultEntityData();
     private final String name;
     private final IKwdFile level;
@@ -133,7 +137,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
             level = KwdFile.load(base, mapFile);
             events = new EventLog(level, eventTexts, this::time, () -> ticks);
             ticksPerSecond = level.getGameLevel().getTicksPerSec();
-            manager = new GameLoopManager(level, service(), null, false);
+            manager = new GameLoopManager(level, service(), null, isCampaignLevel(name));
             game = (GameController) manager.getGameController();
             // The loops are not started, their logic is run by hand. The manager logs and swallows what its
             // systems throw, this reports it as well
@@ -152,7 +156,15 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
         Arrays.setAll(flags, this::flag);
     }
 
-    /** The game's server side services: what the game tells its client is logged as events */
+    static boolean isCampaignLevel(String name) {
+        return CAMPAIGN_LEVEL.matcher(name).matches();
+    }
+
+    private static boolean isKeeper(Object player) {
+        return Short.valueOf(KEEPER).equals(player);
+    }
+
+    /** The game's server side services: what the game tells the keeper's client is logged as events */
     private GameSessionServerService service() {
         return (GameSessionServerService) Proxy.newProxyInstance(LevelWorld.class.getClassLoader(),
                 new Class<?>[]{GameSessionServerService.class}, (proxy, method, args) -> {
@@ -167,16 +179,23 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
                         case "toString":
                             return "LevelWorld game service";
                         case "showMessage":
-                            events.message((Integer) args[0], args[1]);
+                            if (isKeeper(args[1])) {
+                                events.message((Integer) args[0], args[1]);
+                            }
                             break;
                         case "playSpeech":
-                            events.speech((Integer) args[0], Boolean.TRUE.equals(args[1]));
+                            if (isKeeper(args[4])) {
+                                events.speech((Integer) args[0], Boolean.TRUE.equals(args[1]));
+                            }
                             break;
                         case "sendEvent":
                             soundLog(args);
                             break;
                         case "endGame":
-                            events.end(Boolean.TRUE.equals(args[0]), args[1]);
+                            // Every keeper's game ends on its own, the log is the keeper's
+                            if (isKeeper(args[1])) {
+                                events.end(Boolean.TRUE.equals(args[0]), args[1]);
+                            }
                             break;
                         case "setWidescreen":
                             events.widescreen(Boolean.TRUE.equals(args[0]));
