@@ -136,6 +136,7 @@ import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.PlayerCreature;
 import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.CreatureMoodSystem;
+import toniarts.openkeeper.game.logic.HaulingSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.MovementSystem;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -5546,7 +5547,7 @@ public final class CreatureController extends EntityController implements ICreat
         PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
         if (possessedAbility != null && possessedAbility.entity != null) {
             Position position = entityData.getComponent(entityId, Position.class);
-            if (possessedAbility.releaseVelocity == null && position != null) {
+            if (!possessedAbility.thrown && position != null) {
                 Vector3f velocity = new Vector3f(FastMath.sin(position.rotation) * THROWN_WORKER_SPEED, THROWN_WORKER_LIFT,
                         FastMath.cos(position.rotation) * THROWN_WORKER_SPEED);
                 entityData.setComponent(entityId, new PossessedAbility(possessedAbility.ability, possessedAbility.checkTime,
@@ -6048,12 +6049,17 @@ public final class CreatureController extends EntityController implements ICreat
             entityData.setComponent(entityId, new Mana(manaGeneration));
         }
 
-        // The abilities only last the possession. A carried worker falls down on its own turn once its carrier is
-        // no longer possessed (0x4831D0), here on the HaulingSystem's tick
+        // The abilities only last the possession. A carried worker falls down from where it is held once its carrier is
+        // no longer possessed (0x4831D0). Not left to the HaulingSystem, a carrier that dies frozen is gone by then
         PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
         if (possessedAbility != null && possessedAbility.entity != null) {
-            entityData.setComponent(entityId, new PossessedAbility(possessedAbility.ability, possessedAbility.checkTime,
-                    possessedAbility.entity, new Vector3f()));
+            entityData.removeComponent(entityId, PossessedAbility.class);
+
+            // The keeper's hand may have taken it, or it has died
+            if (entityData.getComponent(possessedAbility.entity, Position.class) != null) {
+                entityData.setComponent(possessedAbility.entity, new CreatureFall(
+                        possessedAbility.thrown ? possessedAbility.releaseVelocity : new Vector3f(), HaulingSystem.THROWN_WORKER_DAMAGE));
+            }
         } else if (possessedAbility != null) {
             togglePossessedAbility(possessedAbility.ability);
         }

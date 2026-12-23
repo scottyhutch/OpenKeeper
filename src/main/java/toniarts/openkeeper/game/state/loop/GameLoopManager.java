@@ -304,7 +304,7 @@ public final class GameLoopManager implements IGameLoopManager {
                 new BattleSystem(entityData, gameController.getGameTimer()),
                 new SpinSystem(entityData, gameController.getGameTimer()),
                 new LooseObjectSystem(entityData, gameWorldController.getMapController(), playerControllers, positionSystem),
-                new HaulingSystem(entityData, gameWorldController.getCreaturesController()),
+                new HaulingSystem(entityData, gameWorldController.getMapController(), gameWorldController.getCreaturesController()),
                 creatureViewSystem.getMotionPublication(),
                 new SpecialIdleEffectSystem(entityData, gameController.getGameTimer(),
                         level.getGameLevel().getTicksPerSec(), gameWorldController.getMapController(), gameEventService),
