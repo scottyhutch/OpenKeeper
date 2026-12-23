@@ -342,16 +342,16 @@ entity id, as in the synthetic world.
 Loads a level and makes it the current one (a level that was loaded before is stopped). `level` is a number such as
 `1` or `6a`, or the name of a map file such as `level1` (any case; `Level 1` works too). Optional: `seed` (the shared
 random of the game, default 1; a run is **not deterministic** with it, see Limits) and `substeps` (1 to 8, default 1,
-**experimental**): the whole logic manager runs this many times per logic tick, each with a smaller time step. The real
-game steps movement finer than the logic ticks. Use 4 to play close to the game. Systems that count their calls rather than time (triggers, the keeper
-AI) also run `substeps` times as often per game second, so a bug seen with more than 1 substep may be an artifact of
-this harness.
+**experimental**): the whole logic manager runs this many times per logic tick, each with a smaller time step. Leave it
+at 1: the game moves the creatures in its logic tick, once a tick. Systems that count their calls rather than time
+(movement, triggers, the keeper AI) run `substeps` times as often per game second with more, so what you see then is an
+artifact of this harness.
 
 ```json
-{"name": "load_level", "arguments": {"level": "1", "substeps": 4}}
+{"name": "load_level", "arguments": {"level": "1"}}
 ```
 ```json
-{"level":"level1","seed":1,"substeps":4,"map":{"width":...,"height":...},"ticksPerSecond":...,"keeper":3,
+{"level":"level1","seed":1,"substeps":1,"map":{"width":...,"height":...},"ticksPerSecond":...,"keeper":3,
  "players":[{"id":3,"gold":0,"mana":...,"creatures":4}, ...],
  "roomTypes":["Treasury","Lair","Hatchery", ...]}
 ```
@@ -1024,7 +1024,8 @@ does not count. It is a tool error without a Heart.
 ### level_events
 
 What the level told the player, and what its scripts did, with the game time: `speech` and `message` (with their
-text from the converted assets), `flag` changes (`flag 21 = 1 (was 0)`), `end` of the game and
+text from the converted assets), `mentor` (the mentor's own warnings and advice, such as a room under attack, with
+the tile it is about), `flag` changes (`flag 21 = 1 (was 0)`), `end` of the game and
 `widescreen`, `flash` (tiles start or stop flashing for the keeper: `on for player 3: 15 tiles [(8,26)-(10,30)]`,
 the tiles as rectangles) and, in a running game only, `flash_button` (a button of the interface starts or stops
 flashing: `on ROOM 5, time 0`; there is no state to read, the button is flashed by the client). `kind=flash` filters
@@ -1221,7 +1222,6 @@ The tools are the same read tools and actions as for a headless level, with the 
   game's keeper AI (`KeeperAiSystem`) when the game setting `COMPUTER_PLAYER` is on (the default), as well as by the
   level's scripts. That setting comes from the user's `openkeeper.properties` in the working directory, and the server
   does not force it, so a run can differ between machines. Hand only picks up creatures.
-- On level 1 the imps need `substeps` of 4 to start digging, see `load_level`. `substeps` is experimental.
 - Loading takes a few seconds, and a real level holds a lot of memory. A level that was loaded before is stopped by
   the next `load_level`.
 - A `tools/call` that comes before the client's `notifications/initialized` is not answered by the SDK.
