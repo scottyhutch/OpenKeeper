@@ -117,7 +117,7 @@ class CreatureFallSystemTest {
 
         landingSystem.processTick(TURN);
 
-        assertEquals(new Vector3f(2, WorldUtils.FLOOR_HEIGHT + 1, 3), entityData.getComponent(creature, Position.class).position);
+        assertPosition(new Vector3f(2, WorldUtils.FLOOR_HEIGHT + 1, 3), creature);
         assertEquals(new Vector3f(0, 0, 1), entityData.getComponent(creature, CreatureFall.class).velocity);
         assertNull(entityData.getComponent(creature, CreatureAi.class));
         assertNull(entityData.getComponent(creature, Damage.class));
@@ -125,9 +125,14 @@ class CreatureFallSystemTest {
         // It lands on the tick it comes down
         landingSystem.processTick(TURN);
 
-        assertEquals(new Vector3f(2, WorldUtils.FLOOR_HEIGHT, 4), entityData.getComponent(creature, Position.class).position);
+        assertPosition(new Vector3f(2, WorldUtils.FLOOR_HEIGHT, 4), creature);
         assertNull(entityData.getComponent(creature, CreatureFall.class));
         assertNotNull(entityData.getComponent(creature, CreatureAi.class));
+    }
+
+    private void assertPosition(Vector3f expected, EntityId creature) {
+        Vector3f position = entityData.getComponent(creature, Position.class).position;
+        assertTrue(expected.isSimilar(position, 0.001f), "it's at " + position);
     }
 
     @Test
@@ -135,10 +140,23 @@ class CreatureFallSystemTest {
         solidTiles.add(new Point(2, 4));
         EntityId creature = createThrownCreature(new Vector3f(0, 1, 2));
 
+        // It gets to 3.33 and goes back with half its speed for the rest of the turn
         landingSystem.processTick(TURN);
+        assertEquals(2.33f, entityData.getComponent(creature, Position.class).position.z, 0.01f);
+
+        landingSystem.processTick(TURN);
+        assertEquals(1.33f, entityData.getComponent(creature, Position.class).position.z, 0.01f);
+        assertEquals(WorldUtils.FLOOR_HEIGHT, entityData.getComponent(creature, Position.class).position.y);
+    }
+
+    @Test
+    void thrownCreatureDoesNotPassThroughAWallOneTileThick() {
+        solidTiles.add(new Point(2, 3));
+        EntityId creature = createThrownCreature(new Vector3f(0, 1, 2));
+
         landingSystem.processTick(TURN);
 
-        assertEquals(new Vector3f(2, WorldUtils.FLOOR_HEIGHT, 1), entityData.getComponent(creature, Position.class).position);
+        assertTrue(entityData.getComponent(creature, Position.class).position.z < 2.5f);
     }
 
     @Test
