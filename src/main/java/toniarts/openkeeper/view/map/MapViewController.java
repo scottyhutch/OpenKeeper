@@ -621,6 +621,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     public void updateTiles(Point... points) {
         tagPreview.acknowledge(Arrays.asList(points), this::isServerTagged, fogOfWarInformation::isHighlightable);
         Set<RoomInstance> oldRooms = new HashSet<>(roomNodes.keySet());
+        Set<WallSection> oldWalls = getRoomWalls();
         Set<Point> pointsToUpdate = new HashSet<>();
         Set<RoomInstance> roomsNextTo = new HashSet<>();
 
@@ -718,6 +719,27 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
                 Terrain terrain = getTerrain(getMapData().getTile(point));
                 if (terrain.getFlags().contains(Terrain.TerrainFlag.ROOM)) {
                     handleRoom(point, kwdFile.getRoomByTerrain(terrain.getTerrainId()), null);
+                }
+            }
+        }
+
+        // Which piece a room has on a wall tile depends on the place of the tile in the whole
+        // wall, so a wall that changed gets new pieces further away too. The torches between
+        // the wall furniture may move anywhere in the room
+        for (RoomInstance roomInstance : List.copyOf(roomNodes.keySet())) {
+            List<WallSection> walls = roomInstance.getWallSections();
+            if (walls == null || oldWalls.containsAll(walls)) {
+                continue;
+            }
+            Set<Point> tiles = new HashSet<>(roomInstance.getCoordinates());
+            for (WallSection wall : walls) {
+                if (!oldWalls.contains(wall)) {
+                    wall.coordinates().forEach(p -> tiles.add(WallSection.getWallNeighbour(p, wall.direction())));
+                }
+            }
+            for (Point point : tiles) {
+                if (pointsToUpdate.add(point)) {
+                    rebuildTile(point, terrainNode, nodesNeedBatching);
                 }
             }
         }
@@ -2218,6 +2240,19 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         if (hasRoomWalls(roomInstance.getRoom())) {
             roomInstance.setWallSections(WallSection.findWallSections(roomInstance, getMapData(), kwdFile));
         }
+    }
+
+    /**
+     * The walls of all the rooms, as they were when the rooms were built
+     */
+    private Set<WallSection> getRoomWalls() {
+        Set<WallSection> walls = new HashSet<>();
+        for (RoomInstance roomInstance : roomNodes.keySet()) {
+            if (roomInstance.getWallSections() != null) {
+                walls.addAll(roomInstance.getWallSections());
+            }
+        }
+        return walls;
     }
 
     /**

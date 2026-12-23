@@ -367,6 +367,25 @@ class MapTileUpdateTest {
     }
 
     @Test
+    void aGrowingWallGetsTheRightPiecesAllAlong() {
+        Set<Point> tiles = square(TILE.x, TILE.y, TILE.x + 6, TILE.y + 2);
+        tiles.forEach(p -> terrainIds[p.x][p.y] = ROOM_ID);
+        view.updateTiles(tiles.toArray(Point[]::new));
+
+        // Reinforced tile by tile from the right, the pieces are counted from the left
+        for (int x = TILE.x + 6; x >= TILE.x; x--) {
+            terrainIds[x][TILE.y - 1] = WALL_ID;
+            view.updateTiles(new Point(x, TILE.y - 1));
+        }
+
+        List<String> pieces = new ArrayList<>();
+        for (int x = TILE.x + 1; x < TILE.x + 6; x++) {
+            pieces.addAll(wallPieces(new Point(x, TILE.y - 1)));
+        }
+        assertEquals(List.of("Room8", "Room7", "Room8", "Room7", "Room8"), pieces);
+    }
+
+    @Test
     void aRoomIsBuiltAgainWhenATileJoinsIt() {
         List<Spatial> rooms = buildRoom();
 
