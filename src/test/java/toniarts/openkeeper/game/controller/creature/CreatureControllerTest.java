@@ -45,6 +45,7 @@ import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
@@ -538,6 +539,19 @@ class CreatureControllerTest {
                 f.tick();
             }
             assertEquals(CreatureState.STUNNED, f.state());
+        }
+    }
+
+    @Test
+    void aCreatureThatChangesKeeperLeavesTheGroupItFollowed() {
+        try (Fixture f = new Fixture(9)) {
+            EntityId neutral = f.neutral(5);
+            f.data.setComponent(neutral, new FollowTarget(f.data.createEntity()));
+
+            f.creatures.createController(neutral).checkSurroundings();
+
+            assertEquals(3, f.data.getComponent(neutral, Owner.class).ownerId);
+            assertNull(f.data.getComponent(neutral, FollowTarget.class));
         }
     }
 
