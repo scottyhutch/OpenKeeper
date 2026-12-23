@@ -337,8 +337,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
         var hauled = entityData.getComponent(entityId, toniarts.openkeeper.game.component.HauledBy.class);
         var snapshot = new toniarts.openkeeper.game.component.CreatureMotion(
                 timeElapsed, tpf, motionSequence, position, state,
-                entityData.getComponent(entityId, Possessed.class) != null
-                || hauled != null || state.state == Creature.AnimationType.TORTURED_WHEEL);
+                hauled != null || state.state == Creature.AnimationType.TORTURED_WHEEL);
         snapshot.hauler = hauled == null ? null : hauled.entityId;
         entityData.setComponent(entityId, snapshot);
     }

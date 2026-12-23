@@ -37,6 +37,27 @@ class CreatureMotionPublicationTest {
         } finally { data.close(); }
     }
 
+    /** The possession camera follows the model, so it is drawn between the ticks as well */
+    @Test void aPossessedCreatureIsDrawnBetweenTheTicks() {
+        var data = new DefaultEntityData();
+        try {
+            var id = data.createEntity(); var position = new Position(0, 1, 0, 3);
+            data.setComponents(id, position, new Possessed(), new CreatureViewState((short) 1, 0, AnimationType.WALK));
+            var system = new CreatureViewSystem(data, null, null, true);
+            var history = new toniarts.openkeeper.view.animation.MotionHistory(8);
+            system.processTick(.25f);
+            history.add(data.getComponent(id, CreatureMotion.class), position.motionEpoch);
+            data.setComponent(id, Position.integrated(position, 0, 2, 0, 3));
+            system.processTick(.25f);
+            history.add(data.getComponent(id, CreatureMotion.class), position.motionEpoch);
+            var pose = new com.jme3.math.Transform();
+            assertFalse(history.isImmediate());
+            assertTrue(history.sample(.375, pose));
+            assertEquals(1.5f, pose.getTranslation().x, 1e-5f);
+            system.stop();
+        } finally { data.close(); }
+    }
+
     @Test void publicationIsOptInAndBindsObservedRootAndRequestToAuthoritativeTime() {
         var data = new DefaultEntityData();
         try {
