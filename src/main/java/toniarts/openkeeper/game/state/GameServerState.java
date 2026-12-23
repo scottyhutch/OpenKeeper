@@ -442,10 +442,7 @@ public final class GameServerState extends AbstractAppState {
 
         @Override
         public void onExitGame(short playerId) {
-            // TODO: Close the server and game only when everybody has left
-            if (closing.get()) return;
-            if (stateManager == null) closeServer();
-            else stateManager.getApplication().enqueue(GameServerState.this::detach);
+            // The others play on, the game ends when the host's own client leaves it
         }
 
         @Override
