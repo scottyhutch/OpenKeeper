@@ -954,6 +954,13 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         private void setResearchableEntity(short keeperId, ResearchableEntity researchableEntity, Runnable notifier) {
+            Keeper keeper = getPlayer(keeperId);
+            if (keeper == null) {
+
+                // Not loaded yet, the keepers come with what they have by then
+                return;
+            }
+            setResearchableEntity(researchableEntity, getResearchableEntitiesList(keeper, researchableEntity));
 
             if (notifier != null && playerState != null && playerState.getPlayerId() == keeperId) {
                 notifier.run();

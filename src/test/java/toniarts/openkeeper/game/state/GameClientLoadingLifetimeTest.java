@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.PlayerSpell;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionListener;
@@ -78,6 +79,31 @@ class GameClientLoadingLifetimeTest {
             drain(app);
             client.cleanup();
             assertEquals(1, removed.get()); assertEquals(1, exited.get());
+        } finally { client.detach(); client.cleanup(); }
+    }
+
+    /** The HUD draws its tabs from the client's keeper, so what is researched has to get there */
+    @SuppressWarnings("unchecked")
+    @Test void whatTheServerMakesAvailableGetsToTheClientsKeeper() throws Exception {
+        var app = app();
+        var listener = new AtomicReference<GameSessionListener>();
+        var service = (GameSessionClientService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{GameSessionClientService.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("addGameSessionListener")) listener.set((GameSessionListener) args[0]);
+                    return null;
+                });
+        var level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> null);
+        var info = new ClientInfo(0, null, 0); info.setKeeper(new Keeper(false, (short) 3));
+        var client = new GameClientState(level, (short) 3, List.of(info), service, app, null, null);
+        try {
+            var players = GameClientState.class.getDeclaredField("players"); players.setAccessible(true);
+            ((java.util.Map<Short, Keeper>) players.get(client)).put((short) 3, info.getKeeper());
+            var spell = new PlayerSpell((short) 2);
+            listener.get().onEntityAdded((short) 3, spell);
+            // Not drain(), the loading of the level may be in the queue too and fails without a window
+            for (var task = queue(app).poll(); task != null; task = queue(app).poll()) task.invoke();
+            assertEquals(List.of(spell), info.getKeeper().getAvailableSpells());
         } finally { client.detach(); client.cleanup(); }
     }
 
