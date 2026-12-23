@@ -292,6 +292,13 @@ public final class GameClientState extends AbstractPauseAwareState {
                 ? CompletableFuture.completedFuture(null) : playerMapViewState.whenLoadingStopped();
         detachOwned(loadingState);
         loadingState = null;
+
+        // The lines still waiting belong to this level
+        SoundState soundState = stateManager.getState(SoundState.class);
+        if (soundState != null) {
+            soundState.clearSpeechQueue();
+        }
+
         detachRelatedAppStates();
 
         if (portalLimits != null) { portalLimits.release(); portalLimits = null; }
