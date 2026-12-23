@@ -93,7 +93,8 @@ final class StateHash {
     static Map<String, List<String>> state(WorldSource w) {
         Map<String, List<String>> parts = new LinkedHashMap<>();
         parts.put("time", List.of(String.valueOf(w.ticks())));
-        parts.put("players", LevelReadTools.players(w).stream().map(StateHash::text).toList());
+        // The whole game in every mode: the hash is the referee's
+        parts.put("players", LevelReadTools.players(w, Sight.all(w)).stream().map(StateHash::text).toList());
         parts.put("flags", List.of(text(new TreeMap<>(w.flags()))));
         EntityData entityData = w.entityData();
         for (Class<? extends EntityComponent> type : COMPONENT_TYPES) {

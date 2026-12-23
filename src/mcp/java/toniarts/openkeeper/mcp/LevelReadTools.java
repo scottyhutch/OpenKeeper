@@ -307,7 +307,15 @@ final class LevelReadTools {
      * creatures the keeper sees ({@code creaturesSeen}): its gold and mana are not on the keeper's screen
      */
     static List<Object> players(WorldSource w) {
-        Sight sight = Sight.of(w);
+        return players(w, Sight.of(w));
+    }
+
+    /**
+     * The players as {@link #players(WorldSource)} tells them
+     *
+     * @param sight what may be told: the keeper's sight, or all for a referee
+     */
+    static List<Object> players(WorldSource w, Sight sight) {
         List<Object> result = new ArrayList<>();
         for (Map.Entry<Short, Keeper> entry : new java.util.TreeMap<>(w.game().getLevelInfo().getPlayers()).entrySet()) {
             Keeper keeper = entry.getValue();

@@ -115,6 +115,11 @@ final class Sight {
         return new Sight(w, vigil(w), human());
     }
 
+    /** The sight of a referee, who is told everything in every mode: for level_hash and the other tools behind the game */
+    static Sight all(WorldSource w) {
+        return new Sight(w, null, false);
+    }
+
     /** The eyes of the keeper in a game */
     static Vigil vigil(WorldSource w) {
         return w instanceof Vigil.Watched watched ? watched.vigil() : new Vigil(w);
