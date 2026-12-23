@@ -12,9 +12,14 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureMeleeAttack;
+import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -23,6 +28,7 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.sound.GameEventSounds;
 import toniarts.openkeeper.game.state.session.PlayerService;
+import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 import toniarts.openkeeper.utils.Point;
@@ -37,6 +43,7 @@ class CreaturePursuitTest {
     private final ServerGameEventService eventService;
     private final INavigationService navigation;
     private boolean pathAvailable = true;
+    private EntityId door;
     private int pathRequests;
 
     CreaturePursuitTest() {
@@ -164,6 +171,34 @@ class CreaturePursuitTest {
     }
 
     @Test
+    void standingAtADoorToBreakIsSilent() {
+        door = data.createEntity();
+        data.setComponents(door, new DoorComponent((short) 1, false, false), new Health(100, 100),
+                new Owner((short) 4, (short) 4), new Position(0, new Vector3f(2, 0, 1)));
+        data.setComponent(attacker, new CreatureMeleeAttack(0, 1, 1, 0.1f));
+        CreatureController controller = controller();
+
+        // The fight asks for the walk on every tick, but the door next to the creature has to go first
+        for (int i = 0; i < 10; i++) {
+            controller.navigateToAttackTarget(target);
+        }
+
+        // It only steps up to the door
+        assertFalse(data.getComponent(attacker, Navigation.class).pursuingAttackTarget);
+        assertTrue(events.isEmpty());
+
+        // A walk it was on before the fight doesn't count as setting off either
+        data.setComponent(attacker, new Navigation(new Point(1, 2), null, List.of()));
+        controller.navigateToAttackTarget(target);
+        assertTrue(events.isEmpty());
+
+        // With the door gone it sets off
+        door = null;
+        controller.navigateToAttackTarget(target);
+        assertEquals(1, events.size());
+    }
+
+    @Test
     void missingTargetOrTargetOnSameTileDoesNotCall() {
         CreatureController controller = controller();
         controller.navigateToAttackTarget(data.createEntity());
@@ -176,12 +211,27 @@ class CreaturePursuitTest {
         IEntityPositionLookup positions = (IEntityPositionLookup) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IEntityPositionLookup.class}, (proxy, method, args) -> {
                     if (method.getName().equals("getBlockingDoor")) {
-                        return null; // These synthetic routes have no doors.
+                        return door;
+                    }
+                    if (method.getName().equals("hasLineOfSight")) {
+                        return false;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        IKwdFile kwd = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getDoorById") ? DoorFixtures.door((short) 1, 0) : null);
+        ILevelInfo level = (ILevelInfo) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("getPlayer")) {
+                        return new Keeper(false, (short) args[0]);
+                    }
+                    if (method.getName().equals("getLevelData")) {
+                        return kwd;
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
         return new CreatureController(attacker, data, SoundFixtures.creature((short) 5, "CREATURE_GOBLIN"),
-                navigation, null, () -> 0.0, Map.of(), null, positions, null, null, null, null, eventService);
+                navigation, null, () -> 0.0, Map.of(), null, positions, null, level, null, null, eventService);
     }
 
     private EntityId entity(float x, float z) {

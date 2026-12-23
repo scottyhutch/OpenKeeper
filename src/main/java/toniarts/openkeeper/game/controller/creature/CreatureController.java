@@ -3205,8 +3205,12 @@ public final class CreatureController extends EntityController implements ICreat
             // Just now simply go where the target currently is
             Point ourPosition = getCreatureCoordinates();
             if (destination != null && !destination.equals(ourPosition)) {
-                boolean failed = createNavigation(ourPosition, destination, null, null, false, true);
-                if (!failed && !continuingPursuit) {
+                createNavigation(ourPosition, destination, null, null, false, true);
+
+                // The call is made when the creature sets off (0x45F030). Without a path, or next to a door it has to
+                // break first, there is no walk
+                Navigation navigation = entityData.getComponent(entityId, Navigation.class);
+                if (!continuingPursuit && navigation != null && navigation.pursuingAttackTarget) {
                     gameEventService.emit(GameEventType.CREATURE_CHARGE, entityId, getPosition());
                 }
             }
