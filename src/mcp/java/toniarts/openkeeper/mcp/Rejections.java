@@ -16,6 +16,8 @@
  */
 package toniarts.openkeeper.mcp;
 
+import java.util.List;
+import java.util.Map;
 import toniarts.openkeeper.game.controller.DoorPlacementValidator;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.RoomPlacementValidator;
@@ -57,6 +59,28 @@ public final class Rejections {
             default ->
                 "can't build there: " + failure;
         };
+    }
+
+    /**
+     * The message for a rectangle of which no tile takes the room
+     *
+     * @param room the room that was asked for
+     * @param leftOut the tiles by reason, see level_build_room
+     * @return the message
+     */
+    public static String noRoomTile(Room room, Map<String, List<Object>> leftOut) {
+        if (leftOut.size() == 1 && leftOut.containsKey("alreadyThisRoom")) {
+            return "nothing to build: the whole rectangle is " + room.getName() + " of yours already";
+        }
+        Map<String, String> meaning = Map.of("notExplored", "not explored", "notDug", "not dug out", "alreadyThisRoom", "this room already",
+                "otherRoom", "another room", "notClaimed", "not your claimed floor", "blocked", "blocked (a door, trap or thing stands there, or the room does not go on this ground)");
+        StringBuilder text = new StringBuilder("can't build there, no tile of the rectangle takes the room: ");
+        boolean first = true;
+        for (Map.Entry<String, List<Object>> entry : leftOut.entrySet()) {
+            text.append(first ? "" : ", ").append(entry.getValue().size()).append(" ").append(meaning.getOrDefault(entry.getKey(), entry.getKey()));
+            first = false;
+        }
+        return text.append(". A room goes on the keeper's own claimed floor without a room; level_map buildable: true lists it").toString();
     }
 
     /**

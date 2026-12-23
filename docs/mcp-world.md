@@ -123,7 +123,7 @@ the three servers, their order, the tests that go through every tool and this ta
 | `level_hash` | headless | `detail`, `limit`, `part` |
 | `level_status` | headless, game, read only | none |
 | `level_summary` | headless, game, read only | none |
-| `level_creatures` | headless, game, read only | `idle`, `owner`, `short`, `state`, `type`, `x1`, `x2`, `y1`, `y2` |
+| `level_creatures` | headless, game, read only | `dead`, `idle`, `owner`, `short`, `state`, `type`, `x1`, `x2`, `y1`, `y2` |
 | `level_map` | headless, game, read only | `buildable`, `claimable`, `countOnly`, `damaged`, `details`, `diggable`, `flashed`, `has`, `limit`, `near`, `owner`, `radius`, `room`, `tagged`, `terrain`, `x1`, `x2`, `y1`, `y2` |
 | `level_tile` | headless, game, read only | `x`, `y` |
 | `level_attacks` | headless, game, read only | `targetOwner` |
@@ -496,7 +496,8 @@ Call to Arms banner, `{tile: [x, y], calls}` while one is up (`calls`: how often
 when there is none (see `level_call_to_arms`).
 
 Each player also has `manaIncome` and `manaExpense`, what the game adds to and takes from the mana each game second
-(see `manaPerSecond` of `level_summary`).
+(see `manaPerSecond` of `level_summary`). A keeper whose game has ended has `defeated` (`true`: its Dungeon Heart is gone;
+`false`: it has won), and a keeper that is out is also logged as a `defeated` event, see `level_events`.
 
 `portal` is the creature limit of the keeper's portals, from the game's own `PortalCreatureLimit`: `attracted` (living
 creatures that came through a portal; imps and creatures present from the level start do not count), `capacity` (what
@@ -545,7 +546,7 @@ with its fog, so it can show what this summary does not count.
 
 ### level_creatures
 
-All creatures. Filters, all optional, they combine: `owner`, `type` (`Imp`, `Goblin`), `state` (`idle`, `working`,
+All living creatures. Filters, all optional, they combine: `owner` (a player id, or `me`, `enemy`, `neutral` as in `level_map`), `type` (`Imp`, `Goblin`), `state` (`idle`, `working`,
 `fighting`, `fleeing`, `unconscious`, `captive`, `hand`, `unhappy` (angry ones too), `angry`, `close` (content, but a
 reason is at 50 % or over) or a state name as listed), `idle: true`, the area
 `x1`, `y1`, `x2`, `y2` (all four). `short: true` lists only id, type, owner, tile, level, state and `health` as
@@ -553,7 +554,7 @@ reason is at 50 % or over) or a state name as listed), `idle: true`, the area
 `satisfaction` (`normal`, `unhappy`, `angry`: the game's own mood state) and `anger`, only if a reason is at 50 % of the
 unhappy threshold or over: `{hunger, lair, work, pay, other, general}` in percent of that threshold, the biggest first
 (100 is unhappy, 200 angry; `other` is slaps, the hand and torture, `general` Casino losses). Each creature has: id, type, owner, tile, whether it is in the hand, worker, level, state, health,
-maximum health, gold and task. A creature that has died (it stays in the list as a corpse) has `health: 0`; its
+maximum health, gold and task. The dead are left out unless `dead: true` asks for them. A creature that has died (it stays in the game as a corpse for a while) has `health: 0`; its
 `maxHealth` and `state` are `null`, because the game removes those components when a creature dies. `health` is a number
 for every creature in a level; only `maxHealth`, `state`, `level`, `gold` and `task` can be `null`.
 
@@ -873,9 +874,10 @@ Builds a room of the keeper on a rectangle of its own claimed floor. `type` is a
 and with or without spaces (`training room`). The room is checked through the game's own `RoomPlacementValidator` and
 sent to the game's own `build`. Tiles that can't take the room are left out. The order is queued: the game builds it
 tile by tile while time runs, takes the gold as it does, and skips a tile that is blocked at its turn. The answer is
-`room`, `tilesOrdered` (queued, not yet built), `tilesLeftOut` (only if not 0), `cost` (of the ordered tiles), `gold`
-and a `note`. Gold the keeper does not have, wrong terrain or a blocked tile for all of the rectangle are tool errors
-with the reason. To know when a whole rectangle can be built use `level_wait` with `untilBuildable`.
+`room`, `tilesOrdered` (queued, not yet built), `tilesLeftOut` with `leftOut` (only if not 0: the tiles by reason, `{notClaimed: [[x, y]]}`;
+the reasons are `notDug`, `notClaimed`, `alreadyThisRoom`, `otherRoom`, `blocked`, and `notExplored` in human mode), `cost` (of the ordered tiles), `gold`
+and a `note`. Gold the keeper does not have is a tool error. So is a rectangle of which no tile takes the room: the error counts the
+tiles by reason, and says `nothing to build: the whole rectangle is Lair of yours already` when that is the case. To know when a whole rectangle can be built use `level_wait` with `untilBuildable`.
 
 A room type that `level_available` does not list is a tool error that names the rooms there are now
 (`the Lair is not available to the keeper yet, available rooms now: Hatchery, Treasury (more can come during the level,

@@ -28,14 +28,18 @@ import java.util.function.Supplier;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.RoomPlacementValidator;
+import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.utils.Point;
 
@@ -407,16 +411,22 @@ final class LevelActionTools {
             throw new ToolException(Rejections.roomNotAvailable(room, available));
         }
         int goldBefore = gold(w);
+        // Why a tile takes no room is asked before the order changes the tiles
+        Map<Point, String> why = w.read(() -> whyNoRoom(w, room, a, b));
         RoomPlacementValidator.Result placement = act(() -> w.buildRoom(room.getRoomId(), a.x, a.y, b.x, b.y));
+        if (placement.failure() == RoomPlacementValidator.Failure.INVALID_TERRAIN) {
+            throw new ToolException(Rejections.noRoomTile(room, leftOut(why, Set.of())));
+        }
         Rejections.requireRoomPlacement(placement.failure(), room, goldBefore);
         lookAtRectangle(w, a, b);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("room", room.getName());
         int ordered = placement.plots().size();
-        int leftOut = (Math.abs(b.x - a.x) + 1) * (Math.abs(b.y - a.y) + 1) - ordered;
+        Map<String, List<Object>> leftOut = leftOut(why, new java.util.HashSet<>(placement.plots()));
         result.put("tilesOrdered", ordered);
-        if (leftOut > 0) {
-            result.put("tilesLeftOut", leftOut);
+        if (!leftOut.isEmpty()) {
+            result.put("tilesLeftOut", leftOut.values().stream().mapToInt(List::size).sum());
+            result.put("leftOut", leftOut);
         }
         result.put("cost", room.getCost() * ordered);
         result.put("gold", gold(w));
@@ -426,6 +436,52 @@ final class LevelActionTools {
     }
 
     /** The room type of a name, spaces and case don't matter */
+    /**
+     * Why each tile of a rectangle takes no room of the keeper, for the tiles that take none: notExplored (human mode),
+     * notDug, alreadyThisRoom, otherRoom, notClaimed, or blocked (a thing stands there, or the room does not go on
+     * this ground)
+     */
+    private static Map<Point, String> whyNoRoom(WorldSource w, Room room, Point a, Point b) {
+        Sight sight = Sight.of(w);
+        IMapController map = w.map();
+        Map<Point, String> result = new LinkedHashMap<>();
+        for (int y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++) {
+            for (int x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) {
+                Point p = new Point(x, y);
+                IMapTileInformation tile = map.getMapData().getTile(p);
+                Terrain terrain = map.getTerrain(tile);
+                IRoomController there = map.getRoomControllerByCoordinates(p);
+                String why;
+                if (!sight.tile(p)) {
+                    why = "notExplored";
+                } else if (terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+                    why = "notDug";
+                } else if (there != null && tile.getOwnerId() == LevelWorld.KEEPER && there.getRoom().getRoomId() == room.getRoomId()) {
+                    why = "alreadyThisRoom";
+                } else if (there != null) {
+                    why = "otherRoom";
+                } else if (tile.getOwnerId() != LevelWorld.KEEPER) {
+                    why = "notClaimed";
+                } else {
+                    why = "blocked";
+                }
+                result.put(p, why);
+            }
+        }
+        return result;
+    }
+
+    /** The tiles that were not ordered, by reason: {@code {notClaimed: [[x, y]]}} */
+    private static Map<String, List<Object>> leftOut(Map<Point, String> why, Set<Point> ordered) {
+        Map<String, List<Object>> result = new LinkedHashMap<>();
+        why.forEach((p, reason) -> {
+            if (!ordered.contains(p)) {
+                result.computeIfAbsent(reason, k -> new ArrayList<>()).add(List.of(p.x, p.y));
+            }
+        });
+        return result;
+    }
+
     private static Room room(WorldSource w, String wanted) {
         String name = wanted.replace(" ", "");
         return w.buildableRooms().stream().filter(r -> r.getName().replace(" ", "").equalsIgnoreCase(name)).findFirst()

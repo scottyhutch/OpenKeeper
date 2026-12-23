@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.KeeperResult;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.TrapComponent;
@@ -49,6 +50,7 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Trap;
@@ -111,7 +113,8 @@ final class LevelReadTools {
                 + "but getting unhappy), or a state name as listed), 'idle': true, "
                 + "the area 'x1', 'y1', 'x2', 'y2' (corners, all four). 'short': true lists only id, type, owner, tile, level, state and "
                 + "health ('current/max'), with satisfaction and anger only for those not content. Returns count and creatures",
-                Map.of("owner", Map.of("type", "integer", "description", "Only the creatures of this player id"),
+                Map.of("owner", Map.of("type", List.of("integer", "string"), "description", "Only the creatures of this player id, or me, enemy (every other keeper and the heroes) or neutral"),
+                        "dead", Map.of("type", "boolean", "description", "true: the dead too, default false"),
                         "type", Map.of("type", "string", "description", "Only creatures of this type, case and spaces do not matter"),
                         "state", Map.of("type", "string", "description", "Only creatures that do this: idle, working, fighting, fleeing, unconscious, captive, hand, unhappy, angry, close, or a state name"),
                         "idle", Map.of("type", "boolean", "description", "true: only the idle ones"),
@@ -311,6 +314,10 @@ final class LevelReadTools {
             long creatures = w.creatures().stream().filter(c -> w.ownerOf(c) == id && sight.entity(c)).count();
             Map<String, Object> player = new LinkedHashMap<>();
             player.put("id", id);
+            Boolean won = won(w, id);
+            if (won != null) {
+                player.put("defeated", !won);
+            }
             if (!sight.player(id)) {
                 player.put("creaturesSeen", creatures);
                 result.add(player);
@@ -324,6 +331,17 @@ final class LevelReadTools {
             result.add(player);
         }
         return result;
+    }
+
+    /** Whether the game of a keeper has ended, and how: {@code null} while it plays */
+    private static Boolean won(WorldSource w, short player) {
+        for (EntityId id : w.entityData().findEntities(null, KeeperResult.class)) {
+            KeeperResult result = w.entityData().getComponent(id, KeeperResult.class);
+            if (result.playerId == player) {
+                return result.result.isLevelWon();
+            }
+        }
+        return null;
     }
 
     private static List<Object> rooms(WorldSource w, Sight sight) {
@@ -341,7 +359,8 @@ final class LevelReadTools {
 
     private Object creatures(ToolArgs args) {
         WorldSource w = source.get();
-        Short owner = args.has("owner") ? (short) args.integer("owner", Short.MIN_VALUE, Short.MAX_VALUE) : null;
+        java.util.function.Predicate<Short> owner = owner(args);
+        boolean dead = args.has("dead") && args.bool("dead");
         String type = args.has("type") ? plain(args.string("type")) : null;
         String state = args.has("state") ? plain(args.string("state")) : null;
         boolean idle = args.has("idle") && args.bool("idle");
@@ -353,7 +372,11 @@ final class LevelReadTools {
             Sight sight = Sight.of(w);
             List<Object> result = new ArrayList<>();
             for (EntityId creature : w.creatures()) {
-                if (owner != null && w.ownerOf(creature) != owner || !sight.entity(creature)) {
+                if (owner != null && !owner.test(w.ownerOf(creature)) || !sight.entity(creature)) {
+                    continue;
+                }
+                // The dead lie about for a while, they are no creatures to count or to command
+                if (!dead && w.entityData().getComponent(creature, Death.class) != null) {
                     continue;
                 }
                 Point at = w.tileOf(creature);
@@ -379,6 +402,29 @@ final class LevelReadTools {
             }
             return Map.of("count", result.size(), "creatures", result);
         });
+    }
+
+    /** The owner filter of level_creatures: a player id, or me, enemy or neutral as in level_map; {@code null} for all */
+    private static java.util.function.Predicate<Short> owner(ToolArgs args) {
+        if (!args.has("owner")) {
+            return null;
+        }
+        String owner = args.text("owner").toLowerCase(java.util.Locale.ROOT);
+        switch (owner) {
+            case "me":
+                return id -> id == LevelWorld.KEEPER;
+            case "enemy":
+                return Vigil::enemy;
+            case "neutral":
+                return id -> id == Player.NEUTRAL_PLAYER_ID;
+            default:
+                try {
+                    short wanted = Short.parseShort(owner);
+                    return id -> id == wanted;
+                } catch (NumberFormatException e) {
+                    throw new ToolException("'owner' must be a player id, me, enemy or neutral, was " + args.text("owner"));
+                }
+        }
     }
 
     private static boolean inState(WorldSource w, EntityId creature, String state, Map<String, Object> info) {

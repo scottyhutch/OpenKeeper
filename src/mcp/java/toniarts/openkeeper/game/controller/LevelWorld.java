@@ -344,6 +344,9 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
                             // Every keeper's game ends on its own, the log is the keeper's
                             if (isKeeper(args[1])) {
                                 events.end(((GameResult) args[0]).isLevelWon(), args[1]);
+                            } else if (!((GameResult) args[0]).isLevelWon()) {
+                                // The game tells every player that a keeper is out
+                                events.log("defeated", "player " + args[1] + " is defeated");
                             }
                             break;
                         case "setWidescreen":

@@ -1,0 +1,148 @@
+/*
+ * Copyright (C) 2014-2026 OpenKeeper
+ *
+ * OpenKeeper is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * OpenKeeper is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package toniarts.openkeeper.mcp;
+
+import com.simsilica.es.EntityId;
+import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.json.TypeRef;
+import io.modelcontextprotocol.spec.McpSchema;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.Health;
+
+/**
+ * What the players of the first matches asked of the tools, on the skirmish map Small: which tiles a room order left
+ * out and why, the same owner words in level_map and level_creatures, no dead in the creature list, what to do next in
+ * level_summary. Needs the Dungeon Keeper II data and is skipped without it.
+ */
+@ExtendWith(Dk2SettingGuard.class)
+class MatchToolsTest {
+
+    private final McpJsonMapper json = McpWorldServer.jsonMapper();
+    private WorldTools tools;
+
+    @AfterEach
+    void tearDown() {
+        if (tools != null) {
+            tools.close();
+        }
+        System.clearProperty(Sight.MODE_PROPERTY);
+    }
+
+    private void small() {
+        LevelConfig config = LevelConfig.fromEnvironment();
+        try {
+            config.resolve("Small");
+        } catch (ToolException e) {
+            assumeTrue(false, "SKIPPED, no Dungeon Keeper II data: " + e.getMessage());
+        }
+        tools = new WorldTools(json, () -> config, true);
+        ok("load_level", "level", "Small", "players", List.of(3, 4));
+    }
+
+    private McpSchema.CallToolResult raw(String name, Object... keysAndValues) {
+        Map<String, Object> arguments = new HashMap<>();
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            arguments.put((String) keysAndValues[i], keysAndValues[i + 1]);
+        }
+        return tools.call(name, arguments);
+    }
+
+    private static String text(McpSchema.CallToolResult result) {
+        return ((McpSchema.TextContent) result.content().get(0)).text();
+    }
+
+    private Map<String, Object> ok(String name, Object... keysAndValues) {
+        McpSchema.CallToolResult result = raw(name, keysAndValues);
+        assertFalse(result.isError(), () -> name + " failed: " + text(result));
+        try {
+            return json.readValue(text(result), new TypeRef<Map<String, Object>>() {
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private String error(String name, Object... keysAndValues) {
+        McpSchema.CallToolResult result = raw(name, keysAndValues);
+        assertTrue(result.isError(), () -> name + " should fail: " + text(result));
+        return text(result);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T get(Object map, String key) {
+        return (T) ((Map<String, Object>) map).get(key);
+    }
+
+    @Test
+    void aRoomOrderSaysWhichTilesItLeftOutAndWhy() {
+        small();
+        ok("setup_unlock");
+        assertEquals(9, ok("setup_terrain", "x1", 16, "y1", 10, "x2", 18, "y2", 12, "to", "claimed").get("changed"));
+        Map<String, Object> built = ok("level_build_room", "type", "Lair", "x1", 16, "y1", 10, "x2", 19, "y2", 12);
+        assertEquals(9, built.get("tilesOrdered"));
+        assertEquals(3, built.get("tilesLeftOut"));
+        assertEquals(Map.of("notDug", List.of(List.of(19, 10), List.of(19, 11), List.of(19, 12))), built.get("leftOut"));
+        ok("level_step", "ticks", 40);
+        assertEquals("nothing to build: the whole rectangle is Lair of yours already",
+                error("level_build_room", "type", "Lair", "x1", 16, "y1", 10, "x2", 18, "y2", 12));
+        String mixed = error("level_build_room", "type", "Hatchery", "x1", 18, "y1", 12, "x2", 19, "y2", 12);
+        assertTrue(mixed.contains("1 another room") && mixed.contains("1 not dug out"), mixed);
+    }
+
+    @Test
+    void theOwnerWordsOfTheMapWorkForCreaturesAndTheNumbersForTheMap() {
+        small();
+        Map<String, Object> goblin = ok("setup_spawn", "creature", "Goblin", "owner", 4, "x", 12, "y", 15);
+        assertEquals(ok("level_creatures", "owner", 3), ok("level_creatures", "owner", "me"));
+        assertEquals(ok("level_creatures", "owner", 4), ok("level_creatures", "owner", "enemy"));
+        assertEquals(5, ok("level_creatures", "owner", "enemy").get("count"), "the four imps of keeper 4 and the Goblin");
+        assertEquals(0, ok("level_creatures", "owner", "neutral").get("count"));
+        assertTrue(error("level_creatures", "owner", "them").contains("me, enemy or neutral"));
+        assertEquals(ok("level_map", "owner", "me").get("hits"), ok("level_map", "owner", 3).get("hits"));
+        assertEquals(ok("level_map", "owner", "enemy").get("hits"), ok("level_map", "owner", "4").get("hits"));
+
+        // The dead are no creatures to count
+        EntityId id = new EntityId(((Number) goblin.get("entity")).longValue());
+        tools.level().entityData().removeComponent(id, Health.class);
+        tools.level().entityData().setComponent(id, new Death(tools.level().time()));
+        assertEquals(4, ok("level_creatures", "owner", 4).get("count"));
+        List<Map<String, Object>> withDead = get(ok("level_creatures", "owner", 4, "dead", true), "creatures");
+        assertEquals(5, withDead.size());
+        assertEquals(0, withDead.stream().filter(c -> c.get("id").equals(goblin.get("entity"))).findFirst().orElseThrow().get("health"));
+    }
+
+    @Test
+    void aKeeperThatPlaysIsNotDefeated() {
+        small();
+        List<Map<String, Object>> players = get(ok("level_status"), "players");
+        assertTrue(players.stream().noneMatch(p -> p.containsKey("defeated")), players.toString());
+        assertNull(ok("level_status").get("defeated"));
+    }
+}

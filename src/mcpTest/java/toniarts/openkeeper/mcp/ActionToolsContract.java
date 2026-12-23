@@ -240,23 +240,23 @@ abstract class ActionToolsContract {
         // Rock is not floor of the keeper. The cave of the lair is still rock at the start, the land is checked before the gold
         // (a claimed floor without gold is aRoomOnTheKeepersFloorNeedsGoldAndFreeGround)
         String corner = error("level_build_room", "type", "Lair", "x1", 1, "y1", 1, "x2", 2, "y2", 2);
-        assertTrue(corner.contains("can't build there: every tile must be the keeper's own claimed floor"), corner);
+        assertTrue(corner.contains("can't build there, no tile of the rectangle takes the room"), corner);
         assertEquals(0, gold());
         String cave = error("level_build_room", "type", "Lair", "x1", 8, "y1", 26, "x2", 10, "y2", 28);
-        assertTrue(cave.contains("can't build there: every tile must be the keeper's own claimed floor"), cave);
+        assertTrue(cave.contains("can't build there, no tile of the rectangle takes the room"), cave);
     }
 
     @Test
     void theReasonOfARefusedRoomIsTheOneTheGamesValidatorGives() {
-        // The tool asks RoomPlacementValidator and words what it says, it builds no check of its own
+        // The tool asks RoomPlacementValidator whether a room goes there, and says of each tile why not
         WorldSource game = source();
         Room lair = game.buildableRooms().stream().filter(r -> r.getName().equals("Lair")).findFirst().orElseThrow();
         int gold = gold();
         RoomPlacementValidator.Result placement = game.read(() -> RoomPlacementValidator.validate(game.level(), game.map(), tile -> false,
                 new Vector2f(1, 1), new Vector2f(2, 2), (short) KEEPER, lair.getRoomId(), gold));
         assertEquals(RoomPlacementValidator.Failure.INVALID_TERRAIN, placement.failure());
-        assertEquals(Rejections.roomPlacement(placement.failure(), lair, gold),
-                error("level_build_room", "type", "Lair", "x1", 1, "y1", 1, "x2", 2, "y2", 2));
+        String refusal = error("level_build_room", "type", "Lair", "x1", 1, "y1", 1, "x2", 2, "y2", 2);
+        assertTrue(refusal.startsWith("can't build there, no tile of the rectangle takes the room: 4 not dug out"), refusal);
     }
 
     @Test
@@ -343,7 +343,7 @@ abstract class ActionToolsContract {
             if (!attempt.isError()) {
                 built = parse(attempt);
             } else {
-                assertTrue(text(attempt).contains("every tile must be the keeper's own claimed floor"), () -> text(attempt));
+                assertTrue(text(attempt).contains("no tile of the rectangle takes the room"), () -> text(attempt));
                 ok("level_wait", "ticks", 20);
             }
         }

@@ -101,7 +101,7 @@ final class LevelMapTools {
         properties.put("terrain", text("Filter: tiles of this terrain, such as rock, gold seam, dirt path, water, lava"));
         properties.put("has", Map.of("type", "string", "enum", HAS, "description", "Filter: tiles with gold (a seam), gems, a trap, a door or a room"));
         properties.put("room", text("Filter: tiles of rooms of this kind, such as lair"));
-        properties.put("owner", Map.of("type", "string", "enum", OWNERS, "description", "Filter: tiles of the keeper (me), of an enemy or neutral ones"));
+        properties.put("owner", Map.of("type", List.of("string", "integer"), "description", "Filter: tiles of the keeper (me), of an enemy or neutral ones, or of one player by its id"));
         properties.put("tagged", flag("Filter: tagged for digging"));
         properties.put("flashed", flag("Filter: flashing for the keeper"));
         properties.put("damaged", flag("Filter: owned walls, floor, rooms and doors below full health"));
@@ -157,7 +157,7 @@ final class LevelMapTools {
             throw new ToolException("no room type '" + args.string("room") + "', this level has " + names(w.level().getRooms().stream().map(Room::getName)));
         }
         String has = args.has("has") ? oneOf("has", args.string("has"), HAS) : null;
-        String owner = args.has("owner") ? oneOf("owner", args.string("owner"), OWNERS) : null;
+        String owner = args.has("owner") ? args.text("owner").matches("\\d+") ? args.text("owner") : oneOf("owner", args.string("owner"), OWNERS) : null;
         Point near = null;
         int radius = -1;
         if (args.has("near")) {
@@ -351,7 +351,8 @@ final class LevelMapTools {
             if (q.terrain() != null && !plain(String.valueOf(terrain.getName())).equals(q.terrain())) {
                 return false;
             }
-            if (q.owner() != null && !q.owner().equals(ownerClass(tile))) {
+            if (q.owner() != null && !q.owner().equals(ownerClass(tile))
+                    && !(ownerClass(tile) != null && q.owner().equals(String.valueOf(tile.getOwnerId())))) {
                 return false;
             }
             if (q.room() != null) {
