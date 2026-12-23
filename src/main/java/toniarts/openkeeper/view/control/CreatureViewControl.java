@@ -1113,6 +1113,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     protected ArtResource getAnimationData(Creature.AnimationType state) {
 
+        // DK II digs with the melee animation, the Imp's is called Imp_Dig. Nothing plays the data's dig animation
+        if (state == Creature.AnimationType.DIG) {
+            return getAnimationData(Creature.AnimationType.MELEE_ATTACK);
+        }
+
         // A creature under the Chicken spell is drawn with the chicken object's mesh, also in hand,
         // but it dies with its own animations (0x48BE50)
         if (drawnAsChicken && state != Creature.AnimationType.DIE && state != Creature.AnimationType.DEATH_POSE) {

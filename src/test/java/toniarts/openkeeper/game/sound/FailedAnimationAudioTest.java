@@ -22,7 +22,7 @@ class FailedAnimationAudioTest {
                 @Override public Spatial loadModel(ModelKey key) { Node wrapper = new Node(); wrapper.attachChild(new Node()); return wrapper; }
             };
             var creature = new Creature();
-            creature.getAnimations().put(Creature.AnimationType.DIG,new ArtResource("hidden-audio-dig",ArtResource.ArtResourceType.MESH));
+            creature.getAnimations().put(Creature.AnimationType.MELEE_ATTACK,new ArtResource("hidden-audio-dig",ArtResource.ArtResourceType.MESH));
             Node parent = new Node(), root = new Node(); parent.attachChild(root);
             var control = new CreatureViewControl(id,data,creature,Creature.AnimationType.DIG,null,assets,null); root.addControl(control);
             try {

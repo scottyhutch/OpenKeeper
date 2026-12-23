@@ -129,6 +129,18 @@ public final class CreatureFixtures {
     }
 
     /**
+     * A creature with both a dig and a melee animation, like the Imp
+     *
+     * @return the creature
+     */
+    public static Creature creatureWithDigAndMeleeAnimation() {
+        Creature creature = creatureWithAnimation(Creature.AnimationType.DIG, ArtResource.ArtResourceType.ANIMATING_MESH);
+        creature.setAnimation(Creature.AnimationType.MELEE_ATTACK,
+                new ArtResource("Test-melee", ArtResource.ArtResourceType.ANIMATING_MESH));
+        return creature;
+    }
+
+    /**
      * A creature of a given width
      *
      * @param width the width in tiles

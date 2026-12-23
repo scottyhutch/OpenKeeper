@@ -30,6 +30,7 @@ import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureViewControlTest {
@@ -144,6 +145,15 @@ class CreatureViewControlTest {
                 null, null);
 
         assertEquals(0, control.getWalkSpeed(0, 0, 0.1f));
+    }
+
+    @Test
+    void digPlaysTheMeleeAnimation() {
+        Creature imp = CreatureFixtures.creatureWithDigAndMeleeAnimation();
+        CreatureViewControl control = new CreatureViewControl(new DefaultEntityData().createEntity(), new DefaultEntityData(),
+                imp, Creature.AnimationType.DIG, null, null, null);
+
+        assertSame(imp.getAnimation(Creature.AnimationType.MELEE_ATTACK), control.getAnimationData(Creature.AnimationType.DIG));
     }
 
     private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {
