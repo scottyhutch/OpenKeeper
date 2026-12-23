@@ -100,6 +100,12 @@ final class Sight {
         return mode() != Mode.OPEN;
     }
 
+    /**
+     * With the referee's switch on, a call that has this argument set to {@code true} costs no game time. A harness
+     * that sits between the player and the server must not pass it on from the player
+     */
+    static final String REFEREE_ARGUMENT = "_referee";
+
     /** Whether this server serves a referee, who may look behind the game in human mode too */
     static boolean referee() {
         return Boolean.getBoolean(REFEREE_PROPERTY);

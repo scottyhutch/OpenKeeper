@@ -241,6 +241,13 @@ class MatchToolsTest {
         assertEquals(16, tools.level().ticks(), "level_step is the game's own time");
         error("level_tile", "x", -1, "y", 0);
         assertEquals(20, tools.level().ticks(), "a call that fails costs too");
+        assertTrue(text(raw("level_status", "_referee", true)).contains("unknown argument '_referee'"), "only a referee's server knows it");
+        assertEquals(24, tools.level().ticks());
+        System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        ok("level_events", "_referee", true);
+        assertEquals(24, tools.level().ticks(), "the referee's looks cost nothing");
+        ok("level_events", "_referee", false);
+        assertEquals(28, tools.level().ticks());
     }
 
     @Test

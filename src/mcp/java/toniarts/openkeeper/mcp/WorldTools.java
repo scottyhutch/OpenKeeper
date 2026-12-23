@@ -219,7 +219,13 @@ public final class WorldTools {
             if (tool == null) {
                 throw new ToolException("unknown tool '" + name + "', the tools are " + tools.keySet());
             }
-            if (tool.cost() > 0 && levelTools != null) {
+            boolean free = false;
+            if (arguments != null && arguments.containsKey(Sight.REFEREE_ARGUMENT) && Sight.referee()) {
+                // The referee's own looks are no moves of the player: they cost no game time
+                arguments = new LinkedHashMap<>(arguments);
+                free = Boolean.TRUE.equals(arguments.remove(Sight.REFEREE_ARGUMENT));
+            }
+            if (!free && tool.cost() > 0 && levelTools != null) {
                 levelTools.charge(tool.cost());
             }
             Object result = tool.handler().handle(new ToolArgs(arguments, tool.arguments(), ToolRegistry.usage(tool.definition())));
