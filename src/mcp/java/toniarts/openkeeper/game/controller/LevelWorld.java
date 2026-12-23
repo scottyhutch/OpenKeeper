@@ -24,8 +24,10 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -37,9 +39,11 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.creature.PartyController;
 import toniarts.openkeeper.game.data.GameResult;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -52,8 +56,10 @@ import toniarts.openkeeper.mcp.AttackWatcher;
 import toniarts.openkeeper.mcp.ProblemLog;
 import toniarts.openkeeper.mcp.Vigil;
 import toniarts.openkeeper.mcp.WorldSource;
+import toniarts.openkeeper.tools.convert.map.AI;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.utils.Point;
@@ -136,6 +142,27 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
      * plain tick, 4 is what the real game's frame rate gives the imps
      */
     public LevelWorld(Path dkIIFolder, Path mapFile, String name, Path textsFolder, String textsName, long seed, int substeps) {
+        this(dkIIFolder, mapFile, name, textsFolder, textsName, seed, substeps, null, List.of(), null);
+    }
+
+    /**
+     * Loads a level and starts its game logic, with the players of a skirmish game
+     *
+     * @param dkIIFolder the Dungeon Keeper II folder
+     * @param mapFile the level's .kwd file
+     * @param name the name of the level
+     * @param textsFolder the converted interface texts, may be {@code null}
+     * @param textsName the name of the level's text file without its extension, may be {@code null}
+     * @param seed the seed of the game's randoms
+     * @param substeps see the other constructor
+     * @param seats the keepers that play, as in a skirmish game where the last one standing wins, {@code null} for
+     * all players of the level without that rule, as in the campaign
+     * @param computer the keepers that the computer plays
+     * @param personality the computer player type of those keepers, {@code null} for the settings that the level
+     * itself has for each of them
+     */
+    public LevelWorld(Path dkIIFolder, Path mapFile, String name, Path textsFolder, String textsName, long seed, int substeps,
+            List<Short> seats, List<Short> computer, AI.AIType personality) {
         if (substeps < 1) {
             throw new IllegalArgumentException("substeps must be at least 1");
         }
@@ -159,7 +186,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
             level = KwdFile.load(base, mapFile);
             events = new EventLog(level, eventTexts, this::time, () -> ticks);
             ticksPerSecond = level.getGameLevel().getTicksPerSec();
-            manager = new GameLoopManager(level, service(), null, CAMPAIGN_LEVEL.matcher(name).matches());
+            manager = new GameLoopManager(level, service(), keepers(seats, computer, personality), campaign());
             game = (GameController) manager.getGameController();
             // The loops are not started, their logic is run by hand. The manager logs and swallows what its
             // systems throw, this reports it as well
@@ -169,6 +196,9 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
             vigil = new Vigil(this);
             // A file that is no level makes the reader take some of its bytes for a length and ask for that much
             // memory at once: that allocation fails with an OutOfMemoryError, which leaves nothing behind
+        } catch (LevelException e) {
+            problems.uninstall();
+            throw e;
         } catch (ReflectiveOperationException | RuntimeException | OutOfMemoryError e) {
             problems.uninstall();
             throw new LevelException("the level '" + name + "' can't be loaded: " + e, e);
@@ -177,6 +207,57 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
         actions = new KeeperActions(this, clicks(), () -> {
         });
         Arrays.setAll(flags, this::flag);
+    }
+
+    /**
+     * The players of the game as a lobby would hand them over, {@code null} for the level's own. A keeper that the
+     * computer plays with the level's own settings is marked in the level instead, like the keepers a campaign
+     * level gives to the computer
+     */
+    private List<Keeper> keepers(List<Short> seats, List<Short> computer, AI.AIType personality) throws ReflectiveOperationException {
+        List<Short> all = level.getPlayers().keySet().stream().filter(id -> id >= Player.KEEPER1_ID).sorted().toList();
+        for (Short id : Stream.concat(seats == null ? Stream.<Short>empty() : seats.stream(), computer.stream()).toList()) {
+            if (!all.contains(id)) {
+                throw new LevelException("the level '" + name + "' has no keeper " + id + ", its keepers are " + all);
+            }
+        }
+        if (seats != null && !seats.containsAll(computer)) {
+            throw new LevelException("the computer can only play keepers that are in the game: 'computer' " + computer + ", 'players' " + seats);
+        }
+        if (personality == null) {
+            Method setAi = Player.class.getDeclaredMethod("setAi", boolean.class);
+            setAi.setAccessible(true);
+            for (Short id : computer) {
+                setAi.invoke(level.getPlayer(id), true);
+            }
+        }
+        if (seats == null && (personality == null || computer.isEmpty())) {
+            return null;
+        }
+        List<Keeper> keepers = new ArrayList<>();
+        for (Short id : seats == null ? all : seats) {
+            Keeper keeper = new Keeper(personality != null && computer.contains(id), id);
+            if (keeper.isAi()) {
+                keeper.setAiType(personality);
+            }
+            keepers.add(keeper);
+        }
+        return keepers;
+    }
+
+    /**
+     * The computer player of a keeper: the name of its type, {@code level} for the settings of the level itself,
+     * {@code null} for a keeper that the computer does not play
+     */
+    public String computerPlayer(short playerId) {
+        Keeper keeper = game.getLevelInfo().getPlayers().get(playerId);
+        if (keeper == null || playerId < Player.KEEPER1_ID) {
+            return null;
+        }
+        if (keeper.isAi()) {
+            return keeper.getAiType().name();
+        }
+        return keeper.getPlayer() != null && keeper.getPlayer().isAi() ? "level" : null;
     }
 
     /** Sets a counter that a class of the game keeps for the whole process, a game without that counter has nothing to set */
@@ -419,6 +500,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
 
     public String name() {
         return name;
+    }
+
+    /** Whether the level is played as a level of the campaign, with what only the campaign has */
+    public boolean campaign() {
+        return CAMPAIGN_LEVEL.matcher(name).matches();
     }
 
     public long seed() {

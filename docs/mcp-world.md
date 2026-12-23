@@ -116,7 +116,7 @@ the three servers, their order, the tests that go through every tool and this ta
 | `spawn_creature` | headless | `owner`, `type`, `x`, `y` |
 | `drop_creature` | headless | `id`, `x`, `y` |
 | `build_room` | headless | `owner`, `type`, `x1`, `x2`, `y1`, `y2` |
-| `load_level` | headless | `level`, `seed`, `substeps` |
+| `load_level` | headless | `computer`, `computerPlayer`, `level`, `personality`, `players`, `seed`, `substeps`, `unfinishedExtras` |
 | `level_step` | headless | `seconds`, `ticks` |
 | `level_errors` | headless | `clear`, `full`, `kind` |
 | `level_hash` | headless | `detail`, `limit`, `part` |
@@ -349,12 +349,33 @@ at 1: the game moves the creatures in its logic tick, once a tick. Systems that 
 (movement, triggers, the keeper AI) run `substeps` times as often per game second with more, so what you see then is an
 artifact of this harness.
 
+Without `players` and `computer` the level is played as in the campaign: all its players are in the game, and the
+computer plays the keepers that the level itself gives to it (the rival keepers of the campaign levels; nobody on a
+skirmish map). To set up a skirmish game:
+
+- `players`: the keepers that play, such as `[3, 4]`. As in a skirmish game the last keeper standing wins, and the
+  other keepers of the map are left out.
+- `computer`: the keepers that the computer plays, such as `[3, 4]`. Keeper 3, the keeper of the tools, can be one of
+  them: then the computer plays and the tools watch (they can still act for keeper 3).
+- `personality`: the computer player type of the keepers in `computer`, as the skirmish lobby offers them:
+  `MASTER_KEEPER`, `CONQUEROR`, `PSYCHOTIC`, `STALWART`, `GREYMAN`, `IDIOT`, `GUARDIAN`, `THICK_SKINNED` or `PARANOID`.
+  Without it each of those keepers plays with the settings that the level file has for it.
+
+Two settings of the game change the rules, and the server takes them from the user settings of this machine
+(`openkeeper.properties` in `.OpenKeeper` of the user's home): `computerPlayer` (the computer plays at all, default on)
+and `unfinishedExtras` (what Dungeon Keeper II has but never uses, default off). Both can be given as arguments, for
+this server process and without saving them; `computerPlayer` is turned on when `computer` is given. The answer shows
+what holds under `settings`, so that two runs can be told apart, and `campaign` says whether the level is played with
+what only a campaign level has (a level whose name is `level` and its number).
+
 ```json
-{"name": "load_level", "arguments": {"level": "1"}}
+{"name": "load_level", "arguments": {"level": "Small", "computer": [3, 4]}}
 ```
 ```json
-{"level":"level1","seed":1,"substeps":1,"map":{"width":...,"height":...},"ticksPerSecond":...,"keeper":3,
- "players":[{"id":3,"gold":0,"mana":...,"creatures":4}, ...],
+{"level":"Small","seed":1,"substeps":1,"map":{"width":48,"height":48},"ticksPerSecond":4.0,"keeper":3,"campaign":false,
+ "players":[{"id":1,...}, {"id":2,...}, {"id":3,"gold":3000,"mana":0,"creatures":4,"computer":"level"},
+            {"id":4,"gold":3000,"mana":0,"creatures":4,"computer":"level"}],
+ "settings":{"computerPlayer":true,"unfinishedExtras":false,"animationInterpolation":true},
  "roomTypes":["Treasury","Lair","Hatchery", ...]}
 ```
 
@@ -1267,8 +1288,8 @@ The tools are the same read tools and actions as for a headless level, with the 
   such action), the keeper's interaction with objects. The keeper is always
   player 3, and a level with another human player is played the same way. The rival keepers are driven by the
   game's keeper AI (`KeeperAiSystem`) when the game setting `COMPUTER_PLAYER` is on (the default), as well as by the
-  level's scripts. That setting comes from the user's `openkeeper.properties` in the working directory, and the server
-  does not force it, so a run can differ between machines. Hand only picks up creatures.
+  level's scripts. That setting comes from the user settings of this machine unless `load_level` is told otherwise, and
+  its answer shows it (`settings`), so a run can differ between machines. Hand only picks up creatures.
 - Loading takes a few seconds, and a real level holds a lot of memory. A level that was loaded before is stopped by
   the next `load_level`.
 - A `tools/call` that comes before the client's `notifications/initialized` is not answered by the SDK.

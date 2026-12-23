@@ -17,11 +17,15 @@
 package toniarts.openkeeper.mcp;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.game.data.Settings;
+import toniarts.openkeeper.tools.convert.map.AI;
 import toniarts.openkeeper.tools.convert.map.Room;
 
 /**
@@ -31,6 +35,8 @@ import toniarts.openkeeper.tools.convert.map.Room;
  */
 final class LevelTools {
 
+    /** The computer player types by name */
+    private static final List<String> PERSONALITIES = Arrays.stream(AI.AIType.values()).map(Enum::name).toList();
     /** How many lines of a part level_hash returns unless more are asked for */
     static final int MAX_HASH_LINES = 100;
     /** How many problems level_errors lists unless all are asked for */
@@ -50,11 +56,26 @@ final class LevelTools {
                 + LevelWorld.KEEPER + ". Needs the DK2 folder (system property " + LevelConfig.DK2_PROPERTY + ", environment "
                 + LevelConfig.DK2_ENVIRONMENT + " or the game's openkeeper.properties) and the converted assets ("
                 + LevelConfig.ASSETS_PROPERTY + " or " + LevelConfig.ASSETS_ENVIRONMENT + ", default " + LevelConfig.DEFAULT_ASSETS
-                + "); says what is missing if they are not there. Returns the level, the map size, the keepers and the room types",
+                + "); says what is missing if they are not there. Without players and computer the level is played as in the campaign: "
+                + "all its players, and the computer plays the keepers that the level gives it. Returns the level, the map size, the "
+                + "players (computer: the type of the computer player, or level for the level's own settings), the settings of this "
+                + "machine that change the rules, and the room types",
                 Map.of("level", Map.of("type", "string", "description", "A level number such as 1 or 6a, or the name of a map file such as level1"),
                         "seed", Map.of("type", "integer", "description", "Seed of all the randoms of the game logic, default "
                                 + WorldTools.DEFAULT_SEED + ". The same level, seed and calls at the same ticks give the same run, "
                                 + "level_hash proves it"),
+                        "players", Map.of("type", "array", "items", Map.of("type", "integer"), "description", "The keepers that play, such "
+                                + "as [3, 4], as in a skirmish game: the last keeper standing wins and the other keepers of the map are left "
+                                + "out. Default: all players of the level, without that rule"),
+                        "computer", Map.of("type", "array", "items", Map.of("type", "integer"), "description", "The keepers that the computer "
+                                + "plays, such as [3, 4]. Keeper " + LevelWorld.KEEPER + ", yours, can be one of them: then you watch"),
+                        "personality", Map.of("type", "string", "enum", PERSONALITIES, "description", "The computer player type of the "
+                                + "keepers in computer, as the skirmish lobby offers them. Default: the settings that the level itself has "
+                                + "for each keeper"),
+                        "computerPlayer", Map.of("type", "boolean", "description", "The game setting that lets the computer play at all, "
+                                + "for this server. Default: the setting of this machine, true when computer is given"),
+                        "unfinishedExtras", Map.of("type", "boolean", "description", "The game setting that turns on what Dungeon Keeper II "
+                                + "has but never uses, for this server. Default: the setting of this machine"),
                         "substeps", Map.of("type", "integer", "minimum", 1, "maximum", 8, "description",
                                 "EXPERIMENTAL, leave it at the default 1: the game moves the creatures in its logic tick, once a tick. More runs "
                                 + "the whole logic manager this many times per logic tick, with a smaller time step each. Systems that count "
@@ -108,10 +129,32 @@ final class LevelTools {
         String name = args.string("level");
         long seed = args.integer("seed", Long.MIN_VALUE, Long.MAX_VALUE, WorldTools.DEFAULT_SEED);
         int substeps = (int) args.integer("substeps", 1, 8, 1);
+        List<Short> players = args.has("players") ? seats(args, "players") : null;
+        List<Short> computer = args.has("computer") ? seats(args, "computer") : List.of();
+        AI.AIType personality = null;
+        if (args.has("personality")) {
+            String type = args.string("personality").toUpperCase(Locale.ROOT).replace(' ', '_');
+            if (!PERSONALITIES.contains(type)) {
+                throw new ToolException("'personality' must be one of " + PERSONALITIES + ", was " + args.string("personality"));
+            }
+            if (computer.isEmpty()) {
+                throw new ToolException("'personality' is the type of the keepers in 'computer', give those as well");
+            }
+            personality = AI.AIType.valueOf(type);
+        }
         LevelConfig.Source source = config.get().resolve(name);
+        // The settings are the process's, a level that is loaded later keeps what was set here
+        Settings settings = Settings.getInstance();
+        if (args.has("computerPlayer") || !computer.isEmpty()) {
+            settings.setSetting(Settings.Setting.COMPUTER_PLAYER, !args.has("computerPlayer") || args.bool("computerPlayer"));
+        }
+        if (args.has("unfinishedExtras")) {
+            settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS, args.bool("unfinishedExtras"));
+        }
         close();
         try {
-            level = new LevelWorld(source.dk2(), source.mapFile(), source.name(), source.textsFolder(), source.textsName(), seed, substeps);
+            level = new LevelWorld(source.dk2(), source.mapFile(), source.name(), source.textsFolder(), source.textsName(), seed, substeps,
+                    players, computer, personality);
         } catch (LevelWorld.LevelException e) {
             throw new ToolException(e.getMessage());
         }
@@ -122,9 +165,28 @@ final class LevelTools {
         result.put("map", Map.of("width", level.width(), "height", level.height()));
         result.put("ticksPerSecond", level.ticksPerSecond());
         result.put("keeper", LevelWorld.KEEPER);
-        result.put("players", LevelReadTools.players(level));
+        result.put("campaign", level.campaign());
+        List<Object> described = LevelReadTools.players(level);
+        for (Object player : described) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> fields = (Map<String, Object>) player;
+            String computerPlayer = settings.getBoolean(Settings.Setting.COMPUTER_PLAYER) ? level.computerPlayer((Short) fields.get("id")) : null;
+            if (computerPlayer != null) {
+                fields.put("computer", computerPlayer);
+            }
+        }
+        result.put("players", described);
+        Map<String, Object> rules = new LinkedHashMap<>();
+        rules.put("computerPlayer", settings.getBoolean(Settings.Setting.COMPUTER_PLAYER));
+        rules.put("unfinishedExtras", settings.getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
+        rules.put("animationInterpolation", settings.getBoolean(Settings.Setting.ANIMATION_INTERPOLATION));
+        result.put("settings", rules);
         result.put("roomTypes", level.buildableRooms().stream().map(Room::getName).toList());
         return result;
+    }
+
+    private static List<Short> seats(ToolArgs args, String name) {
+        return args.integers(name).stream().map(id -> (short) Math.clamp(id, Short.MIN_VALUE, Short.MAX_VALUE)).toList();
     }
 
     private Object step(ToolArgs args) {

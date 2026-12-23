@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -409,6 +410,49 @@ class RealLevelTest {
         ok("level_errors", "clear", true);
         assertEquals(0, ((Number) ok("level_errors").get("different")).intValue());
         assertTrue(error("level_errors", "kind", "nonsense").contains("'kind' must be exception, error or warning"));
+    }
+
+    private static Map<Integer, Object> computerPlayers(Map<String, Object> loaded) {
+        Map<Integer, Object> result = new HashMap<>();
+        for (Map<String, Object> player : RealLevelTest.<List<Map<String, Object>>>get(loaded, "players")) {
+            result.put(((Number) player.get("id")).intValue(), player.get("computer"));
+        }
+        return result;
+    }
+
+    @Test
+    void theComputerPlaysTheKeepersItIsGiven() {
+        // Nobody plays the keepers of a skirmish map by itself
+        Map<String, Object> idle = ok("load_level", "level", "Small", "computerPlayer", true);
+        assertEquals(false, idle.get("campaign"));
+        assertNull(computerPlayers(idle).get(3));
+        assertNull(computerPlayers(idle).get(4));
+        ok("level_step", "seconds", 300);
+        int idleRooms = ((List<?>) ok("level_status").get("rooms")).size();
+
+        // With the settings that the level has for them, also the keeper of the tools
+        Map<String, Object> loaded = ok("load_level", "level", "Small", "computer", List.of(3, 4));
+        assertEquals("level", computerPlayers(loaded).get(3));
+        assertEquals("level", computerPlayers(loaded).get(4));
+        assertNull(computerPlayers(loaded).get(1));
+        assertEquals(true, get(loaded.get("settings"), "computerPlayer"));
+        assertNotNull(get(loaded.get("settings"), "unfinishedExtras"));
+        ok("level_step", "seconds", 300);
+        assertTrue(((List<?>) ok("level_status").get("rooms")).size() > idleRooms, "the computer players build rooms");
+
+        // As the skirmish lobby sets them up: the keepers that play and the type of the computer player
+        Map<String, Object> skirmish = ok("load_level", "level", "Small", "players", List.of(3, 4), "computer", List.of(4), "personality", "psychotic");
+        assertNull(computerPlayers(skirmish).get(3));
+        assertEquals("PSYCHOTIC", computerPlayers(skirmish).get(4));
+
+        // Turned off for the server, the level's keepers are left alone
+        Map<String, Object> off = ok("load_level", "level", "Small", "computer", List.of(4), "computerPlayer", false);
+        assertEquals(false, get(off.get("settings"), "computerPlayer"));
+        assertNull(computerPlayers(off).get(4));
+
+        assertTrue(error("load_level", "level", "Small", "computer", List.of(9)).contains("has no keeper 9, its keepers are [3, 4]"));
+        assertTrue(error("load_level", "level", "Small", "players", List.of(3), "computer", List.of(4)).contains("keepers that are in the game"));
+        ok("load_level", "level", "1", "computerPlayer", true);
     }
 
     /** Loads level 1, slaps an imp and lets two game minutes pass: the hash of the state then */

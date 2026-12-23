@@ -95,6 +95,9 @@ class LevelToolsTest {
         assertTrue(error(tools, "load_level").contains("missing argument 'level'"));
         assertTrue(error(tools, "load_level", "level", "1", "world", 2).contains("unknown argument 'world'"));
         assertTrue(error(tools, "load_level", "level", "1", "substeps", 0).contains("'substeps' must be from 1 to 8"));
+        assertTrue(error(tools, "load_level", "level", "1", "computer", 3).contains("'computer' must be a non-empty array of whole numbers"));
+        assertTrue(error(tools, "load_level", "level", "1", "computer", List.of(3), "personality", "clever").contains("'personality' must be one of [MASTER_KEEPER,"));
+        assertTrue(error(tools, "load_level", "level", "1", "personality", "idiot").contains("give those as well"));
         assertTrue(error(tools, "level_step", "ticks", 1, "seconds", 1).contains("either 'ticks' or 'seconds'")
                 || error(tools, "level_step", "ticks", 1, "seconds", 1).contains("no level is loaded"));
     }
