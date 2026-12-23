@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
@@ -141,7 +142,7 @@ final class LevelReadTools {
                 + "the state of each entry (researched, upgraded, progress, points; type room, door, trap or spell). The order is the game's "
                 + "own: the library researches the first entry that is not researched, then upgrades the spells in the same order. A keeper "
                 + "can't choose or change it (in DK II neither), so there is no tool to set it. Returns current (an entry or null), "
-                + "researchedCount and order [{type, name, researched, upgraded, progress, points, current}]",
+                + "researchedCount, shelves ('books/room for books' of the keeper's Libraries), blocked (only when the shelves are full: research stands still) and order [{type, name, researched, upgraded, progress, points, current}]",
                 Map.of(), List.of(), ToolRegistry.LEVEL_READ, env -> args -> env.reads().research());
     }
 
@@ -633,6 +634,20 @@ final class LevelReadTools {
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("current", order.stream().filter(o -> Boolean.TRUE.equals(((Map<?, ?>) o).get("current"))).findFirst().orElse(null));
             result.put("researchedCount", researched);
+            // A Library that has no room for another book stops the research (the researchers leave)
+            int books = 0;
+            int shelves = 0;
+            for (IRoomController room : w.map().getRoomControllers()) {
+                if (room.getRoomInstance().getOwnerId() == LevelWorld.KEEPER && !room.getRoomInstance().isDestroyed()
+                        && room.hasObjectControl(AbstractRoomController.ObjectType.SPELL_BOOK)) {
+                    books += room.getObjectControl(AbstractRoomController.ObjectType.SPELL_BOOK).getCurrentCapacity();
+                    shelves += room.getObjectControl(AbstractRoomController.ObjectType.SPELL_BOOK).getMaxCapacity();
+                }
+            }
+            result.put("shelves", books + "/" + shelves);
+            if (shelves > 0 && books >= shelves) {
+                result.put("blocked", "no shelf space: every Library is full of books, nothing more is researched until a Library grows");
+            }
             result.put("order", order);
             return result;
         });

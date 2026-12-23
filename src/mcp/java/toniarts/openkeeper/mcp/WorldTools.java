@@ -32,6 +32,7 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.utils.Point;
 
@@ -230,6 +231,9 @@ public final class WorldTools {
                 "tiles", tiles.size(), "bounds", List.of(x1, y1, x2, y2), "use", use);
         if (tiles.size() < all.size()) {
             result.put("partly", true);
+        }
+        if (own && room instanceof PrisonController prison) {
+            result.put("open", prison.isPrisonOpen());
         }
         return result;
     }

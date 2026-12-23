@@ -544,6 +544,10 @@ keeper owns and what its creatures have seen since the MCP began to watch. The o
 `level_attacks`, `level_tile`) read the game without the fog, as before; `level_map` does too unless the game was started
 with its fog, so it can show what this summary does not count.
 
+**Numbers a player reads off the screen.** `goldCapacity` is what the Treasuries and the Dungeon Heart hold; gold over it stays on the floor. `roomUse` is `{"Lair lair": "3/9", "Treasury gold": "3000/16000"}`: used and capacity of each kind of room, summed over the keeper's rooms. `prison` is only there while the Prison door is closed (it then takes no prisoners; `level_status` and `level_tile` say `open` for a Prison of the keeper). `nextCreatureIn` is the game seconds until each of the keeper's Portals lets its next creature in, the soonest first: the wait is the level's pause plus the square of the creatures that Portal has brought. It is left out when the creature limit is reached, and a creature only comes if one of the pool has what it needs (`level_portal_creatures`).
+
+**`todo`.** At most three lines, only when true, the most urgent first: an attack at home that no fighter answers; a Call to Arms banner with no enemy in sight of it; angry or unhappy creatures with the reasons; full Treasuries; two or more idle imps with orders they can't reach, or with nothing ordered; mana at its maximum; 5000 gold or more unspent. It is what a player would see at a glance. It only reads what the summary already tells, so it gives no knowledge the rest of the answer does not have.
+
 ### level_creatures
 
 All living creatures. Filters, all optional, they combine: `owner` (a player id, or `me`, `enemy`, `neutral` as in `level_map`), `type` (`Imp`, `Goblin`), `state` (`idle`, `working`,
@@ -619,6 +623,8 @@ There is **no tool to set the research order**, on purpose: the game has none fo
 the first entry of the level's order that is not researched yet, then upgrades the spells in the same order
 (`PlayerResearchControl.setNextResearchTarget`); a player can only get entries researched earlier by the level script or by
 finding them. A tool that picks the next entry would change the game, not drive it, so it is not built (documented gap).
+
+`shelves` is `books/room for books` of the keeper's Libraries. When the shelves are full the game stops researching, and `blocked` says so: the answer to "why is nothing researched any more?" is then a bigger Library.
 
 ### Possession (gap)
 
@@ -862,6 +868,8 @@ start, and a refusal of a build can become possible later:
 - research adds rooms, doors, traps and spells once their book is in the Library, and they are gone again if the book is
   lost (see `level_research`);
 - some rooms can only be built while the keeper owns one, for example a captured one.
+
+A spell that was cast and has a recharge time has `rechargeLeft`, the game seconds until it can be cast again.
 
 ### level_tag_tiles
 

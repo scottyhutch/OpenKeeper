@@ -139,6 +139,47 @@ class MatchToolsTest {
     }
 
     @Test
+    void theSummarySaysWhatToDoNextInNoMoreThanThreeLines() {
+        small();
+        ok("level_step", "ticks", 40);
+        Map<String, Object> start = ok("level_summary");
+        assertEquals(16000, start.get("goldCapacity"));
+        List<String> todo = get(start, "todo");
+        assertEquals(1, todo.size(), todo.toString());
+        assertTrue(todo.get(0).startsWith("4 imps are idle and nothing is ordered"), todo.toString());
+        assertFalse(start.containsKey("nextCreatureIn"), "no Portal yet");
+
+        ok("setup_set", "gold", 16000, "mana", 9999999);
+        ok("level_tag_tiles", "x1", 30, "y1", 20, "x2", 31, "y2", 21);
+        ok("level_step", "ticks", 8);
+        todo = get(ok("level_summary"), "todo");
+        assertEquals(LevelSummary.MAX_TODO, todo.size(), todo.toString());
+        assertTrue(todo.get(0).startsWith("Your Treasuries are full (16000/16000)"), todo.toString());
+        assertTrue(todo.get(1).startsWith("4 imps are idle and 4 of your orders can't be reached"), todo.toString());
+        assertTrue(todo.get(2).startsWith("Mana is at its maximum"), todo.toString());
+
+        ok("setup_set", "gold", 6000, "mana", 0);
+        ok("level_tag_tiles", "x1", 30, "y1", 20, "x2", 31, "y2", 21, "tag", false);
+        ok("level_tag_tiles", "x1", 15, "y1", 12, "x2", 15, "y2", 12);
+        ok("level_step", "ticks", 4);
+        todo = get(ok("level_summary"), "todo");
+        assertEquals(1, todo.size(), todo.toString());
+        assertTrue(todo.get(0).startsWith("6000 gold lies unspent"), todo.toString());
+    }
+
+    @Test
+    void theResearchTellsItsShelvesAndASpellItsRecharge() {
+        small();
+        Map<String, Object> research = ok("level_research");
+        assertEquals("0/0", research.get("shelves"), "no Library yet");
+        assertFalse(research.containsKey("blocked"));
+        ok("setup_unlock");
+        List<Map<String, Object>> spells = get(ok("level_available"), "spells");
+        assertFalse(spells.isEmpty());
+        assertTrue(spells.stream().noneMatch(s -> s.containsKey("rechargeLeft")), "nothing was cast: " + spells);
+    }
+
+    @Test
     void aKeeperThatPlaysIsNotDefeated() {
         small();
         List<Map<String, Object>> players = get(ok("level_status"), "players");

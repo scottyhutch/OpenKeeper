@@ -40,7 +40,13 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController;
+import toniarts.openkeeper.game.controller.room.ICreatureEntrance;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.PrisonController;
+import toniarts.openkeeper.game.controller.KeeperActions;
+import toniarts.openkeeper.game.logic.CreatureSpawnSystem;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.utils.Point;
@@ -58,23 +64,29 @@ final class LevelSummary {
     static final int MAX_EVENT_TEXT = 80;
     /** The most open tasks whose reach is asked, it does path finding */
     static final int MAX_TASKS = 100;
-    private static final Set<String> TOLD = Set.of("message", "mentor", "speech", "attack", "end");
+    /** The most lines of todo, so that the answer stays short */
+    static final int MAX_TODO = 3;
+    /** From this many idle imps on todo says so */
+    static final int IDLE_IMPS = 2;
+    /** Gold in the Treasury from which on todo calls it unspent: nine tiles of the dearest early room */
+    static final int UNSPENT_GOLD = 5000;
+    private static final Set<String> TOLD = Set.of("message", "mentor", "speech", "attack", "end", "defeated");
 
     private LevelSummary() {
     }
 
     static void register(ToolRegistry r) {
         r.tool("level_summary", "The situation in one short answer, use it for orientation instead of several reads. time (game seconds), "
-                + "paused, gold, payDay {in (game seconds), cost}, mana, manaPerSecond {income, expense: added and taken each game second}, heart (health/max, or 'destroyed'), creatures: the keeper's "
+                + "paused, gold, goldCapacity (what the Treasuries and the heart hold: gold over it stays on the floor), payDay {in (game seconds), cost}, mana, manaPerSecond {income, expense: added and taken each game second}, heart (health/max, or 'destroyed'), creatures: the keeper's "
                 + "fighters by type {n, levels ('1x2 3x1': two of level 1, one of level 3), and how many are idle, working (every other "
                 + "activity, also eating and sleeping), fighting, fleeing, unhappy, unconscious, captive, hand}, satisfaction of the "
                 + "fighters {angry, unhappy, close: {n, and how many of them by reason: hunger, lair, work, pay, other, general}} "
                 + "(close: not unhappy yet, but a reason is at " + Satisfaction.CLOSE_PERCENT + "% of the unhappy threshold or over; "
                 + "angry ones leave or turn on you, see level_creatures), imps the same with "
-                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, portal ('creatures/limit'), "
+                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, prison (only when its door is closed), portal ('creatures/limit'), nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
                 + "enemies {near: by type and owner on or within " + NEAR + " tiles of our land, elsewhere: the number of the others}, "
                 + "strength {ourFighters and knownEnemies: n, health (sum), meleeDamage (sum of one hit of each), levels (sum)}: sums "
-                + "only, no prediction, attack (what is attacked at home now, as level_wait tells it), events since the last "
+                + "only, no prediction, attack (what is attacked at home now, as level_wait tells it), todo (at most " + MAX_TODO + " lines: what a player would see at a glance and act on, the most urgent first; only when there is something), events since the last "
                 + "level_summary (at most " + MAX_EVENTS + ", more: how many older ones are left out), result {won} when the level is "
                 + "over. Enemies count only where the keeper sees them (explored tiles). What is empty or zero is left out",
                 Map.of(), List.of(), ToolRegistry.LEVEL_READ, env -> args -> summary(env.source().get()));
@@ -129,6 +141,7 @@ final class LevelSummary {
             }
             Keeper keeper = w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER);
             result.put("gold", w.gold(LevelWorld.KEEPER));
+            result.put("goldCapacity", w.game().getPlayerController(LevelWorld.KEEPER).getGoldControl().getGoldMax());
             payDay(w, result);
             result.put("mana", keeper.getMana());
             manaPerSecond(keeper, result);
@@ -141,6 +154,10 @@ final class LevelSummary {
             Map<String, Object> portal = LevelReadTools.portal(w);
             if ((Integer) portal.get("capacity") > 0 || (Integer) portal.get("attracted") > 0) {
                 result.put("portal", portal.get("attracted") + "/" + portal.get("capacity"));
+                List<Integer> next = nextCreatures(w);
+                if (!next.isEmpty() && !Boolean.TRUE.equals(portal.get("full"))) {
+                    result.put("nextCreatureIn", next);
+                }
             }
             if (!threats.isEmpty()) {
                 Map<String, Object> attack = vigil.describe(threats);
@@ -150,6 +167,10 @@ final class LevelSummary {
                 vigil.acknowledge(threats);
             }
             events(w, vigil, result);
+            List<String> todo = todo(w, vigil, keeper, result, !threats.isEmpty());
+            if (!todo.isEmpty()) {
+                result.put("todo", todo);
+            }
             Boolean won = w.won();
             if (won != null) {
                 result.put("result", Map.of("won", won));
@@ -303,6 +324,77 @@ final class LevelSummary {
         }
     }
 
+    /**
+     * What a player would see at a glance and act on, the most urgent first and no more than {@value #MAX_TODO}: an
+     * attack nobody answers, a banner that calls for nothing, angry creatures, full Treasuries, idle imps, mana at its
+     * maximum, gold that lies unspent. Only what is true is said, read from the summary that is told with it
+     *
+     * @param result the summary so far
+     * @param attacked whether something of the keeper is attacked at home
+     * @return the lines, empty when there is nothing to do
+     */
+    @SuppressWarnings("unchecked")
+    static List<String> todo(WorldSource w, Vigil vigil, Keeper keeper, Map<String, Object> result, boolean attacked) {
+        List<String> todo = new ArrayList<>();
+        Sight sight = Sight.of(w);
+        int fighting = 0;
+        int fighters = 0;
+        for (Object kind : ((Map<String, Object>) result.getOrDefault("creatures", Map.of())).values()) {
+            fighting += (Integer) ((Map<String, Object>) kind).getOrDefault("fighting", 0);
+            fighters += (Integer) ((Map<String, Object>) kind).get("n");
+        }
+        if (attacked && fighting == 0) {
+            todo.add("You are attacked at home (see attack) and none of your " + fighters + " fighters fights: drop fighters on the attackers"
+                    + " (level_gather_fighters) or cast a spell on them.");
+        }
+        KeeperActions.Banner banner = KeeperActions.callToArms(w);
+        if (banner != null && banner.tile() != null && enemiesWithin(w, vigil, banner.tile(), Vigil.PLACE_RADIUS).isEmpty()) {
+            todo.add("Call to Arms stands at [" + banner.tile().x + ", " + banner.tile().y + "] with no enemy in sight of it and costs mana every"
+                    + " second: move it to the enemy or take it down (level_cancel_call_to_arms).");
+        }
+        Map<String, Map<String, Integer>> moods = (Map<String, Map<String, Integer>>) result.getOrDefault("satisfaction", Map.of());
+        int angry = moods.getOrDefault("angry", Map.of()).getOrDefault("n", 0);
+        int unhappy = moods.getOrDefault("unhappy", Map.of()).getOrDefault("n", 0);
+        if (angry + unhappy > 0) {
+            Map<String, Integer> reasons = new TreeMap<>();
+            for (String group : List.of("angry", "unhappy")) {
+                moods.getOrDefault(group, Map.of()).forEach((reason, n) -> {
+                    if (!reason.equals("n")) {
+                        reasons.merge(reason, n, Integer::sum);
+                    }
+                });
+            }
+            todo.add((angry > 0 ? angry + " angry" : "") + (angry > 0 && unhappy > 0 ? " and " : "") + (unhappy > 0 ? unhappy + " unhappy" : "")
+                    + " creatures" + (reasons.isEmpty() ? "" : ", reasons " + reasons) + ": an angry creature leaves or turns on you. Fix the reason"
+                    + " (hunger: Hatchery, lair: Lair tiles, pay: gold at pay day, work: its job room).");
+        }
+        int gold = (Integer) result.get("gold");
+        int capacity = (Integer) result.get("goldCapacity");
+        if (capacity > 0 && gold >= capacity) {
+            todo.add("Your Treasuries are full (" + gold + "/" + capacity + "): gold that is dug now stays on the floor and the imps stand idle"
+                    + " with it. Spend gold or build more Treasury.");
+        }
+        int idle = 0;
+        for (Object kind : ((Map<String, Object>) result.getOrDefault("imps", Map.of())).values()) {
+            idle += (Integer) ((Map<String, Object>) kind).getOrDefault("idle", 0);
+        }
+        int unreachable = (Integer) result.getOrDefault("unreachableTasks", 0);
+        if (idle >= IDLE_IMPS && unreachable > 0) {
+            todo.add(idle + " imps are idle and " + unreachable + " of your orders can't be reached by them: tag tiles that touch your dug out"
+                    + " ground (level_can_dig says which), or untag the ones behind rock.");
+        } else if (idle >= IDLE_IMPS && w.taskManager().getTasks(LevelWorld.KEEPER).stream()
+                .noneMatch(task -> task.getTaskLocation() == null || sight.tile(task.getTaskLocation()))) {
+            todo.add(idle + " imps are idle and nothing is ordered: tag gold or new ground (level_tag_tiles), or build a room.");
+        }
+        if (keeper.getMaxMana() > 0 && keeper.getMana() >= keeper.getMaxMana()) {
+            todo.add("Mana is at its maximum (" + keeper.getMana() + "): what comes in now is lost. Spend it (Create Imp, a spell).");
+        }
+        if (gold >= UNSPENT_GOLD && (capacity == 0 || gold < capacity)) {
+            todo.add(gold + " gold lies unspent: gold in the Treasury does nothing, build rooms with it (level_available).");
+        }
+        return todo.subList(0, Math.min(MAX_TODO, todo.size()));
+    }
+
     /** Counts a fighter that is not content, by its state and by each reason that put it there */
     private static void count(Satisfaction satisfaction, Map<String, Map<String, Integer>> into) {
         if (satisfaction == null || satisfaction.content()) {
@@ -376,17 +468,54 @@ final class LevelSummary {
 
     private static void rooms(WorldSource w, Map<String, Object> result) {
         Map<String, List<Integer>> rooms = new TreeMap<>();
+        Map<String, int[]> use = new TreeMap<>();
+        boolean prisonClosed = false;
         for (IRoomController room : w.map().getRoomControllers()) {
             List<Point> tiles = List.copyOf(room.getRoomInstance().getCoordinates());
             if (!room.getRoomInstance().isDestroyed() && !tiles.isEmpty()
                     && w.map().getMapData().getTile(tiles.get(0)).getOwnerId() == LevelWorld.KEEPER) {
                 rooms.computeIfAbsent(room.getRoom().getName(), k -> new ArrayList<>()).add(tiles.size());
+                for (AbstractRoomController.ObjectType type : AbstractRoomController.ObjectType.values()) {
+                    if (room.hasObjectControl(type) && room.getObjectControl(type).getMaxCapacity() > 0) {
+                        int[] sum = use.computeIfAbsent(room.getRoom().getName() + " " + type.name().toLowerCase(), k -> new int[2]);
+                        sum[0] += room.getObjectControl(type).getCurrentCapacity();
+                        sum[1] += room.getObjectControl(type).getMaxCapacity();
+                    }
+                }
+                prisonClosed |= room instanceof PrisonController prison && !prison.isPrisonOpen();
             }
         }
         rooms.values().forEach(sizes -> sizes.sort(Comparator.reverseOrder()));
         if (!rooms.isEmpty()) {
             result.put("rooms", rooms);
         }
+        if (!use.isEmpty()) {
+            Map<String, String> room = new LinkedHashMap<>();
+            use.forEach((name, sum) -> room.put(name, sum[0] + "/" + sum[1]));
+            result.put("roomUse", room);
+        }
+        if (prisonClosed) {
+            result.put("prison", "closed: it takes no new prisoners");
+        }
+    }
+
+    /**
+     * In how many game seconds each of the keeper's Portals lets its next creature in, the soonest first: the wait
+     * grows with every creature a Portal has brought (the level's pause plus the square of that number). A creature
+     * only comes when one of the pool has what it needs, see level_portal_creatures
+     */
+    static List<Integer> nextCreatures(WorldSource w) {
+        int pause = (int) w.game().getLevelVariable(Variable.MiscVariable.MiscType.ENTRANCE_GENERATION_SPEED_SECONDS);
+        List<Integer> result = new ArrayList<>();
+        for (IRoomController room : w.map().getRoomControllers()) {
+            if (room instanceof ICreatureEntrance entrance && !room.isDungeonHeart() && !room.getRoomInstance().isDestroyed()
+                    && room.getRoomInstance().getOwnerId() == LevelWorld.KEEPER) {
+                double wait = CreatureSpawnSystem.getPortalCooldown(pause, entrance.getGeneratedCount());
+                result.add((int) Math.max(0, Math.ceil(wait - (w.time() - entrance.getLastSpawnTime()))));
+            }
+        }
+        result.sort(Comparator.naturalOrder());
+        return result;
     }
 
     private static void events(WorldSource w, Vigil vigil, Map<String, Object> result) {
