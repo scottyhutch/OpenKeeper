@@ -686,13 +686,14 @@ public enum CreatureState implements State<ICreatureController> {
         public void update(ICreatureController entity) {
 
             // We withdraw when our time is up or we can't back away, and fight again once we aren't scared (DK II 0x4602E0).
-            // Finding nowhere to withdraw to, we stay backing off and try again on the next tick.
+            // Finding nowhere to withdraw to when our time is up, we go idle (0x4602E0 fails, so 0x476FC0 makes us idle).
             // With the enemy at one of our Guard Rooms we don't withdraw at all (0x460B50). Once our time is up the
-            // backing off ends there, and we are back in the fight, which weighs our fear again (0x4602E0 fails, so
-            // 0x476FC0 leaves the state)
+            // backing off ends there, and we are back in the fight, which weighs our fear again
             boolean backOffOver = entity.isBackOffOver();
             if (backOffOver && !entity.isEnemyAtOurGuardRoom()) {
-                entity.flee();
+                if (!entity.flee()) {
+                    entity.getStateMachine().changeState(IDLE);
+                }
             } else if (backOffOver || !entity.isScared() || entity.getAttackTarget() == null) {
                 entity.getStateMachine().changeState(FIGHT);
             } else if (!entity.backOff()) {
