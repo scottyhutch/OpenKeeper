@@ -974,29 +974,39 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         AppSettings settings = Main.getUserSettings().getAppSettings();
 
         DisplayMode mdm = new DisplayMode(settings);
-        List<DisplayMode> resolutions = DisplayModeUtils.getInstance().getDisplayModes();
+        List<DisplayMode> resolutions = new ArrayList<>(DisplayModeUtils.getInstance().getDisplayModes());
         int resolutionSelectedIndex = Collections.binarySearch(resolutions, mdm);
+        if (resolutionSelectedIndex < 0) {
+
+            // Not a mode of this monitor, e.g. a custom window size. Applying needs a selection.
+            resolutionSelectedIndex = ~resolutionSelectedIndex;
+            resolutions.add(resolutionSelectedIndex, mdm);
+        }
 
         // Get values to the settings screen
         // Resolutions
         DropDown res = screen.findNiftyControl("resolution", DropDown.class);
+        res.clear();
         res.addAllItems(resolutions);
-        if (resolutionSelectedIndex >= 0) {
-            res.selectItemByIndex(resolutionSelectedIndex);
-        }
+        res.selectItemByIndex(resolutionSelectedIndex);
 
         // Bit depths and Refresh rates
         DropDown refresh = screen.findNiftyControl("refreshRate", DropDown.class);
         DropDown bitDepths = screen.findNiftyControl("bitDepth", DropDown.class);
 
-        if (resolutionSelectedIndex >= 0) {
-            refresh.addAllItems(resolutions.get(resolutionSelectedIndex).getRefreshRates());
-            refresh.selectItem(settings.getFrequency());
-            bitDepths.addAllItems(resolutions.get(resolutionSelectedIndex).getBitDepths());
-            bitDepths.selectItem(settings.getDepthBits());
-        } else {
-            refresh.addAllItems(mdm.getRefreshRates());
-            bitDepths.addAllItems(mdm.getBitDepths());
+        refresh.clear();
+        refresh.addAllItems(resolutions.get(resolutionSelectedIndex).getRefreshRates());
+        refresh.selectItem(settings.getFrequency());
+        bitDepths.clear();
+        bitDepths.addAllItems(resolutions.get(resolutionSelectedIndex).getBitDepths());
+        bitDepths.selectItem(settings.getDepthBits());
+
+        // The stored values aren't always listed, applying needs a selection
+        if (refresh.getSelection() == null) {
+            refresh.selectItemByIndex(refresh.itemCount() - 1);
+        }
+        if (bitDepths.getSelection() == null) {
+            bitDepths.selectItemByIndex(bitDepths.itemCount() - 1);
         }
         if (!settings.isFullscreen()) {
             refresh.disable();
@@ -1017,6 +1027,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // Antialiasing
         DropDown aa = screen.findNiftyControl("antialiasing", DropDown.class);
+        aa.clear();
         aa.addAllItems(Settings.SAMPLES);
         if (Settings.SAMPLES.contains(settings.getSamples())) {
             aa.selectItem(settings.getSamples());
@@ -1027,11 +1038,13 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // Texture filtering
         DropDown<TextureFiltering> af = screen.findNiftyControl("textureFiltering", DropDown.class);
+        af.clear();
         af.addAllItems(java.util.Arrays.asList(TextureFiltering.values()));
         af.selectItem(Main.getUserSettings().getTextureFiltering());
 
         // Graphics renderer
         DropDown renderer = screen.findNiftyControl("graphicsRenderer", DropDown.class);
+        renderer.clear();
         renderer.addAllItems(Settings.RENDERERS);
         renderer.selectItem(GraphicsBackend.toOption(settings.getRenderer()));
 
@@ -1055,6 +1068,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         hdTextures.setChecked(Main.getApplicationSettings().getBoolean(AssetsConverter.HD_TEXTURES_SETTING));
         // Shadow quality
         DropDown shadows = screen.findNiftyControl("shadowQuality", DropDown.class);
+        shadows.clear();
         shadows.addAllItems(Settings.SHADOW_LEVELS);
         shadows.selectItem(Math.clamp(Main.getUserSettings().getInteger(Settings.Setting.SHADOW_LEVEL), 0, 3));
 
