@@ -50,13 +50,16 @@ public final class LoopDriver {
     public LoopDriver(GameLoopManager manager, BiConsumer<String, Exception> errors) throws ReflectiveOperationException {
         game = (GameController) manager.getGameController();
         List<GameLoop> loops = loops(manager);
+        // The game logic, which has the movement too, and then the loops that run at the frame rate
         logic.add(updatable(loops.get(0)));
-        animation.add(updatable(loops.get(1)));
-        // The steering loop runs the movement, at the frame rate like the animation loop
-        animation.add(updatable(loops.get(2)));
-        for (IGameLogicUpdatable updatable : List.of(logic.get(0), animation.get(0), animation.get(1))) {
-            if (updatable instanceof GameLogicManager logicManager) {
-                logicManager.setErrorListener(errors);
+        for (GameLoop loop : loops.subList(1, loops.size())) {
+            animation.add(updatable(loop));
+        }
+        for (List<IGameLogicUpdatable> updatables : List.of(logic, animation)) {
+            for (IGameLogicUpdatable updatable : updatables) {
+                if (updatable instanceof GameLogicManager logicManager) {
+                    logicManager.setErrorListener(errors);
+                }
             }
         }
     }

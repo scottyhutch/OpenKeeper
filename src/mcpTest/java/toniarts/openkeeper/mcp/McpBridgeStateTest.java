@@ -137,7 +137,7 @@ class McpBridgeStateTest {
         listener.onShowMessage(5);
         listener.onPlaySpeech(2, true, false, 0);
         listener.onSetWidescreen(true);
-        listener.onGameEnded(true);
+        listener.onGameEnded(GameFixture.result(true));
         // What a screen would need and a log does not: nothing happens
         listener.onGamePaused();
         listener.onGameResumed();
@@ -150,7 +150,7 @@ class McpBridgeStateTest {
         assertNotNull(log.events(0).get(3).fields().get("tick"));
         assertEquals("true", log.events(0).get(2).text());
 
-        listener.onGameEnded(false);
+        listener.onGameEnded(GameFixture.result(false));
         assertEquals("lost by player " + McpBridgeState.KEEPER, log.events(0).get(4).text());
     }
 

@@ -225,7 +225,7 @@ public final class GameServerState extends AbstractAppState {
      * @return the game loops, {@code null} until the game has loaded
      */
     public GameLoopManager getGameLoop() {
-        return gameLoaded ? game : null;
+        return gameLoaded && game instanceof GameLoopManager manager ? manager : null;
     }
 
     @Override

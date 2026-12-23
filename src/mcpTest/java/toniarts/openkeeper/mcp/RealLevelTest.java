@@ -247,9 +247,8 @@ class RealLevelTest {
 
     @Test
     void diggingEarnsGoldAndARoomIsBuilt() {
-        // The first seam of the tutorial, then the cave for the lair, like a player does. With 4 substeps the
-        // imps dig as they do in the game
-        ok("load_level", "level", "1", "substeps", 4);
+        // The first seam of the tutorial, then the cave for the lair, like a player does
+        ok("load_level", "level", "1");
         ok("level_tag_tiles", "x1", 14, "y1", 24, "x2", 14, "y2", 24);
         ok("level_step", "seconds", 40);
         List<Map<String, Object>> players = get(ok("level_status"), "players");
@@ -268,8 +267,8 @@ class RealLevelTest {
 
     @Test
     void theSoundLogShowsTheSoundsOfTheGameEvents() {
-        // Digging, claiming and building make game events, with 4 substeps the imps work as in the game
-        ok("load_level", "level", "1", "substeps", 4);
+        // Digging, claiming and building make game events
+        ok("load_level", "level", "1");
         ok("level_tag_tiles", "x1", 14, "y1", 24, "x2", 14, "y2", 24);
         ok("level_step", "seconds", 60);
         ok("level_tag_tiles", "x1", 8, "y1", 26, "x2", 10, "y2", 30);

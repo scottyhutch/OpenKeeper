@@ -164,7 +164,9 @@ abstract class SlapEffectContract {
             String values = name + ": slap damage " + damage + ", anger " + angerSlap + ", health " + healthBefore + " -> " + health(id)
                     + ", anger " + angerBefore + " -> " + anger(id);
             assertEquals(healthBefore - damage, health(id), values);
-            assertEquals(Math.min(CreatureMood.MAX_ANGER, angerBefore + angerSlap), anger(id), values);
+            // Nothing angers a creature while the level script has the moods switched off, as level 1 does
+            int angered = entities().getComponent(id, CreatureMood.class).frozen ? 0 : angerSlap;
+            assertEquals(Math.min(CreatureMood.MAX_ANGER, angerBefore + angered), anger(id), values);
             assertNotNull(entities().getComponent(id, Slapped.class), values);
         }
     }

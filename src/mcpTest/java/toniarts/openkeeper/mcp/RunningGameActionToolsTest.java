@@ -36,10 +36,7 @@ class RunningGameActionToolsTest extends ActionToolsContract {
 
     @BeforeEach
     void setUp() {
-        // 4 substeps are a workaround, not what the game does: with a tpf that is exactly constant (0.25 or 0.5 s a
-        // tick) the imps never arrive at the tile they dig, because of a known oscillation on arrival in
-        // MovementSystem, which is a matter of the game. A tick of 4 smaller steps avoids it
-        game = GameFixture.level1(true, 4);
+        game = GameFixture.level1();
         EventLog log = RunningGameSource.newLog(game.loop, EventLog.Texts.load(null, null));
         game.session.addGameSessionListener(McpBridgeState.listener(log));
         source = new RunningGameSource(game.loop, log, game.session, (latch, millis) -> game.ticks.pump(latch, 4));

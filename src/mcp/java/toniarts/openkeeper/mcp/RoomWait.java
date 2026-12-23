@@ -113,7 +113,7 @@ final class RoomWait {
             }
         }
         boolean unavailable = !KeeperActions.availableRooms(w).contains(room);
-        return new State(waiting, never, unavailable, (long) area() * room.getCost(), keeper.getGold());
+        return new State(waiting, never, unavailable, (long) area() * room.getCost(), w.gold(LevelWorld.KEEPER));
     }
 
     /** Why a tile that the validator left out is not buildable */

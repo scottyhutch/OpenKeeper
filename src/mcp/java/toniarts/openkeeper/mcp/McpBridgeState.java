@@ -37,6 +37,7 @@ import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import toniarts.openkeeper.game.controller.EventLog;
+import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.state.GameClientState;
@@ -212,7 +213,8 @@ public class McpBridgeState extends BaseAppState {
                         }
                         case "onShowMessage" -> log.message((Integer) args[0], KEEPER);
                         case "onPlaySpeech" -> log.speech((Integer) args[0], Boolean.TRUE.equals(args[1]));
-                        case "onGameEnded" -> log.end(Boolean.TRUE.equals(args[0]), KEEPER);
+                        case "onShowMentorMessage" -> log.mentor((Integer) args[0], (Vector3f) args[1], (Short) args[2]);
+                        case "onGameEnded" -> log.end(((GameResult) args[0]).isLevelWon(), KEEPER);
                         case "onTileFlash" -> log.flash(castList(args[0]), Boolean.TRUE.equals(args[1]), args[2]);
                         case "onFlashButton" -> log.flashButton((TriggerAction.MakeType) args[0], (Short) args[1],
                                 (TriggerAction.ButtonType) args[2], Boolean.TRUE.equals(args[3]), (Integer) args[4]);

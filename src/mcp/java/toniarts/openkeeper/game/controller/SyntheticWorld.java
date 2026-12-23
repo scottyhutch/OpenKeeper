@@ -48,6 +48,7 @@ import toniarts.openkeeper.game.logic.CreatureAiSystem;
 import toniarts.openkeeper.game.logic.CreatureDisturbanceSystem;
 import toniarts.openkeeper.game.logic.CreatureExperienceSystem;
 import toniarts.openkeeper.game.logic.CreatureFallSystem;
+import toniarts.openkeeper.game.logic.CreatureLandingSystem;
 import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.logic.CreatureSleepSystem;
 import toniarts.openkeeper.game.logic.CreatureViewSystem;
@@ -90,14 +91,14 @@ public final class SyntheticWorld {
     public static final int MAX_SIZE = 64;
     /** The logic ticks per second of the synthetic level */
     public static final int TICKS_PER_SECOND = 4;
-    /** Movement runs this many times per logic tick, like the 60 fps steering loop */
-    static final int STEERING_STEPS_PER_TICK = 15;
+    /** The fall of dropped creatures runs this many times per logic tick, like the 60 fps animation loop */
+    static final int ANIMATION_STEPS_PER_TICK = 15;
     static final int STARTING_GOLD = 5000;
 
     private final WorldHarness w;
     private final GameController game;
     private final List<IGameLogicUpdatable> logic = new ArrayList<>();
-    private final List<IGameLogicUpdatable> steering = new ArrayList<>();
+    private final List<IGameLogicUpdatable> animation = new ArrayList<>();
     private final Map<String, String> errors = new LinkedHashMap<>();
     private final Map<String, Integer> events = new TreeMap<>();
     private final long seed;
@@ -134,7 +135,7 @@ public final class SyntheticWorld {
                 updatable.start();
             }
         }
-        for (IGameLogicUpdatable updatable : steering) {
+        for (IGameLogicUpdatable updatable : animation) {
             updatable.start();
         }
         world.processRoomActions();
@@ -230,28 +231,32 @@ public final class SyntheticWorld {
         GameEventService events = game.getGameEventService();
         IMapController map = world.getMapController();
         ICreaturesController creatures = world.getCreaturesController();
+        RoomAttackMessages messages = world.getRoomAttackMessages();
         logic.add(new DecaySystem(entityData));
         logic.add(new CreatureExperienceSystem(entityData, level, w.settings, creatures));
         logic.add(new CreatureSleepSystem(entityData, level, timer));
-        logic.add(new CreatureMoodSystem(entityData, level, players.values(), timer, w.settings, map));
+        logic.add(new CreatureMoodSystem(entityData, level, players.values(), timer, w.settings, messages, game::onCreatureAngry, map));
         logic.add(new CreatureDisturbanceSystem(entityData, level, map, creatures, timer));
-        logic.add(new PayDaySystem(entityData, level, timer, players.values(), w.settings, events));
-        logic.add(new SlapSystem(entityData, level, players.values(), w.settings, world.getObjectsController()));
-        logic.add(new HealthSystem(entityData, positions, w.settings, creatures, levelInfo, players.values(), map, timer, events));
+        logic.add(new PayDaySystem(entityData, level, timer, players.values(), w.settings, messages, events));
+        logic.add(new SlapSystem(entityData, level, players.values(), w.settings, world.getObjectsController(),
+                messages, game::onCreatureAngry));
+        logic.add(new HealthSystem(entityData, positions, w.settings, creatures, messages, levelInfo, players.values(), map, timer, events));
         logic.add(new DeathSystem(entityData, w.settings, positions));
         logic.add(new GraveyardSystem(entityData, level, w.settings, map, creatures, events));
         logic.add(game);
         logic.add(new ManaCalculatorLogic(players.values(), entityData));
+        logic.add(new CreatureLandingSystem(entityData, map, game.getLevelVariable(MiscType.GRAVITY_CONSTANT), timer, events, creatures));
         logic.add(new CreatureAiSystem(entityData, creatures, taskManager));
         logic.add(new CasinoSystem(entityData, creatures, map, positions, timer, events, w.settings));
         logic.add(new ChickenAiSystem(entityData, world.getObjectsController()));
         logic.add(new CreatureViewSystem(entityData, level));
+        // The movement is part of the logic tick, as in GameLoopManager
+        logic.add(new MovementSystem(entityData, map, level, positions, creatures));
         logic.add(new BattleSystem(entityData, timer));
         logic.add(new LooseObjectSystem(entityData, map, players, positions));
-        logic.add(new HaulingSystem(entityData));
+        logic.add(new HaulingSystem(entityData, map, creatures));
         logic.add((IGameLogicUpdatable) taskManager);
-        steering.add(new CreatureFallSystem(entityData, timer, events, creatures));
-        steering.add(new MovementSystem(entityData, map));
+        animation.add(new CreatureFallSystem(entityData));
     }
 
     private void layOut(int width, int height) {
@@ -300,8 +305,8 @@ public final class SyntheticWorld {
     public void step(int count) {
         float tpf = 1f / TICKS_PER_SECOND;
         for (int i = 0; i < count; i++) {
-            for (int s = 0; s < STEERING_STEPS_PER_TICK; s++) {
-                run(steering, tpf / STEERING_STEPS_PER_TICK);
+            for (int s = 0; s < ANIMATION_STEPS_PER_TICK; s++) {
+                run(animation, tpf / ANIMATION_STEPS_PER_TICK);
             }
             run(logic, tpf);
             ticks++;
@@ -382,7 +387,7 @@ public final class SyntheticWorld {
         Vector2f start = new Vector2f(x1, y1);
         Vector2f end = new Vector2f(x2, y2);
         RoomPlacementValidator.Result placement = RoomPlacementValidator.validate(w.kwd, world().getMapController(),
-                this::isConstructionBlocked, start, end, owner, roomId, game.getLevelInfo().getPlayer(owner).getGold());
+                this::isConstructionBlocked, start, end, owner, roomId, game.getPlayerController(owner).getGoldControl().getGold());
         if (!placement.isValid()) {
             return placement.failure();
         }
@@ -461,13 +466,13 @@ public final class SyntheticWorld {
 
     /** Stops the game logic, the world can't be stepped afterwards */
     public void close() {
-        for (IGameLogicUpdatable updatable : steering) {
+        for (IGameLogicUpdatable updatable : animation) {
             updatable.stop();
         }
         for (IGameLogicUpdatable updatable : logic) {
             updatable.stop();
         }
         logic.clear();
-        steering.clear();
+        animation.clear();
     }
 }

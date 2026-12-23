@@ -186,7 +186,7 @@ public final class KeeperActions {
         Vector2f end = new Vector2f(x2, y2);
         RoomPlacementValidator.Result placement = source.read(() -> RoomPlacementValidator.validate(source.level(), source.map(),
                 world()::isConstructionBlocked, start, end, LevelWorld.KEEPER, roomId,
-                source.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getGold()));
+                source.gold(LevelWorld.KEEPER)));
         if (placement.isValid()) {
             clicks.build(start, end, roomId);
             settle.run();
@@ -362,7 +362,7 @@ public final class KeeperActions {
         }
         Keeper keeper = source.game().getLevelInfo().getPlayer(LevelWorld.KEEPER);
         int cost = castCost(source, spellId);
-        int mana = keeper.getMana() - keeper.getManaLoose();
+        int mana = keeper.getMana();
         if (cost > mana) {
             return "not enough mana: " + name + " costs " + cost + ", the keeper has " + mana;
         }
@@ -482,7 +482,8 @@ public final class KeeperActions {
         boolean needsCreature = rule != KeeperSpell.TargetRule.LAND && rule != KeeperSpell.TargetRule.ALL;
         if (onCreature) {
             return "its target rule is " + rule + " and its cast rule " + spell.getCastRule()
-                    + " (own creatures only for the spells for own creatures, no Horned Reaper or chicken can be possessed)";
+                    + " (own creatures only for the spells for own creatures, no Horned Reaper or chicken can be possessed, no Heal at full health,"
+                    + " and not inside a Portal, Dungeon Heart, Prison, Temple or Combat Pit)";
         }
         return "its cast rule is " + spell.getCastRule() + " and its target rule " + rule
                 + (needsCreature ? ", so it needs a creature (give 'id' instead of a tile)" : ", and not the inside of a Portal, Dungeon Heart, Prison, Temple or Combat Pit");
@@ -579,7 +580,7 @@ public final class KeeperActions {
                 return door.getName() + " is not available to the keeper yet (it is not researched)";
             }
             return Rejections.doorPlacement(world().doorPlacementFailure(door, tile, LevelWorld.KEEPER), door,
-                    source.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getGold());
+                    source.gold(LevelWorld.KEEPER));
         });
         if (refusal != null) {
             return refusal;
@@ -663,7 +664,7 @@ public final class KeeperActions {
                 return trap.getName() + " is not available to the keeper yet (it is not researched)";
             }
             return Rejections.trapPlacement(world().trapPlacementFailure(trap, tile, LevelWorld.KEEPER), trap,
-                    source.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getGold());
+                    source.gold(LevelWorld.KEEPER));
         });
         if (refusal != null) {
             return refusal;

@@ -18,9 +18,13 @@ package toniarts.openkeeper.mcp;
 
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.jme3.app.LegacyApplication;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
+import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
+import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.state.GameServerState;
 import toniarts.openkeeper.game.state.loop.GameLoopManager;
 import toniarts.openkeeper.game.state.session.LocalGameSession;
@@ -61,6 +65,7 @@ final class GameFixture implements AutoCloseable {
     GameFixture(IKwdFile level, boolean manual, int substeps) {
         this.level = level;
         server = new GameServerState(level, null, true, session, null);
+        new App().getStateManager().attach(server);
         await(() -> server.getGameLoop() != null, LOAD_TIMEOUT_SECONDS, "the game to load");
         loop = server.getGameLoop();
         if (manual) {
@@ -69,6 +74,33 @@ final class GameFixture implements AutoCloseable {
             ticks = null;
             loop.start();
         }
+    }
+
+    /** Stands for the GUI's application: the game loads once its state is attached to one */
+    private static final class App extends LegacyApplication {
+
+        @Override
+        public void enqueue(Runnable runnable) {
+            // There is no render thread here, the loader's own thread does it
+            runnable.run();
+        }
+    }
+
+    /** Sets the gold of the keeper, whatever its rooms can hold */
+    static void setGold(WorldSource source, int gold) {
+        PlayerGoldControl control = source.game().getPlayerController(LevelWorld.KEEPER).getGoldControl();
+        int max = control.getGoldMax();
+        control.setGoldMax(Integer.MAX_VALUE);
+        control.subGold(control.getGold());
+        control.addGold(gold);
+        control.setGoldMax(max);
+    }
+
+    /** What the game tells the player at the end of the level */
+    static GameResult result(boolean won) {
+        GameResult result = new GameResult();
+        result.setData(GameResult.ResultType.LEVEL_WON, won);
+        return result;
     }
 
     /**

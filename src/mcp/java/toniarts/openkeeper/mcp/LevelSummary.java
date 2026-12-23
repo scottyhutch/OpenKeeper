@@ -41,7 +41,6 @@ import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.IRoomController;
-import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.utils.Point;
@@ -59,7 +58,7 @@ final class LevelSummary {
     static final int MAX_EVENT_TEXT = 80;
     /** The most open tasks whose reach is asked, it does path finding */
     static final int MAX_TASKS = 100;
-    private static final Set<String> TOLD = Set.of("message", "speech", "attack", "end");
+    private static final Set<String> TOLD = Set.of("message", "mentor", "speech", "attack", "end");
 
     private LevelSummary() {
     }
@@ -129,7 +128,7 @@ final class LevelSummary {
                 result.put("paused", true);
             }
             Keeper keeper = w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER);
-            result.put("gold", keeper.getGold());
+            result.put("gold", w.gold(LevelWorld.KEEPER));
             payDay(w, result);
             result.put("mana", keeper.getMana());
             manaPerSecond(keeper, result);
@@ -151,8 +150,7 @@ final class LevelSummary {
                 vigil.acknowledge(threats);
             }
             events(w, vigil, result);
-            GameResult gameResult = w.game().getGameResult();
-            Boolean won = gameResult == null ? null : gameResult.getData(GameResult.ResultType.LEVEL_WON);
+            Boolean won = w.won();
             if (won != null) {
                 result.put("result", Map.of("won", won));
                 w.resultDelivered();

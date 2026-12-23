@@ -192,13 +192,17 @@ final class SyntheticTools {
         return result;
     }
 
+    private static int gold(SyntheticWorld w, short id) {
+        return w.game().getPlayerController(id).getGoldControl().getGold();
+    }
+
     private List<Object> keepers() {
         SyntheticWorld w = world();
         List<Object> result = new ArrayList<>();
         for (short id : new short[]{SyntheticWorld.KEEPER, SyntheticWorld.RIVAL}) {
             Keeper keeper = w.game().getLevelInfo().getPlayer(id);
             long creatures = creatures().stream().filter(c -> ownerOf(c) == id).count();
-            result.add(WorldTools.map("id", id, "role", ROLES.get(id), "gold", keeper.getGold(), "mana", keeper.getMana(), "creatures", creatures));
+            result.add(WorldTools.map("id", id, "role", ROLES.get(id), "gold", gold(w, id), "mana", keeper.getMana(), "creatures", creatures));
         }
         return result;
     }
@@ -387,15 +391,14 @@ final class SyntheticTools {
         short owner = keeper(args);
         Point a = tile(args, "x1", "y1");
         Point b = tile(args, "x2", "y2");
-        Keeper keeper = w.game().getLevelInfo().getPlayer(owner);
-        int goldBefore = keeper.getGold();
+        int goldBefore = gold(w, owner);
         RoomPlacementValidator.Failure failure = w.buildRoom(room.getRoomId(), owner, a.x, a.y, b.x, b.y);
         Rejections.requireRoomPlacement(failure, room, goldBefore);
         IMapController map = w.world().getMapController();
         IRoomController built = map.getRoomControllerByCoordinates(a);
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("cost", goldBefore - keeper.getGold());
-        result.put("gold", keeper.getGold());
+        result.put("cost", goldBefore - gold(w, owner));
+        result.put("gold", gold(w, owner));
         result.put("room", built == null ? null : WorldTools.describeRoom(map, built));
         return result;
     }

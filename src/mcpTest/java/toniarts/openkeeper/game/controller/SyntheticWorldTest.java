@@ -46,7 +46,7 @@ class SyntheticWorldTest {
         }
         assertTrue(working > 0, "some creature has a task");
         // The keeper's treasury holds the starting gold
-        assertEquals(SyntheticWorld.STARTING_GOLD, world.game().getLevelInfo().getPlayer(SyntheticWorld.KEEPER).getGold());
+        assertEquals(SyntheticWorld.STARTING_GOLD, world.game().getPlayerController(SyntheticWorld.KEEPER).getGoldControl().getGold());
     }
 
     @Test

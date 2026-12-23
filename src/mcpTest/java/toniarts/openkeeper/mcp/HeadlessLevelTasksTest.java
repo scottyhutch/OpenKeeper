@@ -42,8 +42,7 @@ class HeadlessLevelTasksTest extends LevelTasksContract {
         } catch (ToolException e) {
             assumeTrue(false, "SKIPPED, no Dungeon Keeper II data: " + e.getMessage());
         }
-        // 4 substeps: the imps move as they do in the game
-        world = new LevelWorld(source.dk2(), source.mapFile(), source.name(), source.textsFolder(), source.textsName(), 1, 4);
+        world = new LevelWorld(source.dk2(), source.mapFile(), source.name(), source.textsFolder(), source.textsName(), 1, 1);
         tools = WorldTools.forGame(json, () -> world);
     }
 

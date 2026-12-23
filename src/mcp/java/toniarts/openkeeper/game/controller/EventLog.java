@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller;
 
+import com.jme3.math.Vector3f;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -39,6 +40,7 @@ import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * The log of what a game told its player: messages and speech with their text, flag changes, the end of the game
@@ -48,12 +50,13 @@ import toniarts.openkeeper.utils.Point;
 public final class EventLog {
 
     /**
-     * The interface texts and the texts of one level
+     * The interface texts, the texts of one level and the texts of the mentor's messages
      *
      * @param texts the interface texts, by id
      * @param levelTexts the texts of the level, by id
+     * @param mentorTexts the texts of the mentor's messages, by id
      */
-    public record Texts(Properties texts, Properties levelTexts) {
+    public record Texts(Properties texts, Properties levelTexts, Properties mentorTexts) {
 
         /**
          * Loads the texts
@@ -65,13 +68,15 @@ public final class EventLog {
         public static Texts load(Path folder, String textsName) {
             Properties texts = new Properties();
             Properties levelTexts = new Properties();
+            Properties mentorTexts = new Properties();
             if (folder != null) {
                 load(texts, folder.resolve("Text.properties"));
+                load(mentorTexts, folder.resolve("Speech.properties"));
                 if (textsName != null) {
                     load(levelTexts, folder.resolve(textsName + ".properties"));
                 }
             }
-            return new Texts(texts, levelTexts);
+            return new Texts(texts, levelTexts, mentorTexts);
         }
 
         private static void load(Properties target, Path file) {
@@ -146,6 +151,22 @@ public final class EventLog {
 
     public void speech(int speechId, boolean showText) {
         log("speech", "speech " + speechId + (showText ? "" : " (no text)") + ": " + text(texts.levelTexts(), speechId - 1));
+    }
+
+    /**
+     * Logs a message of the mentor, such as "Your Lair is under attack"
+     *
+     * @param speechId the speech, which has the text of the message too
+     * @param position the place the message is about, {@code null} for none
+     * @param namedPlayer the player the text names as %3, 0 for none
+     */
+    public void mentor(int speechId, Vector3f position, short namedPlayer) {
+        String text = text(texts.mentorTexts(), speechId - 1);
+        if (text != null && namedPlayer != 0) {
+            text = text.replace("%3", "player " + namedPlayer);
+        }
+        Point tile = position == null ? null : WorldUtils.vectorToPoint(position);
+        log("mentor", "speech " + speechId + (tile == null ? "" : " at (" + tile.x + "," + tile.y + ")") + ": " + text);
     }
 
     public void end(boolean won, Object player) {

@@ -27,6 +27,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.InHand;
+import toniarts.openkeeper.game.component.KeeperResult;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IGameController;
@@ -114,6 +115,26 @@ public interface WorldSource {
     /** Whether the game is paused, it runs no tick then. The headless world is never paused */
     default boolean paused() {
         return false;
+    }
+
+    /** The gold of a keeper, read only inside {@link #read} */
+    default int gold(short playerId) {
+        return game().getPlayerController(playerId).getGoldControl().getGold();
+    }
+
+    /**
+     * How the level ended for the keeper. The other keepers have results of their own
+     *
+     * @return whether it was won, {@code null} until the keeper's game has ended. Read only inside {@link #read}
+     */
+    default Boolean won() {
+        for (EntityId id : entityData().findEntities(null, KeeperResult.class)) {
+            KeeperResult result = entityData().getComponent(id, KeeperResult.class);
+            if (result.playerId == LevelWorld.KEEPER) {
+                return result.result.isLevelWon();
+            }
+        }
+        return null;
     }
 
     /** The creature entities, by id */

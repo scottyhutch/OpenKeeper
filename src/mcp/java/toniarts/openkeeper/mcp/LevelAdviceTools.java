@@ -241,7 +241,8 @@ final class LevelAdviceTools {
         }
         DigTileTask task = new DigTileTask(w.game().getNavigationService(), w.map(), p, LevelWorld.KEEPER, w.entityData(),
                 w.game().getEntityLookupService(),
-                (int) w.game().getLevelVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY));
+                (int) w.game().getLevelVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY),
+                w.level().getGameLevel().getTicksPerSec());
         return imps.stream().anyMatch(task::isReachable) ? null : NO_PATH;
     }
 

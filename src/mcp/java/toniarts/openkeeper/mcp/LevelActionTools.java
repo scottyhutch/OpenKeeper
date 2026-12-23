@@ -386,7 +386,7 @@ final class LevelActionTools {
     }
 
     private static int gold(WorldSource w) {
-        return w.read(() -> keeper(w).getGold());
+        return w.read(() -> w.gold(LevelWorld.KEEPER));
     }
 
     private static Keeper keeper(WorldSource w) {
@@ -1089,7 +1089,7 @@ final class LevelActionTools {
         }
         int[] area = rectangle;
         return () -> (kinds != null && !w.events(lastEvent, kinds).isEmpty())
-                || (gold != null && keeper(w).getGold() >= gold)
+                || (gold != null && w.gold(LevelWorld.KEEPER) >= gold)
                 || (area != null && untagged(w, area));
     }
 

@@ -580,6 +580,9 @@ abstract class ActionToolsContract {
         }
         assertTrue(mana() >= 100000, "nothing was paid");
 
+        // No spell for our own land lands inside the Dungeon Heart, where the imps start
+        ok("level_pick_up", "id", id);
+        ok("level_drop", "id", id, "x", floor.get(0), "y", floor.get(1));
         Map<String, Object> cast = ok("level_cast_spell", "spell", spell.getName(), "id", id);
         assertEquals(id, ((Number) cast.get("target")).longValue());
         assertEquals(spell.getManaCost(), ((Number) cast.get("cost")).intValue());
@@ -620,7 +623,7 @@ abstract class ActionToolsContract {
     }
 
     void setGold(int gold) {
-        source().game().getLevelInfo().getPlayer((short) KEEPER).setGold(gold);
+        GameFixture.setGold(source(), gold);
     }
 
     /** A door of the level that is not a barricade, researched, and the gold for it */
@@ -1070,7 +1073,7 @@ abstract class ActionToolsContract {
             Map<String, Object> spellEntry = only(rich, "spells");
             assertEquals(spell.getName(), spellEntry.get("name"));
             var keeper = source().game().getLevelInfo().getPlayer((short) KEEPER);
-            assertEquals(number(spellEntry, "mana") <= keeper.getMana() - keeper.getManaLoose(), spellEntry.get("affordable"));
+            assertEquals(number(spellEntry, "mana") <= keeper.getMana(), spellEntry.get("affordable"));
 
             setGold(0);
             Map<String, Object> poor = ok("level_available");

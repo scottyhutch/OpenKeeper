@@ -53,6 +53,8 @@ import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.WorldFixtures;
 
 /**
  * The source of the running game and the read tools on it, without a GUI: the game loops of the real
@@ -81,13 +83,17 @@ class RunningGameSourceTest {
                     case "toString" -> "test service";
                     default -> method.getReturnType() == boolean.class ? (Object) false : method.getReturnType() == int.class ? (Object) 0 : null;
                 });
-        // The loops want the plug of the dungeon heart, which the synthetic level has no use for
+        // The loops want the dungeon heart and its plug, which the synthetic level has no use for
         IKwdFile level = synthetic.level();
         GameObject plug = GameObjectFixtures.gameObject(FiveByFiveRotatedController.OBJECT_PLUG_ID, new ArtResource());
-        IKwdFile withPlug = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+        Room heart = WorldFixtures.room((short) 5, "Dungeon Heart", (short) 100, 0, 0, Room.TileConstruction._5_BY_5_ROTATED);
+        IKwdFile withHeart = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> {
                     if (method.getName().equals("getObject") && args != null && ((Number) args[0]).intValue() == FiveByFiveRotatedController.OBJECT_PLUG_ID) {
                         return plug;
+                    }
+                    if (method.getName().equals("getDungeonHeart")) {
+                        return heart;
                     }
                     try {
                         method.setAccessible(true);
@@ -96,7 +102,7 @@ class RunningGameSourceTest {
                         throw e.getCause();
                     }
                 });
-        loop = new GameLoopManager(withPlug, service, null, false);
+        loop = new GameLoopManager(withHeart, service, null, false);
         log = RunningGameSource.newLog(loop, EventLog.Texts.load(null, null));
         source = new RunningGameSource(loop, log);
         tools = WorldTools.forSource(json, () -> source);
@@ -237,7 +243,7 @@ class RunningGameSourceTest {
         listener.onShowMessage(7);
         listener.onPlaySpeech(5, false, false, 0);
         listener.onSetWidescreen(true);
-        listener.onGameEnded(false);
+        listener.onGameEnded(GameFixture.result(false));
         // Everything else is ignored, also the methods of Object
         listener.onGamePaused();
         assertSame(listener, listener);

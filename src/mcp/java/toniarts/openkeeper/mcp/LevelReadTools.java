@@ -43,7 +43,6 @@ import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.room.IRoomController;
-import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -160,7 +159,7 @@ final class LevelReadTools {
                 + "would play, event level only, no clip) and 'sound_missing' entries (game events that make no sound), the last "
                 + LevelWorld.MAX_SOUNDS + " of them",
                 Map.of("after", Map.of("type", "integer", "minimum", 0, "description", "Only the events after this number, default all"),
-                        "kind", Map.of("type", "string", "description", "Only events of these types, comma separated: message, speech, flag, end, "
+                        "kind", Map.of("type", "string", "description", "Only events of these types, comma separated: message, mentor (the mentor's own warnings and advice), speech, flag, end, "
                                 + "widescreen, flash (tiles), flash_button (running game only), attack (something of the keeper is attacked, or destroyed while it was; at most one per target per 5 game seconds), sound, sound_missing. Default all but sound and sound_missing"),
                         "fromTick", Map.of("type", "integer", "minimum", 0, "description", "Only sound entries from this tick on"),
                         "toTick", Map.of("type", "integer", "minimum", 0, "description", "Only sound entries up to this tick"),
@@ -182,9 +181,8 @@ final class LevelReadTools {
             result.put("hand", hand(w));
             result.put("portal", portal(w));
             heart(w, result);
-            GameResult gameResult = w.game().getGameResult();
             // The game has no result until the level ends
-            Boolean won = gameResult == null ? null : gameResult.getData(GameResult.ResultType.LEVEL_WON);
+            Boolean won = w.won();
             result.put("result", Map.of("ended", won != null, "won", Boolean.TRUE.equals(won)));
             if (won != null) {
                 w.resultDelivered();
@@ -306,7 +304,7 @@ final class LevelReadTools {
             long creatures = w.creatures().stream().filter(c -> w.ownerOf(c) == id).count();
             Map<String, Object> player = new LinkedHashMap<>();
             player.put("id", id);
-            player.put("gold", keeper.getGold());
+            player.put("gold", w.gold(id));
             player.put("mana", keeper.getMana());
             player.put("manaIncome", keeper.getManaGain());
             player.put("manaExpense", keeper.getManaLoose());

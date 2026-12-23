@@ -37,7 +37,7 @@ class RunningGameAttacksTest extends AttacksContract {
 
     @BeforeEach
     void setUp() {
-        game = GameFixture.level1(true, 4);
+        game = GameFixture.level1();
         EventLog log = RunningGameSource.newLog(game.loop, EventLog.Texts.load(null, null));
         game.session.addGameSessionListener(McpBridgeState.listener(log));
         RunningGameSource source = new RunningGameSource(game.loop, log, game.session, (latch, millis) -> game.ticks.pump(latch, 4));

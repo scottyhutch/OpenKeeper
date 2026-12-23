@@ -34,8 +34,7 @@ class RunningGameAdviceTest extends AdviceContract {
 
     @BeforeEach
     void setUp() {
-        // 4 substeps, as in RunningGameActionToolsTest
-        game = GameFixture.level1(true, 4);
+        game = GameFixture.level1();
         EventLog log = RunningGameSource.newLog(game.loop, EventLog.Texts.load(null, null));
         game.session.addGameSessionListener(McpBridgeState.listener(log));
         source = new RunningGameSource(game.loop, log, game.session, (latch, millis) -> game.ticks.pump(latch, 4));

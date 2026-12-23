@@ -45,7 +45,7 @@ class HeadlessSlapEffectTest extends SlapEffectContract {
         } catch (ToolException e) {
             assumeTrue(false, "SKIPPED, no Dungeon Keeper II data: " + e.getMessage());
         }
-        world = new LevelWorld(source.dk2(), source.mapFile(), source.name(), source.textsFolder(), source.textsName(), 1, 4);
+        world = new LevelWorld(source.dk2(), source.mapFile(), source.name(), source.textsFolder(), source.textsName(), 1, 1);
         tools = WorldTools.forGame(json, () -> world);
     }
 

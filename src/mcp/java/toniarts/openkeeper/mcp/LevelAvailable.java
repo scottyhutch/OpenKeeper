@@ -74,48 +74,48 @@ final class LevelAvailable {
             Keeper keeper = w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER);
 
             Map<String, Object> result = new LinkedHashMap<>();
-            result.put("gold", keeper.getGold());
+            result.put("gold", w.gold(LevelWorld.KEEPER));
             result.put("mana", keeper.getMana());
             result.put("workshop", player.getRoomControl()
                     .getTypeCount(w.level().getRoomById(TrapPlacementValidator.WORKSHOP_ROOM_ID)) > 0);
-            result.put("rooms", rooms(w, keeper));
-            result.put("doors", doors(w, player, keeper));
-            result.put("traps", traps(w, player, keeper));
+            result.put("rooms", rooms(w));
+            result.put("doors", doors(w, player));
+            result.put("traps", traps(w, player));
             result.put("spells", spells(w, player, keeper));
             return result;
         });
     }
 
-    private static List<Object> rooms(WorldSource w, Keeper keeper) {
+    private static List<Object> rooms(WorldSource w) {
         List<Object> result = new ArrayList<>();
         for (Room room : KeeperActions.availableRooms(w)) {
             Map<String, Object> entry = named(room.getName());
             entry.put("goldPerTile", room.getCost());
             if (room.getCost() > 0) {
-                entry.put("tiles", keeper.getGold() / room.getCost());
+                entry.put("tiles", w.gold(LevelWorld.KEEPER) / room.getCost());
             }
             result.add(entry);
         }
         return result;
     }
 
-    private static List<Object> doors(WorldSource w, IPlayerController player, Keeper keeper) {
+    private static List<Object> doors(WorldSource w, IPlayerController player) {
         List<Object> result = new ArrayList<>();
         for (Door door : player.getDoorControl().getTypesAvailable()) {
             if (player.getDoorControl().getTypes().get(door).isDiscovered()) {
-                result.add(placeable(door.getName(), door.getGoldCost(), keeper,
+                result.add(placeable(door.getName(), door.getGoldCost(), player,
                         stock(w, ResearchableType.DOOR, door.getDoorId())));
             }
         }
         return result;
     }
 
-    private static List<Object> traps(WorldSource w, IPlayerController player, Keeper keeper) {
+    private static List<Object> traps(WorldSource w, IPlayerController player) {
         List<Object> result = new ArrayList<>();
         for (Trap trap : player.getTrapControl().getTypesAvailable()) {
             // The traps that only doors fire are not built on their own, the build tab leaves them out
             if (player.getTrapControl().getTypes().get(trap).isDiscovered() && !trap.getFlags().contains(Trap.TrapFlag.DOOR_TRAP)) {
-                result.add(placeable(trap.getName(), trap.getGoldCost(), keeper,
+                result.add(placeable(trap.getName(), trap.getGoldCost(), player,
                         stock(w, ResearchableType.TRAP, trap.getTrapId())));
             }
         }
@@ -130,7 +130,7 @@ final class LevelAvailable {
                 Map<String, Object> entry = named(spell.getName());
                 entry.put("mana", cost);
                 // As the cast checks it, see KeeperActions.castRefusal
-                entry.put("affordable", cost <= keeper.getMana() - keeper.getManaLoose());
+                entry.put("affordable", cost <= keeper.getMana());
                 effect(w, player, spell, entry);
                 result.add(entry);
             }
@@ -169,10 +169,10 @@ final class LevelAvailable {
         return entry;
     }
 
-    private static Map<String, Object> placeable(String name, int cost, Keeper keeper, int stock) {
+    private static Map<String, Object> placeable(String name, int cost, IPlayerController player, int stock) {
         Map<String, Object> entry = named(name);
         entry.put("gold", cost);
-        entry.put("affordable", cost <= keeper.getGold());
+        entry.put("affordable", cost <= player.getGoldControl().getGold());
         entry.put("stock", stock);
         return entry;
     }

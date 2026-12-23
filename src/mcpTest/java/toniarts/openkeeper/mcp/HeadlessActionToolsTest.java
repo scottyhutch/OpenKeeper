@@ -47,8 +47,7 @@ class HeadlessActionToolsTest extends ActionToolsContract {
         } catch (ToolException e) {
             assumeTrue(false, "SKIPPED, no Dungeon Keeper II data: " + e.getMessage());
         }
-        // 4 substeps: the imps dig as they do in the game
-        world = new LevelWorld(source.dk2(), source.mapFile(), source.name(), source.textsFolder(), source.textsName(), 1, 4);
+        world = new LevelWorld(source.dk2(), source.mapFile(), source.name(), source.textsFolder(), source.textsName(), 1, 1);
         tools = WorldTools.forGame(json, () -> world);
     }
 
@@ -123,7 +122,7 @@ class HeadlessActionToolsTest extends ActionToolsContract {
         field.setAccessible(true);
         toniarts.openkeeper.game.state.session.PlayerService service = (toniarts.openkeeper.game.state.session.PlayerService) field.get(world.game());
         service.showMessage(5, (short) 3);
-        service.endGame(true, (short) 3);
+        service.endGame(GameFixture.result(true), (short) 3);
         List<Map<String, Object>> events = get(ok("level_events"), "events");
         List<Object> types = events.stream().map(e -> e.get("type")).toList();
         assertTrue(types.containsAll(List.of("message", "end")), types::toString);

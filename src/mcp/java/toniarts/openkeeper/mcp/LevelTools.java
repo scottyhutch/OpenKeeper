@@ -50,10 +50,9 @@ final class LevelTools {
                                 + WorldTools.DEFAULT_SEED + ". The run is NOT deterministic with it: several game systems use their own "
                                 + "unseeded randoms and the game's timer is global"),
                         "substeps", Map.of("type", "integer", "minimum", 1, "maximum", 8, "description",
-                                "EXPERIMENTAL. Runs the whole logic manager this many times per logic tick, with a smaller time step each, "
-                                + "default 1. The real game steps the movement more finely than its logic, imps start to dig reliably from 4. "
-                                + "Systems that count their calls (triggers, AI) also run that many times faster, so "
-                                + "what you see with more than 1 may be an artifact of this harness")),
+                                "EXPERIMENTAL, leave it at the default 1: the game moves the creatures in its logic tick, once a tick. More runs "
+                                + "the whole logic manager this many times per logic tick, with a smaller time step each. Systems that count "
+                                + "their calls (movement, triggers, AI) then run that many times faster, so what you see is an artifact")),
                 List.of("level"), ToolRegistry.HEADLESS_ONLY, env -> env.level()::load);
         r.tool("level_step", "Lets the game time of the loaded level run, and with it the level's scripts. Give ticks or seconds, at most "
                 + WorldTools.MAX_STEP_TICKS + " ticks a call, more is capped. Returns the game time, the new events (messages, speech, "

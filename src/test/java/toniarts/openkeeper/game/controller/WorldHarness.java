@@ -323,7 +323,7 @@ final class WorldHarness {
             playerControllers.put(id, new PlayerController(kwd, keepers.get(id), kwd.getImp(), entityData, settings));
         }
         IGameTimer timer = () -> time[0];
-        world = new GameWorldController(gameController, levelInfo, entityData, settings, playerControllers, timer, eventService);
+        world = new GameWorldController(gameController, levelInfo, entityData, settings, playerControllers, timer, eventService, null);
         world.setEntityPositionLookup(positions());
         return world;
     }
