@@ -176,6 +176,7 @@ final class LevelReadTools {
             result.put("time", w.time());
             result.put("ticks", w.ticks());
             result.put("paused", w.paused());
+            Sight sight = Sight.of(w);
             result.put("players", players(w));
             result.put("callToArms", callToArms(w));
             result.put("hand", hand(w));
@@ -187,10 +188,11 @@ final class LevelReadTools {
             if (won != null) {
                 w.resultDelivered();
             }
-            result.put("flags", w.flags());
-            result.put("rooms", rooms(w));
+            // The flags are the scripts' own and the errors the game's: a player sees neither
+            result.put("flags", sight.limited() ? Map.of() : w.flags());
+            result.put("rooms", rooms(w, sight));
             result.putAll(flashedTiles(w));
-            if (!w.errors().isEmpty()) {
+            if (!w.errors().isEmpty() && !sight.limited()) {
                 result.put("errors", w.errors());
             }
             return result;
@@ -296,14 +298,24 @@ final class LevelReadTools {
         return result;
     }
 
+    /**
+     * The players for level_status and load_level. In human mode another player is only its id and how many of its
+     * creatures the keeper sees ({@code creaturesSeen}): its gold and mana are not on the keeper's screen
+     */
     static List<Object> players(WorldSource w) {
+        Sight sight = Sight.of(w);
         List<Object> result = new ArrayList<>();
         for (Map.Entry<Short, Keeper> entry : new java.util.TreeMap<>(w.game().getLevelInfo().getPlayers()).entrySet()) {
             Keeper keeper = entry.getValue();
             short id = entry.getKey();
-            long creatures = w.creatures().stream().filter(c -> w.ownerOf(c) == id).count();
+            long creatures = w.creatures().stream().filter(c -> w.ownerOf(c) == id && sight.entity(c)).count();
             Map<String, Object> player = new LinkedHashMap<>();
             player.put("id", id);
+            if (!sight.player(id)) {
+                player.put("creaturesSeen", creatures);
+                result.add(player);
+                continue;
+            }
             player.put("gold", w.gold(id));
             player.put("mana", keeper.getMana());
             player.put("manaIncome", keeper.getManaGain());
@@ -314,14 +326,15 @@ final class LevelReadTools {
         return result;
     }
 
-    private static List<Object> rooms(WorldSource w) {
+    private static List<Object> rooms(WorldSource w, Sight sight) {
         IMapController map = w.map();
         List<IRoomController> rooms = new ArrayList<>(map.getRoomControllers());
-        rooms.removeIf(room -> room.getRoomInstance().isDestroyed() || room.getRoomInstance().getCoordinates().isEmpty());
+        rooms.removeIf(room -> room.getRoomInstance().isDestroyed() || room.getRoomInstance().getCoordinates().isEmpty()
+                || !sight.room(room));
         rooms.sort(Comparator.comparingLong(room -> WorldTools.roomId(map, room)));
         List<Object> result = new ArrayList<>();
         for (IRoomController room : rooms) {
-            result.add(WorldTools.describeRoom(map, room));
+            result.add(WorldTools.describeRoom(map, room, sight));
         }
         return result;
     }
@@ -337,9 +350,10 @@ final class LevelReadTools {
         Point a = area ? tile(w, args, "x1", "y1") : null;
         Point b = area ? tile(w, args, "x2", "y2") : null;
         return w.read(() -> {
+            Sight sight = Sight.of(w);
             List<Object> result = new ArrayList<>();
             for (EntityId creature : w.creatures()) {
-                if (owner != null && w.ownerOf(creature) != owner) {
+                if (owner != null && w.ownerOf(creature) != owner || !sight.entity(creature)) {
                     continue;
                 }
                 Point at = w.tileOf(creature);
@@ -351,6 +365,10 @@ final class LevelReadTools {
                     continue;
                 }
                 Map<String, Object> info = creatureInfo(w, creature);
+                if (sight.limited() && w.ownerOf(creature) != LevelWorld.KEEPER) {
+                    // What a player sees of another's creature: where it is, what it is and how it fares
+                    info.keySet().removeAll(List.of("gold", "task", "satisfaction", "anger"));
+                }
                 if (type != null && !plain(String.valueOf(info.get("type"))).equals(type)) {
                     continue;
                 }
@@ -440,10 +458,21 @@ final class LevelReadTools {
         return w.read(() -> {
             IMapController map = w.map();
             IMapTileInformation tile = map.getMapData().getTile(p);
+            Sight sight = Sight.of(w);
+            if (!sight.tile(p)) {
+                // To the player it is rock in the dark, with the tag the player may have put on it
+                Map<String, Object> result = new LinkedHashMap<>();
+                result.put("tile", List.of(p.x, p.y));
+                result.put("seen", false);
+                result.put("tagged", sight.taggedBlind(p));
+                return result;
+            }
             Terrain terrain = map.getTerrain(tile);
             List<Object> entities = new ArrayList<>();
             for (EntityId entity : w.game().getEntityLookupService().getEntitiesInLocation(p)) {
-                entities.add(describeEntity(w, entity));
+                if (sight.entity(entity)) {
+                    entities.add(describeEntity(w, entity));
+                }
             }
             IRoomController room = map.getRoomControllerByCoordinates(p);
             Map<String, Object> result = new LinkedHashMap<>();
@@ -456,7 +485,7 @@ final class LevelReadTools {
             result.put("gold", tile.getGold());
             result.put("tagged", tile.isSelected(LevelWorld.KEEPER));
             result.put("flashed", tile.isFlashed(LevelWorld.KEEPER));
-            result.put("room", room == null ? null : WorldTools.describeRoom(map, room));
+            result.put("room", room == null ? null : WorldTools.describeRoom(map, room, sight));
             result.put("entities", entities);
             return result;
         });
@@ -568,8 +597,9 @@ final class LevelReadTools {
         Short owner = args.has("targetOwner") ? (short) args.integer("targetOwner", Short.MIN_VALUE, Short.MAX_VALUE) : null;
         return w.read(() -> {
             List<Object> result = new ArrayList<>();
+            Sight sight = Sight.of(w);
             for (Attacks.Pair pair : Attacks.current(w)) {
-                if (owner == null || w.ownerOf(pair.target()) == owner) {
+                if ((owner == null || w.ownerOf(pair.target()) == owner) && sight.entity(pair.attacker()) && sight.entity(pair.target())) {
                     Map<String, Object> attack = new LinkedHashMap<>();
                     attack.put("attacker", Attacks.describe(w, pair.attacker()));
                     attack.put("target", Attacks.describe(w, pair.target()));

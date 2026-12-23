@@ -88,7 +88,9 @@ public final class WorldTools {
         bind(ToolRegistry.Surface.HEADLESS, env);
         if (setup) {
             for (ToolRegistry.Tool tool : ToolRegistry.setup().all()) {
-                tools.put(tool.name(), new Bound(tool.definition(), tool.arguments(), tool.binder().apply(env)));
+                if (Sight.serves(tool.name())) {
+                    tools.put(tool.name(), new Bound(tool.definition(), tool.arguments(), tool.binder().apply(env)));
+                }
             }
         }
     }
@@ -101,7 +103,10 @@ public final class WorldTools {
 
     private void bind(ToolRegistry.Surface surface, ToolRegistry.Env env) {
         for (ToolRegistry.Tool tool : ToolRegistry.standard().tools(surface)) {
-            tools.put(tool.name(), new Bound(tool.definition(), tool.arguments(), tool.binder().apply(env)));
+            // In human mode the tools that look behind the game are a referee's
+            if (Sight.serves(tool.name())) {
+                tools.put(tool.name(), new Bound(tool.definition(), tool.arguments(), tool.binder().apply(env)));
+            }
         }
     }
 
@@ -194,7 +199,19 @@ public final class WorldTools {
     }
 
     static Map<String, Object> describeRoom(IMapController map, IRoomController room) {
-        List<Point> tiles = room.getRoomInstance().getCoordinates();
+        return describeRoom(map, room, null);
+    }
+
+    /**
+     * A room for an answer. Of another player's room a keeper that sees no more than a player ({@link Sight}) is told
+     * the tiles it sees ({@code partly: true} when those are not all) and not what the room holds
+     *
+     * @param sight what may be told, {@code null} for everything
+     */
+    static Map<String, Object> describeRoom(IMapController map, IRoomController room, Sight sight) {
+        List<Point> all = room.getRoomInstance().getCoordinates();
+        boolean own = sight == null || !sight.limited() || room.getRoomInstance().getOwnerId() == LevelWorld.KEEPER;
+        List<Point> tiles = own ? all : sight.tiles(room);
         int x1 = Integer.MAX_VALUE, y1 = Integer.MAX_VALUE, x2 = Integer.MIN_VALUE, y2 = Integer.MIN_VALUE;
         for (Point p : tiles) {
             x1 = Math.min(x1, p.x);
@@ -204,13 +221,17 @@ public final class WorldTools {
         }
         Map<String, Object> use = new LinkedHashMap<>();
         for (AbstractRoomController.ObjectType type : AbstractRoomController.ObjectType.values()) {
-            if (room.hasObjectControl(type)) {
+            if (own && room.hasObjectControl(type)) {
                 IRoomObjectControl<?> control = room.getObjectControl(type);
                 use.put(type.name().toLowerCase(), control.getCurrentCapacity() + "/" + control.getMaxCapacity());
             }
         }
-        return map("id", roomId(map, room), "type", room.getRoom().getName(), "owner", room.getRoomInstance().getOwnerId(),
+        Map<String, Object> result = map("id", roomId(map, room), "type", room.getRoom().getName(), "owner", room.getRoomInstance().getOwnerId(),
                 "tiles", tiles.size(), "bounds", List.of(x1, y1, x2, y2), "use", use);
+        if (tiles.size() < all.size()) {
+            result.put("partly", true);
+        }
+        return result;
     }
 
     static Map<String, Object> map(Object... keysAndValues) {

@@ -172,6 +172,93 @@ public final class Vigil {
         return sight;
     }
 
+    /**
+     * What the game's map tells the fog of war of a player's screen, as the game's own map view passes it on: the
+     * tiles whose owner or terrain changed
+     *
+     * @param tiles the tiles
+     */
+    public void tilesChanged(List<Point> tiles) {
+        sight().onTileOwnerChanged(tiles);
+    }
+
+    /**
+     * The level's script shows tiles to the keeper or hides them again
+     *
+     * @param tiles the tiles
+     * @param reveal {@code true} to show them
+     */
+    public void revealed(List<Point> tiles, boolean reveal) {
+        sight().revealActionPointTiles(tiles, reveal);
+    }
+
+    /**
+     * The keeper cast Sight of Evil: the area shows through the fog for a while
+     *
+     * @param centre the tile of the cast
+     * @param radius the radius in tiles
+     * @param durationTicks how long, in game ticks
+     */
+    public void sightOfEvil(Point centre, int radius, int durationTicks) {
+        sight().startSightOfEvil(centre, radius, durationTicks);
+    }
+
+    /**
+     * The level's script takes the fog of war away for the keeper, or puts it back as at the start of the level
+     *
+     * @param disabled {@code true} for no fog at all
+     */
+    public void fog(boolean disabled) {
+        if (disabled) {
+            sight().disableFogOfWar();
+        } else {
+            sight().resetToLevelStart();
+        }
+    }
+
+    /**
+     * The keeper tags tiles it has not explored, or takes the tag off: to the player they look tagged whatever is
+     * there, as on the game's screen
+     *
+     * @param tiles the tiles of the drag, the seen ones are left alone
+     * @param tagged {@code true} to tag
+     */
+    void tagBlind(List<Point> tiles, boolean tagged) {
+        sight().markPendingTagged(tiles, tagged);
+    }
+
+    /**
+     * Whether an event is logged for the keeper when it happens. Only human mode ({@link Sight}) keeps any out: the
+     * level's flags are the scripts' own, and a sound is heard when it is for the keeper, or for everybody and on a
+     * tile the keeper sees
+     *
+     * @param type the type of the event
+     * @param fields its fields, {@code null} for none
+     * @return whether it goes into the log
+     */
+    public boolean shows(String type, Map<String, Object> fields) {
+        if (!Sight.human()) {
+            return true;
+        }
+        if (type.equals("flag")) {
+            return false;
+        }
+        if (type.startsWith("sound")) {
+            Object player = fields.get("player");
+            if (player != null) {
+                return ((Number) player).shortValue() == LevelWorld.KEEPER;
+            }
+            return fields.get("tile") instanceof Map<?, ?> tile
+                    && sees(new Point(((Number) tile.get("x")).intValue(), ((Number) tile.get("y")).intValue()));
+        }
+        return true;
+    }
+
+    /** Whether the keeper has tagged the tile without seeing it */
+    boolean taggedBlind(Point p) {
+        return sight().isPendingTagged(p);
+    }
+
     /** An enemy of the keeper: another player's thing, neutral ones are nobody's enemy until they attack */
     static boolean enemy(short owner) {
         return owner != LevelWorld.KEEPER && owner > 0 && owner != Player.NEUTRAL_PLAYER_ID;

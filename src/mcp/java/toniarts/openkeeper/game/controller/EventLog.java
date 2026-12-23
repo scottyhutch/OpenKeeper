@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.DoubleSupplier;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
@@ -98,6 +99,7 @@ public final class EventLog {
     private final DoubleSupplier time;
     private final LongSupplier ticks;
     private long eventCount;
+    private BiPredicate<String, Map<String, Object>> shown = (type, fields) -> true;
 
     /**
      * @param level the level, for the sound categories
@@ -112,6 +114,16 @@ public final class EventLog {
         this.ticks = ticks;
     }
 
+    /**
+     * Keeps events out of the log that its reader is not to know: such an event is not logged and takes no number, so
+     * that the numbers tell nothing of it either
+     *
+     * @param shown whether an event of a type with these fields ({@code null} for none) is logged
+     */
+    public synchronized void show(BiPredicate<String, Map<String, Object>> shown) {
+        this.shown = shown;
+    }
+
     private static String text(Properties properties, Object id) {
         String text = properties.getProperty(String.valueOf(id));
         return text == null ? null : text.trim();
@@ -124,6 +136,9 @@ public final class EventLog {
      * @param text its text
      */
     public synchronized void log(String type, String text) {
+        if (!shown.test(type, null)) {
+            return;
+        }
         events.addLast(new Event(++eventCount, time.getAsDouble(), type, text));
         while (events.size() > LevelWorld.MAX_EVENTS) {
             events.removeFirst();
@@ -139,6 +154,9 @@ public final class EventLog {
      * @param fields the fields
      */
     public synchronized void log(String type, String text, Map<String, Object> fields) {
+        if (!shown.test(type, fields)) {
+            return;
+        }
         events.addLast(new Event(++eventCount, time.getAsDouble(), type, text, fields));
         while (events.size() > LevelWorld.MAX_EVENTS) {
             events.removeFirst();
@@ -263,6 +281,9 @@ public final class EventLog {
         long tick = ticks.getAsLong();
         for (SoundLog.Entry entry : SoundLog.describe(tick, event, player, level)) {
             Map<String, Object> fields = entry.fields();
+            if (!shown.test(entry.kind(), fields)) {
+                continue;
+            }
             String text = entry.kind().equals(SoundLog.SOUND)
                     ? event.type + " -> " + fields.get("category") + " " + fields.get("soundEvent")
                     : event.type + " -> no sound";

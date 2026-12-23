@@ -60,7 +60,7 @@ final class LevelPathTools {
                         "x", Map.of("type", "integer", "minimum", 0, "description", "Start tile column, with y; default our land"),
                         "y", Map.of("type", "integer", "minimum", 0, "description", "Start tile row, with x; default our land")),
                 List.of("toX", "toY"), ToolRegistry.LEVEL_READ,
-                env -> new LevelPathTools(env.source(), LevelMapTools.fogFromStart(System.getProperty(LevelMapTools.FOG_PROPERTY)))::path);
+                env -> new LevelPathTools(env.source(), Sight.fog())::path);
     }
 
     Object path(ToolArgs args) {

@@ -340,6 +340,33 @@ The tools of a loaded level all start with `level_` (except `load_level`). They 
 loaded, call load_level first` before the first `load_level`. Tiles are `[x, y]`, creatures are identified by their
 entity id, as in the synthetic world.
 
+### What the tools tell: open, fog and human mode
+
+A server is started in one of three modes, with `-DmcpWorld.mode=open|fog|human`. No call can change the mode.
+
+| Mode | What the keeper is told |
+|---|---|
+| `open` (default) | Everything, as before: the whole map, every creature, every player's gold and mana. |
+| `fog` | As `open`, but `level_map`, `level_dig_path` and the Portal advice leave out what the keeper has not explored. The older switch `-DmcpWorld.fog=true` is the same. |
+| `human` | No tool tells more than a player sees on the screen. For matches between agents, or against the computer player. |
+
+A tile counts as seen by the game's own fog of war rules for player 3 (the same code the game's screen uses): once explored it shows what is on it; Sight of Evil and the level's script reveals count for as long as they last. In human mode:
+
+- `level_status`: of another player only `id` and `creaturesSeen`; only the rooms that are the keeper's or have a seen tile (of another player's room the seen tiles, `partly: true` when that is not all, and never `use`); `flags` is empty and `errors` is left out.
+- `level_creatures`: the keeper's own, and others only on a seen tile, without `gold`, `task`, `satisfaction` and `anger`.
+- `level_tile`: an unseen tile is `{tile, seen: false, tagged}`. `tagged` is the keeper's own tag.
+- `level_attacks`: only pairs of which the keeper sees both. In the `attack` events an attacker that is not seen is `{kind: "unseen"}`.
+- `level_tasks`: only the keeper's, only tasks on seen tiles, without the task `id` (the game numbers the tasks of all players in one row).
+- `level_events`: the flag changes of the level's scripts are not logged, nor the sounds for other players, nor sounds for everybody on a tile the keeper does not see. Such an event takes no number either.
+- `level_tag_tiles` answers `tagged` for the tiles the keeper sees and `blind` for the others. A blind tile looks tagged to the keeper whatever is there, and the imps dig what turns out to be diggable. That is how the game's own screen treats a drag into the dark.
+- Every other action is refused on a tile that is not seen (`not explored`), without saying what is there. Only Sight of Evil can be cast into the dark. A creature that is not seen is `no creature with id`, as if it did not exist.
+- `level_step` leaves `errors` and `problems` out.
+- `level_run`, `level_errors`, `level_hash` and the set-up tools are not served at all: they look behind the game. A referee's server gets them back with `-DmcpWorld.referee=true`. The switch only adds those tools, the answers of the others stay as a player's. A match script that hands the server to a player must not pass those tools on.
+
+Two things human mode does not hide: the entity ids are the game's own, so a new id of the keeper's tells roughly how many things the whole game has made; and `reachableBy` of the keeper's own tasks is the game's own path finding, which knows the real map.
+
+`HumanModeLeakTest` proves it: two games of the skirmish map Small are run the same way, in one of them things are put where keeper 3 does not see (creatures, a room, land, gold, mana, a trap, a door, loose gold, tags, an attack, dug out rock), and every tool of the headless server is called in both. Every answer must be the same. The same calls in open mode do differ, which shows that the test can tell. A tool that is added must be put into that test (or on the referee's list), a check fails otherwise.
+
 ### load_level
 
 Loads a level and makes it the current one (a level that was loaded before is stopped). `level` is a number such as

@@ -121,7 +121,7 @@ final class LevelMapTools {
                 + "Every answer says fog 'off' or 'on' (only set at the start of the game; then what the keeper does not see is "
                 + "left out). It changes nothing. For creatures use level_creatures",
                 properties, List.of(), ToolRegistry.LEVEL_READ,
-                env -> new LevelMapTools(env.source(), fogFromStart(System.getProperty(FOG_PROPERTY)))::map);
+                env -> new LevelMapTools(env.source(), Sight.fog())::map);
     }
 
     private static Map<String, Object> number(String description) {

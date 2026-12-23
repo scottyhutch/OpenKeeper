@@ -224,6 +224,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
             map().addListener(flashListener());
             attacks = new AttackWatcher(this, events, KEEPER);
             vigil = new Vigil(this);
+            events.show((type, fields) -> vigil().shows(type, fields));
             // A file that is no level makes the reader take some of its bytes for a length and ask for that much
             // memory at once: that allocation fails with an OutOfMemoryError, which leaves nothing behind
         } catch (LevelException e) {
@@ -385,10 +386,45 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
                             }
                             break;
                         default:
+                            sight(method.getName(), args);
                             break;
                     }
                     return null;
                 });
+    }
+
+    /** What the map tells the keeper's fog of war, the game's map view passes the same on to the fog of the screen */
+    @SuppressWarnings("unchecked")
+    private void sight(String told, Object[] args) {
+        if (vigil == null) {
+            return;
+        }
+        switch (told) {
+            case "onTilesChange" ->
+                vigil.tilesChanged(List.copyOf((List<Point>) args[0]));
+            case "onTilesReveal" -> {
+                if ((Short) args[2] == KEEPER) {
+                    vigil.revealed(List.copyOf((List<Point>) args[0]), Boolean.TRUE.equals(args[1]));
+                }
+            }
+            case "onSightOfEvil" -> {
+                if ((Short) args[3] == KEEPER) {
+                    vigil.sightOfEvil((Point) args[0], (Integer) args[1], (Integer) args[2]);
+                }
+            }
+            case "onFogOfWarDisabled" -> {
+                if ((Short) args[0] == KEEPER) {
+                    vigil.fog(true);
+                }
+            }
+            case "onFogOfWarReset" -> {
+                if ((Short) args[0] == KEEPER) {
+                    vigil.fog(false);
+                }
+            }
+            default -> {
+            }
+        }
     }
 
     /** The server's game event, as the player service gets it: the sound it would make is logged */

@@ -115,7 +115,7 @@ final class PortalAdvice {
      */
     private static Map<String, Object> portals(WorldSource w, IPlayerController player) {
         int yours = entrances(w, player).size();
-        boolean fog = LevelMapTools.fogFromStart(System.getProperty(LevelMapTools.FOG_PROPERTY));
+        boolean fog = Sight.fog();
         Vigil vigil = !fog ? null : w instanceof Vigil.Watched watched ? watched.vigil() : new Vigil(w);
         List<Map<String, Object>> others = new ArrayList<>();
         Set<IRoomController> found = new HashSet<>();
