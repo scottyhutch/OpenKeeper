@@ -122,7 +122,7 @@ class RoomTaskSharingTest {
         }
 
         Keeper keeper = new Keeper(false, (short) 3);
-        PlayerManufactureControl manufactureControl = new PlayerManufactureControl();
+        PlayerManufactureControl manufactureControl = new PlayerManufactureControl(keeper);
         IPlayerController playerController = proxy(IPlayerController.class, (proxy, method, args) -> switch (method.getName()) {
             case "getKeeper" ->
                 keeper;

@@ -107,7 +107,7 @@ class LeaveLevelSpeechTest {
     }
 
     @Test
-    void waitingSpeechIsNotPlayedAfterLeavingTheLevel() {
+    void waitingSpeechIsNotPlayedAfterLeavingTheLevel() throws Exception {
         server.onPlaySpeech(SPEECH_ID, true, false, 0);
         runQueuedTasks();
 

@@ -17,12 +17,15 @@
 package toniarts.openkeeper.game.controller.player;
 
 import java.util.EnumSet;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlayerStatsControlTest {
 
@@ -69,5 +72,33 @@ class PlayerStatsControlTest {
         stats.specialFound();
 
         assertEquals(2, stats.getSpecialsFound());
+    }
+
+    @Test
+    void countsByCreatureId() {
+        Creature imp = creature((short) 1);
+        Creature sameImpFromAnotherLoad = creature((short) 1);
+        Creature goblin = creature((short) 4);
+
+        stats.creatureSlapped(imp);
+        stats.creatureSlapped(sameImpFromAnotherLoad);
+        stats.creaturePickedUp(goblin);
+        stats.creatureDropped(goblin);
+        stats.creatureDropped(goblin);
+
+        assertTrue(stats.hasSlapped(sameImpFromAnotherLoad));
+        assertFalse(stats.hasSlapped(goblin));
+        assertEquals(Map.of((short) 1, 2), stats.getSlaps());
+        assertTrue(stats.hasPickedUp(goblin));
+        assertFalse(stats.hasPickedUp(imp));
+        assertEquals(Map.of((short) 4, 1), stats.getPickUps());
+        assertTrue(stats.hasDropped());
+        assertTrue(stats.hasDropped(goblin));
+        assertFalse(stats.hasDropped(imp));
+        assertEquals(Map.of((short) 4, 2), stats.getDrops());
+    }
+
+    private static Creature creature(short id) {
+        return ShotFixtures.creature(id, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
     }
 }

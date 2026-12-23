@@ -59,8 +59,8 @@ class ManufactureProgressSystemTest {
     @BeforeEach
     void setUp() {
         entityData = new DefaultEntityData();
-        keeperControl = new PlayerManufactureControl();
-        otherKeeperControl = new PlayerManufactureControl();
+        keeperControl = new PlayerManufactureControl(new Keeper(false, KEEPER));
+        otherKeeperControl = new PlayerManufactureControl(new Keeper(false, OTHER_KEEPER));
         system = new ManufactureProgressSystem(entityData,
                 List.of(player(KEEPER, keeperControl), player(OTHER_KEEPER, otherKeeperControl), player(GOOD_PLAYER, null)),
                 nextOrders::get);

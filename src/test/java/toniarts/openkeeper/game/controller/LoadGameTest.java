@@ -30,17 +30,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Storage;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.controller.creature.PartyController;
@@ -50,51 +49,32 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.state.session.SaveGame;
-import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
-import toniarts.openkeeper.tools.convert.map.GameMap;
-import toniarts.openkeeper.tools.convert.map.GameObject;
-import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
-import toniarts.openkeeper.tools.convert.map.HeroGateFixtures;
-import toniarts.openkeeper.tools.convert.map.HeroPartyFixtures;
+import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.EffectGeneratorFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
-import toniarts.openkeeper.tools.convert.map.Player;
-import toniarts.openkeeper.tools.convert.map.Room;
-import toniarts.openkeeper.tools.convert.map.Terrain;
-import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
+import toniarts.openkeeper.tools.convert.map.PlayerBreachFixtures;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Thing;
-import toniarts.openkeeper.tools.convert.map.Tile;
-import toniarts.openkeeper.tools.convert.map.Variable;
-import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.tools.convert.map.Trigger;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
+import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static toniarts.openkeeper.tools.convert.map.TerrainFixtures.flags;
+import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.HERO_PARTY;
+import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.KEEPER_ID;
+import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.LEVEL;
+import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.PARTY_ID;
+import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.PLAYER_SERVICE;
+import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.SETTINGS;
 
 /**
  * Loading a saved game into a new game controller
  */
 class LoadGameTest {
-
-    private static final short KEEPER_ID = Player.KEEPER1_ID;
-    private static final short ROCK_ID = 1;
-    private static final short TREASURY_ID = 2;
-    private static final short PARTY_ID = 5;
-    private static final Map<MiscType, Variable.MiscVariable> SETTINGS = new EnumMap<>(MiscType.class);
-    private static final Thing.HeroParty HERO_PARTY = HeroPartyFixtures.heroParty(PARTY_ID, HeroPartyFixtures.member(),
-            HeroPartyFixtures.member(Thing.Creature.CreatureFlag.LEADER));
-
-    static {
-        for (MiscType type : MiscType.values()) {
-            SETTINGS.put(type, CreatureSleepFixtures.variable(type, 1000));
-        }
-    }
-
-    /**
-     * A 5 x 5 level of rock with a 3 x 3 Treasury of the keeper in the middle
-     */
-    private static final IKwdFile LEVEL = level();
-    private static final PlayerService PLAYER_SERVICE = (PlayerService) Proxy.newProxyInstance(PlayerService.class.getClassLoader(),
-            new Class<?>[]{PlayerService.class}, (proxy, method, args) -> null);
 
     @TempDir
     Path folder;
@@ -171,6 +151,41 @@ class LoadGameTest {
     }
 
     @Test
+    void testLoadedGameForgetsItsTasks() throws Exception {
+        EntityData entityData = new DefaultEntityData();
+        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
+        game.start();
+        EntityId carrier = entityData.createEntity();
+        EntityId carried = entityData.createEntity();
+        entityData.setComponent(carrier, new TaskComponent(1, carried, new Point(1, 1), TaskType.RESEARCH, 1f, true));
+        entityData.setComponent(carried, new HauledBy(carrier));
+        Path file = folder.resolve("tasks.json.gz");
+        save(game, entityData, List.of()).write(file);
+
+        SaveGame saveGame = SaveGame.read(file);
+        EntityData loadedEntityData = saveGame.createEntityData();
+        assertEquals(carrier, loadedEntityData.getComponent(carried, HauledBy.class).entityId);
+        new GameController(LEVEL, saveGame, loadedEntityData, SETTINGS, PLAYER_SERVICE);
+
+        // The creatures pick new tasks and put down what they carried
+        assertNull(loadedEntityData.getComponent(carrier, TaskComponent.class));
+        assertNull(loadedEntityData.getComponent(carried, HauledBy.class));
+    }
+
+    @Test
+    void testNewGameStartsOver() {
+        EntityData entityData = new DefaultEntityData();
+        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
+        game.start();
+        game.processTick(0.5f);
+        assertEquals(0.5, game.getGameTimer().getGameTime());
+
+        game.createNewGame();
+
+        assertEquals(0.0, game.getGameTimer().getGameTime());
+    }
+
+    @Test
     void testDestroyedRoomIsStillDestroyedAfterLoading() throws Exception {
         EntityData entityData = new DefaultEntityData();
         GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
@@ -187,6 +202,80 @@ class LoadGameTest {
         assertTrue(loadedRoom.isDestroyed());
     }
 
+    @Test
+    void testLoadedLevelScriptCarriesOn() throws Exception {
+        Map<Integer, Trigger> triggers = Map.of(
+                1, PlayerBreachFixtures.condition(1, TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, 2, 0, 255),
+                2, PlayerBreachFixtures.action(2, 0, 0));
+        Thing.EffectGenerator generator = EffectGeneratorFixtures.generatorAt(5, 2, 2, 10, 10, 10, 10);
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getTriggers" ->
+                        triggers;
+                    case "getPlayers" ->
+                        Map.of(KEEPER_ID, PlayerBreachFixtures.player(KEEPER_ID, 1));
+                    case "getThings" ->
+                        args[0] == Thing.EffectGenerator.class ? List.of(generator) : List.of();
+                    default ->
+                        Proxy.getInvocationHandler(LEVEL).invoke(LEVEL, method, args);
+                });
+        List<Object> effects = new ArrayList<>();
+        List<Object> systemMessages = new ArrayList<>();
+        PlayerService playerService = (PlayerService) Proxy.newProxyInstance(PlayerService.class.getClassLoader(), new Class<?>[]{PlayerService.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "sendEffect" ->
+                            effects.add(args[0]);
+                        case "setSystemMessagesEnabled" ->
+                            systemMessages.add(args[0]);
+                    }
+                    return null;
+                });
+        Creature goblin = ShotFixtures.creature((short) 4, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        EntityData entityData = new DefaultEntityData();
+        GameController game = new GameController(level, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, playerService);
+        game.start();
+        game.processTick(0.25f);
+        assertEquals(List.of(10), effects);
+
+        // The script turns these on and off, and the player's slap is noticed
+        game.getLevelInfo().setCreatureMoodsEnabled(true);
+        game.getLevelInfo().setSystemMessagesEnabled(false);
+        game.getLevelInfo().setTimerSpeechEnabled(true);
+        game.setEffectGeneratorEnabled((short) 5, false);
+        game.getPlayerController(KEEPER_ID).getStatsControl().creatureSlapped(goblin);
+        game.processTick(0.25f);
+        assertEquals(1, game.getLevelInfo().getFlag(0));
+
+        Path file = folder.resolve("script.json.gz");
+        save(game, entityData, List.of()).write(file);
+        effects.clear();
+        SaveGame saveGame = SaveGame.read(file);
+        GameController loaded = new GameController(level, saveGame, saveGame.createEntityData(), SETTINGS, playerService);
+        loaded.start();
+        for (int tick = 0; tick < 8; tick++) {
+            loaded.processTick(0.25f);
+        }
+
+        assertTrue(loaded.getLevelInfo().isCreatureMoodsEnabled());
+        assertFalse(loaded.getLevelInfo().isSystemMessagesEnabled());
+        assertTrue(loaded.getLevelInfo().isTimerSpeechEnabled());
+        assertEquals(List.of(false), systemMessages, "The client is told");
+        assertEquals(List.of(), effects, "The effect generator stays off");
+        assertEquals(1, loaded.getLevelInfo().getFlag(0), "The slap from before the save is not new");
+
+        // The next slap is
+        loaded.getPlayerController(KEEPER_ID).getStatsControl().creatureSlapped(goblin);
+        loaded.processTick(0.25f);
+        assertEquals(2, loaded.getLevelInfo().getFlag(0));
+
+        // And the script can turn the generator on again
+        loaded.setEffectGeneratorEnabled((short) 5, true);
+        loaded.processTick(0.25f);
+        assertEquals(List.of(10), effects);
+        assertTrue(loaded.getLevelInfo().getDisabledEffectGenerators().isEmpty());
+    }
+
     private static SaveGame save(GameController game, EntityData entityData, Collection<IPartyController> parties) {
         return new SaveGame("Test", null, game.getGameTimer().getGameTime(), game.getLevelInfo(), game.getPlayerControllers().values(),
                 game.getTriggerControls(), parties, game.getGameWorldController().getMapController().getRoomControllers(), entityData);
@@ -195,62 +284,6 @@ class LoadGameTest {
     private static ICreatureController deadCreature(EntityId entityId) {
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class},
                 (proxy, method, args) -> "getEntityId".equals(method.getName()) ? entityId : null);
-    }
-
-    private static IKwdFile level() {
-        Terrain rock = TerrainFixtures.terrain(ROCK_ID, flags(Terrain.TerrainFlag.SOLID), 0, 100, 100, ROCK_ID);
-        Terrain treasuryTerrain = TerrainFixtures.terrain(TREASURY_ID, flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.OWNABLE), 0, 100, 100, TREASURY_ID);
-        Room treasury = HeroGateFixtures.heroGateRoom((short) 1, "Treasury", Room.TileConstruction.NORMAL,
-                Room.RoomFlag.PLACEABLE_ON_LAND);
-        GameObject pillar = GameObjectFixtures.gameObject("Treasury Pillar");
-        GameObject gold = GameObjectFixtures.gameObject("Gold", GameObject.ObjectFlag.OBJECT_TYPE_GOLD);
-        Player player = new Player();
-        GameMap map = new GameMap(5, 5);
-        for (int x = 0; x < 5; x++) {
-            for (int y = 0; y < 5; y++) {
-                boolean room = x > 0 && x < 4 && y > 0 && y < 4;
-                map.getTiles()[x][y] = new Tile() {
-
-                    @Override
-                    public short getTerrainId() {
-                        return room ? TREASURY_ID : ROCK_ID;
-                    }
-
-                    @Override
-                    public short getPlayerId() {
-                        return room ? KEEPER_ID : 0;
-                    }
-                };
-            }
-        }
-
-        return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> {
-            return switch (method.getName()) {
-                case "getMap" ->
-                    map;
-                case "getTerrain" ->
-                    (short) args[0] == TREASURY_ID ? treasuryTerrain : rock;
-                case "getRoomByTerrain" ->
-                    treasury;
-                case "getObject" ->
-                    ((Number) args[0]).intValue() == ObjectsController.OBJECT_GOLD_PILE_ID
-                    || ((Number) args[0]).intValue() == ObjectsController.OBJECT_GOLD_ID ? gold : pillar;
-                case "getPlayers" ->
-                    Map.of(KEEPER_ID, player);
-                case "getPlayer" ->
-                    player;
-                case "getGameLevel" ->
-                    CreatureSleepFixtures.level(4);
-                case "getVariables" ->
-                    SETTINGS;
-                case "getThings" ->
-                    args[0] == Thing.HeroParty.class ? List.of(HERO_PARTY) : List.of();
-                default ->
-                    Set.class.isAssignableFrom(method.getReturnType()) ? new HashSet<>()
-                    : Collection.class.isAssignableFrom(method.getReturnType()) ? new ArrayList<>()
-                    : Map.class.isAssignableFrom(method.getReturnType()) ? new HashMap<>() : null;
-            };
-        });
     }
 
     private static JsonObject readJson(Path file) throws IOException {

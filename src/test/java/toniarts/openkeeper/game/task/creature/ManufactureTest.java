@@ -75,7 +75,7 @@ class ManufactureTest {
     }
 
     private static int manufactureFor(int ticks) {
-        PlayerManufactureControl manufactureControl = new PlayerManufactureControl();
+        PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
         Trap trap = TrapFixtures.trapToManufacture((short) 1, Integer.MAX_VALUE);
         manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
                 trap.getManufCrateObjectId()));
@@ -120,7 +120,7 @@ class ManufactureTest {
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         Trap trap = TrapFixtures.trapToManufacture((short) 1, Integer.MAX_VALUE);
-        PlayerManufactureControl manufactureControl = new PlayerManufactureControl();
+        PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
         manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
                 trap.getManufCrateObjectId()));
         return new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null);
@@ -150,7 +150,7 @@ class ManufactureTest {
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         Trap trap = TrapFixtures.trapToManufacture((short) 1, BILE_DEMON);
-        PlayerManufactureControl manufactureControl = new PlayerManufactureControl();
+        PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
         manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
                 trap.getManufCrateObjectId()));
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
@@ -216,7 +216,7 @@ class ManufactureTest {
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         Trap trap = TrapFixtures.trapToManufacture((short) 1, BILE_DEMON);
-        PlayerManufactureControl manufactureControl = new PlayerManufactureControl();
+        PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
         manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
                 trap.getManufCrateObjectId()));
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
@@ -267,7 +267,7 @@ class ManufactureTest {
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
                 IObjectsController.class.getClassLoader(), new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> new EntityId(1));
         Trap trap = TrapFixtures.trapToManufacture((short) 4, BILE_DEMON);
-        PlayerManufactureControl manufactureControl = new PlayerManufactureControl();
+        PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
         manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(), (short) 5));
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {

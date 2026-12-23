@@ -141,8 +141,7 @@ public final class GameServerState extends AbstractAppState {
         } else {
             gameFactory = () -> new GameLoopManager(level, gameService, loadPlayers, campaign);
         }
-        loading = new LoadingScope(task -> stateManager.getApplication().enqueue(task),
-                failure -> ((Main) stateManager.getApplication()).handleError("Failed to load the game server", failure));
+        loading = new LoadingScope(task -> stateManager.getApplication().enqueue(task), this::loadFailed);
 
         // Set multiplayer
         int humanPlayers = 0;
@@ -240,6 +239,26 @@ public final class GameServerState extends AbstractAppState {
     @Override public void stateDetached(AppStateManager manager) {
         closeServer();
         if (!isInitialized()) cleanup();
+    }
+
+    /**
+     * A new game that can't be built is a fault of ours, a saved game may just
+     * not fit. That takes the player back to the main menu
+     */
+    private void loadFailed(Throwable error) {
+        if (saveGame == null) {
+            ((Main) stateManager.getApplication()).handleError("Failed to load the game server", error);
+            return;
+        }
+        logger.log(Level.ERROR, "Failed to load the saved game!", error);
+
+        // Like quitting to the main menu, the old game is already gone
+        GameClientState gameClientState = stateManager.getState(GameClientState.class);
+        if (gameClientState != null) {
+            gameClientState.detach();
+        }
+        detach();
+        stateManager.getState(MainMenuState.class).showLoadError(error.getMessage() != null ? error.getMessage() : error.toString());
     }
 
     @Override

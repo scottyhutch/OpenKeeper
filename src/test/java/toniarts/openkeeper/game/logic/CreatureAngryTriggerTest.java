@@ -224,9 +224,10 @@ class CreatureAngryTriggerTest {
     void slapMoodUpdatesDeliverTheEventBeforeAnotherTriggerTick(boolean emotionless) {
         try (Fixture f = new Fixture(255, emotionless)) {
             f.data.setComponent(f.entity, new CreatureMood(0, 0, 0, 0, 0, 32767));
-            f.data.setComponent(f.entity, new Slapped(0));
             SlapSystem slaps = new SlapSystem(f.data, f.kwd, List.of(f.player), f.settings,
                     null, null, f.scripts::onAngry);
+            f.data.setComponent(f.entity, new Slapped(0));
+            slaps.processTick(.25f);
             assertEquals(emotionless ? 0 : 1, f.flags[0]);
             slaps.stop();
         }
