@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.RoomPlacementValidator;
@@ -41,6 +42,7 @@ import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Trap;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 
 /**
@@ -482,6 +484,45 @@ final class LevelActionTools {
         return result;
     }
 
+    /** Whether the keeper has Call to Arms, the only thing that holds fighters at a place, and what it costs */
+    static String callToArmsHint(WorldSource w) {
+        KeeperSpell spell = w.level().getKeeperSpellById(KeeperActions.CALL_TO_ARMS_SPELL_ID);
+        if (spell == null) {
+            return "This level has no Call to Arms.";
+        }
+        IPlayerController player = w.game().getPlayerController(LevelWorld.KEEPER);
+        if (player.getSpellControl().isAvailable(spell)) {
+            return "Only Call to Arms holds them at a place: " + KeeperActions.castCost(w, spell.getKeeperSpellId()) + " mana to raise, "
+                    + spell.getManaDrain() + " a second while it stands (level_call_to_arms).";
+        }
+        int before = 0;
+        for (Variable.ResearchOrder entry : w.level().getResearchOrder()) {
+            if (entry.getType() == Variable.ResearchOrder.ResearchOrderType.SPELL && entry.getTypeId() == spell.getKeeperSpellId()) {
+                return "Only Call to Arms holds them at a place, and you do not have it yet: " + before
+                        + " things are researched before it (level_research).";
+            }
+            Keeper keeper = keeper(w);
+            if (entry.getType() != null && !researched(keeper, entry)) {
+                before++;
+            }
+        }
+        return "Only Call to Arms holds them at a place, and you do not have it: it is not in the research order of this level.";
+    }
+
+    private static boolean researched(Keeper keeper, Variable.ResearchOrder entry) {
+        List<? extends toniarts.openkeeper.game.data.ResearchableEntity> available = switch (entry.getType()) {
+            case ROOM ->
+                keeper.getAvailableRooms();
+            case DOOR ->
+                keeper.getAvailableDoors();
+            case TRAP ->
+                keeper.getAvailableTraps();
+            default ->
+                keeper.getAvailableSpells();
+        };
+        return available.stream().anyMatch(e -> e.getId() == entry.getTypeId() && e.isDiscovered());
+    }
+
     private static Room room(WorldSource w, String wanted) {
         String name = wanted.replace(" ", "");
         return w.buildableRooms().stream().filter(r -> r.getName().replace(" ", "").equalsIgnoreCase(name)).findFirst()
@@ -653,6 +694,14 @@ final class LevelActionTools {
         result.put("workers", workers[0]);
         result.put("refused", refused);
         result.put("stopped", stopped);
+        if (!moved.isEmpty()) {
+            List<EntityId> ids = moved.stream().map(m -> new EntityId(((Number) ((Map<?, ?>) m).get("id")).longValue())).toList();
+            result.put("hold", w.read(() -> {
+                Sight.vigil(w).gather(p, ids);
+                return "A dropped creature fights what is in its reach and walks back to its job when nothing is: drop them next to"
+                        + " what they shall attack. A fighters_left event tells when fewer than half are still there. " + callToArmsHint(w);
+            }));
+        }
         return result;
     }
 

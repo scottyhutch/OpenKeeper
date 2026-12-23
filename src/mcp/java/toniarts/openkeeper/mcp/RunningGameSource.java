@@ -352,6 +352,11 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
     }
 
     @Override
+    public void logEvent(String type, String text, Map<String, Object> fields) {
+        log.log(type, text, fields);
+    }
+
+    @Override
     public long lastEvent() {
         return log.lastEvent();
     }

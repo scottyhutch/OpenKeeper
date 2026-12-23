@@ -929,6 +929,8 @@ Workers are only counted. A drop the game refuses is tried at the nearest tile w
 then where the creature was picked up; it is listed in `refused` with `nowAt` (`"hand"` if it is still held: use
 `level_drop`), and `stopped` says so.
 
+**Holding them there.** The tool is the hand: pick up and drop. A dropped creature fights what is in its reach and walks back to its job when nothing is, in Dungeon Keeper II as here. The answer says so in `hold`, with whether the keeper has Call to Arms (the only thing that holds fighters at a place) and what it costs, or how many things are researched before it. When fewer than half of the fighters of the last gather are still within 3 tiles of the place, the log gets one `fighters_left` event `{tile, stayed, gathered}`.
+
 ### level_call_to_arms, level_cancel_call_to_arms
 
 `level_call_to_arms` (`x`, `y`) sets the keeper's Call to Arms banner on a tile, or moves it there when it is up already
@@ -1187,6 +1189,8 @@ The headless world looks at the attacks after every tick; the running game looks
 `level_wait` sees them tick by tick, but between two calls the time stamp is the time of the next read.
 
 To watch for an attack on the Dungeon Heart use the `attack` events or `level_attacks`.
+
+An attack event also has `serious`: `false` only for a single attacker on a single imp (a scout that passes by), `true` for the heart, a door or trap, a fighter (`target.fighter`), or two and more attackers. A script that waits for attacks can skip the ones that are not serious and report them at its next stop.
 
 #### The sound log
 

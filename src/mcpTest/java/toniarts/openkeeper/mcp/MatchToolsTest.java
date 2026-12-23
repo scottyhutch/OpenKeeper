@@ -180,6 +180,39 @@ class MatchToolsTest {
     }
 
     @Test
+    void gatheredFightersThatLeaveAreAnEventAndTheAnswerSaysWhatHoldsThem() {
+        small();
+        assertEquals(9, ok("setup_terrain", "x1", 16, "y1", 10, "x2", 18, "y2", 12, "to", "claimed").get("changed"));
+        Map<String, Object> first = ok("setup_spawn", "creature", "Goblin", "x", 16, "y", 10);
+        Map<String, Object> second = ok("setup_spawn", "creature", "Goblin", "x", 16, "y", 11);
+        ok("level_step", "ticks", 2);
+        Map<String, Object> gathered = ok("level_gather_fighters", "x", 18, "y", 12);
+        List<Object> moved = get(gathered, "moved");
+        assertEquals(2, moved.size(), gathered.toString());
+        String hold = get(gathered, "hold");
+        assertTrue(hold.contains("Only Call to Arms holds them at a place, and you do not have it yet: "), hold);
+        ok("level_step", "ticks", 2);
+        assertEquals(List.of(), ok("level_events", "kind", "fighters_left").get("events"));
+
+        // Both are gone from the place: they walk off, or the hand takes them once they have got up from the drop
+        ok("level_step", "ticks", 40);
+        raw("level_pick_up", "id", first.get("entity"));
+        raw("level_pick_up", "id", second.get("entity"));
+        ok("level_step", "ticks", 2);
+        List<Map<String, Object>> events = get(ok("level_events", "kind", "fighters_left"), "events");
+        assertEquals(1, events.size(), events.toString());
+        assertEquals(0, events.get(0).get("stayed"));
+        assertEquals(2, events.get(0).get("gathered"));
+        assertEquals(List.of(18, 12), events.get(0).get("tile"));
+        ok("level_step", "ticks", 8);
+        assertEquals(1, ((List<?>) ok("level_events", "kind", "fighters_left").get("events")).size(), "told once");
+
+        ok("setup_unlock", "what", "spells");
+        hold = LevelActionTools.callToArmsHint(tools.level());
+        assertTrue(hold.contains("Only Call to Arms holds them at a place: ") && hold.contains("a second while it stands"), hold);
+    }
+
+    @Test
     void aKeeperThatPlaysIsNotDefeated() {
         small();
         List<Map<String, Object>> players = get(ok("level_status"), "players");

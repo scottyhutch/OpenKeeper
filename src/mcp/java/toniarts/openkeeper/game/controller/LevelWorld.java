@@ -555,6 +555,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
         return events.events(after, kinds);
     }
 
+    @Override
+    public void logEvent(String type, String text, Map<String, Object> fields) {
+        events.log(type, text, fields);
+    }
+
     /** The number of the last event, 0 if there was none */
     public long lastEvent() {
         return events.lastEvent();

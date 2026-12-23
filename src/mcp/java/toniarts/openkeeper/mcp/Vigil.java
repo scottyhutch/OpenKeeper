@@ -71,6 +71,8 @@ public final class Vigil {
     static final int PLACE_RADIUS = 8;
     static final int MORE_ATTACKERS = 3;
     static final int QUIET_SECONDS = 30;
+    /** How far from where they were dropped gathered fighters count as still there */
+    static final int GATHER_RADIUS = 3;
     /** How long an attack that was seen counts, so that a blow between two looks is not lost */
     static final double HOLD_SECONDS = 5;
     /** The vision update interval of the game's fog of war, one look updates the creature sight once */
@@ -128,6 +130,9 @@ public final class Vigil {
     private double lastThreat;
     private boolean quietSeen;
     private long polled = -1;
+    /** Where level_gather_fighters dropped fighters last and who they were, {@code null} once told that they left */
+    private Point gatherPlace;
+    private List<EntityId> gatherIds = List.of();
     /** The last event level_summary has told */
     long summaryEvent;
 
@@ -146,9 +151,41 @@ public final class Vigil {
             if (tick != polled) {
                 polled = tick;
                 observe();
+                gathered();
             }
         } catch (RuntimeException e) {
             LOGGER.log(Level.WARNING, "Watching the game failed", e);
+        }
+    }
+
+    /**
+     * Notes the fighters that level_gather_fighters has dropped at a place. A dropped creature with no enemy in reach
+     * walks back to its job, in Dungeon Keeper II as here: when fewer than half of them are still within
+     * {@value #GATHER_RADIUS} tiles, a {@code fighters_left} event says so, once
+     *
+     * @param place where they were dropped
+     * @param ids the fighters
+     */
+    void gather(Point place, List<EntityId> ids) {
+        gatherPlace = place;
+        gatherIds = List.copyOf(ids);
+    }
+
+    private void gathered() {
+        if (gatherPlace == null) {
+            return;
+        }
+        long stayed = gatherIds.stream().filter(id -> active(w, id) && w.tileOf(id) != null
+                && distance(w.tileOf(id), gatherPlace) <= GATHER_RADIUS).count();
+        if (stayed * 2 < gatherIds.size()) {
+            Map<String, Object> fields = new LinkedHashMap<>();
+            fields.put("tick", w.ticks());
+            fields.put("tile", List.of(gatherPlace.x, gatherPlace.y));
+            fields.put("stayed", stayed);
+            fields.put("gathered", gatherIds.size());
+            w.logEvent("fighters_left", stayed + " of the " + gatherIds.size() + " fighters gathered at [" + gatherPlace.x + ", " + gatherPlace.y
+                    + "] are still there: creatures with no enemy in reach go back to their jobs, only Call to Arms holds them", fields);
+            gatherPlace = null;
         }
     }
 

@@ -184,6 +184,17 @@ public interface WorldSource {
     long lastEvent();
 
     /**
+     * Logs an event of the tools themselves into the log that {@link #events} reads, such as fighters_left. A source
+     * without a log of its own drops it
+     *
+     * @param type the type of the event
+     * @param text its text
+     * @param fields its fields, with the {@code tick}
+     */
+    default void logEvent(String type, String text, Map<String, Object> fields) {
+    }
+
+    /**
      * Tells that a client was given the ended result of the level (level_status with result.ended, or the end
      * event). The game then no longer has to stay up for it, see docs/mcp-world.md. Nothing for sources that are
      * not a running game.

@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.controller.EventLog;
 
@@ -82,6 +83,10 @@ public final class AttackWatcher {
         for (Map.Entry<EntityId, List<EntityId>> entry : byTarget.entrySet()) {
             EntityId target = entry.getKey();
             Map<String, Object> info = new LinkedHashMap<>(Attacks.describe(source, target));
+            CreatureComponent creature = source.entityData().getComponent(target, CreatureComponent.class);
+            if (creature != null && Vigil.fighter(source, target)) {
+                info.put("fighter", true);
+            }
             // An attacker the keeper does not see is only known to be there
             Sight sight = Sight.of(source);
             info.put("attackers", entry.getValue().stream()
@@ -107,6 +112,9 @@ public final class AttackWatcher {
         fields.put("tick", source.ticks());
         fields.put("heart", Boolean.TRUE.equals(info.get("heart")));
         fields.put("destroyed", destroyed);
+        // A lone scout that hits an imp is no reason to stop what one does, anything else is
+        fields.put("serious", Boolean.TRUE.equals(info.get("heart")) || !"creature".equals(info.get("kind")) || ((List<?>) info.get("attackers")).size() > 1
+                || Boolean.TRUE.equals(info.get("fighter")));
         fields.put("target", target);
         fields.put("attackers", info.get("attackers"));
         List<Map<String, Object>> attackers = (List<Map<String, Object>>) info.get("attackers");
