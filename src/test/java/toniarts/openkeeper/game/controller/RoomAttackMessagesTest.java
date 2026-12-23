@@ -23,15 +23,19 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.GameEnded;
 import toniarts.openkeeper.game.component.KeeperComponent;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.RoomMessageShown;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureMoodFixtures;
 import toniarts.openkeeper.tools.convert.map.DestroyRoomsFixtures;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
@@ -380,6 +384,30 @@ class RoomAttackMessagesTest {
         assertEquals(List.of("586@null>p" + KEEPER, "858@null>p" + KEEPER), messages);
         assertEquals(List.of(50f, 50f), seconds);
         assertEquals(List.of(2, 2), graphics);
+    }
+
+    @Test
+    void theCreaturesTellTheirOwnKeeper() {
+        Creature imp = CreatureMoodFixtures.creature((short) 1, "Imp", (short) 0, (short) 0, (short) 50, 585, 855);
+        IGameWorldController gameWorldController = stub(IGameWorldController.class, "getRoomAttackMessages", roomAttackMessages);
+        CreaturesController creaturesController = new CreaturesController((IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> method.getName().equals("getCreature") ? imp : List.of()),
+                entityData, Map.of(), gameTimer, stub(IGameController.class, "getGameWorldController", gameWorldController), null, null, null);
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureComponent(), new Owner(KEEPER, KEEPER));
+        CreatureMood content = new CreatureMood();
+
+        creaturesController.creatureMoodWorsened(creature, content, content.add(CreatureMood.REASON_NO_WORK, 16383), RoomAttackMessages.MOOD_REASON_NO_WORK);
+
+        // "An Imp has become unhappy because it has no work"
+        assertEquals(List.of("589@null>p" + KEEPER), messages);
+        assertEquals(List.of(creature), creatures);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T stub(Class<T> type, String getter, Object value) {
+        return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+                (proxy, method, args) -> method.getName().equals(getter) ? value : null);
     }
 
     @Test

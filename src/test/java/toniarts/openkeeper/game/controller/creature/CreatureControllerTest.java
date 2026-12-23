@@ -2065,6 +2065,7 @@ class CreatureControllerTest {
                             default -> throw new UnsupportedOperationException(method2);
                         });
                 case "isValidEntity" -> data.getComponent((EntityId) args[0], Position.class) != null;
+                case "creatureMoodWorsened" -> null;
                 default -> null;
             });
             creatures = creaturesController[0];
