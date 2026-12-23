@@ -74,6 +74,7 @@ class HumanModeLeakTest {
         }
         System.clearProperty(Sight.MODE_PROPERTY);
         System.clearProperty(Sight.REFEREE_PROPERTY);
+        System.clearProperty(WorldTools.CALL_COST_PROPERTY);
     }
 
     private static List<String> names(WorldTools tools) {
@@ -159,6 +160,8 @@ class HumanModeLeakTest {
         }
         System.setProperty(Sight.MODE_PROPERTY, "human");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        // No call lets the game run on: the two games must not part between the planting and the answers
+        System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
         Map<String, String> leaks = leaks(config);
         assertTrue(leaks.isEmpty(), () -> leaks.size() + " answers tell what keeper 3 does not see:\n" + String.join("\n", leaks.values()));
     }

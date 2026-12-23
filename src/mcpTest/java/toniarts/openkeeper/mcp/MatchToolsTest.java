@@ -53,6 +53,8 @@ class MatchToolsTest {
             tools.close();
         }
         System.clearProperty(Sight.MODE_PROPERTY);
+        System.clearProperty(WorldTools.CALL_COST_PROPERTY);
+        System.clearProperty(Sight.REFEREE_PROPERTY);
     }
 
     private void small() {
@@ -210,6 +212,54 @@ class MatchToolsTest {
         ok("setup_unlock", "what", "spells");
         hold = LevelActionTools.callToArmsHint(tools.level());
         assertTrue(hold.contains("Only Call to Arms holds them at a place: ") && hold.contains("a second while it stands"), hold);
+    }
+
+    @Test
+    void aCallCostsGameTimeInHumanModeAndNothingElsewhere() {
+        assertEquals(List.of(0.0, 0.0), java.util.Arrays.stream(WorldTools.callCost(null, false)).boxed().toList());
+        assertEquals(List.of(1.0, 2.0), java.util.Arrays.stream(WorldTools.callCost(" ", true)).boxed().toList());
+        assertEquals(List.of(0.5, 0.5), java.util.Arrays.stream(WorldTools.callCost("0.5", true)).boxed().toList());
+        assertEquals(List.of(2.0, 3.0), java.util.Arrays.stream(WorldTools.callCost("2, 3", false)).boxed().toList());
+
+        small();
+        ok("level_step", "ticks", 4);
+        ok("level_status");
+        ok("level_tag_tiles", "x1", 15, "y1", 12, "x2", 15, "y2", 12);
+        assertEquals(4, tools.level().ticks(), "open mode: only level_step lets the game run");
+        tools.close();
+
+        System.setProperty(Sight.MODE_PROPERTY, "human");
+        small();
+        assertEquals("human", ok("load_level", "level", "Small", "players", List.of(3, 4)).get("mode"));
+        assertEquals(0, tools.level().ticks(), "loading costs nothing");
+        Map<String, Object> status = ok("level_status");
+        assertEquals("human", status.get("mode"));
+        assertEquals(4, status.get("ticks"), "a look is a game second, taken before the look");
+        ok("level_tag_tiles", "x1", 15, "y1", 12, "x2", 15, "y2", 12);
+        assertEquals(12, tools.level().ticks(), "an action is two");
+        ok("level_step", "ticks", 4);
+        assertEquals(16, tools.level().ticks(), "level_step is the game's own time");
+        error("level_tile", "x", -1, "y", 0);
+        assertEquals(20, tools.level().ticks(), "a call that fails costs too");
+    }
+
+    @Test
+    void theHashIsOfTheWholeGameInEveryMode() {
+        small();
+        ok("level_step", "ticks", 20);
+        Object open = ok("level_hash").get("hash");
+        tools.close();
+
+        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
+        small();
+        ok("level_step", "ticks", 20);
+        assertEquals(open, ok("level_hash").get("hash"), "the same game has the same hash in human mode");
+        ok("setup_set", "player", 4, "gold", 1234);
+        Map<String, Object> changed = ok("level_hash", "part", "players");
+        assertFalse(open.equals(changed.get("hash")), "the gold of keeper 4 is part of the hash");
+        assertTrue(changed.get("lines").toString().contains("1234"), changed.toString());
     }
 
     @Test

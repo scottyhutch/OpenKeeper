@@ -51,6 +51,8 @@ final class LevelTools {
     private final Supplier<LevelConfig> config;
     private LevelWorld level;
     private RunRecorder recorder;
+    /** The ticks between two samples of the recorder, as the last level_run asked */
+    private long recorderEvery = 240;
 
     LevelTools(Supplier<LevelConfig> config) {
         this.config = config;
@@ -135,6 +137,28 @@ final class LevelTools {
         if (level != null) {
             level.close();
             level = null;
+        }
+    }
+
+    /**
+     * Lets the loaded level run on for the cost of a call, see {@link WorldTools#CALL_COST_PROPERTY}. Nothing happens
+     * without a level or once the keeper's game has ended. The files of level_run are kept up as in level_run itself
+     *
+     * @param seconds the game seconds
+     */
+    void charge(double seconds) {
+        if (level == null || level.won() != null) {
+            return;
+        }
+        long ticks = Math.max(1, Math.round(seconds * level.ticksPerSecond()));
+        for (long i = 0; i < ticks; i++) {
+            if (recorder != null) {
+                recorder.observe();
+                if (level.ticks() > 0 && level.ticks() % recorderEvery == 0) {
+                    recorder.sample();
+                }
+            }
+            level.step(1);
         }
     }
 
@@ -294,6 +318,7 @@ final class LevelTools {
                 throw new ToolException("can't write to " + folder + ": " + e);
             }
         }
+        recorderEvery = every;
         ProblemLog.Counts problemsBefore = w.problems().counts();
         long from = w.ticks();
         long started = System.nanoTime();

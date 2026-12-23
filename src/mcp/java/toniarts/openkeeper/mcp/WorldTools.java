@@ -52,7 +52,16 @@ public final class WorldTools {
     /** The most ticks one step runs, 10 minutes of game time */
     public static final int MAX_STEP_TICKS = 2400;
 
-    private record Bound(McpSchema.Tool definition, java.util.Set<String> arguments, ToolRegistry.Handler handler) {
+    /**
+     * Set when the server starts: what a call costs in game seconds, {@code look,action} such as {@code 1,2}, or one
+     * number for both. The headless level runs on by that much before a read or an action of the keeper is carried
+     * out, so that thinking in many small calls is not free. Default: 1,2 in human mode ({@link Sight}), else 0
+     */
+    static final String CALL_COST_PROPERTY = "mcpWorld.callCost";
+    /** The answers that say that the server runs in human mode */
+    private static final java.util.Set<String> MODE_TOLD = java.util.Set.of("load_level", "level_status", "level_summary");
+
+    private record Bound(McpSchema.Tool definition, java.util.Set<String> arguments, ToolRegistry.Handler handler, double cost) {
 
     }
 
@@ -90,7 +99,7 @@ public final class WorldTools {
         if (setup) {
             for (ToolRegistry.Tool tool : ToolRegistry.setup().all()) {
                 if (Sight.serves(tool.name())) {
-                    tools.put(tool.name(), new Bound(tool.definition(), tool.arguments(), tool.binder().apply(env)));
+                    tools.put(tool.name(), new Bound(tool.definition(), tool.arguments(), tool.binder().apply(env), 0));
                 }
             }
         }
@@ -102,11 +111,42 @@ public final class WorldTools {
         bind(surface, new ToolRegistry.Env(source, null, null));
     }
 
+    /**
+     * What the calls cost
+     *
+     * @param value the value of {@value #CALL_COST_PROPERTY}, may be {@code null}
+     * @param human whether the server runs in human mode
+     * @return the game seconds of a read and of an action
+     */
+    static double[] callCost(String value, boolean human) {
+        if (value == null || value.isBlank()) {
+            return human ? new double[]{1, 2} : new double[]{0, 0};
+        }
+        try {
+            String[] parts = value.split(",");
+            double look = Double.parseDouble(parts[0].trim());
+            double action = parts.length > 1 ? Double.parseDouble(parts[1].trim()) : look;
+            return new double[]{Math.max(0, look), Math.max(0, action)};
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(CALL_COST_PROPERTY + " must be game seconds as 'look,action' or one number, was " + value);
+        }
+    }
+
+    /** A read of the game costs a look, an action of the keeper an action; what makes or runs a level costs nothing */
+    private static double cost(ToolRegistry.Tool tool, double[] costs) {
+        if (tool.surfaces().equals(ToolRegistry.LEVEL_READ)) {
+            return costs[0];
+        }
+        return tool.surfaces().equals(ToolRegistry.LEVEL) ? costs[1] : 0;
+    }
+
     private void bind(ToolRegistry.Surface surface, ToolRegistry.Env env) {
+        // Only the headless level can be run on by a call, a game on the screen runs by itself
+        double[] costs = surface == ToolRegistry.Surface.HEADLESS ? callCost(System.getProperty(CALL_COST_PROPERTY), Sight.human()) : new double[2];
         for (ToolRegistry.Tool tool : ToolRegistry.standard().tools(surface)) {
             // In human mode the tools that look behind the game are a referee's
             if (Sight.serves(tool.name())) {
-                tools.put(tool.name(), new Bound(tool.definition(), tool.arguments(), tool.binder().apply(env)));
+                tools.put(tool.name(), new Bound(tool.definition(), tool.arguments(), tool.binder().apply(env), cost(tool, costs)));
             }
         }
     }
@@ -179,7 +219,15 @@ public final class WorldTools {
             if (tool == null) {
                 throw new ToolException("unknown tool '" + name + "', the tools are " + tools.keySet());
             }
+            if (tool.cost() > 0 && levelTools != null) {
+                levelTools.charge(tool.cost());
+            }
             Object result = tool.handler().handle(new ToolArgs(arguments, tool.arguments(), ToolRegistry.usage(tool.definition())));
+            if (Sight.human() && MODE_TOLD.contains(name) && result instanceof Map<?, ?> answer) {
+                Map<Object, Object> told = new LinkedHashMap<>(answer);
+                told.put("mode", "human");
+                result = told;
+            }
             return McpSchema.CallToolResult.builder().addTextContent(json.writeValueAsString(result)).isError(false).build();
         } catch (ToolException e) {
             return error(e.getMessage());
