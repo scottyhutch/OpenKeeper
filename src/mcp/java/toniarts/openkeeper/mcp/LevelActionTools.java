@@ -28,6 +28,8 @@ import java.util.function.Supplier;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.KeeperActions;
@@ -44,6 +46,7 @@ import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * The action tools of a real level: level_tag_tiles, level_build_room, level_pick_up, level_drop, level_slap and
@@ -143,8 +146,11 @@ final class LevelActionTools {
                 + "already (it stays there), and as a home guard the 'guard' fit fighters nearest to the Dungeon Heart. A drop the "
                 + "game refuses is tried at the nearest tile where it works, then where the creature was picked up, and no further round "
                 + "starts. Returns moved [{id, type, tile}], rounds, leftOut {reason: [ids]}, workers (how many imps), refused "
-                + "[{id, type, why, nowAt: [x, y] or 'hand'}] and stopped (why it stopped early, null if all fit fighters were handled)",
+                + "[{id, type, why, nowAt: [x, y] or 'hand'}] and stopped (why it stopped early, null if all fit fighters were handled). "
+                + "Creatures at research stay too (leftOut researching) unless 'researchers' is true. heart: set when an enemy Dungeon "
+                + "Heart the keeper has seen is near and the dropped creatures have no clear sight of it",
                 Map.of("x", x(), "y", y(),
+                        "researchers", Map.of("type", "boolean", "description", "true takes the creatures that are researching too, default false"),
                         "minHealth", Map.of("type", "integer", "minimum", 0, "maximum", 100,
                                 "description", "Fighters with this percent of their health or less stay, default " + DEFAULT_MIN_HEALTH),
                         "guard", Map.of("type", "integer", "minimum", 0,
@@ -378,6 +384,7 @@ final class LevelActionTools {
             return null;
         });
         long before = w.read(() -> seen.stream().filter(p -> w.map().getMapData().getTile(p).isSelected(LevelWorld.KEEPER)).count());
+        long blindBefore = w.read(() -> blind.stream().filter(sight::taggedBlind).count());
         act(() -> w.tagTiles(r.get(0), r.get(1), r.get(2), r.get(3), tag));
         long after = w.read(() -> {
             sight.vigil().tagBlind(blind, tag);
@@ -387,10 +394,55 @@ final class LevelActionTools {
         result.put("tagged", Math.abs(after - before));
         result.put("blind", blind.size());
         result.put("rectangle", r);
+        if (!tag) {
+            return result;
+        }
+        // What a player sees on the screen after the click: which tiles carry the mark already, and how much is marked in all
+        if (before + blindBefore > 0) {
+            result.put("alreadyTagged", before + blindBefore);
+        }
+        if (seen.size() > after) {
+            result.put("cannotDig", seen.size() - after);
+        }
+        int[] orders = w.read(() -> digOrders(w, sight));
+        result.put("digOrders", Map.of("open", orders[0], "imps", orders[1]));
+        List<String> notes = new ArrayList<>();
         if (!blind.isEmpty()) {
-            result.put("note", "blind: tiles you have not explored. They are tagged without knowing what is there; what can be dug of them is dug when the imps reach it");
+            notes.add("blind: tiles you have not explored. They are tagged without knowing what is there; what can be dug of them is dug when the imps reach it");
+        }
+        if (after == before && blindBefore == blind.size()) {
+            notes.add("nothing new: every tile of this rectangle that takes a tag had it already. The orders stand and wait for imps");
+        }
+        if (orders[0] >= BUSY_ORDERS && orders[0] > orders[1] * ORDERS_PER_IMP) {
+            notes.add(orders[0] + " tiles wait to be dug and you have " + orders[1] + " imps: they take the nearest work first, and gold they dig"
+                    + " must be carried home, so far tags wait long. Untag what is not urgent (tag: false), tag tunnels one tile wide, or cast more imps");
+        }
+        if (!notes.isEmpty()) {
+            result.put("note", String.join(". ", notes));
         }
         return result;
+    }
+
+    /** How many tiles the keeper sees tagged for digging, the blind ones too, and how many imps it has to dig them */
+    private static int[] digOrders(WorldSource w, Sight sight) {
+        int open = 0;
+        int width = w.map().getMapData().getWidth();
+        int height = w.map().getMapData().getHeight();
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                Point p = new Point(x, y);
+                if (sight.tile(p) ? w.map().getMapData().getTile(p).isSelected(LevelWorld.KEEPER) : sight.taggedBlind(p)) {
+                    open++;
+                }
+            }
+        }
+        int imps = 0;
+        for (EntityId id : w.creatures()) {
+            if (w.ownerOf(id) == LevelWorld.KEEPER && !Vigil.fighter(w, id) && w.entityData().getComponent(id, Death.class) == null) {
+                imps++;
+            }
+        }
+        return new int[]{open, imps};
     }
 
     /** A tile of an action: in human mode nothing but tagging is done where the keeper does not see */
@@ -621,6 +673,15 @@ final class LevelActionTools {
         return result;
     }
 
+    /** From this many tagged tiles on, level_tag_tiles says in human mode that the imps are swamped */
+    private static final int BUSY_ORDERS = 60;
+    /** ... when there are more than this many tagged tiles for each imp */
+    private static final int ORDERS_PER_IMP = 8;
+    /** A creature sees an enemy Dungeon Heart from about this many tiles */
+    private static final int HEART_SIGHT = 4;
+    /** level_gather_fighters looks for an enemy Dungeon Heart this many tiles round the place */
+    private static final int HEART_NEAR = 10;
+
     /** A creature that level_gather_fighters has in the hand, and where it took it from */
     private record Picked(EntityId id, String type, Point from) {
     }
@@ -632,7 +693,8 @@ final class LevelActionTools {
         int guard = (int) args.integer("guard", 0, Integer.MAX_VALUE, 0);
         Map<String, List<Object>> leftOut = new LinkedHashMap<>();
         int[] workers = {0};
-        List<EntityId> fit = new ArrayList<>(w.read(() -> fit(w, minHealth, leftOut, workers)));
+        boolean researchers = args.has("researchers") && args.bool("researchers");
+        List<EntityId> fit = new ArrayList<>(w.read(() -> fit(w, minHealth, researchers, leftOut, workers)));
         homeGuard(w, fit, guard, leftOut);
 
         List<Object> moved = new ArrayList<>();
@@ -701,12 +763,42 @@ final class LevelActionTools {
                 return "A dropped creature fights what is in its reach and walks back to its job when nothing is: drop them next to"
                         + " what they shall attack. A fighters_left event tells when fewer than half are still there. " + callToArmsHint(w);
             }));
+            String heart = w.read(() -> heartSight(w, p));
+            if (heart != null) {
+                result.put("heart", heart);
+            }
         }
         return result;
     }
 
+    /**
+     * What stands between the place and an enemy Dungeon Heart near it that the keeper has seen: creatures go for a
+     * Heart only when its centre is in their sight. {@code null} when there is no such Heart or the sight is clear
+     */
+    private static String heartSight(WorldSource w, Point place) {
+        Sight sight = Sight.of(w);
+        for (EntityId object : w.entityData().findEntities(null, ObjectComponent.class)) {
+            Point heart = Attacks.isHeart(w, object) && Vigil.enemy(w.ownerOf(object)) ? w.tileOf(object) : null;
+            if (heart == null || !sight.tile(heart)) {
+                continue;
+            }
+            double distance = Math.hypot(heart.x - place.x, heart.y - place.y);
+            if (distance > HEART_NEAR) {
+                continue;
+            }
+            boolean clear = w.game().getEntityLookupService().hasLineOfSight(WorldUtils.pointToVector3f(place), WorldUtils.pointToVector3f(heart));
+            if (clear && distance <= HEART_SIGHT) {
+                return null;
+            }
+            return "no clear sight of the enemy Dungeon Heart at [" + heart.x + ", " + heart.y + "] from here (" + Math.round(distance) + " tiles"
+                    + (clear ? "" : ", a wall or rock between") + "): creatures attack a Heart only when its centre is within their sight, about "
+                    + HEART_SIGHT + " tiles in a straight line with no wall between. Open the wall of the Heart room (level_tag_tiles) and drop them closer";
+        }
+        return null;
+    }
+
     /** The keeper's fighters that can go, by id; who can't is added to {@code leftOut} by reason. Read inside the source's read */
-    private static List<EntityId> fit(WorldSource w, int minHealth, Map<String, List<Object>> leftOut, int[] workers) {
+    private static List<EntityId> fit(WorldSource w, int minHealth, boolean researchers, Map<String, List<Object>> leftOut, int[] workers) {
         List<EntityId> result = new ArrayList<>();
         for (EntityId id : w.creatures()) {
             Health health = w.entityData().getComponent(id, Health.class);
@@ -724,6 +816,11 @@ final class LevelActionTools {
                 case "fighting", "fleeing" -> "fighting";
                 default -> health.health * 100L <= (long) health.maxHealth * minHealth ? "injured" : null;
             };
+            TaskComponent task = w.entityData().getComponent(id, TaskComponent.class);
+            if (why == null && !researchers && task != null && task.taskType == toniarts.openkeeper.game.task.TaskType.RESEARCH) {
+                // Research takes many minutes of unbroken work; a gather that pulls the researchers out every time halves it
+                why = "researching";
+            }
             if (why == null) {
                 result.add(id);
             } else {

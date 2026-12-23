@@ -215,6 +215,65 @@ class MatchToolsTest {
     }
 
     @Test
+    void aGatherLeavesTheResearchersAtTheirBooksUnlessAsked() {
+        small();
+        ok("setup_terrain", "x1", 16, "y1", 10, "x2", 18, "y2", 12, "to", "claimed");
+        Number reader = (Number) ok("setup_spawn", "creature", "Goblin", "x", 16, "y", 10).get("entity");
+        ok("setup_spawn", "creature", "Goblin", "x", 16, "y", 11);
+        ok("level_step", "ticks", 2);
+        com.simsilica.es.EntityId id = new com.simsilica.es.EntityId(reader.longValue());
+        toniarts.openkeeper.game.component.TaskComponent research = new toniarts.openkeeper.game.component.TaskComponent(
+                1, null, new toniarts.openkeeper.utils.Point(16, 10), toniarts.openkeeper.game.task.TaskType.RESEARCH, 0, true);
+        tools.level().entityData().setComponent(id, research);
+
+        Map<String, Object> gathered = ok("level_gather_fighters", "x", 18, "y", 12);
+        assertEquals(1, ((List<?>) gathered.get("moved")).size(), gathered.toString());
+        Map<String, List<Object>> leftOut = get(gathered, "leftOut");
+        assertEquals(List.of(reader.intValue()), leftOut.get("researching").stream().map(n -> ((Number) n).intValue()).toList());
+        assertNull(gathered.get("heart"), "no enemy Heart is near");
+
+        tools.level().entityData().setComponent(id, research);
+        ok("level_step", "ticks", 40);
+        tools.level().entityData().setComponent(id, research);
+        gathered = ok("level_gather_fighters", "x", 18, "y", 11, "researchers", true);
+        assertNull(((Map<?, ?>) gathered.get("leftOut")).get("researching"), gathered.toString());
+    }
+
+    @Test
+    void aGatherBehindTheWallOfAnEnemyHeartSaysThatTheHeartIsNotInSight() {
+        small();
+        ok("setup_terrain", "x1", 27, "y1", 33, "x2", 31, "y2", 36, "to", "claimed");
+        ok("setup_spawn", "creature", "Goblin", "x", 28, "y", 34);
+        ok("level_step", "ticks", 2);
+        Map<String, Object> gathered = ok("level_gather_fighters", "x", 28, "y", 35);
+        assertEquals(1, ((List<?>) gathered.get("moved")).size(), gathered.toString());
+        String heart = get(gathered, "heart");
+        assertTrue(heart.startsWith("no clear sight of the enemy Dungeon Heart at [35, 35] from here (7 tiles"), heart);
+    }
+
+    @Test
+    void aTagInHumanModeSaysWhatThePlayerSeesMarked() {
+        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
+        small();
+        Map<String, Object> first = ok("level_tag_tiles", "x1", 15, "y1", 12, "x2", 40, "y2", 12);
+        int tagged = ((Number) first.get("tagged")).intValue();
+        int blind = ((Number) first.get("blind")).intValue();
+        assertTrue(tagged > 0 && blind > 0, first.toString());
+        assertNull(first.get("alreadyTagged"), first.toString());
+        assertEquals(Map.of("open", tagged + blind, "imps", 4), first.get("digOrders"));
+
+        Map<String, Object> again = ok("level_tag_tiles", "x1", 15, "y1", 12, "x2", 40, "y2", 12);
+        assertEquals(0, again.get("tagged"));
+        assertEquals(tagged + blind, ((Number) again.get("alreadyTagged")).intValue(), again.toString());
+        assertTrue(((String) again.get("note")).contains("nothing new: every tile of this rectangle that takes a tag had it already"), again.toString());
+
+        Map<String, Object> block = ok("level_tag_tiles", "x1", 20, "y1", 20, "x2", 30, "y2", 30);
+        assertTrue(((String) block.get("note")).contains("tiles wait to be dug and you have 4 imps"), block.toString());
+        assertNull(ok("level_tag_tiles", "x1", 20, "y1", 20, "x2", 30, "y2", 30, "tag", false).get("digOrders"));
+    }
+
+    @Test
     void aCallCostsGameTimeInHumanModeAndNothingElsewhere() {
         assertEquals(List.of(0.0, 0.0), java.util.Arrays.stream(WorldTools.callCost(null, false)).boxed().toList());
         assertEquals(List.of(1.0, 2.0), java.util.Arrays.stream(WorldTools.callCost(" ", true)).boxed().toList());

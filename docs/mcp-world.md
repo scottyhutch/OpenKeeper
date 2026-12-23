@@ -140,7 +140,7 @@ the three servers, their order, the tests that go through every tool and this ta
 | `level_pick_up` | headless, game | `id` |
 | `level_drop` | headless, game | `id`, `x`, `y` |
 | `level_drop_all` | headless, game | `fighters`, `x`, `y` |
-| `level_gather_fighters` | headless, game | `guard`, `minHealth`, `x`, `y` |
+| `level_gather_fighters` | headless, game | `guard`, `minHealth`, `researchers`, `x`, `y` |
 | `level_slap` | headless, game | `id` |
 | `level_camera` | headless, game | `auto`, `dx`, `dy`, `follow`, `height`, `view`, `x`, `y`, `zoom` |
 | `level_pause` | headless, game | none |
@@ -885,6 +885,11 @@ A spell that was cast and has a recharge time has `rechargeLeft`, the game secon
 
 Tags a rectangle of tiles for digging, like the dig tool. `x1`, `y1`, `x2`, `y2` are inclusive, `tag: false` untags.
 The answer says how many tiles of the rectangle are tagged afterwards. The imps dig them while time runs.
+In human mode the answer is what a player sees after the click: `tagged` (tiles in sight that newly carry the mark),
+`blind` (tiles of the rectangle the keeper has not explored: marked whatever is there), `alreadyTagged` (tiles that
+carried the mark before, blind ones too), `cannotDig` (tiles in sight that take no mark) and `digOrders`
+`{open, imps}` (all tiles the keeper sees marked, and its imps). A `note` says when nothing new was tagged and when
+the marked tiles are far more than the imps can dig soon.
 
 ### level_build_room
 
@@ -924,6 +929,10 @@ One command for "all my fit fighters to this place" (`x`, `y`): it picks them up
 switch of `level_drop_all`: that one only empties the hand, its `fighters` flag means "keep the workers and prisoners in it", and it
 answers about the hand. Optional `minHealth` (percent, default 40): a fighter with that much health or less stays.
 Optional `guard` (default 0): that many fit fighters nearest to the Dungeon Heart stay where they are.
+Creatures that are researching stay too (`leftOut.researching`), since research is many minutes of unbroken work;
+`researchers: true` takes them along. When an enemy Dungeon Heart that the keeper has seen is within 10 tiles and the
+place has no clear sight of it within 4 tiles, the answer has `heart` with the reason: creatures go for a Heart only
+when its centre is in their sight.
 
 ```json
 {"name": "level_gather_fighters", "arguments": {"x": 24, "y": 15, "guard": 2}}
