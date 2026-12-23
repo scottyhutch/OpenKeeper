@@ -66,7 +66,7 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
             if (position == null) {
                 continue;
             }
-            if (position.position.y <= floorHeight || entity.get(CreatureFall.class).velocity != null) {
+            if (position.position.y <= floorHeight || entity.get(CreatureFall.class).thrown) {
 
                 // Down already, waiting for the game logic to land it, or thrown, the game logic flies it
                 continue;

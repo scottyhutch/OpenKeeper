@@ -100,7 +100,7 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
 
             // Like in DK II, the floor in the middle of the portal is a level lower, the creature falls through
             float floorHeight = creatureFall.fallType == CreatureFall.FallType.PORTAL_DROP ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
-            if (creatureFall.velocity != null && position.position.y > WorldUtils.FLOOR_HEIGHT) {
+            if (creatureFall.thrown && position.position.y > WorldUtils.FLOOR_HEIGHT) {
                 position = fly(entity.getId(), position, creatureFall);
             }
             if (position.position.y > floorHeight) {
@@ -112,7 +112,7 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
             if (creatureFall.damage > 0) {
                 EntityController.setDamage(entityData, entity.getId(), creatureFall.damage);
             }
-            if (creatureFall.velocity != null) {
+            if (creatureFall.thrown) {
                 gameEventService.emitEffect(FOOT_DUST_EFFECT_ID, position.position, 0);
             }
 
