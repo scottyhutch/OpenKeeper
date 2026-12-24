@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller.creature;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -56,6 +57,19 @@ public interface IPartyController extends INavigable {
      * @return the party ID
      */
     short getPartyId();
+
+    /** Count living heroes that still carry the requested map party ID. */
+    int countHeroMembers(short partyId);
+
+    void onMemberUnconscious(ICreatureController member);
+
+    void onMemberConverted(ICreatureController member);
+
+    /** The members that lead or have led the party. */
+    Set<ICreatureController> getLeaders();
+
+    /** The map party ID of the members that don't carry the party's own ID any more. */
+    Map<ICreatureController, Short> getChangedPartyIds();
 
     /**
      * Get the leader of this party

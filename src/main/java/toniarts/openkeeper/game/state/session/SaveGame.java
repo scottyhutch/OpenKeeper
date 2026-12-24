@@ -52,8 +52,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -231,6 +233,11 @@ public final class SaveGame {
                 place++;
             }
             savedParty.add("goneMembers", goneMembers);
+            savedParty.add("leaders", GSON.toJsonTree(party.getLeaders().stream().map(ICreatureController::getEntityId).toList()));
+            JsonObject changedPartyIds = new JsonObject();
+            party.getChangedPartyIds().forEach((member, partyId)
+                    -> changedPartyIds.addProperty(Long.toString(member.getEntityId().getId()), partyId));
+            savedParty.add("changedPartyIds", changedPartyIds);
             savedParties.add(savedParty);
         }
         json.add("parties", savedParties);
@@ -617,9 +624,23 @@ public final class SaveGame {
             }
             EntityId leader = GSON.fromJson(savedParty.get("leader"), EntityId.class);
 
+            // Older saves don't have these two, only the leader of the moment is known then
+            JsonElement savedLeaders = savedParty.has("leaders") ? savedParty.get("leaders") : new JsonArray();
+            List<EntityId> leaders = Arrays.asList(GSON.fromJson(savedLeaders, EntityId[].class));
+            Map<ICreatureController, Short> changedPartyIds = new HashMap<>();
+            for (ICreatureController member : members) {
+                JsonElement partyId = savedParty.has("changedPartyIds")
+                        ? savedParty.getAsJsonObject("changedPartyIds").get(Long.toString(member.getEntityId().getId())) : null;
+                if (partyId != null) {
+                    changedPartyIds.put(member, partyId.getAsShort());
+                }
+            }
+
             PartyController party = new PartyController(heroParty);
             party.restore(id, GSON.fromJson(savedParty.get("type"), PartyType.class), members,
-                    members.stream().filter(member -> member.getEntityId().equals(leader)).findFirst().orElse(null));
+                    members.stream().filter(member -> member.getEntityId().equals(leader)).findFirst().orElse(null),
+                    members.stream().filter(member -> member.getEntityId().equals(leader) || leaders.contains(member.getEntityId())).toList(),
+                    changedPartyIds);
             parties.add(party);
         }
         parties.sort(Comparator.comparingLong(PartyController::getId));

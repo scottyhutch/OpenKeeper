@@ -6356,6 +6356,11 @@ public final class CreatureController extends EntityController implements ICreat
         // Remove our lair from the last player
         removeLair();
 
+        IPartyController heroParty = getParty();
+        if (heroParty != null && playerId != Player.GOOD_PLAYER_ID && getOwnerId() == Player.GOOD_PLAYER_ID) {
+            heroParty.onMemberConverted(this);
+        }
+
         // Set new owner
         changeOwner(entityId, playerId);
 
