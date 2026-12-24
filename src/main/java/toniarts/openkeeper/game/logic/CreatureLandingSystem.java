@@ -30,9 +30,11 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.entity.EntityController;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapInformation;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -148,6 +150,9 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
             CreatureAi ai = entityData.getComponent(entity.getId(), CreatureAi.class);
             entityData.setComponent(entity.getId(), new CreatureAi(gameTimer.getGameTime(), state, creatureComponent.creatureId,
                     ai == null ? null : ai.getTargetState()));
+            if (state == CreatureState.FALLEN) {
+                CreatureScriptEvent.publish(entityData, entity.getId(), TargetType.CREATURE_STUNNED);
+            }
         }
     }
 

@@ -22,6 +22,7 @@ import com.simsilica.event.EventBus;
 import com.simsilica.event.EventListener;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.event.CreatureScriptEvent;
@@ -53,6 +54,7 @@ public final class CreatureTriggerLogicController extends AbstractThingTriggerLo
 
     private final EventListener<CreatureScriptEvent> scriptListener = (type, event) -> onScriptEvent(event);
     private final EventListener<CreatureAnger> angerListener = (type, event) -> onAngerIncreased(event);
+    private final ConcurrentLinkedQueue<EntityId> pendingStuns = new ConcurrentLinkedQueue<>();
     private final IKwdFile levelData;
     private final EntityData entityData;
     private final ICreaturesController creaturesController;
@@ -71,7 +73,17 @@ public final class CreatureTriggerLogicController extends AbstractThingTriggerLo
     }
 
     @Override
+    public void processTick(float tpf) {
+        EntityId stunned;
+        while ((stunned = pendingStuns.poll()) != null) {
+            dispatch(stunned, TargetType.CREATURE_STUNNED);
+        }
+        super.processTick(tpf);
+    }
+
+    @Override
     public void stop() {
+        pendingStuns.clear();
         EventBus.removeListener(ServerEvents.CREATURE_ANGER_INCREASED, angerListener);
         EventBus.removeListener(ServerEvents.CREATURE_SCRIPT_EVENT, scriptListener);
         super.stop();
@@ -97,6 +109,12 @@ public final class CreatureTriggerLogicController extends AbstractThingTriggerLo
 
     private void onScriptEvent(CreatureScriptEvent event) {
         if (event.data() == entityData && entityData.getComponent(event.entityId(), CreatureComponent.class) != null) {
+
+            // The Lightning of a keeper's hand strikes on the session's thread, the scripts belong to the logic thread
+            if (event.type() == TargetType.CREATURE_STUNNED) {
+                pendingStuns.add(event.entityId());
+                return;
+            }
             dispatch(event.entityId(), event.type());
         }
     }

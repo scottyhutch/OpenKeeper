@@ -4447,6 +4447,7 @@ public final class CreatureController extends EntityController implements ICreat
         // was down already. That keeps a creature that is struck over and over down
         entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), CreatureState.FALLEN, creature.getId(),
                 entityData.getComponent(entityId, CreatureAi.class).getTargetState()));
+        CreatureScriptEvent.publish(entityData, entityId, TargetType.CREATURE_STUNNED);
     }
 
     @Override

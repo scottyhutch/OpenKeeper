@@ -130,7 +130,15 @@ public final class TriggerGeneric extends Trigger {
         CREATURE_AFRAID(12),
         CREATURE_STEALS(13), // Event, This creature is
         CREATURE_LEAVES(14), // Event, This creature is
-        CREATURE_STUNNED(15), // Event, This creature is
+        /**
+         * Event: this creature is stunned or knocked down, by Lightning or by a
+         * hard landing after a drop. Another accepted knockdown while it is still
+         * down fires again, a rejected one doesn't
+         * <p>
+         * Example: a scripted hero struck by Lightning can advance a branch when
+         * knocked down; another accepted hit can emit again while it is down.
+         */
+        CREATURE_STUNNED(15),
         CREATURE_DYING(16), // Event, This creature is
         DOOR_DESTROYED(17), // Event, This door is
         OBJECT_CLAIMED(18), // Event, This object is
