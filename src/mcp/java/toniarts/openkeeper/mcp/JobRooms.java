@@ -17,18 +17,22 @@
 package toniarts.openkeeper.mcp;
 
 import com.simsilica.es.EntityId;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.map.WallSection;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
@@ -38,7 +42,8 @@ import toniarts.openkeeper.utils.Point;
 /**
  * Why nobody works in a room of the keeper: the Library, the Training Room and the Workshop take as many creatures as they
  * have furniture, and one more, and none without. Furniture stands on the floor only on a tile that has the same room on
- * all eight sides, so the smallest room with any is a block of 3 x 3 (DKII.EXE 0x4E3ED0, 0x4E1AC0). To be read inside
+ * all eight sides, so the smallest room with any there is a block of 3 x 3 (DKII.EXE 0x4E3ED0, 0x4E1AC0). It also stands
+ * against a straight wall along three tiles (0x4EDFC0), but the books of a Library only go on the floor's. To be read inside
  * {@link WorldSource#read}.
  */
 final class JobRooms {
@@ -82,8 +87,32 @@ final class JobRooms {
         return result;
     }
 
+    /** The tiles that make one room with the ordered ones, for {@code near} are the tiles of the keeper's other rooms of the type */
+    private static Set<Point> together(Collection<Point> ordered, Set<Point> near) {
+        Set<Point> all = new HashSet<>(ordered);
+        Deque<Point> open = new ArrayDeque<>(ordered);
+        while (!open.isEmpty()) {
+            Point p = open.poll();
+            for (Point q : List.of(new Point(p.x + 1, p.y), new Point(p.x - 1, p.y), new Point(p.x, p.y + 1), new Point(p.x, p.y - 1))) {
+                if (near.contains(q) && all.add(q)) {
+                    open.add(q);
+                }
+            }
+        }
+        return all;
+    }
+
+    /** Whether the game puts furniture against a wall of a room of these tiles */
+    private static boolean hasWallFurniture(WorldSource w, Room room, Collection<Point> tiles) {
+        RoomInstance instance = new RoomInstance(room);
+        instance.addCoordinates(tiles);
+        instance.setWallSections(WallSection.findWallSections(instance, w.map().getMapData(), w.level()));
+        return !WallSection.findWallFurnitureTiles(instance).isEmpty();
+    }
+
     private static String needs(WorldSource w, Room room) {
-        return "one stands only on a tile with " + room.getName() + " on all 8 sides, so it needs a block of at least 3 x 3 " + room.getName() + " tiles";
+        return "one stands only on a tile with " + room.getName() + " on all 8 sides, so it needs a block of at least 3 x 3 " + room.getName() + " tiles"
+                + (room.getRoomId() == LIBRARY ? "" : ", or a straight reinforced wall along 3 of them");
     }
 
     /** The rooms of the keeper that take nobody because no furniture fits in, one line each */
@@ -95,7 +124,7 @@ final class JobRooms {
                 if (room.getObjectControl(type).getMaxCapacity() == 0 || type == ObjectType.RESEARCHER && room.getFloorFurnitureCount() == 0) {
                     Point at = room.getRoomInstance().getCoordinates().get(0);
                     result.add("Your " + room.getRoom().getName() + " at [" + at.x + ", " + at.y + "] (" + room.getRoomInstance().getCoordinates().size()
-                            + " tiles) has no " + furniture(w, room.getRoom()) + ", so nobody can work in it: " + needs(w, room.getRoom()) + ". Build tiles on to it.");
+                            + " tiles) has no " + furniture(w, room.getRoom()) + ", so nothing gets done in it: " + needs(w, room.getRoom()) + ". Build tiles on to it.");
                 }
             }
         }
@@ -113,9 +142,11 @@ final class JobRooms {
         if (!WORK.containsKey(room.getRoomId())) {
             return null;
         }
-        Set<Point> tiles = new HashSet<>(ordered);
-        own(w, WORK.get(room.getRoomId())).forEach(other -> tiles.addAll(other.getRoomInstance().getCoordinates()));
-        return hasInside(tiles) ? null : "no " + furniture(w, room) + " fits in, so nobody can work in this room: " + needs(w, room);
+        Set<Point> near = new HashSet<>();
+        own(w, WORK.get(room.getRoomId())).forEach(other -> near.addAll(other.getRoomInstance().getCoordinates()));
+        Set<Point> tiles = together(ordered, near);
+        return hasInside(tiles) || room.getRoomId() != LIBRARY && hasWallFurniture(w, room, tiles) ? null
+                : "no " + furniture(w, room) + " fits in, so nothing gets done in this room: " + needs(w, room);
     }
 
     /** How many creatures of the keeper are on their way to research or at it */

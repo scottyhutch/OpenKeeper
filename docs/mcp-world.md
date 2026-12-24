@@ -635,7 +635,7 @@ the first entry of the level's order that is not researched yet, then upgrades t
 (`PlayerResearchControl.setNextResearchTarget`); a player can only get entries researched earlier by the level script or by
 finding them. A tool that picks the next entry would change the game, not drive it, so it is not built (documented gap).
 
-`shelves` is `books/room for books` of the keeper's Libraries. `researchers` is how many creatures are at research. `blocked` is there only while nothing is researched, and says why: no Library; a Library without a Book Case (one stands only on a tile with Library on all eight sides, so it takes a block of 3 x 3 tiles, and without one nobody can work there); full shelves (a bigger Library helps); nobody at it, with the creatures that like to; or nothing left to research.
+`shelves` is `books/room for books` of the keeper's Libraries. `researchers` is how many creatures are at research. `blocked` is there only while nothing is researched, and says why: no Library; a Library without a Book Case (one stands only on a tile with Library on all eight sides, so it takes a block of 3 x 3 tiles, and without one a finished spell has no place); full shelves (a bigger Library helps); nobody at it, with the creatures that like to; or nothing left to research.
 
 ### Possession (gap)
 
@@ -904,7 +904,7 @@ sent to the game's own `build`. Tiles that can't take the room are left out. The
 tile by tile while time runs, takes the gold as it does, and skips a tile that is blocked at its turn. The answer is
 `room`, `tilesOrdered` (queued, not yet built), `tilesLeftOut` with `leftOut` (only if not 0: the tiles by reason, `{notClaimed: [[x, y]]}`;
 the reasons are `notDug`, `notClaimed`, `alreadyThisRoom`, `otherRoom`, `blocked`, and `notExplored` in human mode),
-`warning` (only when a Library, Training Room or Workshop is still too small for its furniture, a block of 3 x 3, so that nobody could work in it), `cost` (of the ordered tiles), `gold`
+`warning` (only when a Library, Training Room or Workshop has no place for its furniture, so that nothing would get done in it: that takes a block of 3 x 3 tiles or, but for the Library, a straight reinforced wall or impenetrable rock along 3 tiles), `cost` (of the ordered tiles), `gold`
 and a `note`. Gold the keeper does not have is a tool error. So is a rectangle of which no tile takes the room: the error counts the
 tiles by reason, and says `nothing to build: the whole rectangle is Lair of yours already` when that is the case. To know when a whole rectangle can be built use `level_wait` with `untilBuildable`.
 

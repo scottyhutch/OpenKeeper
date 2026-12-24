@@ -281,8 +281,8 @@ class MatchToolsTest {
 
         // Dug free and seen, but still nobody's
         Point portal = portals.get(0);
-        ok("setup_terrain", "x1", portal.x - 2, "y1", portal.y - 2, "x2", portal.x + 4, "y2", portal.y + 4, "to", "claimed");
-        ok("level_step", "ticks", 2);
+        ok("setup_terrain", "x1", portal.x - 2, "y1", portal.y - 2, "x2", portal.x + 4, "y2", portal.y + 4, "to", "dug");
+        w.vigil().revealed(List.of(portal), true);
         Map<String, Object> summary = ok("level_summary");
         search = get(summary, "portalSearch");
         List<Map<String, Object>> seen = get(search, "seen");
@@ -411,8 +411,10 @@ class MatchToolsTest {
         assertTrue(((String) gathered.get("warning")).contains("'guard'"), gathered.toString());
         assertTrue(todo().stream().anyMatch(line -> line.startsWith("None of your 3 fighters is at home")), todo().toString());
 
+        // They lie stunned for a while after a drop
+        ok("level_step", "ticks", 24);
         gathered = ok("level_gather_fighters", "x", 12, "y", 15);
-        assertEquals(3, gathered.get("fightersAtHome"));
+        assertEquals(3, gathered.get("fightersAtHome"), gathered.toString());
         assertFalse(gathered.containsKey("warning"));
     }
 
@@ -429,13 +431,13 @@ class MatchToolsTest {
         List<String> names = get(events.get(0), "spells");
         assertTrue(names.contains("Inferno") && names.contains("Thunderbolt"), names.toString());
 
-        // Inferno has a recharge time of a minute, Thunderbolt none
+        // Inferno has a recharge time of a minute, Create Imp none
         ok("setup_set", "mana", 100000);
         ok("setup_terrain", "x1", 16, "y1", 10, "x2", 18, "y2", 12, "to", "claimed");
         long after = ((Number) ok("level_events", "limit", 1).get("last")).longValue();
         Map<String, Object> cast = ok("level_cast_spell", "spell", "Inferno", "x", 17, "y", 11);
         assertEquals(60, cast.get("rechargeSeconds"));
-        assertFalse(ok("level_cast_spell", "spell", "Thunderbolt", "x", 17, "y", 11).containsKey("rechargeSeconds"));
+        assertFalse(ok("level_cast_spell", "spell", "Create Imp", "x", 17, "y", 11).containsKey("rechargeSeconds"));
         ok("level_step", "seconds", 30);
         Map<String, Object> recharging = get(ok("level_summary"), "recharging");
         assertEquals(java.util.Set.of("Inferno"), recharging.keySet());
@@ -458,7 +460,7 @@ class MatchToolsTest {
         ok("setup_set", "mana", 100000);
         ok("level_step", "ticks", 8);
         long after = ((Number) ok("level_events", "limit", 1).get("last")).longValue();
-        ok("level_cast_spell", "spell", "Thunderbolt", "x", 17, "y", 11);
+        ok("level_cast_spell", "spell", "Create Imp", "x", 17, "y", 11);
         ok("setup_set", "mana", 0);
         ok("level_step", "ticks", 8);
         assertEquals(List.of(), ok("level_events", "kind", "spell_ready", "after", after).get("events"));
@@ -466,15 +468,16 @@ class MatchToolsTest {
         ok("level_step", "ticks", 8);
         List<Map<String, Object>> events = get(ok("level_events", "kind", "spell_ready", "after", after), "events");
         assertEquals(1, events.size(), events.toString());
-        assertTrue(((String) events.get(0).get("text")).startsWith("Thunderbolt can be cast again: it costs "), events.toString());
+        assertTrue(((String) events.get(0).get("text")).startsWith("Create Imp can be cast again: it costs "), events.toString());
     }
 
     @Test
     void aRoomTooSmallForItsFurnitureIsSaid() {
         small();
         ok("setup_unlock", "what", "rooms");
-        ok("setup_terrain", "x1", 16, "y1", 10, "x2", 24, "y2", 12, "to", "claimed");
+        ok("setup_terrain", "x1", 15, "y1", 9, "x2", 24, "y2", 13, "to", "claimed");
         for (String[] room : new String[][]{{"Library", "Book Case"}, {"Training Room", "Training Dummy"}, {"Work Shop", ""}}) {
+            ok("setup_set", "gold", 16000);
             Map<String, Object> small = ok("level_build_room", "type", room[0], "x1", 16, "y1", 10, "x2", 17, "y2", 12);
             assertTrue(((String) small.get("warning")).startsWith("no " + room[1]) && ((String) small.get("warning")).contains("3 x 3 " + room[0]),
                     small.toString());
@@ -500,13 +503,26 @@ class MatchToolsTest {
             ok("level_sell", "x1", 16, "y1", 10, "x2", 18, "y2", 12);
             ok("level_step", "ticks", 4);
         }
+
+        // Furniture against a wall is as good, but it holds no books
+        LevelWorld w = tools.level();
+        short wall = w.level().getTerrainList().stream().filter(t -> t.getName().equals("Reinforced Wall")).findFirst().orElseThrow().getTerrainId();
+        for (int x = 18; x <= 20; x++) {
+            w.world().alterTerrain(new Point(x, 9), wall, LevelWorld.KEEPER);
+        }
+        assertTrue(ok("level_build_room", "type", "Library", "x1", 18, "y1", 10, "x2", 20, "y2", 10).containsKey("warning"));
+        ok("level_step", "ticks", 4);
+        ok("level_sell", "x1", 18, "y1", 10, "x2", 20, "y2", 10);
+        ok("level_step", "ticks", 4);
+        assertFalse(ok("level_build_room", "type", "Training Room", "x1", 18, "y1", 10, "x2", 20, "y2", 10).containsKey("warning"));
+        ok("level_step", "ticks", 20);
+        assertTrue(todo().stream().noneMatch(line -> line.startsWith("Your Training Room")), todo().toString());
         assertFalse(ok("level_build_room", "type", "Lair", "x1", 16, "y1", 10, "x2", 16, "y2", 10).containsKey("warning"), "a Lair needs none");
     }
 
     @Test
     void theHintAboutTheEnemyHeartIsTheRuleOfTheCreatures() {
         small();
-        EntityId goblin = new EntityId(((Number) ok("setup_spawn", "creature", "Goblin", "x", 12, "y", 15).get("entity")).longValue());
         // A corridor along the west side of the Heart room that opens to it two tiles from the line of the centre
         LevelWorld w = tools.level();
         int hints = 0;
@@ -517,10 +533,10 @@ class MatchToolsTest {
                     continue;
                 }
                 ok("setup_terrain", "x1", x, "y1", y, "x2", x, "y2", y, "to", "claimed");
-                Map<String, Object> gathered = ok("level_gather_fighters", "x", x, "y", y, "minHealth", 0);
-                if (((List<?>) gathered.get("moved")).isEmpty()) {
-                    continue;
-                }
+                // A new one each time, the one before is stunned or goes for the Heart
+                EntityId goblin = new EntityId(((Number) ok("setup_spawn", "creature", "Goblin", "x", 12, "y", 15).get("entity")).longValue());
+                Map<String, Object> gathered = ok("level_gather_fighters", "x", x, "y", y);
+                assertEquals(1, ((List<?>) gathered.get("moved")).size(), gathered.toString());
                 // What it senses is worked out once a tick, and it falls for a moment: before it can walk away
                 ok("level_step", "ticks", 1);
                 boolean notices = w.game().getEntityLookupService().getSensedEntities(goblin).stream()
@@ -528,6 +544,7 @@ class MatchToolsTest {
                 assertEquals(!notices, gathered.containsKey("heart"), x + ", " + y + " at " + w.tileOf(goblin) + ": " + gathered);
                 hints += notices ? 0 : 1;
                 silent += notices ? 1 : 0;
+                ok("setup_set", "entity", goblin.getId(), "health", 1);
             }
         }
         assertTrue(hints > 0 && silent > 0, hints + " places with a hint, " + silent + " without");
@@ -540,9 +557,8 @@ class MatchToolsTest {
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
         small();
         assertFalse(ok("level_summary").containsKey("enemyHearts"), "it is not seen yet");
-        ok("setup_terrain", "x1", 27, "y1", 33, "x2", 31, "y2", 36, "to", "claimed");
-        ok("level_step", "ticks", 4);
         LevelWorld w = tools.level();
+        w.vigil().revealed(List.of(new Point(35, 35)), true);
         EntityId heart = Attacks.heartOf(w, (short) 4);
         int max = w.entityData().getComponent(heart, Health.class).maxHealth;
         for (Object[] step : new Object[][]{{max, "81-100%"}, {max / 10 * 7, "61-80%"}, {max / 2, "41-60%"}, {1, "0-20%"}}) {

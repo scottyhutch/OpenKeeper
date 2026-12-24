@@ -219,7 +219,7 @@ class LevelSetupToolsTest {
         assertEquals(gold, tools.level().gold((short) 4), "it costs nothing");
         assertEquals("Training Room", get(get(ok("level_tile", "x", 21, "y", 13), "room"), "type"));
         assertEquals(4, ok("level_tile", "x", 21, "y", 13).get("owner"));
-        assertTrue(tools.level().map().getRoomControllerByCoordinates(new Point(21, 13)).getFurnitureCount() > 0, "with its furniture");
+        assertTrue(tools.level().map().getRoomControllerByCoordinates(new Point(21, 13)).getFloorFurnitureCount() > 0, "with its furniture");
         assertTrue(error("setup_room", "type", "Lair", "x1", 20, "y1", 12, "x2", 22, "y2", 14).contains("9 have a room already"));
 
         // Without a type the room that is there changes its owner
@@ -228,7 +228,7 @@ class LevelSetupToolsTest {
         assertEquals(9, taken.get("tiles"));
         assertEquals(3, ok("level_tile", "x", 22, "y", 14).get("owner"));
         assertTrue(error("setup_room", "x1", 25, "y1", 12).contains("no room on 25, 12"));
-        assertTrue(error("setup_room", "x1", 20, "y1", 12, "player", 1).contains("no keeper of this game"));
+        assertTrue(error("setup_room", "x1", 20, "y1", 12, "player", 5).contains("has no player 5"));
         ok("level_step", "seconds", 5);
     }
 
