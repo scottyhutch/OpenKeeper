@@ -422,7 +422,7 @@ public class VisualEffect {
         }
         // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
         int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
-        ParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
+        EffectParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
                 ParticleMesh.Type.Triangle,
                 poolSize,
                 element.getAirFriction(),
@@ -451,7 +451,7 @@ public class VisualEffect {
         // only lightly varying it (see EffectParticleInfluencer).
         emitter.setParticleInfluencer(new EffectParticleInfluencer(element));
         //
-        applyParticleScale(emitter, element);
+        emitter.setScale(element, 1);
         //
         boolean flat = resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT);
         if (flat) {
@@ -559,24 +559,6 @@ public class VisualEffect {
         }
         return new ColorRGBA(color.getRed() / (float) maxComponent, color.getGreen() / (float) maxComponent,
                 color.getBlue() / (float) maxComponent, 1f);
-    }
-
-    private void applyParticleScale(ParticleEmitter emitter, EffectElement element) {
-        // jME3's particle "size" is a half-extent - ParticleTriMesh builds
-        // each quad from position +/- size, i.e. a full width/height of
-        // 2*size - so the element's scale (a full-size multiplier, same as
-        // the mesh path's Spatial.setLocalScale) has to be halved here or
-        // every particle renders twice as big as authored.
-        if (element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)) {
-            emitter.setStartSize(element.getMaxScale());
-            emitter.setEndSize(element.getMinScale());
-        } else if (element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
-            emitter.setStartSize(element.getMinScale());
-            emitter.setEndSize(element.getMaxScale());
-        } else {
-            emitter.setStartSize(element.getMinScale());
-            emitter.setEndSize(element.getMinScale());
-        }
     }
 
     private EffectEmitter createMeshElement(EffectElement element, ArtResource resource) {
