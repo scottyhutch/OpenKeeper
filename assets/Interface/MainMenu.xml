@@ -443,6 +443,14 @@
                         <text style="menuTextSmall" text=" DK II unfinished extras (effects and a Combat Pit cheer that the original has but never shows)" />
                     </panel>
                     <panel childLayout="horizontal" padding="10px">
+                        <control name="checkbox" id="systemMessages">
+                            <effect>
+                                <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>
+                            </effect>
+                        </control>
+                        <text style="menuTextSmall" text=" System messages" />
+                    </panel>
+                    <panel childLayout="horizontal" padding="10px">
                         <control name="checkbox" id="hdTextures">
                             <effect>
                                 <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>
