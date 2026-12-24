@@ -202,6 +202,7 @@ public final class Settings {
         // Multiplayer settings
         PLAYER_NAME(String.class, System.getProperty("user.name"), SettingCategory.MISCELLANEOUS),
         GAME_NAME(String.class, "My OpenKeeper game", SettingCategory.MISCELLANEOUS),
+        FOG_OF_WAR(Boolean.class, true, SettingCategory.MISCELLANEOUS), // Skirmish and multiplayer games only
         MULTIPLAYER_LAST_IP(String.class, "127.0.0.1", SettingCategory.MISCELLANEOUS),
         MULTIPLAYER_LAST_PORT(Integer.class, 7575, SettingCategory.MISCELLANEOUS),
         MANA_REGENERATION(Integer.class, 1, SettingCategory.MISCELLANEOUS), // 0 is low, 1 normal and 2 high
