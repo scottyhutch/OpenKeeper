@@ -239,7 +239,8 @@ class PossessedAbilityTest {
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getGameLevel".equals(name) ? ShotFixtures.gameLevel(4) : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? kwdFile : null);
         double[] time = {0};
-        HealthSystem healthSystem = new HealthSystem(entityData, null, gameSettings, null, null, levelInfo, List.of(), null, () -> time[0], null);
+        HealthSystem healthSystem = new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), gameSettings, null, null, levelInfo,
+                List.of(), null, () -> time[0], null);
 
         time[0] += 0.5;
         healthSystem.processTick(0.5f);
@@ -472,8 +473,8 @@ class PossessedAbilityTest {
         entityData.setComponent(knight, new Unconscious(0));
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getCreature".equals(name) ? creatures.getOrDefault((Short) args[0], creature) : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? kwdFile : null);
-        new HealthSystem(entityData, null, gameSettings, null, null, levelInfo, List.of(), null, () -> gameTime,
-                stub(GameEventService.class, (name, args) -> null)).processTick(0.25f);
+        new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), gameSettings, null, null, levelInfo,
+                List.of(), null, () -> gameTime, stub(GameEventService.class, (name, args) -> null)).processTick(0.25f);
 
         assertNull(entityData.getComponent(knight, Hypnotised.class));
         assertNull(entityData.getComponent(knight, Mana.class));
