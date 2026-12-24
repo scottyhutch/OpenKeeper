@@ -30,6 +30,7 @@ import com.jme3.network.service.rpc.RpcHostedService;
 import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.es.server.EntityDataHostedService;
 import com.simsilica.ethereal.EtherealHost;
+import toniarts.openkeeper.game.component.BlueprintWarning;
 import toniarts.openkeeper.game.component.Alarm;
 import toniarts.openkeeper.game.component.AllianceOffer;
 import toniarts.openkeeper.game.component.AngrySpecialTimer;
@@ -305,6 +306,7 @@ public final class NetworkServer {
             Serializer.registerClass(BackOff.class, new FieldSerializer());
             Serializer.registerClass(Battle.class, new FieldSerializer());
             Serializer.registerClass(BattleMember.class, new FieldSerializer());
+            Serializer.registerClass(BlueprintWarning.class, new FieldSerializer());
             Serializer.registerClass(Boulder.class, new FieldSerializer());
             Serializer.registerClass(CallToArms.class, new FieldSerializer());
             Serializer.registerClass(Casino.class, new FieldSerializer());

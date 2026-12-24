@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.BattleSystem;
 import toniarts.openkeeper.game.logic.BoulderSystem;
+import toniarts.openkeeper.game.logic.BlueprintWarningSystem;
 import toniarts.openkeeper.game.logic.CallToArmsSystem;
 import toniarts.openkeeper.game.logic.CasinoSystem;
 import toniarts.openkeeper.game.logic.ChickenAiSystem;
@@ -335,6 +336,7 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameWorldController.getShotsController(), gameEventService),
                 new BoulderSystem(entityData, level, gameSettings, gameWorldController.getMapController(), positionSystem,
                         gameWorldController.getCreaturesController(), playerControllers, gameEventService),
+                new BlueprintWarningSystem(entityData, level, playerControllers),
                 new FreezeSystem(entityData, gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new ShotSystem(entityData, level, gameEventService, gameWorldController.getShotsController(), positionSystem,
                         gameWorldController.getMapController(), playerControllers, gameController.getGameTimer()),
