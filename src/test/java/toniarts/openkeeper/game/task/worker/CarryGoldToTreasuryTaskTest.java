@@ -28,8 +28,8 @@ import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A creature putting gold in a Treasury makes the coins clink only when there was room for some of it, as in
- * DK II (0x466AC0)
+ * A creature putting gold in a Treasury makes the coins clink only when there was room for some of it, and that much
+ * floats up over it, as in DK II (0x466AC0, 0x457560)
  */
 class CarryGoldToTreasuryTaskTest {
 
@@ -42,7 +42,7 @@ class CarryGoldToTreasuryTaskTest {
     void storingGoldClinks() {
         task(200).executeTask(creature(300), 0);
 
-        assertEquals(List.of("substractGold 100", "fireEvent CREATURE_STORE_GOLD " + TILE), calls);
+        assertEquals(List.of("substractGold 100", "fireEvent CREATURE_STORE_GOLD " + TILE, "showGoldCollected 100"), calls);
     }
 
     @Test
@@ -55,7 +55,12 @@ class CarryGoldToTreasuryTaskTest {
     private CarryGoldToTreasuryTask task(int goldLeft) {
         IGameWorldController gameWorldController = (IGameWorldController) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IGameWorldController.class},
-                (proxy, method, args) -> method.getName().equals("addGold") ? goldLeft : null);
+                (proxy, method, args) -> {
+                    if (method.getName().equals("showGoldCollected")) {
+                        calls.add("showGoldCollected " + args[1]);
+                    }
+                    return method.getName().equals("addGold") ? goldLeft : null;
+                });
         return new CarryGoldToTreasuryTask(null, null, TILE, KEEPER, null, gameWorldController);
     }
 
