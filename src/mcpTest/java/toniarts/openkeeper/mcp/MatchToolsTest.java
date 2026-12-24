@@ -149,8 +149,9 @@ class MatchToolsTest {
         Map<String, Object> start = ok("level_summary");
         assertEquals(16000, start.get("goldCapacity"));
         List<String> todo = get(start, "todo");
-        assertEquals(1, todo.size(), todo.toString());
+        assertEquals(2, todo.size(), todo.toString());
         assertTrue(todo.get(0).startsWith("4 imps are idle and nothing is ordered"), todo.toString());
+        assertTrue(todo.get(1).startsWith("You have no Portal"), todo.toString());
         assertFalse(start.containsKey("nextCreatureIn"), "no Portal yet");
 
         ok("setup_set", "gold", 16000, "mana", 9999999);
@@ -160,15 +161,15 @@ class MatchToolsTest {
         assertEquals(LevelSummary.MAX_TODO, todo.size(), todo.toString());
         assertTrue(todo.get(0).startsWith("Your Treasuries are full (16000/16000)"), todo.toString());
         assertTrue(todo.get(1).startsWith("4 imps are idle and 4 of your orders can't be reached"), todo.toString());
-        assertTrue(todo.get(2).startsWith("Mana is at its maximum"), todo.toString());
+        assertTrue(todo.get(2).startsWith("You have no Portal"), todo.toString());
 
         ok("setup_set", "gold", 6000, "mana", 0);
         ok("level_tag_tiles", "x1", 30, "y1", 20, "x2", 31, "y2", 21, "tag", false);
         ok("level_tag_tiles", "x1", 15, "y1", 12, "x2", 15, "y2", 12);
         ok("level_step", "ticks", 4);
         todo = get(ok("level_summary"), "todo");
-        assertEquals(1, todo.size(), todo.toString());
-        assertTrue(todo.get(0).startsWith("6000 gold lies unspent"), todo.toString());
+        assertEquals(2, todo.size(), todo.toString());
+        assertTrue(todo.get(1).startsWith("6000 gold lies unspent"), todo.toString());
     }
 
     @Test
@@ -251,6 +252,50 @@ class MatchToolsTest {
         assertEquals(1, ((List<?>) gathered.get("moved")).size(), gathered.toString());
         String heart = get(gathered, "heart");
         assertTrue(heart.startsWith("they do not notice the enemy Dungeon Heart at [35, 35] from here (7 tiles"), heart);
+    }
+
+    @Test
+    void theSummarySaysWhereToLookForAPortal() {
+        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
+        small();
+        LevelWorld w = tools.level();
+        List<Point> portals = w.map().getRoomControllers().stream().filter(room -> PortalAdvice.isEntrance(w, room.getRoom()))
+                .map(room -> room.getRoomInstance().getCoordinates().get(0)).toList();
+        assertTrue(portals.size() > 0, "the test needs a Portal");
+        assertTrue(portals.stream().noneMatch(p -> w.vigil().sees(p)), "none is seen at the start");
+
+        Map<String, Object> search = get(ok("level_summary"), "portalSearch");
+        assertEquals(0, search.get("yours"));
+        assertFalse(search.containsKey("seen"), search.toString());
+        List<Map<String, Object>> dark = get(search, "dark");
+        assertFalse(dark.isEmpty());
+        for (Map<String, Object> side : dark) {
+            List<Integer> from = get(side, "from");
+            Point edge = new Point(from.get(0), from.get(1));
+            assertTrue(w.vigil().sees(edge), side.toString());
+            assertTrue(java.util.stream.Stream.of(new Point(edge.x + 1, edge.y), new Point(edge.x - 1, edge.y), new Point(edge.x, edge.y + 1),
+                    new Point(edge.x, edge.y - 1)).anyMatch(p -> !w.vigil().sees(p)), "the dark begins there: " + side);
+        }
+
+        // Dug free and seen, but still nobody's
+        Point portal = portals.get(0);
+        ok("setup_terrain", "x1", portal.x - 2, "y1", portal.y - 2, "x2", portal.x + 4, "y2", portal.y + 4, "to", "claimed");
+        ok("level_step", "ticks", 2);
+        Map<String, Object> summary = ok("level_summary");
+        search = get(summary, "portalSearch");
+        List<Map<String, Object>> seen = get(search, "seen");
+        assertFalse(search.containsKey("dark"), search.toString());
+        List<Integer> tile = get(seen.get(0), "tile");
+        assertTrue(PortalAdvice.isEntrance(w, w.map().getRoomControllerByCoordinates(new Point(tile.get(0), tile.get(1))).getRoom()), seen.toString());
+        assertTrue(todo().stream().anyMatch(line -> line.contains("there is an unclaimed one at " + tile)), todo().toString());
+
+        // Its own, and no other one is seen
+        ok("setup_room", "x1", tile.get(0), "y1", tile.get(1));
+        Map<String, Object> after = get(ok("level_summary"), "portalSearch");
+        assertEquals(1, after.get("yours"));
+        assertTrue(todo().stream().noneMatch(line -> line.contains("Portal")), todo().toString());
     }
 
     /** A corridor from the first land of keeper 3 to the east: x 13 to 38, y 15, dug out and seen */

@@ -85,7 +85,7 @@ final class LevelSummary {
                 + "fighters {angry, unhappy, close: {n, and how many of them by reason: hunger, lair, work, pay, other, general}} "
                 + "(close: not unhappy yet, but a reason is at " + Satisfaction.CLOSE_PERCENT + "% of the unhappy threshold or over; "
                 + "angry ones leave or turn on you, see level_creatures), imps the same with "
-                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, prison (only when its door is closed), portal ('creatures/limit'), nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
+                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, prison (only when its door is closed), portal ('creatures/limit'), portalSearch {yours, seen: the unclaimed Portals you see {tile, distance}, dark: when you see none, where imps get to the most unexplored ground for the least digging {direction from the Heart, from: the tile where the dark begins, steps, unexplored}}, nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
                 + "enemies {near: by type and owner on or within " + NEAR + " tiles of our land, elsewhere: the number of the others}, "
                 + "strength {ourFighters and knownEnemies: n, health (sum), meleeDamage (sum of one hit of each), levels (sum)}: sums "
                 + "only, no prediction, attack (what is attacked now, as level_wait tells it, home: false when it is all away from your rooms), approaching {count, types, tile and steps of the nearest, to: the Dungeon Heart or room it is near, fightersAtHome, home: are they stronger, unclear, weaker or noFighter} (enemy fighters that can walk to the Heart in " + Approach.HEART_STEPS + " steps or to a room in " + Approach.ROOM_STEPS + " over ground you see, also told by an enemies_near event), todo (at most " + MAX_TODO + " lines: what a player would see at a glance and act on, the most urgent first; only when there is something), events since the last "
@@ -160,6 +160,10 @@ final class LevelSummary {
             Map<String, Object> heart = new LinkedHashMap<>();
             LevelReadTools.heart(w, heart);
             result.put("heart", heart.get("heartHealth") == null ? "destroyed" : heart.get("heartHealth") + "/" + heart.get("heartMaxHealth"));
+            Map<String, Object> search = PortalSearch.of(w, vigil);
+            if (search != null) {
+                result.put("portalSearch", search);
+            }
             enemyHearts(w, vigil, result);
             List<Vigil.Threat> threats = vigil.current();
             creatures(w, vigil, result);
@@ -431,6 +435,10 @@ final class LevelSummary {
                 .noneMatch(task -> task.getTaskLocation() == null || sight.tile(task.getTaskLocation()))) {
             todo.add(idle + " imps are idle and nothing is ordered: tag gold or new ground (level_tag_tiles), or build a room.");
         }
+        String portal = result.get("portalSearch") instanceof Map<?, ?> search ? portal((Map<String, Object>) search) : null;
+        if (portal != null) {
+            todo.add(portal);
+        }
         if (keeper.getMaxMana() > 0 && keeper.getMana() >= keeper.getMaxMana()) {
             todo.add("Mana is at its maximum (" + keeper.getMana() + "): what comes in now is lost. Spend it (Create Imp, a spell).");
         }
@@ -469,6 +477,24 @@ final class LevelSummary {
                 : fighting.isEmpty() ? "none of your " + guard.size() + " fighters at home fights"
                 : "the " + fighting.size() + " that fight there are weaker") + ": drop all you have on the attackers (level_gather_fighters with that tile)"
                 + " or cast a spell on them.";
+    }
+
+    /** The next step to a Portal: to one that is seen, or for a keeper without any where to look for one */
+    @SuppressWarnings("unchecked")
+    private static String portal(Map<String, Object> search) {
+        int yours = (Integer) search.get("yours");
+        if (search.get("seen") instanceof List<?> seen) {
+            Map<String, Object> nearest = (Map<String, Object>) seen.get(0);
+            return (yours == 0 ? "You have no Portal and no creature comes without one" : "One more Portal brings creatures faster and raises their limit")
+                    + ": there is an unclaimed one at " + nearest.get("tile") + ", " + nearest.get("distance") + " tiles from your Heart. Tag a way to it"
+                    + " (level_dig_path), your imps claim it.";
+        }
+        if (yours > 0) {
+            return null;
+        }
+        Map<String, Object> dark = (Map<String, Object>) ((List<?>) search.get("dark")).get(0);
+        return "You have no Portal and no creature comes without one: look for it. The most dark ground for the least digging is " + dark.get("direction")
+                + " of " + dark.get("from") + ": tag a tunnel that way (level_tag_tiles takes tiles you do not see).";
     }
 
     /** {@code Your Imp is attacked at [20, 14]} */

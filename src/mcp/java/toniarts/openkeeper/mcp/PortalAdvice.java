@@ -147,7 +147,7 @@ final class PortalAdvice {
     }
 
     /** A Portal or a Mercenary Portal */
-    private static boolean isEntrance(WorldSource w, Room room) {
+    static boolean isEntrance(WorldSource w, Room room) {
         return room.getRoomId() == w.level().getPortal().getRoomId() || room.getRoomId() == CreatureSpawnSystem.HERO_PORTAL_ROOM_ID;
     }
 
