@@ -17,6 +17,10 @@ varying vec3 vGlow;
 varying vec2 liquidTexCoord;
 varying vec2 embmEnvironmentTexCoord;
 varying float vSurfaceVisibility;
+#ifdef ENVIRONMENT_MAP
+uniform sampler2D m_EnvironmentMap;
+varying vec2 environmentCoord;
+#endif
 
 #ifdef EMBM_ENABLED
 uniform sampler2D m_EmbmBaseMap;
@@ -119,6 +123,10 @@ void main() {
     // Surface glow (water / lava): added on top, and opaque enough to show
     colour += vGlow;
     colour += embmReflection;
+#ifdef ENVIRONMENT_MAP
+    // Not lit: the shine is as bright in the dark
+    colour += texture2D(m_EnvironmentMap, environmentCoord).rgb;
+#endif
     float alpha = max(diffuse.a, max(max(vGlow.r, vGlow.g), vGlow.b));
     #ifdef OPACITY
         alpha *= m_Opacity;
