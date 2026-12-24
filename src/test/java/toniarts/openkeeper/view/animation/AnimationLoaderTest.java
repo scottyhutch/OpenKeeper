@@ -130,7 +130,7 @@ class AnimationLoaderTest {
         assertFalse(root.getChild("End").getControl(AnimComposer.class).isEnabled());
         assertNotEquals(Spatial.CullHint.Always,root.getChild("hold-seek").getCullHint());
     }
-    @Test void clampTraversesBothDirectionsForMultipleCyclesAndSeeksBackwards() {
+    @Test void clampStartsAgainFromItsFirstFrameAndSeeksBackwards() {
         Node root = new Node();
         var resource = toniarts.openkeeper.tools.convert.map.AnimationFixtures.resource("cycle",3,30);
         AnimationLoader.playAnimation(root,resource,(name, art) -> {
@@ -162,14 +162,16 @@ class AnimationLoaderTest {
             if (current < previous-.01) falling++;
             previous = current;
         }
-        assertTrue(rising > 30); assertTrue(falling > 30);
+
+        // 20 rounds in two seconds, it only goes back at the end of a round
+        assertTrue(rising > 100); assertTrue(falling <= 20);
         assertEquals(1,composer.getGlobalSpeed());
         AnimationLoader.seekAnimation(root,resource,.15);
         assertEquals(1.5,positions.get(0),1e-5);
         AnimationLoader.pauseAnimations(root); root.updateLogicalState(.5f);
         assertEquals(1.5,positions.get(0),1e-5);
         AnimationLoader.resumeAnimations(root); root.updateLogicalState(.01f);
-        assertTrue(positions.get(0)<1.5);
+        assertTrue(positions.get(0)>1.5);
     }
     @Test void nestedPauseRestoresDirectionAndInactiveComposersAndCoversReplacement() {
         Node root = new Node(); Node owner = new Node(); root.attachChild(owner);
@@ -213,7 +215,7 @@ class AnimationLoaderTest {
         assertEquals(AnimationLoader.PlaybackResult.FAILED, AnimationLoader.playAnimation(root, resource, (n, a) -> { throw new IllegalArgumentException("missing file"); }, false));
         assertSame(live, root.getChild(0)); assertEquals(0, AnimationLoader.getModelRevision(root));
     }
-    @Test void aLoopModeFromTheCallerWrapsAClampClip() {
+    @Test void aClampClipWrapsWithAndWithoutALoopModeFromTheCaller() {
         for (LoopMode mode : new LoopMode[]{null, LoopMode.Loop}) {
             Node root = new Node();
             AnimationLoader.playAnimation(root,toniarts.openkeeper.tools.convert.map.AnimationFixtures.resource("skeleton",3,30),(name, art) -> {
@@ -221,7 +223,7 @@ class AnimationLoaderTest {
                 wrapper.getChild(0).setUserData(KmfModelLoader.FRAME_FACTOR_FUNCTION,"CLAMP");
                 return wrapper;
             },false,mode);
-            assertEquals(mode == LoopMode.Loop, AnimationLoader.getWrapPeriod(root) > 0);
+            assertTrue(AnimationLoader.getWrapPeriod(root) > 0);
         }
     }
     @Test void controlPointsInARangeComeInIdOrder() {

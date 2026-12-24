@@ -23,7 +23,6 @@ import toniarts.openkeeper.animation.VertexTextureBackend;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
-import toniarts.openkeeper.tools.convert.kmf.Anim;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.utils.AssetUtils;
 
@@ -71,9 +70,9 @@ public final class AnimationLoader {
         return model;
     }
 
+    /** In DK II every looping animation starts again from its first frame, CLAMP or WRAP (DKII.EXE 0x4B3C10, 0x585ED0). */
     public static LoopMode getLoopModeOnChannel(Spatial spatial) {
-        return Anim.FrameFactorFunction.valueOf(spatial.getUserData(KmfModelLoader.FRAME_FACTOR_FUNCTION))
-                == Anim.FrameFactorFunction.CLAMP ? LoopMode.Cycle : LoopMode.Loop;
+        return LoopMode.Loop;
     }
 
     public static PlaybackResult playAnimation(Spatial spatial, ArtResource art, AssetManager assets) {
