@@ -32,6 +32,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Stored;
@@ -102,9 +103,9 @@ class RoomRebuildKeepsContentsTest {
     private final Room combatPit = RoomFixtures.room("Combat Pit", (short) 16, COMBAT_PIT_TERRAIN_ID, Room.TileConstruction.DOUBLE_QUAD,
             Room.RoomFlag.PLACEABLE_ON_LAND, Room.RoomFlag.BUILDABLE);
     private final Keeper keeper = new Keeper(false, KEEPER_ID);
-    private final PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
     private final PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(treasury, prison, tortureChamber, combatPit));
     private final DefaultEntityData entityData = new DefaultEntityData();
+    private final PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
     private final GameWorldController world = world();
 
     @Test
@@ -114,7 +115,7 @@ class RoomRebuildKeepsContentsTest {
 
         sell(new Point(2, 1));
 
-        assertEquals(500, keeper.getGold());
+        assertEquals(500, goldControl.getGold());
         assertEquals(500, stored(new Point(1, 1)));
         assertEquals(List.of(700), looseGold());
     }
@@ -127,7 +128,7 @@ class RoomRebuildKeepsContentsTest {
         world.alterTerrain(new Point(3, 1), TREASURY_TERRAIN_ID, KEEPER_ID);
 
         assertEquals(1, world.getMapController().getRoomControllers().stream().filter(IRoomController::canStoreGold).count());
-        assertEquals(1200, keeper.getGold());
+        assertEquals(1200, goldControl.getGold());
         assertEquals(1200, stored(new Point(3, 1)));
         assertEquals(List.of(), looseGold());
     }
@@ -152,7 +153,7 @@ class RoomRebuildKeepsContentsTest {
 
         assertEquals(1, roomControl.getTypeCount(treasury));
         assertEquals(3 * 3000, goldControl.getGoldMax());
-        assertEquals(500, keeper.getGold());
+        assertEquals(500, goldControl.getGold());
         assertEquals(500, stored(new Point(4, 1)));
     }
 
@@ -342,6 +343,8 @@ class RoomRebuildKeepsContentsTest {
                 Variable.MiscVariable.MiscType.ROOM_SELL_VALUE_PERCENTAGE_OF_COST,
                 VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.ROOM_SELL_VALUE_PERCENTAGE_OF_COST, 50));
 
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(KEEPER_ID), new Gold(0, 0));
+
         // The traps listen to the tiles and look the map up through the game world
         GameWorldController[] worldHolder = new GameWorldController[1];
         GameWorldController gameWorld = new GameWorldController(
@@ -361,7 +364,7 @@ class RoomRebuildKeepsContentsTest {
                         goldControl;
                     default ->
                         null;
-                })), null, proxy(GameEventService.class, (name, args) -> null));
+                })), null, proxy(GameEventService.class, (name, args) -> null), null);
         worldHolder[0] = gameWorld;
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;

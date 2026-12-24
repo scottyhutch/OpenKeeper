@@ -194,7 +194,8 @@ public final class CombatPitController extends DoubleQuadController {
      */
     public void moveFighters(CombatPitController pit) {
         for (EntityId fighter : getFighters()) {
-            entityData.setComponent(fighter, new CombatPitFighter(pit.getEntityId()));
+            int damageTakenPercentage = entityData.getComponent(fighter, CombatPitFighter.class).damageTakenPercentage;
+            entityData.setComponent(fighter, new CombatPitFighter(pit.getEntityId(), damageTakenPercentage));
         }
     }
 
