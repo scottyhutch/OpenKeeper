@@ -196,8 +196,7 @@ public class VisualEffect {
             generateMeshCollectionParts();
         }
 
-        // The next effect is chaining the effects, they'll start immediately
-        // TODO: probably start this after the effect is through!
+        // The next effect is chaining the effects, they'll start immediately, as in DK II (0x440350)
         if (effect.getNextEffectId() != 0) {
             addEffect(effect.getNextEffectId(), null);
         }
