@@ -82,6 +82,7 @@ class MapTileUpdateTest {
     private final Set<Point> hidden = new HashSet<>();
     private final Map<Point, Point> roomAlignments = new HashMap<>();
     private int health = 100;
+    private boolean roomDestroyed;
 
     private Terrain roomTerrain;
     private MapViewController view;
@@ -202,6 +203,11 @@ class MapTileUpdateTest {
             @Override
             protected Point getRoomWallAlignment(IMapTileInformation tile) {
                 return roomAlignments.getOrDefault(tile.getLocation(), super.getRoomWallAlignment(tile));
+            }
+
+            @Override
+            protected boolean isRoomDestroyed(IMapTileInformation tile) {
+                return roomDestroyed;
             }
         };
         view.setCeilingVisible(false);
@@ -463,6 +469,21 @@ class MapTileUpdateTest {
 
         assertEquals(1, rooms().size());
         assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    @Test
+    void aDestroyedRoomIsBuiltAgainOnce() {
+        List<Spatial> rooms = buildRoom();
+        Point roomTile = new Point(TILE.x + 1, TILE.y);
+
+        roomDestroyed = true;
+        view.updateTiles(roomTile);
+        List<Spatial> ruin = rooms();
+        assertEquals(1, ruin.size());
+        assertNotSame(rooms.getFirst(), ruin.getFirst());
+
+        view.updateTiles(roomTile);
+        assertSame(ruin.getFirst(), rooms().getFirst());
     }
 
     /**

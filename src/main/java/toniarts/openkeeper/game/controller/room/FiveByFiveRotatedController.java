@@ -68,7 +68,7 @@ public final class FiveByFiveRotatedController extends AbstractRoomController im
         // A ruined heart stores no gold, the gold in it is left on the floor as loose gold
         removeObjectControl(ObjectType.GOLD);
 
-        // The arches and the steps fall (DKII.EXE 0x4DAE40), the ruin drawn in the middle has them lying down.
+        // The arches and the steps go (DKII.EXE 0x4DAE40), the ruin drawn in the middle has them lying down.
         // The heart itself dies on its own
         floorFurniture.removeIf(furniture -> {
             ObjectComponent object = entityData.getComponent(furniture, ObjectComponent.class);
