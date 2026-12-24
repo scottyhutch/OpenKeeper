@@ -86,7 +86,6 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
             final PlayerService playerService, final EntityData entityData, final boolean heroPartyMember) {
         super(gameController, levelInfo, gameTimer, mapController, creaturesController, triggerId, playerId, playerService, entityData);
 
-        eventStates.put(TriggerGeneric.TargetType.CREATURE_SLAPPED, ICreatureController::isSlapped);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_ATTACKED, ICreatureController::isAttacked);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_IMPRISONED, ICreatureController::isImprisoned);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_TORTURED, ICreatureController::isTortured);

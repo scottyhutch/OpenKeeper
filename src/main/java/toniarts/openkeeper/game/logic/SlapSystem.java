@@ -47,8 +47,10 @@ import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.event.CreatureAnger;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameTimeCounter;
 import toniarts.openkeeper.utils.Point;
@@ -244,6 +246,8 @@ public final class SlapSystem extends GameTimeCounter {
         }
 
         // TODO: Apply the force
+
+        CreatureScriptEvent.publish(entityData, entity.getId(), TargetType.CREATURE_SLAPPED);
     }
 
     private void processSpeedChanges() {

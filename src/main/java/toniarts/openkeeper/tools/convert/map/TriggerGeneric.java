@@ -63,7 +63,14 @@ public final class TriggerGeneric extends Trigger {
         TIMER(2),
         CREATURE_CREATED(3), // Event, This creature is
         CREATURE_KILLED(4), // Event, This creature is
-        CREATURE_SLAPPED(5), // Event, This creature is
+        /**
+         * Event: this creature takes an accepted hand slap.
+         * <p>
+         * Example: a scripted creature reacts with a message on its first slap.
+         * A repeating branch can react to later slaps too, without firing every
+         * tick while the efficiency bonus remains active.
+         */
+        CREATURE_SLAPPED(5),
         CREATURE_ATTACKED(6), // Event, This creature is
         CREATURE_IMPRISONED(7), // Event, This creature is
         CREATURE_TORTURED(8), // Event, This creature is
