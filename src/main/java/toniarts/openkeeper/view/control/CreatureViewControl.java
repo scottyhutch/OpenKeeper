@@ -55,7 +55,9 @@ import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.SlapRules;
+import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.data.Settings.Setting;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.FootstepSounds;
@@ -235,6 +237,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private final GameObject chickenObject;
     private boolean drawnAsChicken;
     private float gameSpeed = 1;
+    private int playsDone;
+    private double playedStateStartTime;
 
     public void setGameTime(java.util.function.DoubleSupplier gameTime) {
         this.gameTime = Objects.requireNonNull(gameTime);
@@ -497,7 +501,43 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 && currentState != Creature.AnimationType.DRUNKED_WALK
                 && currentState != Creature.AnimationType.IN_HAND
                 && currentState != Creature.AnimationType.TORTURED_CHAIR_SKELETON
-                && !isWorkAnimation());
+                && (!isWorkAnimation() || isPlayedOut()) && !isAngryAgain());
+    }
+
+    @Override
+    public void onAnimationCycleDone() {
+        playsDone++;
+    }
+
+    /**
+     * A gambler plays its animation four times and the big winner its dance
+     * once. The next animation only comes on a game turn, until then they stay
+     * on the last frame instead of starting another play (DKII.EXE 0x496AA0)
+     */
+    private boolean isPlayedOut() {
+        TaskComponent task = getEntity().get(TaskComponent.class);
+        if (task != null && task.taskType == TaskType.GAMBLE) {
+            return playsDone >= CreatureViewSystem.GAMBLE_PLAYS;
+        }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        return currentState == Creature.AnimationType.DANCE && creatureAi != null
+                && creatureAi.getCreatureState() == CreatureState.CELEBRATING && playsDone > 0;
+    }
+
+    /**
+     * An angry prisoner plays the animation as many times as its state is
+     * long, and then stays on the last frame until the state is over (DKII.EXE
+     * 0x496AA0)
+     */
+    private boolean isAngryAgain() {
+        return isAngryPrisoner() && playsDone < Math.round(getEntity().get(CreatureAi.class).stateDuration
+                / CreatureController.getAnimationTime(getDataObject(), Creature.AnimationType.ANGRY));
+    }
+
+    private boolean isAngryPrisoner() {
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        return currentState == Creature.AnimationType.ANGRY && creatureAi != null
+                && creatureAi.getCreatureState() == CreatureState.IMPRISONED;
     }
 
     private boolean playAnimation(Creature.AnimationType animation) {
@@ -531,6 +571,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 stepMarks, toniarts.openkeeper.animation.AnimationTiming.framesPerSecond(resource));
         previousMarkerAge = Double.NaN;
         previousStepTime = -1;
+        playsDone = 0;
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        playedStateStartTime = creatureAi != null ? creatureAi.stateStartTime : 0;
         return true;
     }
 
@@ -552,6 +595,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             if (currentState != null && before != getAnimationData(currentState)) {
                 playAnimation(currentState);
             }
+        }
+
+        // A prisoner can get angry again on the very tick it was done with it
+        if (targetState == currentState && isAngryPrisoner() && getEntity().get(CreatureAi.class).stateStartTime != playedStateStartTime) {
+            playAnimation(currentState);
         }
 
         // The trails behind the limbs, of a creature that was sped up and of a swing or a cast

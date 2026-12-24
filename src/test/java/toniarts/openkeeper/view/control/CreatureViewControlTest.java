@@ -187,6 +187,68 @@ class CreatureViewControlTest {
         return control;
     }
 
+    @Test
+    void gamblerStaysOnTheLastFrameAfterFourPlays() {
+        CreatureViewControl control = worker(TaskType.GAMBLE, Creature.AnimationType.HAPPY);
+        for (int plays = 1; plays <= 4; plays++) {
+            control.onAnimationCycleDone();
+            assertEquals(plays == 4, control.isStopAnimation());
+        }
+    }
+
+    @Test
+    void bigWinnerDancesOnceAndDancersGoOn() {
+        for (CreatureState state : new CreatureState[]{CreatureState.CELEBRATING, CreatureState.DANCING}) {
+            DefaultEntityData entityData = new DefaultEntityData();
+            EntityId creature = entityData.createEntity();
+            entityData.setComponent(creature, new CreatureAi(0, state, (short) 1));
+            CreatureViewControl control = new CreatureViewControl(creature, entityData,
+                    CreatureFixtures.creatureWithAnimation(Creature.AnimationType.DANCE, 97, 30), Creature.AnimationType.DANCE, null, null, null);
+            control.currentState = Creature.AnimationType.DANCE;
+            assertFalse(control.isStopAnimation());
+            control.onAnimationCycleDone();
+            assertEquals(state == CreatureState.CELEBRATING, control.isStopAnimation());
+        }
+    }
+
+    @Test
+    void anAngryPrisonerPlaysTheAnimationForAsLongAsItsStateLasts() {
+
+        // The Giant's angry animation is 23 frames at 30 a second, the state is three times that
+        double animationTime = 23 / 30d;
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new CreatureAi(5, CreatureState.IMPRISONED, (short) 1, null, 3 * animationTime));
+        CreatureViewControl control = angryGiant(entityData, creature);
+
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+
+        // Then it holds the last frame, not a fourth round cut short by the end of the state
+        control.onAnimationCycleDone();
+        assertTrue(control.isStopAnimation());
+    }
+
+    @Test
+    void otherAngryCreaturesPlayTheAnimationOnce() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new CreatureAi(5, CreatureState.IDLE, (short) 1, null, 10));
+        CreatureViewControl control = angryGiant(entityData, creature);
+
+        control.onAnimationCycleDone();
+        assertTrue(control.isStopAnimation());
+    }
+
+    private static CreatureViewControl angryGiant(DefaultEntityData entityData, EntityId creature) {
+        CreatureViewControl control = new CreatureViewControl(creature, entityData,
+                CreatureFixtures.creatureWithAnimation(Creature.AnimationType.ANGRY, 23, 30), Creature.AnimationType.ANGRY, null, null, null);
+        control.currentState = Creature.AnimationType.ANGRY;
+        return control;
+    }
+
     private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();
