@@ -165,23 +165,6 @@ public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState
             AnimationLoader.playAnimation(spatial, resource, assetManager);
         }
         isAnimationPlaying = resource != null && resource.getType() == ArtResource.ArtResourceType.ANIMATING_MESH;
-        if (isAnimationPlaying) {
-            Number fps = resource.getData(ArtResource.KEY_FPS);
-            Number frames = resource.getData(ArtResource.KEY_FRAMES);
-            if (fps != null && fps.floatValue() > 0 && frames != null && frames.floatValue() > 0) {
-                spatial.depthFirstTraversal(model -> {
-                    AnimComposer composer = model.getControl(AnimComposer.class);
-                    if (composer != null) {
-                        // Converted clips use their own time base. Match the authored
-                        // duration without changing the shared clip or other instances.
-                        var clip = composer.getAnimClip(KmfModelLoader.DUMMY_ANIM_CLIP_NAME);
-                        if (clip != null) {
-                            composer.setGlobalSpeed((float) (clip.getLength() * fps.floatValue() / frames.floatValue()));
-                        }
-                    }
-                });
-            }
-        }
         if (currentState.blueprint) {
             spatial.depthFirstTraversal(model -> {
                 AnimComposer composer = model.getControl(AnimComposer.class);
