@@ -796,7 +796,9 @@ public final class AssetUtils {
         
         // If the source image doesn't have an alpha channel but the art resource wants one... Apply some opacity. See Water
         if (hasAlpha && !img.getColorModel().hasAlpha())
-            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC, 0.4f));
+            // DK II draws the water at 0.7 (0x5A2570, 0x5A2F10), blended in screen colours. 0.6 looks the same
+            // in the linear colours we blend in
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC, 0.6f));
         
         g.drawImage(img, null, 0, 0);
         for (int x = 1; x < textures.size(); x++) {
