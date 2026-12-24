@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Drunk;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -134,6 +135,10 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 targetState = Creature.AnimationType.DEATH_POSE;
             } else if (entityData.getComponent(entityId, Unconscious.class) != null) {
                 targetState = Creature.AnimationType.DIE;
+            } else if (entityData.getComponent(entityId, Frozen.class) != null) {
+
+                // The freeze stops what the creature was playing, and it is held in how it stands (0x48CB60, 0x48BE50)
+                targetState = Creature.AnimationType.STAND_STILL;
             } else if (entityData.getComponent(entityId, Possessed.class) != null) {
                 targetState = getPossessedAnimation(entityId, state);
             } else {

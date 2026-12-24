@@ -19,11 +19,15 @@ package toniarts.openkeeper.view.control;
 import com.jme3.anim.AnimComposer;
 import com.jme3.anim.tween.action.Action;
 import com.jme3.asset.AssetManager;
+import com.jme3.asset.TextureKey;
+import com.jme3.material.Material;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.texture.Texture;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -38,6 +42,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.OnFire;
@@ -53,6 +58,7 @@ import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.gui.CursorFactory;
+import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.KmfModelMarkers;
 import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
@@ -111,6 +117,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         new ArtResource("Electrocute6", ArtResource.ArtResourceType.ANIMATING_MESH)
     };
 
+    /**
+     * What a frozen creature is drawn with (0x48BE50)
+     */
+    private static final String FROZEN_TEXTURE = "CreatureFreeze";
+    private static final String THAWED_TEXTURE = "CreatureViewControl.thawedTexture";
+
     private EffectManagerState effectManager;
     private Node portalGemNode;
     private PortalGemEffect portalGemEffect;
@@ -129,6 +141,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private Predicate<Vector3f> waterCheck = position -> false;
     private final GameObject chickenObject;
     private boolean drawnAsChicken;
+    private boolean frozen;
     private int ticksPerSecond;
     private Vector3f walkedFrom;
 
@@ -165,6 +178,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
         components.add(OnFire.class);
+        components.add(Frozen.class);
         components.add(Death.class);
         components.add(Health.class);
         return components;
@@ -259,14 +273,50 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
         }
+        updateFrozenTexture();
         isAnimationPlaying = true;
         currentState = animation;
         previousStepTime = -1;
     }
 
+    /**
+     * A frozen creature is covered in ice until it thaws (0x48BE50)
+     */
+    private void updateFrozenTexture() {
+        for (Spatial child : ((Node) spatial).getChildren()) {
+            if (!Boolean.FALSE.equals(child.getUserData(AssetUtils.USER_DATA_KEY_REMOVABLE))) {
+                child.depthFirstTraversal(node -> {
+                    if (node instanceof Geometry geometry) {
+                        updateFrozenTexture(geometry);
+                    }
+                });
+            }
+        }
+    }
+
+    private void updateFrozenTexture(Geometry geometry) {
+        Material material = geometry.getMaterial();
+        Texture thawed = geometry.getUserData(THAWED_TEXTURE);
+        if (!frozen && thawed != null) {
+            material.setTexture("DiffuseMap", thawed);
+            geometry.setUserData(THAWED_TEXTURE, null);
+        } else if (frozen && thawed == null && material != null && material.getTextureParam("DiffuseMap") != null) {
+            geometry.setUserData(THAWED_TEXTURE, material.getTextureParam("DiffuseMap").getTextureValue());
+            Material ice = material.clone();
+            ice.setTexture("DiffuseMap", assetManager.loadTexture(new TextureKey(
+                    AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER + "/" + FROZEN_TEXTURE + ".png"), false)));
+            geometry.setMaterial(ice);
+        }
+    }
+
     @Override
     protected void controlUpdate(float tpf) {
         super.controlUpdate(tpf);
+        boolean nowFrozen = getEntity().get(Frozen.class) != null;
+        if (nowFrozen != frozen) {
+            frozen = nowFrozen;
+            updateFrozenTexture();
+        }
         markersRendered = false;
         updatePortalGemEffect(tpf);
         updateFireEffect(tpf);
@@ -331,7 +381,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * tiles a second, at which its frames play at their own frame rate. A step
      * is measured as its longer side plus half the shorter one, and the
      * animation plays less than a cycle a tick. Without a start distance it
-     * doesn't play. Other animations play as they are.
+     * doesn't play. Other animations play as they are. A frozen creature is
+     * held in its pose.
      *
      * @param dx the step along x, in tiles
      * @param dz the step along z, in tiles
@@ -340,6 +391,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * {@link KmfModelLoader#FRAMES_PER_SECOND}
      */
     float getWalkSpeed(float dx, float dz, float tpf) {
+
+        if (frozen) {
+            return 0;
+        }
 
         // A chicken has only its walk, standing it holds still on it
         if (drawnAsChicken && currentState == Creature.AnimationType.STAND_STILL) {

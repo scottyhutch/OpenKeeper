@@ -23,14 +23,18 @@ import com.simsilica.es.EntitySet;
 import java.util.Set;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Frozen;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.event.GameEventService;
 
 /**
  * Holds frozen creatures in place. A frozen creature drops its task, stops
  * and stands stunned until the freeze runs out, then goes back to being idle.
+ * Every 16th tick before the freeze runs out it gives off its frozen effect
+ * (0x48E160).
  * <p>
  * The freeze runs out by the clock, whatever the creature is up to. A possessed
  * creature has no AI, so it is only timed here and left to its keeper when it
@@ -38,16 +42,36 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
  */
 public final class FreezeSystem implements IGameLogicUpdatable {
 
+    /**
+     * Frozen Subject Effect
+     */
+    private static final int FROZEN_EFFECT_ID = 114;
+    private static final int FROZEN_EFFECT_TICKS = 16;
+
     private final EntityData entityData;
     private final ICreaturesController creaturesController;
     private final IGameTimer gameTimer;
+    private final int ticksPerSecond;
+    private final GameEventService gameEventService;
     private final EntitySet frozenEntities;
     private final EntitySet frozenAiEntities;
 
-    public FreezeSystem(EntityData entityData, ICreaturesController creaturesController, IGameTimer gameTimer) {
+    /**
+     * Freezes and thaws the creatures
+     *
+     * @param entityData the entity data
+     * @param creaturesController the creatures
+     * @param gameTimer the game time
+     * @param ticksPerSecond the ticks per second of the level
+     * @param gameEventService shows the frozen effect
+     */
+    public FreezeSystem(EntityData entityData, ICreaturesController creaturesController, IGameTimer gameTimer,
+            int ticksPerSecond, GameEventService gameEventService) {
         this.entityData = entityData;
         this.creaturesController = creaturesController;
         this.gameTimer = gameTimer;
+        this.ticksPerSecond = ticksPerSecond;
+        this.gameEventService = gameEventService;
 
         // Every frozen entity gets timed, those with an AI (again) are also frozen on the AI side
         frozenEntities = entityData.getEntities(Frozen.class);
@@ -66,6 +90,7 @@ public final class FreezeSystem implements IGameLogicUpdatable {
         double gameTime = gameTimer.getGameTime();
         for (Entity entity : frozenEntities) {
             Frozen frozen = entity.get(Frozen.class);
+            showEffect(entity.getId(), frozen, gameTime);
             if (gameTime >= frozen.startTime + frozen.duration) {
                 thaw(entity.getId());
             }
@@ -73,6 +98,14 @@ public final class FreezeSystem implements IGameLogicUpdatable {
 
         if (aiChanged) {
             processAddedEntities(frozenAiEntities.getAddedEntities());
+        }
+    }
+
+    private void showEffect(EntityId entityId, Frozen frozen, double gameTime) {
+        long ticksLeft = Math.round((frozen.startTime + frozen.duration - gameTime) * ticksPerSecond);
+        Position position = entityData.getComponent(entityId, Position.class);
+        if (gameTime > frozen.startTime && ticksLeft >= 0 && ticksLeft % FROZEN_EFFECT_TICKS == 0 && position != null) {
+            gameEventService.emitEffect(FROZEN_EFFECT_ID, position.position, position.rotation);
         }
     }
 

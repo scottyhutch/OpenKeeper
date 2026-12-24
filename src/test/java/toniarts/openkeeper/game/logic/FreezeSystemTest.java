@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.logic;
 
 import com.badlogic.gdx.ai.fsm.StateMachine;
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
@@ -27,10 +28,12 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Frozen;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.event.GameEventService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -40,6 +43,7 @@ class FreezeSystemTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final List<String> calls = new ArrayList<>();
+    private final List<String> effects = new ArrayList<>();
     private CreatureState state = CreatureState.IDLE;
     private double gameTime = 0;
     private FreezeSystem freezeSystem;
@@ -70,6 +74,24 @@ class FreezeSystemTest {
         tick();
         assertNull(entityData.getComponent(creature, Frozen.class));
         assertEquals(List.of("changeState IDLE"), calls);
+    }
+
+    @Test
+    void frozenCreatureGivesOffItsEffectEvery16thTickBeforeItThaws() {
+        EntityId creature = addCreature();
+        entityData.setComponents(creature, new Frozen(0, 10), new Position(1, new Vector3f(3, 1, 4)));
+
+        for (int turn = 0; turn <= 44; turn++) {
+            gameTime = turn / 4.0;
+            tick();
+            if (turn == 7) {
+                assertEquals(List.of(), effects);
+            }
+        }
+
+        // With 32, 16 and no ticks left
+        String effect = 114 + " at " + new Vector3f(3, 1, 4) + " " + 1f;
+        assertEquals(List.of("2.0: " + effect, "6.0: " + effect, "10.0: " + effect), effects);
     }
 
     @Test
@@ -230,7 +252,12 @@ class FreezeSystemTest {
 
     private void tick() {
         if (freezeSystem == null) {
-            freezeSystem = new FreezeSystem(entityData, creaturesController(), () -> gameTime);
+            freezeSystem = new FreezeSystem(entityData, creaturesController(), () -> gameTime, 4,
+                    (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
+                            new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
+                                effects.add(gameTime + ": " + args[0] + " at " + args[1] + " " + args[2]);
+                                return null;
+                            }));
         }
         freezeSystem.processTick(0.25f);
     }

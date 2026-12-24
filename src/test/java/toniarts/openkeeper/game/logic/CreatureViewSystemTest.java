@@ -26,11 +26,13 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.task.TaskType;
@@ -92,6 +94,22 @@ class CreatureViewSystemTest {
         Creature.AnimationType chair = Creature.AnimationType.TORTURED_CHAIR;
         assertArrayEquals(new Creature.AnimationType[]{skeleton, skeleton, skeleton, chair, chair, chair,
             skeleton, skeleton, skeleton, chair, chair, chair}, seconds);
+    }
+
+    @Test
+    void frozenCreatureStandsStill() {
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.MELEE_ATTACK),
+                new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.STUNNED, (short) 1), new Frozen(0, 10));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(creature, CreatureViewState.class).state);
+
+        // Knocked out it falls all the same
+        entityData.setComponent(creature, new Unconscious());
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.DIE, entityData.getComponent(creature, CreatureViewState.class).state);
     }
 
     @Test

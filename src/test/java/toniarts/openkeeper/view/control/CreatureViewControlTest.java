@@ -16,19 +16,38 @@
  */
 package toniarts.openkeeper.view.control;
 
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.asset.ModelKey;
+import com.jme3.asset.TextureKey;
+import com.jme3.material.Material;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.Mesh;
+import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.scene.VertexBuffer;
+import com.jme3.texture.Image;
+import com.jme3.texture.Texture;
+import com.jme3.texture.Texture2D;
+import com.jme3.texture.image.ColorSpace;
+import com.jme3.util.BufferUtils;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import java.util.EnumSet;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
+import toniarts.openkeeper.tools.convert.map.CreatureFlagFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureViewControlTest {
 
@@ -60,6 +79,68 @@ class CreatureViewControlTest {
         control.update(0);
 
         assertEquals(-1, control.getControlId());
+    }
+
+    @Test
+    void frozenCreatureIsHeldAndCoveredInIceUntilItThaws() {
+        Texture skin = texture("Skin.png");
+        DesktopAssetManager assets = new DesktopAssetManager(true) {
+            @Override
+            public Spatial loadModel(ModelKey key) {
+                Mesh mesh = new Mesh();
+                mesh.setBuffer(VertexBuffer.Type.Position, 3, new float[]{0, 0, 0});
+                Geometry geometry = new Geometry("body", mesh);
+                Material material = new Material(this, "Common/MatDefs/Light/Lighting.j3md");
+                material.setTexture("DiffuseMap", skin);
+                geometry.setMaterial(material);
+                Node model = new Node("model");
+                model.attachChild(geometry);
+                Node wrapper = new Node();
+                wrapper.attachChild(model);
+                return wrapper;
+            }
+
+            @Override
+            public Texture loadTexture(TextureKey key) {
+                return texture(key.getName());
+            }
+        };
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId entity = entityData.createEntity();
+        Creature creature = CreatureFlagFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class));
+        creature.getAnimations().put(Creature.AnimationType.WALK, new ArtResource("frozen-walk", ArtResource.ArtResourceType.MESH));
+        creature.getAnimations().put(Creature.AnimationType.STAND_STILL, new ArtResource("frozen-stand", ArtResource.ArtResourceType.MESH));
+        Node root = new Node();
+        CreatureViewControl control = new CreatureViewControl(entity, entityData, creature, Creature.AnimationType.WALK, null, assets, null);
+        root.addControl(control);
+
+        entityData.setComponent(entity, new Frozen(0, 10));
+        root.updateLogicalState(0.1f);
+        assertEquals(0, control.getWalkSpeed(1, 0, 0.1f));
+        assertTrue(getTexture(root).getName().contains("CreatureFreeze"));
+
+        // The model of another animation gets the ice too
+        control.setTargetState(Creature.AnimationType.STAND_STILL);
+        root.updateLogicalState(0.1f);
+        assertEquals(0, control.getWalkSpeed(1, 0, 0.1f));
+        assertTrue(getTexture(root).getName().contains("CreatureFreeze"));
+
+        entityData.removeComponent(entity, Frozen.class);
+        root.updateLogicalState(0.1f);
+        assertEquals(1, control.getWalkSpeed(1, 0, 0.1f));
+        assertSame(skin, getTexture(root));
+        control.cleanup();
+    }
+
+    private static Texture getTexture(Node root) {
+        return ((Geometry) root.getChild("body")).getMaterial().getTextureParam("DiffuseMap").getTextureValue();
+    }
+
+    private static Texture texture(String name) {
+        Texture texture = new Texture2D(new Image(Image.Format.RGBA8, 1, 1, BufferUtils.createByteBuffer(4), ColorSpace.Linear));
+        texture.setKey(new TextureKey(name));
+        texture.setName(name);
+        return texture;
     }
 
     @Test
