@@ -50,6 +50,7 @@ import toniarts.openkeeper.game.logic.CreatureSpawnSystem;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.utils.Point;
 
 /**
@@ -71,14 +72,14 @@ final class LevelSummary {
     static final int IDLE_IMPS = 2;
     /** Gold in the Treasury from which on todo calls it unspent: nine tiles of the dearest early room */
     static final int UNSPENT_GOLD = 5000;
-    private static final Set<String> TOLD = Set.of("message", "mentor", "speech", "attack", "end", "defeated");
+    private static final Set<String> TOLD = Set.of("message", "mentor", "speech", "attack", "end", "defeated", "spell_ready");
 
     private LevelSummary() {
     }
 
     static void register(ToolRegistry r) {
         r.tool("level_summary", "The situation in one short answer, use it for orientation instead of several reads. time (game seconds), "
-                + "paused, gold, goldCapacity (what the Treasuries and the heart hold: gold over it stays on the floor), payDay {in (game seconds), cost}, mana, manaPerSecond {income, expense: added and taken each game second}, heart (health/max, or 'destroyed'), enemyHearts [{owner, tile, health, in human mode looks: '61-80%', how decayed it looks}] that you see, creatures: the keeper's "
+                + "paused, gold, goldCapacity (what the Treasuries and the heart hold: gold over it stays on the floor), payDay {in (game seconds), cost}, mana, manaPerSecond {income, expense: added and taken each game second}, recharging {spell: game seconds until it can be cast again}, heart (health/max, or 'destroyed'), enemyHearts [{owner, tile, health, in human mode looks: '61-80%', how decayed it looks}] that you see, creatures: the keeper's "
                 + "fighters by type {n, levels ('1x2 3x1': two of level 1, one of level 3), and how many are idle, working (every other "
                 + "activity, also eating and sleeping), fighting, fleeing, unhappy, unconscious, captive, hand}, satisfaction of the "
                 + "fighters {angry, unhappy, close: {n, and how many of them by reason: hunger, lair, work, pay, other, general}} "
@@ -146,6 +147,16 @@ final class LevelSummary {
             payDay(w, result);
             result.put("mana", keeper.getMana());
             manaPerSecond(keeper, result);
+            Map<String, Object> recharging = new LinkedHashMap<>();
+            for (KeeperSpell spell : SpellWatch.own(w)) {
+                double left = SpellWatch.rechargeLeft(w, spell);
+                if (left > 0) {
+                    recharging.put(spell.getName(), Math.ceil(left));
+                }
+            }
+            if (!recharging.isEmpty()) {
+                result.put("recharging", recharging);
+            }
             Map<String, Object> heart = new LinkedHashMap<>();
             LevelReadTools.heart(w, heart);
             result.put("heart", heart.get("heartHealth") == null ? "destroyed" : heart.get("heartHealth") + "/" + heart.get("heartMaxHealth"));

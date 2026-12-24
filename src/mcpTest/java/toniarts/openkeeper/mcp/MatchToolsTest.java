@@ -254,6 +254,59 @@ class MatchToolsTest {
     }
 
     @Test
+    void theLogTellsWhenASpellCanBeCastAgain() {
+        small();
+        ok("level_step", "ticks", 4);
+        assertEquals(List.of(), ok("level_events", "kind", "spell_ready").get("events"), "what the keeper has at the start is no news");
+        ok("setup_unlock", "what", "spells");
+        ok("level_step", "ticks", 8);
+        List<Map<String, Object>> events = get(ok("level_events", "kind", "spell_ready"), "events");
+        assertEquals(1, events.size(), "one event for all: " + events);
+        assertEquals(true, events.get(0).get("new"));
+        List<String> names = get(events.get(0), "spells");
+        assertTrue(names.contains("Inferno") && names.contains("Thunderbolt"), names.toString());
+
+        // Inferno has a recharge time of a minute, Thunderbolt none
+        ok("setup_set", "mana", 100000);
+        ok("setup_terrain", "x1", 16, "y1", 10, "x2", 18, "y2", 12, "to", "claimed");
+        long after = ((Number) ok("level_events", "limit", 1).get("last")).longValue();
+        Map<String, Object> cast = ok("level_cast_spell", "spell", "Inferno", "x", 17, "y", 11);
+        assertEquals(60, cast.get("rechargeSeconds"));
+        assertFalse(ok("level_cast_spell", "spell", "Thunderbolt", "x", 17, "y", 11).containsKey("rechargeSeconds"));
+        ok("level_step", "seconds", 30);
+        Map<String, Object> recharging = get(ok("level_summary"), "recharging");
+        assertEquals(java.util.Set.of("Inferno"), recharging.keySet());
+        assertEquals(30, ((Number) recharging.get("Inferno")).intValue(), 1);
+        assertEquals(List.of(), ok("level_events", "kind", "spell_ready", "after", after).get("events"));
+
+        ok("level_step", "seconds", 32);
+        events = get(ok("level_events", "kind", "spell_ready", "after", after), "events");
+        assertEquals(1, events.size(), "told once, and nothing about the spell that was never away: " + events);
+        assertEquals(List.of("Inferno"), events.get(0).get("spells"));
+        assertEquals(false, events.get(0).get("new"));
+        assertFalse(ok("level_summary").containsKey("recharging"));
+    }
+
+    @Test
+    void aSpellThatWaitsForManaIsToldWhenThereIsEnough() {
+        small();
+        ok("setup_unlock", "what", "spells");
+        ok("setup_terrain", "x1", 16, "y1", 10, "x2", 18, "y2", 12, "to", "claimed");
+        ok("setup_set", "mana", 100000);
+        ok("level_step", "ticks", 8);
+        long after = ((Number) ok("level_events", "limit", 1).get("last")).longValue();
+        ok("level_cast_spell", "spell", "Thunderbolt", "x", 17, "y", 11);
+        ok("setup_set", "mana", 0);
+        ok("level_step", "ticks", 8);
+        assertEquals(List.of(), ok("level_events", "kind", "spell_ready", "after", after).get("events"));
+        ok("setup_set", "mana", 100000);
+        ok("level_step", "ticks", 8);
+        List<Map<String, Object>> events = get(ok("level_events", "kind", "spell_ready", "after", after), "events");
+        assertEquals(1, events.size(), events.toString());
+        assertTrue(((String) events.get(0).get("text")).startsWith("Thunderbolt can be cast again: it costs "), events.toString());
+    }
+
+    @Test
     void aRoomTooSmallForItsFurnitureIsSaid() {
         small();
         ok("setup_unlock", "what", "rooms");

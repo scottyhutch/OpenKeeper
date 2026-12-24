@@ -164,7 +164,7 @@ final class LevelReadTools {
                 + LevelWorld.MAX_SOUNDS + " of them",
                 Map.of("after", Map.of("type", "integer", "minimum", 0, "description", "Only the events after this number, default all"),
                         "kind", Map.of("type", "string", "description", "Only events of these types, comma separated: message, mentor (the mentor's own warnings and advice), speech, flag, end, "
-                                + "widescreen, flash (tiles), flash_button (running game only), attack (something of the keeper is attacked, or destroyed while it was; at most one per target per 5 game seconds), sound, sound_missing. Default all but sound and sound_missing"),
+                                + "widescreen, flash (tiles), flash_button (running game only), attack (something of the keeper is attacked, or destroyed while it was; at most one per target per 5 game seconds), fighters_left (see level_gather_fighters), defeated, spell_ready (a spell that was cast can be cast again after a while, or is new to you), sound, sound_missing. Default all but sound and sound_missing"),
                         "fromTick", Map.of("type", "integer", "minimum", 0, "description", "Only sound entries from this tick on"),
                         "toTick", Map.of("type", "integer", "minimum", 0, "description", "Only sound entries up to this tick"),
                         "limit", Map.of("type", "integer", "minimum", 1, "description", "At most this many of the newest, default " + DEFAULT_EVENTS)),

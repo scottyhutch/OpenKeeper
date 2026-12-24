@@ -130,6 +130,9 @@ public final class Vigil {
     private double lastThreat;
     private boolean quietSeen;
     private long polled = -1;
+    private final SpellWatch spells;
+    /** The game time of the last look at what does not change from tick to tick */
+    private double looked = -1;
     /** Where level_gather_fighters dropped fighters last and who they were, {@code null} once told that they left */
     private Point gatherPlace;
     private List<EntityId> gatherIds = List.of();
@@ -138,6 +141,7 @@ public final class Vigil {
 
     public Vigil(WorldSource w) {
         this.w = w;
+        spells = new SpellWatch(w);
     }
 
     static int distance(Point a, Point b) {
@@ -152,6 +156,10 @@ public final class Vigil {
                 polled = tick;
                 observe();
                 gathered();
+                if (looked < 0 || w.time() - looked >= 1) {
+                    looked = w.time();
+                    spells.look();
+                }
             }
         } catch (RuntimeException e) {
             LOGGER.log(Level.WARNING, "Watching the game failed", e);

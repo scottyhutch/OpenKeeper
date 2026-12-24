@@ -531,6 +531,7 @@ that are empty or zero are left out, apart from `gold`, `mana` and `heart`.
 | `gold`, `mana`, `heart` | `heart` is `health/max` or `destroyed` |
 | `enemyHearts` | The Dungeon Hearts of other keepers that the keeper has seen: `owner`, `tile` and `health` (`health/max`), in human mode `looks` instead |
 | `manaPerSecond` | `income` and `expense`: what the game adds and takes each game second (the two figures of the HUD: the heart and the keeper's tiles and rooms against upkeep). A part that is 0 is left out. A cast is not in it, and at the mana maximum the income is lost |
+| `recharging` | The keeper's spells that recharge, with the game seconds until they can be cast again. Of the original spells only Inferno, Turncoat and Chicken have a recharge time |
 | `payDay` | `in` (game seconds, left out before the clock starts) and `cost` |
 | `creatures`, `imps` | Per type: `n`, `levels` (`1x2 3x1`: two of level 1, one of level 3) and how many are `idle`, `working` (every other activity, also eating and sleeping), `fighting`, `fleeing`, `unhappy` (counts apart), `unconscious`, `captive`, `hand` |
 | `satisfaction` | The fighters that are not content: `angry`, `unhappy` and `close` (not unhappy yet, a reason at 50 % of the unhappy threshold or over), each `{n, and the number of them per reason: hunger, lair, work, pay, other, general}`. A creature with two reasons counts in both. Left out while all are content |
@@ -1214,6 +1215,12 @@ The headless world looks at the attacks after every tick; the running game looks
 `level_wait` sees them tick by tick, but between two calls the time stamp is the time of the next read.
 
 To watch for an attack on the Dungeon Heart use the `attack` events or `level_attacks`.
+
+#### The spell_ready events
+
+`spell_ready` is logged once when a spell that the keeper has cast could not be cast for a while, for its recharge time or for want of mana, and now can: `Inferno can be cast again: it costs 3500 mana, you have 9000`. Fields `spells` (names) and `new`: `true` when the keeper has got the spells just now, by research or the level's script. A spell that can be cast again at once is not told.
+
+#### Serious attacks
 
 An attack event also has `serious`: `false` only for a single attacker on a single imp (a scout that passes by), `true` for the heart, a door or trap, a fighter (`target.fighter`), or two and more attackers. A script that waits for attacks can skip the ones that are not serious and report them at its next stop.
 

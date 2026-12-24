@@ -1017,7 +1017,10 @@ final class LevelActionTools {
         result.put("mana", w.read(() -> keeper(w).getMana()));
         result.put("tile", at == null ? null : List.of(at.x, at.y));
         result.put("target", creature ? target.getId() : null);
-        result.put("note", "the effect comes when time runs, see level_wait");
+        if (spell.getRechargeTime() > 0) {
+            result.put("rechargeSeconds", Math.round(spell.getRechargeTime()));
+        }
+        result.put("note", "the effect comes when time runs, see level_wait. A spell_ready event tells when it can be cast again, if that takes a while");
         return result;
     }
 

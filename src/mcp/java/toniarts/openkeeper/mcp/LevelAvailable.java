@@ -25,13 +25,11 @@ import java.util.Map;
 import java.util.function.Supplier;
 import toniarts.openkeeper.game.component.Crate;
 import toniarts.openkeeper.game.component.DoorComponent;
-import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.KeeperActions;
-import toniarts.openkeeper.game.controller.KeeperSpellCastValidator;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.TrapPlacementValidator;
 import toniarts.openkeeper.game.data.Keeper;
@@ -49,7 +47,7 @@ import toniarts.openkeeper.tools.convert.map.Trap;
 final class LevelAvailable {
 
     /** The one shot Horned Reaper, the spell tab of a player leaves it out */
-    private static final short ONE_SHOT_REAPER_SPELL_ID = 14;
+    static final short ONE_SHOT_REAPER_SPELL_ID = 14;
 
     private final Supplier<WorldSource> source;
 
@@ -64,7 +62,7 @@ final class LevelAvailable {
                 + "Workshop), rooms [{name, goldPerTile, tiles (your gold pays for that many)}], doors and traps [{name, gold "
                 + "(paid when the blueprint is placed), affordable, stock (finished crates no blueprint waits for; with 0 your "
                 + "Workshop must make it first)}] (a trap can only be placed with a Workshop) and spells [{name, mana (of one "
-                + "cast), affordable, rechargeLeft (game seconds until it can be cast again, only while it recharges), damage or damagePerTick or healing (only if it hurts or heals creatures, at your level "
+                + "cast), affordable, rechargeLeft (game seconds until it can be cast again, only while it recharges; a spell_ready event tells when it can), damage or damagePerTick or healing (only if it hurts or heals creatures, at your level "
                 + "of the spell)}]. Changes nothing", Map.of(), List.of(), ToolRegistry.LEVEL_READ,
                 env -> args -> new LevelAvailable(env.source()).answer());
     }
@@ -134,12 +132,9 @@ final class LevelAvailable {
                 // As the cast checks it, see KeeperActions.castRefusal
                 entry.put("affordable", cost <= keeper.getMana());
                 // A spell with a recharge time can't be cast again before it has passed
-                EntityId lastCast = KeeperSpellCastValidator.findLastCast(w.entityData(), LevelWorld.KEEPER, spell.getKeeperSpellId());
-                if (lastCast != null && spell.getRechargeTime() > 0) {
-                    double left = spell.getRechargeTime() - (w.time() - w.entityData().getComponent(lastCast, KeeperSpellCast.class).castTime);
-                    if (left > 0) {
-                        entry.put("rechargeLeft", Math.round(left * 10) / 10.0);
-                    }
+                double left = SpellWatch.rechargeLeft(w, spell);
+                if (left > 0) {
+                    entry.put("rechargeLeft", Math.round(left * 10) / 10.0);
                 }
                 effect(w, player, spell, entry);
                 result.add(entry);
