@@ -242,5 +242,8 @@ public enum GameEventType {
     MANA_VAULT_LOST,
 
     /** Sent to the keeper whose pay day it is. */
-    PAY_DAY
+    PAY_DAY,
+
+    REAPER_SUMMONED_FOR_PORTAL_GEM,
+    REAPER_PICKED_UP_PORTAL_GEM
 }
