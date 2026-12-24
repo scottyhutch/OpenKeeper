@@ -269,8 +269,8 @@ public enum GameEventType {
     CREATURE_COLLECTED_WINNINGS,
 
     /**
-     * Gold a creature received, or was charged for its training, only for its keeper; subjectId is the amount and
-     * position is the creature's tile.
+     * Gold a creature received, or was charged for its training, or a keeper paid for a room, only for that keeper;
+     * subjectId is the amount and position is the tile it floats up from.
      */
     GOLD_COLLECTED,
 

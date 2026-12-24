@@ -34,8 +34,8 @@ import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A creature putting gold in a Treasury makes the coins clink only when there was room for some of it, as in
- * DK II (0x466AC0). At a Dungeon Heart it hands over all its gold, and what the heart can't hold lands as loose gold
+ * A creature putting gold in a Treasury makes the coins clink only when there was room for some of it, and that much
+ * floats up over it, as in DK II (0x466AC0, 0x457560). At a Dungeon Heart it hands over all its gold, and what the heart can't hold lands as loose gold
  * (0x4F3C60)
  */
 class CarryGoldToTreasuryTaskTest {
@@ -49,7 +49,7 @@ class CarryGoldToTreasuryTaskTest {
     void storingGoldClinks() {
         task(200).executeTask(creature(300), 0);
 
-        assertEquals(List.of("substractGold 100", "fireEvent CREATURE_STORE_GOLD " + TILE), calls);
+        assertEquals(List.of("substractGold 100", "fireEvent CREATURE_STORE_GOLD " + TILE, "showGoldCollected 100"), calls);
     }
 
     @Test
@@ -63,14 +63,14 @@ class CarryGoldToTreasuryTaskTest {
     void fullDungeonHeartGetsTheRestAsLooseGold() {
         task(200, 16000).executeTask(creature(300), 0);
 
-        assertEquals(List.of("addLooseGold 5 6 200 max 250", "substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE), calls);
+        assertEquals(List.of("addLooseGold 5 6 200 max 250", "substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE, "showGoldCollected 300"), calls);
     }
 
     @Test
     void dungeonHeartWithRoomForAllDropsNothing() {
         task(0, 15000).executeTask(creature(300), 0);
 
-        assertEquals(List.of("substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE), calls);
+        assertEquals(List.of("substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE, "showGoldCollected 300"), calls);
     }
 
     private CarryGoldToTreasuryTask task(int goldLeft) {
@@ -84,7 +84,12 @@ class CarryGoldToTreasuryTaskTest {
     private CarryGoldToTreasuryTask task(int goldLeft, Integer heartGold) {
         IGameWorldController gameWorldController = (IGameWorldController) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IGameWorldController.class},
-                (proxy, method, args) -> method.getName().equals("addGold") ? goldLeft : null);
+                (proxy, method, args) -> {
+                    if (method.getName().equals("showGoldCollected")) {
+                        calls.add("showGoldCollected " + args[1]);
+                    }
+                    return method.getName().equals("addGold") ? goldLeft : null;
+                });
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> {
                     if (method.getName().equals("addLooseGold")) {
