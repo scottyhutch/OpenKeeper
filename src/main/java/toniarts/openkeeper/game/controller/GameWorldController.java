@@ -551,6 +551,9 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (!placement.isValid()) {
             return null;
         }
+        // Dust goes up from all the tiles at once, before they are laid one after the other (DKII.EXE 0x442960)
+        placement.plots().forEach(plot -> gameEventService.emitToPlayer(GameEventType.ROOM_TILE_MARKED, plot, playerId));
+
         Room room = kwdFile.getRoomById(roomId);
         Map<Point, Short> selected = placement.plots().stream().collect(Collectors.toMap(
                 point -> point, point -> mapController.getMapData().getTile(point).getTerrainId()));

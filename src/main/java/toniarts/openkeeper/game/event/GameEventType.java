@@ -274,6 +274,9 @@ public enum GameEventType {
      */
     GOLD_COLLECTED,
 
+    /** A tile of the area a keeper has just marked for a room, before the room is laid, only for that keeper. */
+    ROOM_TILE_MARKED,
+
     /** A worker started repairing a damaged wall. */
     CREATURE_REPAIR_WALL,
 

@@ -58,6 +58,21 @@ class RoomCostFigureTest {
         assertEquals(List.of(), figures());
     }
 
+    @Test
+    void dustGoesUpFromAllTilesAsTheDragEnds() {
+        giveGold(10_000);
+        world.build(new Vector2f(4, 3), new Vector2f(2, 2), WorldHarness.KEEPER, WorldHarness.TREASURY_ROOM);
+
+        world.processRoomActions();
+        assertEquals(6, markedTiles());
+        harness.drainRoomActions();
+        assertEquals(6, markedTiles());
+    }
+
+    private long markedTiles() {
+        return harness.events.stream().map(List::of).filter(event -> event.contains(GameEventType.ROOM_TILE_MARKED)).count();
+    }
+
     private void giveGold(int gold) {
         harness.entityData.setComponents(harness.entityData.createEntity(), new KeeperComponent(WorldHarness.KEEPER), new Gold(gold, 10_000));
     }
