@@ -712,7 +712,7 @@ public class VisualEffect {
     }
 
     /**
-     * Emit particle elements each effect tick for the effect's authored lifetime.
+     * Emit the elements each effect tick for the effect's authored lifetime.
      * Portal build-up needs a sustained emitter instead of the legacy one-shot burst.
      * The effects this one generates, chains to or dies into do the same, each
      * for its own lifetime, and the death effect comes when that is over.
@@ -727,8 +727,12 @@ public class VisualEffect {
                 int liveTicks = Math.min(effect.getMaxHp(), entry.getValue().getMaxHp()) + 1;
                 emitter.setNumParticles(Math.max(perTick, perTick * liveTicks));
                 emitter.setParticlesPerSec(0);
+            } else if (entry.getKey() instanceof EffectEmitter emitter && !isOneTick(entry.getValue())) {
+                emitter.killAllParticles();
             }
         }
+        // The meshes start at once, the next effect of a chain has to be there when the last one goes
+        emitElements(false, true);
         // A mesh of one tick is there on every tick, the intact plug of the dungeon heart is one. The same one
         // stays, a new one would be drawn without light in its first frame
         oneTickMeshes().forEach(emitter -> prolong(emitter, generationStepsRemaining * EFFECT_TICK));
@@ -738,11 +742,15 @@ public class VisualEffect {
     private List<EffectEmitter> oneTickMeshes() {
         List<EffectEmitter> emitters = new ArrayList<>();
         for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
-            if (entry.getKey() instanceof EffectEmitter emitter && entry.getValue().getMaxHp() <= 1) {
+            if (entry.getKey() instanceof EffectEmitter emitter && isOneTick(entry.getValue())) {
                 emitters.add(emitter);
             }
         }
         return emitters;
+    }
+
+    private static boolean isOneTick(EffectElement element) {
+        return element.getMaxHp() <= 1;
     }
 
     private static void prolong(Node node, float seconds) {
@@ -770,17 +778,10 @@ public class VisualEffect {
             int steps = (int) ((generationStepRemainder + 1e-7) / 0.05);
             if (steps > 0) {
                 generationStepRemainder -= steps * 0.05;
+                generationStepsRemaining -= steps;
                 // Native CBridge advances life by elapsed 50 ms steps, but CUBE_GEN
                 // emits one packet per update call, including when that call catches up.
-                // It skips calls at random, only one in generateRandomness + 1 emits (0x4386F0).
-                boolean emits = effect.getGenerationType() != Effect.GenerationType.CUBE_GEN
-                        || FastMath.nextRandomInt(0, effect.getGenerateRandomness()) == 0;
-                for (Spatial element : effectElements.keySet()) {
-                    if (emits && element instanceof ParticleEmitter emitter) {
-                        emitter.emitParticles(effect.getElementsPerTurn());
-                    }
-                }
-                generationStepsRemaining -= steps;
+                emitElements(true, generationStepsRemaining > 0);
                 if (generationStepsRemaining <= 0) {
                     // Gone in the frame the next effect shows up
                     oneTickMeshes().forEach(EffectEmitter::killAllParticles);
@@ -828,6 +829,38 @@ public class VisualEffect {
         }
 
         return handleEffectCompletion();
+    }
+
+    /**
+     * One tick of the generator. Every element comes elementsPerTurn times,
+     * with a random distribution it is that many in total and each is picked at
+     * random. It skips ticks at random too, only one in generateRandomness + 1
+     * emits (0x4386F0).
+     *
+     * @param particles emit the particle elements
+     * @param meshes emit the mesh elements
+     */
+    private void emitElements(boolean particles, boolean meshes) {
+        List<Entry<Spatial, EffectElement>> elements = new ArrayList<>(effectElements.entrySet());
+        if (elements.isEmpty() || (effect.getGenerationType() == Effect.GenerationType.CUBE_GEN
+                && FastMath.nextRandomInt(0, effect.getGenerateRandomness()) != 0)) {
+            return;
+        }
+        if (effect.getFlags().contains(Effect.EffectFlag.RANDOM_DISTRIBUTION)) {
+            for (int i = 0; i < effect.getElementsPerTurn(); i++) {
+                emit(elements.get(FastMath.nextRandomInt(0, elements.size() - 1)), 1, particles, meshes);
+            }
+        } else {
+            elements.forEach(element -> emit(element, effect.getElementsPerTurn(), particles, meshes));
+        }
+    }
+
+    private static void emit(Entry<Spatial, EffectElement> element, int count, boolean particles, boolean meshes) {
+        if (particles && element.getKey() instanceof ParticleEmitter emitter) {
+            emitter.emitParticles(count);
+        } else if (meshes && element.getKey() instanceof EffectEmitter emitter && !isOneTick(element.getValue())) {
+            emitter.emitParticles(count);
+        }
     }
 
     /**

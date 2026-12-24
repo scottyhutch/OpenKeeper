@@ -48,9 +48,12 @@ class EffectChainTest {
     private static final String INTACT = "intact";
     private static final String CRACKED = "cracked";
     private static final String SLABS = "slabs";
+    private static final String BAT = "bat";
+    private static final String ROCK = "rock";
 
     private final Node root = new Node();
     private final LightRules lightRules = new LightRules();
+    private EffectManagerState manager;
     private VisualEffect effect;
 
     @BeforeEach
@@ -58,11 +61,18 @@ class EffectChainTest {
         Map<Integer, Effect> effects = Map.of(
                 1, effect(25, 2, 11),
                 2, effect(30, 3, 12),
-                3, effect(20, 0, 13));
+                3, effect(20, 0, 13),
+                4, effect(10, 0, 14, 15),
+                5, effect(10, 0, 14, 15));
+        effects.get(4).setElementsPerTurn((short) 3);
+        effects.get(5).setElementsPerTurn((short) 3);
+        effects.get(5).getFlags().add(Effect.EffectFlag.RANDOM_DISTRIBUTION);
         Map<Integer, EffectElement> elements = Map.of(
                 11, element(11, INTACT, 1),
-                12, element(12, CRACKED, 30),
-                13, element(13, SLABS, 20));
+                12, element(12, CRACKED, 1),
+                13, element(13, SLABS, 1),
+                14, element(14, BAT, 100),
+                15, element(15, ROCK, 100));
         var data = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEffect" -> effects.get((int) args[0]);
@@ -83,7 +93,7 @@ class EffectChainTest {
         effects.get(1).setLight(light);
         effects.get(1).setFadeDuration(20);
         effects.get(1).getFlags().add(Effect.EffectFlag.FADE_IN);
-        var manager = new EffectManagerState(data, assets);
+        manager = new EffectManagerState(data, assets);
         manager.setLightRulesSupplier(() -> lightRules);
         effect = manager.load(root, null, 1, false);
         effect.generateThroughoutLifetime();
@@ -153,6 +163,34 @@ class EffectChainTest {
         assertEquals(1, count(SLABS));
     }
 
+    @Test
+    void everyMeshComesElementsPerTurnTimesOnEveryTick() {
+        play(4);
+
+        assertEquals(30, count(BAT));
+        assertEquals(30, count(ROCK));
+    }
+
+    @Test
+    void aRandomDistributionSharesElementsPerTurnBetweenTheMeshes() {
+        play(5);
+
+        assertEquals(30, count(BAT) + count(ROCK));
+        assertTrue(count(BAT) > 0);
+        assertTrue(count(ROCK) > 0);
+    }
+
+    private void play(int effectId) {
+        VisualEffect played = manager.load(root, null, effectId, false);
+        played.generateThroughoutLifetime();
+
+        // A second, the effect lasts half of it
+        for (int frame = 0; frame < 60; frame++) {
+            played.update(FRAME);
+            root.updateLogicalState(FRAME);
+        }
+    }
+
     private int count(String mesh) {
         return find(mesh).size();
     }
@@ -167,12 +205,12 @@ class EffectChainTest {
         return found;
     }
 
-    private static Effect effect(int hp, int deathEffectId, int elementId) {
+    private static Effect effect(int hp, int deathEffectId, Integer... elementIds) {
         var effect = new Effect();
         effect.setName("effect");
         effect.setFlags(EnumSet.of(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS));
         effect.setGenerationType(Effect.GenerationType.CUBE_GEN);
-        effect.setGenerateIds(List.of(elementId));
+        effect.setGenerateIds(List.of(elementIds));
         effect.setElementsPerTurn((short) 1);
         effect.setMinHp(hp);
         effect.setMaxHp(hp);
