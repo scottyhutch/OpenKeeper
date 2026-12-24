@@ -285,7 +285,8 @@ class DugOutWallTest {
             default ->
                 throw new UnsupportedOperationException(name);
         });
-        ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> Map.of(KEEPER_ID, new Keeper(false, KEEPER_ID)));
+        Keeper keeper = new Keeper(false, KEEPER_ID);
+        ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> "getPlayer".equals(name) ? keeper : Map.of(KEEPER_ID, keeper));
         DefaultEntityData entityData = new DefaultEntityData();
         MapController mapController = new MapController(kwdFile, null,
                 Map.of(MiscType.MINE_GOLD_HEALTH, CreatureSleepFixtures.variable(MiscType.MINE_GOLD_HEALTH, 1320)),

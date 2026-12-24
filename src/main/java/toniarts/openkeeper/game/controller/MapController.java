@@ -1017,10 +1017,10 @@ public final class MapController extends Container implements IMapController {
 
         // If the terrain is not taggable anymore, reset the tagging data, of every player in the level: a dig job
         // is on its keeper's own job list and goes once the tile is no longer there to dig (DKII.EXE 0x4655D0)
-        for (short playerId : levelInfo.getPlayers().keySet()) {
-            if (tile.isSelected(playerId) && (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
-                    || !TileWork.canDamageTile(terrain, tile.getOwnerId(), playerId))) {
-                tile.setSelected(false, playerId);
+        for (short keeperId : levelInfo.getPlayers().keySet()) {
+            if (tile.isSelected(keeperId) && (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
+                    || !TileWork.canDamageTile(terrain, tile.getOwnerId(), keeperId))) {
+                tile.setSelected(false, keeperId);
             }
         }
 

@@ -156,7 +156,7 @@ class AllianceOfferTest {
         GameWorldController gameWorld = new GameWorldController(
                 proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
                 levelInfo, entityData, Map.of(), playerControllers, null,
-                proxy(GameEventService.class, (name, args) -> events.add(List.of(args))));
+                proxy(GameEventService.class, (name, args) -> events.add(List.of(args))), null);
         gameWorld.setEntityPositionLookup(lookup);
         events.clear();
         return gameWorld;

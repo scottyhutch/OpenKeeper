@@ -21,6 +21,8 @@ import com.jme3.network.Server;
 import com.jme3.network.service.HostedServiceManager;
 import com.jme3.network.service.rmi.RmiHostedService;
 import com.jme3.network.service.rpc.RpcHostedService;
+import com.simsilica.es.base.DefaultEntityData;
+import com.simsilica.es.server.EntityDataHostedService;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
@@ -28,6 +30,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ScheduledExecutorService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.data.Keeper;
@@ -52,7 +55,11 @@ class LeaveBeforeStartTest {
 
     @BeforeEach
     void readyUp() throws Exception {
-        new HostedServiceManager(stub(Server.class, (proxy, method, args) -> null)).addServices(rpc, rmi, game);
+        new HostedServiceManager(stub(Server.class, (proxy, method, args) -> null)).addServices(rpc, rmi,
+                new EntityDataHostedService(0, new DefaultEntityData(), false), game);
+        // The timeout for a slow player is never reached here
+        field(GameHostedService.class, "entityUpdater").set(game,
+                stub(ScheduledExecutorService.class, (proxy, method, args) -> null));
         players = players();
         ready(connection(), Player.KEEPER1_ID);
         ready(guest, Player.KEEPER2_ID);

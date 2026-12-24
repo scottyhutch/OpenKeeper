@@ -25,6 +25,8 @@ import com.jme3.network.service.rmi.RmiClientService;
 import com.jme3.network.service.rmi.RmiHostedService;
 import com.jme3.network.service.rpc.RpcClientService;
 import com.jme3.network.service.rpc.RpcHostedService;
+import com.simsilica.es.base.DefaultEntityData;
+import com.simsilica.es.server.EntityDataHostedService;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -50,7 +52,8 @@ class LostConnectionTest {
         RpcHostedService rpc = new RpcHostedService();
         RmiHostedService rmi = new RmiHostedService();
         GameHostedService game = new GameHostedService();
-        new HostedServiceManager(stub(Server.class, (proxy, method, args) -> null)).addServices(rpc, rmi, game);
+        new HostedServiceManager(stub(Server.class, (proxy, method, args) -> null)).addServices(rpc, rmi,
+                new EntityDataHostedService(0, new DefaultEntityData(), false), game);
         Map<String, Object> attributes = new HashMap<>();
         HostedConnection guest = stub(HostedConnection.class, (proxy, method, args) -> switch (method.getName()) {
             case "setAttribute" -> attributes.put((String) args[0], args[1]);
