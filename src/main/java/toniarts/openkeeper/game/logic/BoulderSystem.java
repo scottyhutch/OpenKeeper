@@ -55,6 +55,7 @@ import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * Rolls the boulders of the Boulder Traps, every game tick like the original
@@ -94,7 +95,8 @@ import toniarts.openkeeper.utils.Utils;
  * All of it is heard, from the Boulder's own sounds: the rolling every tick
  * (0x4A0E30), a turn at what blocks it, a creature it runs over, with a
  * sound of its own when that takes all the creature's health, a door it hits
- * (0x4A0930), and the water and the lava it is in (0x4A10E0).
+ * (0x4A0930), and the water and the lava it is in (0x4A10E0). Each tick it
+ * leaves dust, and a splash in water and on lava (0x4A10E0).
  */
 public final class BoulderSystem implements IGameLogicUpdatable {
 
@@ -104,6 +106,9 @@ public final class BoulderSystem implements IGameLogicUpdatable {
      */
     private static final int TILE = 4096;
     private static final int HALF_TILE = TILE / 2;
+    private static final int WATER_SPLASH_EFFECT_ID = 256;
+    private static final int LAVA_SPLASH_EFFECT_ID = 270;
+    private static final int DUST_EFFECT_ID = 272;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
@@ -302,11 +307,17 @@ public final class BoulderSystem implements IGameLogicUpdatable {
 
         private void wearOnTheGround() {
             Point tile = new Point(Math.floorDiv(x, TILE), Math.floorDiv(y, TILE));
+            Vector3f middle = new Vector3f((float) (x - HALF_TILE) / TILE, position.position.y, (float) (y - HALF_TILE) / TILE);
             if (mapController.isLava(tile)) {
                 wear += health / 6;
+
+                // Half a tick ahead of the boulder
+                Vector3f ahead = middle.subtract(position.position).multLocal(0.5f).addLocal(middle);
+                gameEventService.emitEffect(LAVA_SPLASH_EFFECT_ID, ahead.setY(WorldUtils.WATER_LEVEL), 0);
                 gameEventService.emit(GameEventType.BOULDER_ON_LAVA, entityId, position.position);
             } else if (mapController.isWater(tile)) {
                 wear += health / 10;
+                gameEventService.emitEffect(WATER_SPLASH_EFFECT_ID, middle.clone().setY(WorldUtils.WATER_LEVEL), 0);
                 gameEventService.emit(GameEventType.BOULDER_IN_WATER, entityId, position.position);
             } else {
                 IRoomController room = mapController.getRoomControllerByCoordinates(tile);
@@ -315,6 +326,7 @@ public final class BoulderSystem implements IGameLogicUpdatable {
                     wear += health / 3;
                 }
             }
+            gameEventService.emitEffect(DUST_EFFECT_ID, middle, 0);
         }
 
         private void move() {

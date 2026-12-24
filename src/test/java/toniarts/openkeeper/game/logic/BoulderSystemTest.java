@@ -60,6 +60,7 @@ import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -96,6 +97,7 @@ class BoulderSystemTest {
     private final Map<Point, List<EntityId>> entitiesByTile = new HashMap<>();
     private final List<EntityId> knockedDown = new ArrayList<>();
     private final Map<EntityId, List<GameEventType>> heard = new HashMap<>();
+    private final List<String> effects = new ArrayList<>();
     private final BoulderSystem system = createSystem();
 
     @Test
@@ -318,6 +320,34 @@ class BoulderSystemTest {
         assertEquals(List.of(GameEventType.BOULDER_ROLLED), heard.get(onDryGround));
     }
 
+    @Test
+    void leavesDustWhereItIsAfterItsMove() {
+        createBoulder(5, 5, 1, 0, HEALTH);
+
+        system.processTick(TICK);
+        system.processTick(TICK);
+
+        assertEquals(List.of("272 at " + new Vector3f(5 + 3684f / 4096, 1, 5),
+                "272 at " + new Vector3f(5 + 2 * 3684f / 4096, 1, 5)), effects);
+    }
+
+    @Test
+    void splashesInWaterAndHalfATickAheadOnLava() {
+        waterTiles.add(new Point(5, 9));
+        EntityId inWater = createBoulder(5, 8, 0, 1, HEALTH);
+        system.processTick(TICK);
+        assertEquals(List.of("256 at " + new Vector3f(5, WorldUtils.WATER_LEVEL, 8 + 3684f / 4096),
+                "272 at " + new Vector3f(5, 1, 8 + 3684f / 4096)), effects);
+
+        effects.clear();
+        entityData.removeEntity(inWater);
+        lavaTiles.add(new Point(6, 5));
+        createBoulder(5, 5, 1, 0, HEALTH);
+        system.processTick(TICK);
+        assertEquals(List.of("270 at " + new Vector3f(5 + 1.5f * 3684 / 4096, WorldUtils.WATER_LEVEL, 5),
+                "272 at " + new Vector3f(5 + 3684f / 4096, 1, 5)), effects);
+    }
+
     private EntityId place(Point tile, Object... components) {
         EntityId thing = entityData.createEntity();
         for (Object component : components) {
@@ -404,6 +434,10 @@ class BoulderSystemTest {
                         MiscType.BOULDER_SPEED_TO_HEALTH_RATIO, VariableFixtures.miscVariable(MiscType.BOULDER_SPEED_TO_HEALTH_RATIO, 50),
                         MiscType.BOULDER_TO_CREATURE_DAMAGE_PERCENTAGE, VariableFixtures.miscVariable(MiscType.BOULDER_TO_CREATURE_DAMAGE_PERCENTAGE, 50)),
                 mapController, positionLookup, creaturesController, proxy(GameEventService.class, (method, args) -> {
+                    if (method.equals("emitEffect")) {
+                        effects.add(args[0] + " at " + args[1]);
+                        return null;
+                    }
                     heard.computeIfAbsent((EntityId) args[1], key -> new ArrayList<>()).add((GameEventType) args[0]);
                     return null;
                 }));
