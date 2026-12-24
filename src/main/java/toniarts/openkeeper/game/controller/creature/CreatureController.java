@@ -112,6 +112,7 @@ import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.WorkstationUse;
 import toniarts.openkeeper.game.component.Turncoat;
+import toniarts.openkeeper.game.component.Unattackable;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.WithdrawnFrom;
 import toniarts.openkeeper.game.controller.GameWorldController;
@@ -2185,7 +2186,8 @@ public final class CreatureController extends EntityController implements ICreat
         if (DungeonHeartTarget.isDungeonHeart(entityData, target)) {
             return isHeartToAttack(target);
         }
-        return isEnemy(target) && !(isIncapacitated(target) || isCaptive(target) || isInvisible(target) || isUnreachable(target));
+        return isEnemy(target) && entityData.getComponent(target, Unattackable.class) == null
+                && !(isIncapacitated(target) || isCaptive(target) || isInvisible(target) || isUnreachable(target));
     }
 
     private boolean isTimeToPickTarget(AttackTarget attackTarget) {
@@ -2313,6 +2315,7 @@ public final class CreatureController extends EntityController implements ICreat
                     && isPickedByFightStyle(entity)
                     && !(isIncapacitated(entity) || isCaptive(entity) || isInvisible(entity))
                     && !(isFleeing(entity) && isBackingOff() && !isWithinAttackDistance(entity))
+                    && entityData.getComponent(entity, Unattackable.class) == null
                     && isNoticed(entity)
                     && hasRoomForAttacker(entity)
                     && (hasPathToEntity(entity) || isWithinAttackDistance(entity))) {
