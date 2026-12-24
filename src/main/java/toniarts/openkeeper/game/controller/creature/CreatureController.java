@@ -782,7 +782,7 @@ public final class CreatureController extends EntityController implements ICreat
                             && position != null && entityData.getComponent(entity, CreatureComponent.class) != null
                             && entityPositionLookup.hasLineOfSight(getPosition(), position.position,
                                     door -> !levelInfo.getLevelData().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE))) {
-                        convertCreature(owner.ownerId);
+                        joinKeeper(owner.ownerId);
                         return;
                     }
                 }
@@ -6329,6 +6329,12 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public void convertCreature(short playerId) {
+        joinKeeper(playerId);
+        CreatureScriptEvent.publish(entityData, entityId, TargetType.CREATURE_CONVERTED);
+    }
+
+    // Neutral recruitment shares the cleanup but does not count as a conversion.
+    private void joinKeeper(short playerId) {
         removeFromRoomStrorage();
 
         // Remove our lair from the last player
