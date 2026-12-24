@@ -231,7 +231,7 @@ public class VisualEffect {
                 g.setMaterial(material);
                 if (resource.getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
                     java.awt.Color color = getPlayerColor(ownerId, System.nanoTime() / 1_000_000);
-                    ((EffectMesh) g.getMesh()).setColor(new ColorRGBA(color.getRed() / 255f,
+                    ((EffectMesh) g.getMesh()).setColor(new ColorRGBA().setAsSrgb(color.getRed() / 255f,
                             color.getGreen() / 255f, color.getBlue() / 255f, 1f));
                 }
                 if (!resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT)) {

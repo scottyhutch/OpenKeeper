@@ -515,7 +515,7 @@ class CreatureCombatTest {
     @Test
     void meleeReachesACreatureHalfItsWidthFurther() {
         CombatCreatureFixtures.withWidth(creatures.get(FIGHTER), 0.5f);
-        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(6.7f, 0, 4), 0);
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 5.7f), 0);
 
         // DK II reaches 1.5 + 0.25 tiles from centre to centre
         assertTrue(createController(us).isWithinAttackDistance(target));

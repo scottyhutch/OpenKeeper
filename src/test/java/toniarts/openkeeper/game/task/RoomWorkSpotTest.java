@@ -287,6 +287,8 @@ class RoomWorkSpotTest {
                 points.length + 1;
             case "getCurrentCapacity" ->
                 0;
+            case "isFullCapacity" ->
+                false;
             default ->
                 null;
         });

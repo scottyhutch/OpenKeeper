@@ -677,6 +677,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         if (disposed) return;
         disposed = true;
         presentationClock.close();
+        gameSpeeds.release();
         if (motionSnapshots != null) motionSnapshots.release();
         motionTracks.clear();
         if (!isInitialized()) {
@@ -703,7 +704,6 @@ public class PlayerEntityViewState extends AbstractAppState {
         stateManager.detach(corpseFliesSounds);
         stateManager.detach(shotSounds);
         shotModelContainer.stop();
-        gameSpeeds.release();
         EventBus.removeListener(ClientEvents.GAME_EVENT, gameEventListener);
         EventBus.removeListener(ClientEvents.GENERATED_EFFECT, generatedEffectListener);
         EventBus.removeListener(ClientEvents.GAME_EVENT, possessionEffectListener);

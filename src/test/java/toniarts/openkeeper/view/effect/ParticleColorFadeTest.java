@@ -87,6 +87,20 @@ class ParticleColorFadeTest {
         assertRgb(particle, 220, 70, 40);
     }
 
+    @Test
+    void aGlowingParticleFadesInTheColoursOfTheScreen() {
+        var color = new ParticleColorFade(RED, true, true);
+        var particle = particle(32);
+        color.update(particle, true);
+        particle.life = 31 / 20f;
+        color.update(particle, false);
+
+        var screen = particle.color.getAsSrgb();
+        assertEquals(212 / 255f, screen.r, 0.0001f);
+        assertEquals(67 / 255f, screen.g, 0.0001f);
+        assertEquals(38 / 255f, screen.b, 0.0001f);
+    }
+
     private static Particle particle(int steps) {
         var particle = new Particle();
         particle.startlife = particle.life = steps / 20f;

@@ -583,7 +583,9 @@ class WorkerTaskAssignmentTest {
      */
     private ICreatureController walkingImp(Point location, AtomicReference<Task> work) {
         var entityId = entityData.createEntity();
+        var stateMachine = new DefaultStateMachine<ICreatureController, CreatureState>(null, CreatureState.IDLE);
         return stub(ICreatureController.class, (name, args) -> switch (name) {
+            case "getStateMachine" -> stateMachine;
             case "getCreatureCoordinates" -> location;
             case "getPosition" -> new Vector3f(location.x + 0.3f, 0, location.y);
             case "getOwnerId" -> PLAYER_ID;
