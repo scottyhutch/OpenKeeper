@@ -362,5 +362,8 @@ public enum GameEventType {
     TREMOR_STARTED,
 
     /** A possessed creature ate a chicken. Only its keeper hears the first-person reaction. */
-    POSSESSED_ATE_CHICKEN
+    POSSESSED_ATE_CHICKEN,
+
+    /** Level countdown warning; subjectId is the remaining time in seconds. */
+    TIME_LIMIT_WARNING
 }

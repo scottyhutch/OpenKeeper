@@ -322,6 +322,12 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.BOULDER_IN_WATER, event.position);
             case BOULDER_ON_LAVA ->
                 add(sounds, subject, ThingSounds.BOULDER_ON_LAVA, event.position);
+            case TIME_LIMIT_WARNING -> {
+                int speechId = TimeLimitSpeech.forSeconds(event.subjectId);
+                if (speechId != 0) {
+                    add(sounds, SoundCategory.SPEECH_MENTOR, speechId, null);
+                }
+            }
             case TERRAIN_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case TERRAIN_CONVERTED ->
