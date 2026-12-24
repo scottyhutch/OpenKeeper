@@ -121,7 +121,7 @@ final class LevelActionTools {
                 + "game's own build. Only a room level_available lists can be built. The corners are inclusive. Tiles that can't take the room are left out. The order is queued: the game builds "
                 + "it tile by tile when time runs, and a tile that is blocked at its turn is skipped: check level_status (rooms) after time has run. To know when a "
                 + "whole rectangle can be built use level_wait with untilBuildable. Returns room, tilesOrdered (the tiles queued, not built yet), "
-                + "tilesLeftOut (only if not 0), cost (of the ordered tiles), gold (left) and a note",
+                + "tilesLeftOut (only if not 0), cost (of the ordered tiles), gold (left), warning (only when a Library, Training Room or Workshop is too small for its furniture, which takes a block of 3 x 3) and a note",
                 Map.of("type", Map.of("type", "string", "description", "Room type name, see load_level, spaces and case don't matter"),
                         "x1", x(), "y1", y(), "x2", x(), "y2", y()),
                 List.of("type", "x1", "y1", "x2", "y2"), ToolRegistry.LEVEL, env -> env.actions()::buildRoom);
@@ -487,6 +487,10 @@ final class LevelActionTools {
         }
         result.put("cost", room.getCost() * ordered);
         result.put("gold", gold(w));
+        String warning = w.read(() -> JobRooms.warning(w, room, placement.plots()));
+        if (warning != null) {
+            result.put("warning", warning);
+        }
         result.put("note", "ordered, not built yet: the game builds the tiles when time runs and takes the gold tile by tile, "
                 + "a tile that is blocked at its turn is skipped");
         return result;

@@ -350,7 +350,7 @@ final class LevelSummary {
 
     /**
      * What a player would see at a glance and act on, the most urgent first and no more than {@value #MAX_TODO}: an
-     * attack nobody answers, a banner that calls for nothing, angry creatures, full Treasuries, idle imps, mana at its
+     * attack nobody answers, a banner that calls for nothing, angry creatures, a room without furniture, full Treasuries, idle imps, mana at its
      * maximum, gold that lies unspent. Only what is true is said, read from the summary that is told with it
      *
      * @param result the summary so far
@@ -391,6 +391,10 @@ final class LevelSummary {
             todo.add((angry > 0 ? angry + " angry" : "") + (angry > 0 && unhappy > 0 ? " and " : "") + (unhappy > 0 ? unhappy + " unhappy" : "")
                     + " creatures" + (reasons.isEmpty() ? "" : ", reasons " + reasons) + ": an angry creature leaves or turns on you. Fix the reason"
                     + " (hunger: Hatchery, lair: Lair tiles, pay: gold at pay day, work: its job room).");
+        }
+        List<String> empty = JobRooms.empty(w);
+        if (!empty.isEmpty()) {
+            todo.add(empty.get(0));
         }
         int gold = (Integer) result.get("gold");
         int capacity = (Integer) result.get("goldCapacity");

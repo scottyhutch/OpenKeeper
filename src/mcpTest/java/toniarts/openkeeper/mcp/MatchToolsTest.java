@@ -176,7 +176,7 @@ class MatchToolsTest {
         small();
         Map<String, Object> research = ok("level_research");
         assertEquals("0/0", research.get("shelves"), "no Library yet");
-        assertFalse(research.containsKey("blocked"));
+        assertTrue(((String) research.get("blocked")).startsWith("you have no Library: it needs a Book Case"), research.toString());
         ok("setup_unlock");
         List<Map<String, Object>> spells = get(ok("level_available"), "spells");
         assertFalse(spells.isEmpty());
@@ -251,6 +251,40 @@ class MatchToolsTest {
         assertEquals(1, ((List<?>) gathered.get("moved")).size(), gathered.toString());
         String heart = get(gathered, "heart");
         assertTrue(heart.startsWith("they do not notice the enemy Dungeon Heart at [35, 35] from here (7 tiles"), heart);
+    }
+
+    @Test
+    void aRoomTooSmallForItsFurnitureIsSaid() {
+        small();
+        ok("setup_unlock", "what", "rooms");
+        ok("setup_terrain", "x1", 16, "y1", 10, "x2", 24, "y2", 12, "to", "claimed");
+        for (String[] room : new String[][]{{"Library", "Book Case"}, {"Training Room", "Training Dummy"}, {"Work Shop", ""}}) {
+            Map<String, Object> small = ok("level_build_room", "type", room[0], "x1", 16, "y1", 10, "x2", 17, "y2", 12);
+            assertTrue(((String) small.get("warning")).startsWith("no " + room[1]) && ((String) small.get("warning")).contains("3 x 3 " + room[0]),
+                    small.toString());
+            ok("level_step", "ticks", 20);
+            List<String> todo = get(ok("level_summary"), "todo");
+            assertTrue(todo.stream().anyMatch(line -> line.startsWith("Your " + room[0] + " at [16, 10] (6 tiles) has no " + room[1])), todo.toString());
+            if (room[0].equals("Library")) {
+                String blocked = get(ok("level_research"), "blocked");
+                assertTrue(blocked.startsWith("no Book Case: ") && blocked.contains("3 x 3"), blocked);
+            }
+
+            // One more column makes the block that the furniture needs
+            assertFalse(ok("level_build_room", "type", room[0], "x1", 18, "y1", 10, "x2", 18, "y2", 12).containsKey("warning"), room[0]);
+            ok("level_step", "ticks", 20);
+            Map<String, Object> summary = ok("level_summary");
+            assertTrue(((List<?>) summary.getOrDefault("todo", List.of())).stream().noneMatch(line -> ((String) line).startsWith("Your " + room[0])), summary.toString());
+            if (room[0].equals("Library")) {
+                Map<String, Object> research = ok("level_research");
+                assertEquals("0/2", research.get("shelves"));
+                assertEquals(0, research.get("researchers"));
+                assertTrue(((String) research.get("blocked")).startsWith("nobody researches now: you have no creature that likes to (Warlock"), research.toString());
+            }
+            ok("level_sell", "x1", 16, "y1", 10, "x2", 18, "y2", 12);
+            ok("level_step", "ticks", 4);
+        }
+        assertFalse(ok("level_build_room", "type", "Lair", "x1", 16, "y1", 10, "x2", 16, "y2", 10).containsKey("warning"), "a Lair needs none");
     }
 
     @Test

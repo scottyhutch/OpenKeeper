@@ -85,4 +85,4 @@ claude mcp add openkeeper-game -- <jdk25>/bin/java -cp <checkout>/build/classes/
 ```
 Start the game first (`runWithMcp`); without it the proxy exits with "no game listens on localhost:7345". Tested only for that message. Remove with `claude mcp remove openkeeper-game`.
 
-- Research: `level_research` only reads (current entry, progress, the level's order); the game has no way to choose the research, so no tool sets it. Possession: cast it with `level_cast_spell`, but steering the creature has no tool (documented gap in `docs/mcp-world.md`).
+- Research: `level_research` only reads (current entry, progress, the level's order), and its `blocked` says why nothing is researched, most often a Library without a 3 x 3 block, which has no Book Case; the game has no way to choose the research, so no tool sets it. Possession: cast it with `level_cast_spell`, but steering the creature has no tool (documented gap in `docs/mcp-world.md`).

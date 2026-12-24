@@ -142,7 +142,7 @@ final class LevelReadTools {
                 + "the state of each entry (researched, upgraded, progress, points; type room, door, trap or spell). The order is the game's "
                 + "own: the library researches the first entry that is not researched, then upgrades the spells in the same order. A keeper "
                 + "can't choose or change it (in DK II neither), so there is no tool to set it. Returns current (an entry or null), "
-                + "researchedCount, shelves ('books/room for books' of the keeper's Libraries), blocked (only when the shelves are full: research stands still) and order [{type, name, researched, upgraded, progress, points, current}]",
+                + "researchedCount, shelves ('books/room for books' of the keeper's Libraries), researchers (how many creatures are at it), blocked (why nothing is researched, only then: no Library, no Book Case because no block of 3 x 3 Library tiles, shelves full, nobody at it, nothing left) and order [{type, name, researched, upgraded, progress, points, current}]",
                 Map.of(), List.of(), ToolRegistry.LEVEL_READ, env -> args -> env.reads().research());
     }
 
@@ -656,8 +656,10 @@ final class LevelReadTools {
                 }
             }
             result.put("shelves", books + "/" + shelves);
-            if (shelves > 0 && books >= shelves) {
-                result.put("blocked", "no shelf space: every Library is full of books, nothing more is researched until a Library grows");
+            result.put("researchers", JobRooms.researchers(w));
+            String blocked = JobRooms.researchBlocked(w, current != null, books, shelves);
+            if (blocked != null) {
+                result.put("blocked", blocked);
             }
             result.put("order", order);
             return result;

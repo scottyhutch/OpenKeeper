@@ -1,0 +1,160 @@
+/*
+ * Copyright (C) 2014-2026 OpenKeeper
+ *
+ * OpenKeeper is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * OpenKeeper is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package toniarts.openkeeper.mcp;
+
+import com.simsilica.es.EntityId;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
+import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.GameObject;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.utils.Point;
+
+/**
+ * Why nobody works in a room of the keeper: the Library, the Training Room and the Workshop take as many creatures as they
+ * have furniture, and one more, and none without. Furniture stands on the floor only on a tile that has the same room on
+ * all eight sides, so the smallest room with any is a block of 3 x 3 (DKII.EXE 0x4E3ED0, 0x4E1AC0). To be read inside
+ * {@link WorldSource#read}.
+ */
+final class JobRooms {
+
+    private static final short LIBRARY = 6;
+    /** The rooms where creatures work at furniture, by what the game calls the one who works there */
+    private static final Map<Short, ObjectType> WORK = Map.of(LIBRARY, ObjectType.RESEARCHER, (short) 7, ObjectType.TRAINEE,
+            (short) 10, ObjectType.MANUFACTURER);
+
+    private JobRooms() {
+    }
+
+    /** What stands in the room for the work, by the name of the level's data, such as Book Case */
+    private static String furniture(WorldSource w, Room room) {
+        GameObject object = w.level().getObject(room.getObjects().get(0));
+        return object == null ? "furniture" : object.getName();
+    }
+
+    /** Whether some tile of these has all its eight neighbours among them */
+    private static boolean hasInside(Collection<Point> tiles) {
+        Set<Point> all = new HashSet<>(tiles);
+        return all.stream().anyMatch(p -> {
+            for (int x = p.x - 1; x <= p.x + 1; x++) {
+                for (int y = p.y - 1; y <= p.y + 1; y++) {
+                    if (!all.contains(new Point(x, y))) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        });
+    }
+
+    private static List<IRoomController> own(WorldSource w, ObjectType type) {
+        List<IRoomController> result = new ArrayList<>();
+        for (IRoomController room : w.map().getRoomControllers()) {
+            if (room.getRoomInstance().getOwnerId() == LevelWorld.KEEPER && !room.getRoomInstance().isDestroyed() && room.hasObjectControl(type)) {
+                result.add(room);
+            }
+        }
+        return result;
+    }
+
+    private static String needs(WorldSource w, Room room) {
+        return "one stands only on a tile with " + room.getName() + " on all 8 sides, so it needs a block of at least 3 x 3 " + room.getName() + " tiles";
+    }
+
+    /** The rooms of the keeper that take nobody because no furniture fits in, one line each */
+    static List<String> empty(WorldSource w) {
+        List<String> result = new ArrayList<>();
+        for (ObjectType type : List.of(ObjectType.RESEARCHER, ObjectType.TRAINEE, ObjectType.MANUFACTURER)) {
+            for (IRoomController room : own(w, type)) {
+                // Spell books only go on the Book Cases on the floor, without one the first result has no place
+                if (room.getObjectControl(type).getMaxCapacity() == 0 || type == ObjectType.RESEARCHER && room.getFloorFurnitureCount() == 0) {
+                    Point at = room.getRoomInstance().getCoordinates().get(0);
+                    result.add("Your " + room.getRoom().getName() + " at [" + at.x + ", " + at.y + "] (" + room.getRoomInstance().getCoordinates().size()
+                            + " tiles) has no " + furniture(w, room.getRoom()) + ", so nobody can work in it: " + needs(w, room.getRoom()) + ". Build tiles on to it.");
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * What is wrong with a room that was ordered
+     *
+     * @param room the type
+     * @param ordered the tiles of the order
+     * @return that no furniture fits in it with what it grows together with, {@code null} if some does or it needs none
+     */
+    static String warning(WorldSource w, Room room, Collection<Point> ordered) {
+        if (!WORK.containsKey(room.getRoomId())) {
+            return null;
+        }
+        Set<Point> tiles = new HashSet<>(ordered);
+        own(w, WORK.get(room.getRoomId())).forEach(other -> tiles.addAll(other.getRoomInstance().getCoordinates()));
+        return hasInside(tiles) ? null : "no " + furniture(w, room) + " fits in, so nobody can work in this room: " + needs(w, room);
+    }
+
+    /** How many creatures of the keeper are on their way to research or at it */
+    static int researchers(WorldSource w) {
+        return (int) w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id))
+                .map(id -> w.entityData().getComponent(id, TaskComponent.class))
+                .filter(task -> task != null && task.taskType == TaskType.RESEARCH).count();
+    }
+
+    /**
+     * Why nothing is researched, {@code null} if somebody is at it
+     *
+     * @param current whether something is left to research
+     * @param books the spell books on the shelves
+     * @param shelves the room for them
+     */
+    static String researchBlocked(WorldSource w, boolean current, int books, int shelves) {
+        Room library = w.level().getRoomById(LIBRARY);
+        if (!current) {
+            return "nothing is left to research";
+        }
+        if (library == null || own(w, ObjectType.RESEARCHER).isEmpty()) {
+            return library == null ? "this level has no Library" : "you have no Library: it needs a " + furniture(w, library) + ", " + needs(w, library);
+        }
+        if (own(w, ObjectType.RESEARCHER).stream().allMatch(room -> room.getFloorFurnitureCount() == 0)) {
+            return "no " + furniture(w, library) + ": " + needs(w, library);
+        }
+        if (books >= shelves) {
+            return "no shelf space: every Library is full of books, nothing more is researched until a Library grows";
+        }
+        if (researchers(w) > 0) {
+            return null;
+        }
+        List<String> able = w.level().getCreatureList().stream().filter(type -> type.getHappyJobs() != null
+                && Arrays.stream(type.getHappyJobs()).anyMatch(job -> job.getJobType() == Creature.JobType.RESEARCH)).map(Creature::getName).toList();
+        List<EntityId> have = w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id)
+                && able.contains(w.level().getCreature(w.entityData().getComponent(id, CreatureComponent.class).creatureId)
+                        .getName())).toList();
+        return "nobody researches now: " + (have.isEmpty() ? "you have no creature that likes to (" + String.join(", ", able) + ")"
+                : "you have " + have.size() + " that like to, they come when they do not sleep, eat or fight. Dropping one on the Library sends it to work");
+    }
+}
