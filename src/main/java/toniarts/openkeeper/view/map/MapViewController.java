@@ -585,7 +585,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     public void queueTiles(Point... points) {
         tagPreview.acknowledge(Arrays.asList(points), this::isServerTagged, fogOfWarInformation::isHighlightable);
         for (Point point : points) {
-            if (isLookChanged(getMapData().getTile(point))) {
+            if (isLookChanged(getMapData().getTile(point)) || roomCoordinates.containsKey(point)) {
                 queuedTiles.add(point);
             }
         }
@@ -621,7 +621,8 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     public void updateTiles(Point... points) {
         tagPreview.acknowledge(Arrays.asList(points), this::isServerTagged, fogOfWarInformation::isHighlightable);
         Set<RoomInstance> oldRooms = new HashSet<>(roomNodes.keySet());
-        Set<WallSection> oldWalls = getRoomWalls();
+        Map<RoomInstance, Point> oldAlignments = new HashMap<>();
+        roomNodes.keySet().forEach(room -> oldAlignments.put(room, room.getWallAlignment()));
         Set<Point> pointsToUpdate = new HashSet<>();
         Set<RoomInstance> roomsNextTo = new HashSet<>();
 
@@ -635,12 +636,13 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             IMapTileInformation tile = getMapData().getTile(point);
             TileLook look = getTileLook(tile);
             TileLook drawn = drawnTiles[tile.getIndex()];
-            if (look.equals(drawn)) {
+            boolean realigned = isRealigned(tile);
+            if (look.equals(drawn) && !realigned) {
                 continue;
             }
             drawnTiles[tile.getIndex()] = look;
             pointsToUpdate.add(point);
-            if (drawn != null && drawn.terrainId == look.terrainId && drawn.ownerId == look.ownerId
+            if (!realigned && drawn != null && drawn.terrainId == look.terrainId && drawn.ownerId == look.ownerId
                     && drawn.roomDestroyed == look.roomDestroyed) {
                 continue;
             }
@@ -723,26 +725,24 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             }
         }
 
-        // Which piece a room has on a wall tile depends on the place of the tile in the whole
-        // wall, so a wall that changed gets new pieces further away too. The torches between
-        // the wall furniture may move anywhere in the room
-        for (RoomInstance roomInstance : List.copyOf(roomNodes.keySet())) {
-            List<WallSection> walls = roomInstance.getWallSections();
-            if (walls == null || oldWalls.containsAll(walls)) {
-                continue;
+        // A room that is lined up another way now gets other pieces on all of its walls, and its
+        // torches move too. That happens once, or when the room joins another one
+        oldAlignments.forEach((oldRoom, alignment) -> {
+            if (roomNodes.containsKey(oldRoom) && oldRoom.getWallAlignment().equals(alignment)) {
+                return;
             }
-            Set<Point> tiles = new HashSet<>(roomInstance.getCoordinates());
-            for (WallSection wall : walls) {
-                if (!oldWalls.contains(wall)) {
-                    wall.coordinates().forEach(p -> tiles.add(WallSection.getWallNeighbour(p, wall.direction())));
+            for (Point point : oldRoom.getCoordinates()) {
+                RoomInstance roomInstance = roomCoordinates.get(point);
+                if (roomInstance == null || roomInstance.getWallAlignment().equals(alignment)) {
+                    continue;
+                }
+                for (Point tile : WorldUtils.getSurroundingTiles(getMapData(), point, true)) {
+                    if (pointsToUpdate.add(tile)) {
+                        rebuildTile(tile, terrainNode, nodesNeedBatching);
+                    }
                 }
             }
-            for (Point point : tiles) {
-                if (pointsToUpdate.add(point)) {
-                    rebuildTile(point, terrainNode, nodesNeedBatching);
-                }
-            }
-        }
+        });
 
         // The tiles around a pillar that was straightened (or released) while the above was going on were
         // deformed with the old field, redo them now that the pillars are known
@@ -2238,21 +2238,39 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      */
     private void findRoomWallSections(RoomInstance roomInstance) {
         if (hasRoomWalls(roomInstance.getRoom())) {
+            for (Point p : roomInstance.getCoordinates()) {
+                Point alignment = getRoomWallAlignment(getMapData().getTile(p));
+                if (alignment != null) {
+                    roomInstance.setWallAlignment(alignment);
+                    break;
+                }
+            }
             roomInstance.setWallSections(WallSection.findWallSections(roomInstance, getMapData(), kwdFile));
         }
     }
 
     /**
-     * The walls of all the rooms, as they were when the rooms were built
+     * How the walls of the room on the tile are lined up, see
+     * {@link RoomInstance#getWallAlignment()}
+     *
+     * @param tile the tile
+     * @return the alignment, or null if it isn't known. The walls themselves
+     * tell it then
      */
-    private Set<WallSection> getRoomWalls() {
-        Set<WallSection> walls = new HashSet<>();
-        for (RoomInstance roomInstance : roomNodes.keySet()) {
-            if (roomInstance.getWallSections() != null) {
-                walls.addAll(roomInstance.getWallSections());
-            }
+    protected Point getRoomWallAlignment(IMapTileInformation tile) {
+        return null;
+    }
+
+    /**
+     * Whether the room on the tile was built lined up another way than it is
+     */
+    private boolean isRealigned(IMapTileInformation tile) {
+        RoomInstance roomInstance = roomCoordinates.get(tile.getLocation());
+        if (roomInstance == null || !hasRoomWalls(roomInstance.getRoom())) {
+            return false;
         }
-        return walls;
+        Point alignment = getRoomWallAlignment(tile);
+        return alignment != null && !alignment.equals(roomInstance.getWallAlignment());
     }
 
     /**
