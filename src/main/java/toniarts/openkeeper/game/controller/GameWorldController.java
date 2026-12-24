@@ -1931,12 +1931,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
 
-        // Creatures dropped into a temple's pool are sacrificed
-        if (roomController instanceof TempleController temple && temple.isSacrificePool(tile)) {
-            entityData.setComponent(entity, new Position(0, new Vector3f(coordinates.x, WorldUtils.FLOOR_HEIGHT, coordinates.y)));
-            sacrificeController.sacrificeCreature(temple, entity);
-            return;
-        }
+        // Creatures dropped into a temple's pool sink to its bottom and are sacrificed there
+        boolean sacrifice = roomController instanceof TempleController temple && temple.isSacrificePool(tile);
 
         // A creature dropped on the middle of its keeper's portal falls through the floor and leaves the dungeon
         if (roomController instanceof ThreeByThreeController portal) {
@@ -2007,7 +2003,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
         // Add the dropping component to the creature
         if (!tortureOrImprisonment) {
-            entityData.setComponent(entity, new CreatureFall(leavingDungeon ? CreatureFall.FallType.PORTAL_DROP : CreatureFall.FallType.DROPPED));
+            entityData.setComponent(entity, new CreatureFall(leavingDungeon ? CreatureFall.FallType.PORTAL_DROP
+                    : sacrifice ? CreatureFall.FallType.POOL_DROP : CreatureFall.FallType.DROPPED));
         } else {
 
             // No fall, so no touchdown for the fall system to announce
@@ -2465,6 +2462,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     @Override
     public ICreaturesController getCreaturesController() {
         return creaturesController;
+    }
+
+    @Override
+    public SacrificeController getSacrificeController() {
+        return sacrificeController;
     }
 
     @Override

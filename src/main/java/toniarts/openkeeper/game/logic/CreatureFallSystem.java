@@ -59,9 +59,11 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
         // Process ticks
         for (Entity entity : fallEntities) {
 
-            // Like in DK II, the floor in the middle of the portal is a level lower, the creature falls through
+            // Like in DK II, the floor in the middle of the portal and of a Temple's pool is a level lower, the
+            // creature falls through
             CreatureFall.FallType fallType = entity.get(CreatureFall.class).fallType;
-            float floorHeight = fallType == CreatureFall.FallType.PORTAL_DROP ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
+            float floorHeight = fallType == CreatureFall.FallType.PORTAL_DROP || fallType == CreatureFall.FallType.POOL_DROP
+                    ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
             Position position = entityData.getComponent(entity.getId(), Position.class);
             if (position == null) {
                 continue;

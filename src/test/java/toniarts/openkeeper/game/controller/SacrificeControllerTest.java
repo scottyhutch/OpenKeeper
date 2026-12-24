@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller;
 
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
@@ -29,10 +30,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.CreatureMotion;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -41,6 +46,8 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.logic.CreatureFallSystem;
+import toniarts.openkeeper.game.logic.CreatureLandingSystem;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.TempleFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
@@ -73,6 +80,8 @@ class SacrificeControllerTest {
     private final List<List<Object>> events = new ArrayList<>();
     private SacrificeController sacrificeController;
     private int droppedGold;
+    private GameEventService gameEventService;
+    private boolean templeSold;
 
     @BeforeEach
     void setUp() {
@@ -113,14 +122,81 @@ class SacrificeControllerTest {
                 TempleFixtures.creatureSacrifice(SacrificeRewardType.OBJECT, CRATE_ALARM, IMP, DARK_ELF),
                 TempleFixtures.creatureSacrifice(SacrificeRewardType.CREATURE, SKELETON, MISTRESS, MISTRESS),
                 TempleFixtures.withSpeech(TempleFixtures.creatureSacrifice(SacrificeRewardType.MANA, 5000, TROLL, TROLL), 24));
-        GameEventService gameEventService = (GameEventService) Proxy.newProxyInstance(
+        gameEventService = (GameEventService) Proxy.newProxyInstance(
                 GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class},
                 (proxy, method, args) -> {
                     events.add(List.of(args));
                     return null;
                 });
+        IMapController mapController = (IMapController) Proxy.newProxyInstance(
+                IMapController.class.getClassLoader(), new Class<?>[]{IMapController.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getRoomControllerByCoordinates" ->
+                        !templeSold && roomInstance.hasCoordinate((Point) args[0]) ? temple : null;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        IGameWorldController gameWorldController = (IGameWorldController) Proxy.newProxyInstance(
+                IGameWorldController.class.getClassLoader(), new Class<?>[]{IGameWorldController.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getMapController" -> mapController;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
         sacrificeController = new SacrificeController(entityData, recipes, creaturesController(), objectsController,
-                null, Map.of(OWNER, playerController), gameEventService);
+                gameWorldController, Map.of(OWNER, playerController), gameEventService);
+    }
+
+    @Test
+    void aCreatureDroppedIntoThePoolSinksToTheBottomAndIsSacrificedThere() {
+        EntityId creature = creature(TROLL, 1);
+        entityData.setComponents(creature, new CreatureFall(CreatureFall.FallType.POOL_DROP),
+                new Position(0, new Vector3f(12, WorldUtils.HAND_DROP_HEIGHT, 22)));
+        CreatureFallSystem fallSystem = new CreatureFallSystem(entityData);
+        CreatureLandingSystem landingSystem = new CreatureLandingSystem(entityData, null, 0f, () -> 0, gameEventService, null,
+                sacrificeController);
+
+        // Still above the water
+        fallSystem.processTick(0.1f);
+        landingSystem.processTick(0.25f);
+        assertTrue(events.isEmpty());
+
+        // It goes under, the temple's bubbles rise where it went in and it cries out
+        fallSystem.processTick(1f);
+        landingSystem.processTick(0.25f);
+        Vector3f surface = new Vector3f(12, WorldUtils.FLOOR_HEIGHT, 22);
+        assertEquals(List.of(List.of(98, surface, 0f), List.of(GameEventType.CREATURE_SACRIFICED, creature, surface)), events);
+        assertTrue(entityData.getComponent(creature, Position.class).position.y < WorldUtils.FLOOR_HEIGHT);
+
+        // At the bottom it waits until it has been drawn there
+        CreatureMotion motion = new CreatureMotion();
+        motion.y = entityData.getComponent(creature, Position.class).position.y;
+        entityData.setComponent(creature, motion);
+        fallSystem.processTick(10f);
+        landingSystem.processTick(0.25f);
+        assertTrue(entityData.getComponent(creature, CreatureFall.class) != null);
+
+        // It is sacrificed there, without the thud of a landing
+        motion = new CreatureMotion();
+        entityData.setComponent(creature, motion);
+        landingSystem.processTick(0.25f);
+        assertNull(entityData.getComponent(creature, CreatureComponent.class));
+        assertEquals(List.of(GameEventType.SACRIFICE_SPEECH, 1, OWNER), events.get(events.size() - 1));
+        assertTrue(events.stream().noneMatch(event -> event.get(0) == GameEventType.CREATURE_LAND));
+        assertEquals(1, temple.getSacrificeHistory().size());
+    }
+
+    @Test
+    void aCreatureWhosePoolIsGoneLandsOnTheFloor() {
+        EntityId creature = creature(TROLL, 1);
+        entityData.setComponents(creature, new CreatureFall(CreatureFall.FallType.POOL_DROP),
+                new Position(0, new Vector3f(12, WorldUtils.HAND_DROP_HEIGHT, 22)));
+        templeSold = true;
+
+        new CreatureFallSystem(entityData).processTick(10f);
+        new CreatureLandingSystem(entityData, null, 0f, () -> 0, gameEventService, null, sacrificeController).processTick(0.25f);
+
+        assertEquals(WorldUtils.FLOOR_HEIGHT, entityData.getComponent(creature, Position.class).position.y);
+        assertEquals(List.of(GameEventType.CREATURE_LAND), events.stream().map(event -> event.get(0)).toList());
+        assertTrue(entityData.getComponent(creature, CreatureAi.class) != null, "it gets up");
     }
 
     @Test

@@ -97,7 +97,7 @@ class CreatureFallSystemTest {
             return null;
         });
         fallSystem = new CreatureFallSystem(entityData);
-        landingSystem = new CreatureLandingSystem(entityData, mapInformation, GRAVITY_CONSTANT, gameTimer, gameEventService, creaturesController);
+        landingSystem = new CreatureLandingSystem(entityData, mapInformation, GRAVITY_CONSTANT, gameTimer, gameEventService, creaturesController, null);
     }
 
     @AfterEach
