@@ -88,7 +88,7 @@ public class EffectGeometry extends Geometry {
         this.setShadowMode(RenderQueue.ShadowMode.Off);
 
         // particles are usually transparent
-        this.setQueueBucket(RenderQueue.Bucket.Transparent);
+        this.setQueueBucket(RenderQueue.Bucket.Translucent);
 
         particleMesh = new EffectMesh(flat);
         this.setMesh(particleMesh);
