@@ -63,6 +63,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.animation.VertexTextureBackend;
 import toniarts.openkeeper.cinematics.CameraSweepData;
 import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
@@ -246,6 +247,9 @@ public final class AssetUtils {
     private static Spatial loadModelTemplate(final AssetManager assetManager, ModelKey assetKey) {
         Spatial model = assetManager.loadModel(assetKey);
         resetSpatial(model);
+        if (assetKey.getName().matches(VertexTextureBackend.UNSMOOTHED)) {
+            model.depthFirstTraversal(node -> node.setUserData(VertexTextureBackend.UNSMOOTHED, true));
+        }
         
         // Assign maps
         assignMapsToMaterial(model, assetManager);

@@ -66,6 +66,11 @@ public final class VertexTextureBackend {
      * {@code DkLighting/Vertex} with tessellation stages
      */
     public static final String SMOOTH_MATDEF = "MatDefs/DkLighting/Smooth.j3md";
+    /**
+     * The models that look worse smoothed: blotches on faces, torn seams between skin and clothes, black sides on
+     * the training dummies
+     */
+    public static final String UNSMOOTHED = "(?i)(.*/)?(VAM|MIS|D(ark|k)?Elf|DWA|WIZ|ARC|MON|FAI|ROG|R?GUA|MAIDEN|Training)[^/]*";
     private static final String VERTEX_MATDEF = "MatDefs/DkLighting/Vertex.j3md";
     /**
      * Most tessellation segments per edge, by smoothing level 1 to 4
@@ -224,7 +229,7 @@ public final class VertexTextureBackend {
      */
     static boolean canSmooth(Geometry geometry) {
         Material material = geometry.getMaterial();
-        if (material == null || geometry.getMesh() == null) {
+        if (material == null || geometry.getMesh() == null || geometry.getUserData(UNSMOOTHED) != null) {
             return false;
         }
         String def = material.getMaterialDef().getAssetName();
