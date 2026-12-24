@@ -538,6 +538,9 @@ public final class CreaturesController implements ICreaturesController {
             case RISE -> {
                 creatureState = CreatureState.RISING;
             }
+            case RISE_IN_PRISON -> {
+                creatureState = CreatureState.LEAVING_PRISON;
+            }
             case DROP -> {
                 creatureState = getCreatureStateByMapLocation(new Vector2f(x, y), ownerId, entity);
                 if (creatureState == CreatureState.IDLE) {
@@ -981,7 +984,7 @@ public final class CreaturesController implements ICreaturesController {
     }
 
     @Override
-    public void turnCreatureIntoAnother(EntityId entityId, short playerId, short creatureId) {
+    public void turnCreatureIntoAnother(EntityId entityId, short playerId, short creatureId, SpawnType spawnType) {
 
         // Remove all the posession
         createController(entityId).removePossession();
@@ -999,7 +1002,7 @@ public final class CreaturesController implements ICreaturesController {
         EntityId newEntityId = entityData.createEntity();
 
         // Load the creature anew
-        loadCreature(newEntityId, kwdFile.getCreature(creatureId), creatureComponent.name, creatureComponent.bloodType, 100, 0, 1, SpawnType.PLACE, position.position.x, position.position.z, playerId, position.rotation, null, (short) 0, 0, trigger != null ? trigger.triggerId : null);
+        loadCreature(newEntityId, kwdFile.getCreature(creatureId), creatureComponent.name, creatureComponent.bloodType, 100, 0, 1, spawnType, position.position.x, position.position.z, playerId, position.rotation, null, (short) 0, 0, trigger != null ? trigger.triggerId : null);
     }
 
     @Override

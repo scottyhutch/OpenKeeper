@@ -159,7 +159,7 @@ public final class CreatureTextParser extends EntityTextParser<Creature> {
             case CALL_TO_ARMS: {
                 return Utils.getMainTextResourceBundle().getString("2648");
             }
-            case IMPRISONED: {
+            case IMPRISONED, LEAVING_PRISON: {
                 return Utils.getMainTextResourceBundle().getString("2674");
             }
             case TORTURED: {

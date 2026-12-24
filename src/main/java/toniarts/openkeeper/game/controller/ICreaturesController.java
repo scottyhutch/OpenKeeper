@@ -45,7 +45,12 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
          * Rises from a grave, it stands there for one round of its idle animation first
          */
         RISE,
-        CONJURE
+        CONJURE,
+        /**
+         * Rises from a prisoner that died, it lets itself out of the cage
+         * first
+         */
+        RISE_IN_PRISON
     }
 
     /**
@@ -216,8 +221,9 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
      * @param entityId the existing entity to turn
      * @param playerId the owner of the newly turned creature
      * @param creatureId the creature to turn into
+     * @param spawnType what type of entrance the new creature is going to make
      */
-    public void turnCreatureIntoAnother(EntityId entityId, short playerId, short creatureId);
+    public void turnCreatureIntoAnother(EntityId entityId, short playerId, short creatureId, SpawnType spawnType);
 
     /**
      * The creature leaves the dungeon through a portal and is gone for good
