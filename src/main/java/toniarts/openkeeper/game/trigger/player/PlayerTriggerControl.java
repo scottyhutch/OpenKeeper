@@ -272,6 +272,10 @@ public class PlayerTriggerControl extends TriggerControl {
                 return compare(trigger, getPlayerController(playerId).getRoomControl().getLargestRoomSize(trigger.getUserData("roomId", short.class)),
                         trigger.getUserData("value", int.class));
 
+            case PLAYER_SLAPS:
+                return compare(trigger, getPlayerController(playerId).getStatsControl().getSlapCount(),
+                        trigger.getUserData("value", int.class));
+
             case PLAYER_KILLED:
                 // Has this player been defeated, by a certain player or by anyone (0)
                 return getPlayer().isKilledBy(trigger.getUserData("playerId", short.class));
@@ -328,7 +332,6 @@ public class PlayerTriggerControl extends TriggerControl {
                 (pid, trigger) -> getRoomSlabsCount(pid, trigger.getUserData("roomId", short.class)));
         result.put(TriggerGeneric.TargetType.PLAYER_ROOMS,
                 (pid, trigger) -> getRoomCount(pid, trigger.getUserData("roomId", short.class)));
-        result.put(TriggerGeneric.TargetType.PLAYER_SLAPS, (pid, trigger) -> getSlapCount(pid));
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD, (pid, trigger) -> getPlayerController(pid).getGoldControl().getGold());
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD_MINED, (pid, trigger) -> getPlayer(pid).getGoldMined());
         result.put(TriggerGeneric.TargetType.PLAYER_MANA, (pid, trigger) -> getPlayer(pid).getMana());
@@ -507,10 +510,6 @@ public class PlayerTriggerControl extends TriggerControl {
         } else {
             return getPlayerController(playerId).getRoomControl().getRoomSlabsCount(levelInfo.getLevelData().getRoomById(roomId));
         }
-    }
-
-    private int getSlapCount(short playerId) {
-        return getPlayerController(playerId).getStatsControl().getSlaps().values().stream().mapToInt(Integer::intValue).sum();
     }
 
     private int getRoomCount(short playerId, short roomId) {

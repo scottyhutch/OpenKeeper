@@ -20,6 +20,7 @@ import com.jme3.util.SafeArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.listener.PlayerStatsListener;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -33,6 +34,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 public final class PlayerStatsControl {
 
     private int payDays;
+    private final AtomicInteger slapCount = new AtomicInteger();
     private final Map<Short, Integer> slapsMap = new HashMap<>();
     private final Map<Short, Integer> pickUpsMap = new HashMap<>();
     private final Map<Short, Integer> dropsMap = new HashMap<>();
@@ -101,6 +103,15 @@ public final class PlayerStatsControl {
             listener.onStatsChange(keeper.getId(), keeper.getEnemyCreaturesKilled(), keeper.getHeroesDestroyed(),
                     keeper.getOwnCreaturesKilled(), keeper.getResearchCompleted(), keeper.getGoldSpentOnBuilding());
         }
+    }
+
+    /** All accepted hand slaps credited to this player, independent of effect refreshes. */
+    public int getSlapCount() {
+        return slapCount.get();
+    }
+
+    public void entitySlapped() {
+        slapCount.incrementAndGet();
     }
 
     public boolean hasSlapped() {
