@@ -1364,7 +1364,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * creature more than it has pieces (0x4E53B0, 0x4E3ED0)
      */
     private List<Point> getWorkstationSpots(IRoomController room, ICreatureController creature) {
-        Map<Long, Point> tasks = roomTasks.get(room);
+        Map<Long, Point> tasks = getTaskPoints(room, ObjectType.MANUFACTURER);
         if (tasks != null && tasks.size() >= room.getObjectControl(ObjectType.MANUFACTURER).getMaxCapacity()) {
             return List.of();
         }
