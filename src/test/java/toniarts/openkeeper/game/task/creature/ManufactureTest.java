@@ -147,6 +147,9 @@ class ManufactureTest {
                     case "getObjectControl" -> fullWorkshop;
                     case "getRoom" -> RoomFixtures.roomWithEffects(0, 0);
                     case "getRoomInstance" -> new RoomInstance(new Room());
+                    case "isRemoved", "isDestroyed" -> false;
+                    case "getOwnerId" -> (short) 1;
+                    case "getFloorFurniture" -> Set.of();
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         Trap trap = TrapFixtures.trapToManufacture((short) 1, BILE_DEMON);
@@ -157,6 +160,7 @@ class ManufactureTest {
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getManufacturePerTick" -> BILE_DEMON;
                     case "getEntityId" -> new EntityId(99);
+                    case "getOwnerId" -> (short) 1;
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
@@ -186,6 +190,7 @@ class ManufactureTest {
                     case "getEntityId" -> roomEntity;
                     case "getOwnerId" -> keeper;
                     case "getRoomInstance" -> roomInstance;
+                    case "isRemoved", "isDestroyed" -> false;
                     case "isTileAccessible" -> true;
                     case "getFloorFurniture" -> Set.of();
                     case "getFloorFurnitureCount" -> 0;
@@ -223,6 +228,7 @@ class ManufactureTest {
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getManufacturePerTick" -> BILE_DEMON;
                     case "getEntityId" -> new EntityId(99);
+                    case "getOwnerId" -> keeper;
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
@@ -259,6 +265,9 @@ class ManufactureTest {
         }
         IRoomController workshop = (IRoomController) Proxy.newProxyInstance(
                 IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "isRemoved", "isDestroyed" -> false;
+                    case "getOwnerId" -> (short) 1;
+                    case "getFloorFurniture" -> Set.of();
                     case "getObjectControl" -> fullWorkshop;
                     case "getRoom" -> RoomFixtures.roomWithEffects(12, 49, 50, 51, 93, 0, 0, 0);
                     case "getRoomInstance" -> roomInstance;
@@ -271,6 +280,7 @@ class ManufactureTest {
         manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(), (short) 5));
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getOwnerId" -> (short) 1;
                     case "getManufacturePerTick" -> BILE_DEMON;
                     case "getEntityId" -> new EntityId(98);
                     default -> throw new UnsupportedOperationException(method.getName());

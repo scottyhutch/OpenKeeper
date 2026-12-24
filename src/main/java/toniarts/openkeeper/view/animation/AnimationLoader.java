@@ -285,6 +285,15 @@ public final class AnimationLoader {
         var playback = spatial.getControl(AnimationPlayback.class);
         if (playback != null) playback.holdCurrentPose();
     }
+    /** Holds the first frame of the current animation until it is replaced. */
+    public static void resetAndPauseAnimations(Spatial spatial) {
+        var playback = spatial.getControl(AnimationPlayback.class);
+        if (playback != null) {
+            playback.seek(0);
+            playback.holdCurrentPose();
+        }
+    }
+
     public static double getMainStartDelay(Spatial spatial) {
         var playback = spatial.getControl(AnimationPlayback.class);
         return playback == null ? 0 : playback.startLength();

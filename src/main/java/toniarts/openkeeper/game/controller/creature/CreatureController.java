@@ -48,6 +48,7 @@ import toniarts.openkeeper.game.component.CreatureMoodJob;
 import toniarts.openkeeper.game.component.CreaturePay;
 import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
+import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.CreatureSpell;
 import toniarts.openkeeper.game.component.CreatureSpells;
 import toniarts.openkeeper.game.component.CreatureTortured;
@@ -81,7 +82,6 @@ import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
-import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Objective;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Party;
@@ -484,10 +484,22 @@ public final class CreatureController extends EntityController implements ICreat
                     entityData.setComponent(entityId, new CreatureAi(ai.stateStartTime,
                             ai.getCreatureState(), ai.creatureId));
                 }
+                CreatureState previous = getCurrentState();
                 if (!FIGHT_STATES.contains(newState)) {
                     setAttackTarget(null);
                 }
                 super.changeState(newState);
+                CreatureState current = getCurrentState();
+                if (current == null || previous == CreatureState.SLEEPING || previous == CreatureState.RECUPERATING) {
+                    endFurnitureUse();
+                }
+                if (current == CreatureState.SLEEPING || current == CreatureState.RECUPERATING) {
+                    CreatureSleep sleep = entityData.getComponent(entityId, CreatureSleep.class);
+                    if (sleep != null && sleep.lairObjectId != null
+                            && entityData.getComponent(sleep.lairObjectId, ObjectViewState.class) != null) {
+                        objectsController.createController(sleep.lairObjectId).beginUse(entityId);
+                    }
+                }
             }
         };
     }
