@@ -91,7 +91,7 @@ class ManufactureTest {
                 IRoomObjectControl.class.getClassLoader(), new Class<?>[]{IRoomObjectControl.class}, (proxy, method, args) -> null);
         IRoomController workshop = (IRoomController) Proxy.newProxyInstance(
                 IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> workers);
-        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null);
+        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null, false);
         task.assign(creature, false);
 
         for (int tick = 1; tick <= ticks; tick++) {
@@ -123,7 +123,7 @@ class ManufactureTest {
         PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
         manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
                 trap.getManufCrateObjectId()));
-        return new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null);
+        return new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null, false);
     }
 
     @Test
@@ -163,7 +163,7 @@ class ManufactureTest {
                 });
         PlayerStatsControl stats = new PlayerStatsControl(new Keeper());
         Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, objectsController, stats,
-                events(new ArrayList<>()));
+                events(new ArrayList<>()), false);
 
         // Not removed, the objects controller would be asked for the crate's controller
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
@@ -229,7 +229,7 @@ class ManufactureTest {
                 });
         PlayerStatsControl stats = new PlayerStatsControl(new Keeper());
         Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, room[0], null, manufactureControl, objectsController, stats,
-                events(new ArrayList<>()));
+                events(new ArrayList<>()), false);
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
         int itemsAfterOneTick = stats.getItemsManufactured();
@@ -277,7 +277,7 @@ class ManufactureTest {
                 });
         List<List<Object>> emitted = new ArrayList<>();
         Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, objectsController,
-                new PlayerStatsControl(new Keeper()), events(emitted));
+                new PlayerStatsControl(new Keeper()), events(emitted), false);
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
 
