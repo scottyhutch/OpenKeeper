@@ -124,6 +124,12 @@ public final class HealthSystem extends GameTimeCounter {
      */
     private static final int PRISON_HEALTH_SECONDS = 4;
 
+    /**
+     * How long a Dungeon Heart's opening sequence takes, the heart doesn't
+     * heal before it is over (DK II 0x4D9A60)
+     */
+    private static final int DUNGEON_HEART_OPENING_SECONDS = 9;
+
     private final EntityData entityData;
     private final IGameTimer gameTimer;
     private final SafeArrayList<EntityId> entityIds;
@@ -136,6 +142,7 @@ public final class HealthSystem extends GameTimeCounter {
     private final int healthWhilePrayingPerSecond;
     private final int deathWhenPossessingManaReduction;
     private final int stunTimeIncreaseWhenHit;
+    private final double dungeonHeartHealingStartTime;
     private final ILevelInfo levelInfo;
     private final Map<Short, IPlayerController> playerControllersById;
     private final IMapController mapController;
@@ -181,6 +188,8 @@ public final class HealthSystem extends GameTimeCounter {
         deathWhenPossessingManaReduction = manaReduction != null ? (int) manaReduction.getValue() : 0;
         Variable.MiscVariable stunTimeIncrease = gameSettings.get(Variable.MiscVariable.MiscType.STUN_TIME_PERCENTAGE_INCREASE_WHEN_HIT);
         stunTimeIncreaseWhenHit = stunTimeIncrease != null ? (int) stunTimeIncrease.getValue() : 0;
+        Variable.MiscVariable heartConstructionDelay = gameSettings.get(Variable.MiscVariable.MiscType.TIME_BEFORE_DUNGEON_HEART_CONSTRUCTION_BEGINS);
+        dungeonHeartHealingStartTime = (heartConstructionDelay != null ? heartConstructionDelay.getValue() : 0) + DUNGEON_HEART_OPENING_SECONDS;
 
         healthEntities = entityData.getEntities(Health.class);
         processAddedEntities(healthEntities);
@@ -759,8 +768,10 @@ public final class HealthSystem extends GameTimeCounter {
             delta -= terrainDamage;
         }
 
-        // Regeneration (with little bit optimization if already at full health)
-        if (health.health != health.maxHealth && heroLairHealing == 0) {
+        // Regeneration (with little bit optimization if already at full health). A Dungeon Heart doesn't heal until
+        // its opening sequence is over (DK II 0x4D9A60)
+        if (health.health != health.maxHealth && heroLairHealing == 0
+                && (gameTime > dungeonHeartHealingStartTime || !DungeonHeartTarget.isDungeonHeart(entityData, entityId))) {
             entity = regeneratedEntities.getEntity(entityId);
             if (entity != null) {
                 Regeneration regeneration = entity.get(Regeneration.class);
