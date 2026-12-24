@@ -1157,7 +1157,13 @@ public final class CreatureController extends EntityController implements ICreat
                 nearestDistance = distance;
             }
         }
-        if (nearest != null && prison.isSameInside(tile, nearest) && !createNavigation(tile, nearest, null)) {
+
+        // Like in DK II, it doesn't go over the edge of its cage. It gives up then, also with other food in the cage (0x4C8BD0)
+        if (nearest != null && (prison.isCageTile(nearest) != prison.isCageTile(tile) || !prison.isSameInside(tile, nearest))) {
+            entityData.removeComponent(entityId, FoodHunt.class);
+            return;
+        }
+        if (nearest != null && !createNavigation(tile, nearest, null)) {
 
             // DK II marks the chicken the prisoner goes for to stay there, it stops and pecks (0x473550, 0x49CE70)
             EntityId chicken = getFood(nearest);
