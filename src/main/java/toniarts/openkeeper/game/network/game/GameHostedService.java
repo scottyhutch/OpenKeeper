@@ -89,6 +89,7 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     private ScheduledExecutorService peerWatcher;
     private static final String ATTRIBUTE_PEER = "game.peer";
     private final PeerTimeoutSystem peerTimeouts = new PeerTimeoutSystem();
+    private volatile GameStartSynchronizer startSync;
 
     /**
      * Creates a new lobby service that will use the default reliable channel
@@ -168,6 +169,10 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     public void startHostingOnConnection(HostedConnection conn, ClientInfo clientInfo) {
         logger.log(Level.DEBUG, "startHostingOnConnection({0})", conn);
 
+        if (startSync == null) {
+            startSync = new GameStartSynchronizer(getServerEntityData(), System::currentTimeMillis,
+                    NetworkConstants.GAME_START_SYNC_TIMEOUT_MS);
+        }
         GameSessionImpl session = new GameSessionImpl(conn, clientInfo);
         conn.setAttribute(ATTRIBUTE_SESSION, session);
         players.put(clientInfo, session);
@@ -209,7 +214,8 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
 
             // The others may have been waiting for this player only
             synchronized (loadLock) {
-                if (!player.clientInfo.isLoaded() && !players.isEmpty() && isEveryoneLoaded()) {
+                if (!player.clientInfo.isLoaded() && !players.isEmpty() && isEveryoneLoaded()
+                        && startSync.tryStart(true)) {
                     startGame();
                 }
             }
@@ -252,11 +258,21 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
     }
 
+    private void startIfTimedOut() {
+        synchronized (loadLock) {
+            if (startSync.tryStart(false)) {
+                startGame();
+            }
+        }
+    }
+
     @Override
     public void startGame() {
         peerTimeouts.resetAll(nowMs());
         for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onGameStarted();
+            if (gameSession.clientInfo.isLoaded()) {
+                gameSession.onGameStarted();
+            }
         }
 
         // Start the simulation
@@ -623,11 +639,17 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
                 gameSession.onLoadComplete(clientInfo.getKeeper().getId());
             }
 
-            // Start the game if everyone has loaded
+            // Start the game if everyone has loaded, or when the wait for the
+            // slowest player runs out. Nothing else may arrive if one hangs.
             synchronized (loadLock) {
                 clientInfo.setLoaded(true);
-                if (isEveryoneLoaded()) {
+                if (startSync.tryStart(isEveryoneLoaded())) {
                     startGame();
+                } else if (startSync.isStarted()) {
+                    onGameStarted(); // Late, the others are already playing
+                } else {
+                    entityUpdater.schedule(GameHostedService.this::startIfTimedOut,
+                            NetworkConstants.GAME_START_SYNC_TIMEOUT_MS, TimeUnit.MILLISECONDS);
                 }
             }
         }
