@@ -415,6 +415,12 @@ public final class CreatureController extends EntityController implements ICreat
     private static final float THROWN_WORKER_LIFT = WorldUtils.TILE_WIDTH / 4;
 
     /**
+     * The Bile Demon, DK II tells it by its id where a possessed creature
+     * eats a chicken (0x514830)
+     */
+    private static final short BILE_DEMON_ID = 3;
+
+    /**
      * The possessed Maiden's fear attack frightens its target for 20 game
      * ticks with this severity (0x40FA90, 0x514470)
      */
@@ -5447,7 +5453,10 @@ public final class CreatureController extends EntityController implements ICreat
         // own sound (DKII.EXE 0x514830)
         Creature.AnimationType blow = Creature.AnimationType.MELEE_ATTACK;
         EntityId target = getPossessedAttackTarget(position, false);
-        if (target != null) {
+        if (target != null && entityData.getComponent(target, Food.class) != null) {
+            eatOrKillChicken(target);
+            entityData.setComponent(entityId, new CreatureMeleeAttack(meleeAttack, gameTimer.getGameTime()));
+        } else if (target != null) {
             hitWithMelee(target, meleeAttack, firstPersonAttack.damage);
             revealTo(target);
 
@@ -5471,6 +5480,24 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.setComponent(entityId, previousView == null
                 ? new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), blow)
                 : previousView.next(gameTimer.getGameTime(), blow));
+    }
+
+    /**
+     * The possessed creature's hit on a chicken (0x514830). A hungry creature
+     * eats it, by the feeding rules of {@link #sate()}. A Bile Demon eats it
+     * hungry or not, but only for the health. Any other creature that isn't
+     * hungry just kills it.
+     */
+    private void eatOrKillChicken(EntityId chicken) {
+        if (creature.getCreatureId() == BILE_DEMON_ID) {
+            entityPositionLookup.getEntityController(chicken).remove();
+            setDamage(-creature.getAttributes().getHpFromChicken());
+        } else if (isHungry()) {
+            entityPositionLookup.getEntityController(chicken).remove();
+            sate();
+        } else {
+            EntityController.setDamage(entityData, chicken, Integer.MAX_VALUE);
+        }
     }
 
     @Override
@@ -5987,6 +6014,7 @@ public final class CreatureController extends EntityController implements ICreat
      * Can the possessed creature hit the entity with its melee attack. Any
      * creature but our own, also neutral and allied ones, and the doors and
      * the traps that are not ours. A hidden trap is not hit until it shows.
+     * A chicken is hit whoever owns it (0x516050).
      * The Dungeon Heart can't be hit, it is not among the objects the original
      * game lets a possessed creature hit.
      *
@@ -5994,6 +6022,9 @@ public final class CreatureController extends EntityController implements ICreat
      * @return true if the entity is something to hit
      */
     private boolean isPossessedAttackTarget(EntityId entity) {
+        if (entityData.getComponent(entity, Food.class) != null) {
+            return true;
+        }
         Owner owner = entityData.getComponent(entity, Owner.class);
         if (entityId.equals(entity) || owner == null || owner.ownerId == getOwnerId()) {
             return false;
