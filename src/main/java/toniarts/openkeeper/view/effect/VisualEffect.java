@@ -39,6 +39,7 @@ import toniarts.openkeeper.view.effect.procedural.ProceduralMeshFactory;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightRules;
+import toniarts.openkeeper.view.lighting.LightSource;
 
 import java.io.File;
 import java.lang.System.Logger;
@@ -697,8 +698,8 @@ public class VisualEffect {
 
     /**
      * The thing-light formula, applied to this effect
-     * (owner = the effect itself). Fade modulators are left to
-     * the effect system to trigger via {@code LightSource.startFade}.
+     * (owner = the effect itself). It fades as the effect's flags say (0x4347E0),
+     * which a light that pulses does not (0x43A2E0).
      * {@code PLAYER_COLOURED} lights take the colour of the effect's owner.
      */
     private void applyEffectLight(Light effectLight) {
@@ -710,8 +711,18 @@ public class VisualEffect {
             lightRules.removeThingLight(this);
             return;
         }
-        lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
+        LightSource light = lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
                 LightConstants.EFFECT_LIGHT_INTENSITY, LightConstants.OBJECT_LIGHTS_PULSE);
+        if (effect.getFadeDuration() <= 0 || effectLight.getFlags().contains(Light.LightFlag.PULSE)) {
+            return;
+        }
+        if (effect.getFlags().contains(Effect.EffectFlag.FADE_IN)) {
+            light.startFade(LightSource.FadeKind.IN, effect.getFadeDuration());
+        } else if (effect.getFlags().contains(Effect.EffectFlag.FADE_OUT)) {
+            light.startFade(LightSource.FadeKind.OUT, effect.getFadeDuration());
+        } else if (effect.getFlags().contains(Effect.EffectFlag.FADE_IN_OUT)) {
+            light.startFade(LightSource.FadeKind.FLASH, effect.getFadeDuration());
+        }
     }
 
     private LightRules getLightRules() {

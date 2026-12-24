@@ -30,6 +30,8 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.map.ArtResource.ArtResourceType;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
+import toniarts.openkeeper.view.lighting.LightRules;
+import toniarts.openkeeper.view.lighting.LightSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -47,6 +49,7 @@ class EffectChainTest {
     private static final String SLABS = "slabs";
 
     private final Node root = new Node();
+    private final LightRules lightRules = new LightRules();
     private VisualEffect effect;
 
     @BeforeEach
@@ -71,7 +74,17 @@ class EffectChainTest {
                 return new Node(key.getName());
             }
         };
-        effect = new EffectManagerState(data, assets).load(root, null, 1, false);
+        var light = new Light();
+        light.setmKPos(0, 0, 0);
+        light.setRadius(1);
+        light.setFlags(EnumSet.noneOf(Light.LightFlag.class));
+        light.setColor(200, 100, 0, 0);
+        effects.get(1).setLight(light);
+        effects.get(1).setFadeDuration(20);
+        effects.get(1).getFlags().add(Effect.EffectFlag.FADE_IN);
+        var manager = new EffectManagerState(data, assets);
+        manager.setLightRulesSupplier(() -> lightRules);
+        effect = manager.load(root, null, 1, false);
         effect.generateThroughoutLifetime();
     }
 
@@ -107,6 +120,19 @@ class EffectChainTest {
             root.updateLogicalState(FRAME);
             assertEquals(first, find(INTACT));
         }
+    }
+
+    @Test
+    void theLightOfAnEffectFadesInOverItsFadeDuration() {
+        LightSource light = lightRules.getThingLight(effect);
+        assertEquals(0, light.getRed());
+
+        // 20 effect ticks, twenty a second
+        lightRules.update(0.51f, null);
+        assertEquals(100, light.getRed());
+        lightRules.update(0.51f, null);
+        assertEquals(200, light.getRed());
+        assertEquals(100, light.getGreen());
     }
 
     @Test
