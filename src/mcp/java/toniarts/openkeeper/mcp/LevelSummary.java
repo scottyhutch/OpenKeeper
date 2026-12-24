@@ -389,7 +389,8 @@ final class LevelSummary {
         if (defence != null) {
             todo.add(defence);
         } else if (result.get("approaching") instanceof Map<?, ?> near && !"stronger".equals(near.get("home"))) {
-            todo.add(Approach.text((Map<String, Object>) near) + ". " + (fighters > guard.size() ? "Bring the others home now (level_gather_fighters)."
+            todo.add(Approach.text((Map<String, Object>) near) + ". " + (fighters == 0 ? "You have no fighter: keep mana for a spell on them, and get a Portal and a Lair."
+                    : fighters > guard.size() ? "Bring the others home now (level_gather_fighters)."
                     : "Gather all you have near the Heart now (level_gather_fighters), cast spells, and keep the Heart in reach."));
         }
         KeeperActions.Banner banner = KeeperActions.callToArms(w);
@@ -473,7 +474,11 @@ final class LevelSummary {
         }
         Vigil.Threat first = home.get(0);
         String who = String.join(", ", vigil.approach().types(attackers).entrySet().stream().map(e -> e.getKey() + " " + e.getValue()).toList());
-        return attacked(first) + (who.isEmpty() ? "" : " by " + who) + ", and " + (guard.isEmpty() ? "none of your " + fighters + " fighters is at home"
+        String attack = attacked(first) + (who.isEmpty() ? "" : " by " + who);
+        if (fighters == 0) {
+            return attack + ", and you have no fighter: cast a spell on them (level_available), and take the imps away from there.";
+        }
+        return attack + ", and " + (guard.isEmpty() ? "none of your " + fighters + " fighters is at home"
                 : fighting.isEmpty() ? "none of your " + guard.size() + " fighters at home fights"
                 : "the " + fighting.size() + " that fight there are weaker") + ": drop all you have on the attackers (level_gather_fighters with that tile)"
                 + " or cast a spell on them.";

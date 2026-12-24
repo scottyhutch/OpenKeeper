@@ -344,6 +344,7 @@ class MatchToolsTest {
         Map<String, Object> approaching = get(summary, "approaching");
         assertEquals("noFighter", approaching.get("home"));
         List<String> todo = get(summary, "todo");
+        assertTrue(todo.get(0).contains("ou have no fighter"), todo.toString());
         assertTrue(todo.get(0).contains("near your home") || todo.get(0).contains("attacked") || todo.get(0).startsWith("Enemies stand on your land"), todo.toString());
         ok("level_step", "ticks", 12);
         assertEquals(1, near().size(), "the same ones are told once");
