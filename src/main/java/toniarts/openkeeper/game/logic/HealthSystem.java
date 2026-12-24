@@ -141,6 +141,7 @@ public final class HealthSystem extends GameTimeCounter {
     private final int healthRegeneratePerSecondImprisoned;
     private final int healthWhilePrayingPerSecond;
     private final int deathWhenPossessingManaReduction;
+    private final int prisonAnger;
     private final int stunTimeIncreaseWhenHit;
     private final double dungeonHeartHealingStartTime;
     private final ILevelInfo levelInfo;
@@ -186,6 +187,8 @@ public final class HealthSystem extends GameTimeCounter {
         healthWhilePrayingPerSecond = healthWhilePraying != null ? (int) healthWhilePraying.getValue() : 0;
         Variable.MiscVariable manaReduction = gameSettings.get(Variable.MiscVariable.MiscType.DEATH_WHEN_POSSESSING_MANA_REDUCTION);
         deathWhenPossessingManaReduction = manaReduction != null ? (int) manaReduction.getValue() : 0;
+        Variable.MiscVariable hatedCompanyAnger = gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND);
+        prisonAnger = hatedCompanyAnger != null ? (int) hatedCompanyAnger.getValue() : 0;
         Variable.MiscVariable stunTimeIncrease = gameSettings.get(Variable.MiscVariable.MiscType.STUN_TIME_PERCENTAGE_INCREASE_WHEN_HIT);
         stunTimeIncreaseWhenHit = stunTimeIncrease != null ? (int) stunTimeIncrease.getValue() : 0;
         Variable.MiscVariable heartConstructionDelay = gameSettings.get(Variable.MiscVariable.MiscType.TIME_BEFORE_DUNGEON_HEART_CONSTRUCTION_BEGINS);
@@ -739,6 +742,12 @@ public final class HealthSystem extends GameTimeCounter {
             if (elapsedTime - imprisoned.healthCheckTime >= interval) {
                 entityData.setComponent(entity.getId(), new CreatureImprisoned(imprisoned.startTime, imprisoned.healthCheckTime + interval));
                 delta += PRISON_HEALTH_SECONDS * healthRegeneratePerSecondImprisoned;
+
+                // The same step angers the prisoner with the hated company value, taken as it is
+                CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
+                if (mood != null) {
+                    entityData.setComponent(entityId, mood.add(CreatureMood.REASON_GENERAL, prisonAnger));
+                }
 
                 return delta; // Assume no other states can be
             }
