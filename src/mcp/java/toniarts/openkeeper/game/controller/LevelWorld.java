@@ -64,6 +64,7 @@ import toniarts.openkeeper.tools.convert.map.AI;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.utils.Point;
@@ -617,6 +618,42 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
 
     public GameWorldController world() {
         return (GameWorldController) game.getGameWorldController();
+    }
+
+    /**
+     * Test set-up: builds a room for any keeper at once and for nothing. The game builds each tile itself, over its own
+     * order and queue. The keeper gets what the tile costs just before and has the gold it had before afterwards
+     *
+     * @param roomId the room type
+     * @param playerId the keeper that owns it
+     * @param tiles the tiles, claimed by that keeper already
+     * @return how many of the tiles were built
+     */
+    public int layRoom(short roomId, short playerId, List<Point> tiles) {
+        Room room = level.getRoomById(roomId);
+        int before = gold(playerId);
+        List<Point> left = new ArrayList<>(tiles);
+        // The tiles of a bridge need one that is there already, so another round may do what the last could not
+        for (int size = -1; size != left.size();) {
+            size = left.size();
+            left.removeIf(p -> {
+                int missing = room.getCost() - gold(playerId);
+                if (missing > 0) {
+                    world().addGold(playerId, missing);
+                }
+                Vector2f tile = new Vector2f(p.x, p.y);
+                world().build(tile, tile, playerId, roomId);
+                world().processRoomActions();
+                return map().getMapData().getTile(p).getTerrainId() == room.getTerrainId();
+            });
+        }
+        int change = before - gold(playerId);
+        if (change > 0) {
+            world().addGold(playerId, change);
+        } else if (change < 0) {
+            world().substractGold(-change, playerId);
+        }
+        return tiles.size() - left.size();
     }
 
     public IMapController map() {

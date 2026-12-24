@@ -489,7 +489,6 @@ final class LevelActionTools {
         return result;
     }
 
-    /** The room type of a name, spaces and case don't matter */
     /**
      * Why each tile of a rectangle takes no room of the keeper, for the tiles that take none: notExplored (human mode),
      * notDug, alreadyThisRoom, otherRoom, notClaimed, or blocked (a thing stands there, or the room does not go on
@@ -575,7 +574,8 @@ final class LevelActionTools {
         return available.stream().anyMatch(e -> e.getId() == entry.getTypeId() && e.isDiscovered());
     }
 
-    private static Room room(WorldSource w, String wanted) {
+    /** The room type of a name, spaces and case don't matter */
+    static Room room(WorldSource w, String wanted) {
         String name = wanted.replace(" ", "");
         return w.buildableRooms().stream().filter(r -> r.getName().replace(" ", "").equalsIgnoreCase(name)).findFirst()
                 .orElseThrow(() -> new ToolException("unknown room type '" + wanted + "', the types are "

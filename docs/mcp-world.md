@@ -1243,7 +1243,7 @@ as animations, rooms, doors, the interface and music, are not game events and ar
 
 ### Test set-up tools
 
-Six more tools set a headless level up for a test, past the rules of the game. The server only has them when it is started with `-DmcpWorld.setupTools=true`; without it they are not listed and a call says `unknown tool`. Leave the switch off for a game that is played: an agent that has them can win any level.
+Seven more tools set a headless level up for a test, past the rules of the game. The server only has them when it is started with `-DmcpWorld.setupTools=true`; without it they are not listed and a call says `unknown tool`. Leave the switch off for a game that is played: an agent that has them can win any level.
 
 | Tool | Arguments | What it does |
 |---|---|---|
@@ -1251,6 +1251,7 @@ Six more tools set a headless level up for a test, past the rules of the game. T
 | `setup_set` | `player`, `gold`, `mana`, `entity`, `health` | Sets the gold (no more than the treasuries hold) or the mana of a player, or the health of an entity |
 | `setup_unlock` | `player`, `what` | Makes all `rooms`, `spells` or `doors_traps` available, as the game's own cheats do; all three without `what` |
 | `setup_terrain` | `x1`, `y1`, `x2`, `y2`, `to`, `player` | `to: "dug"` digs the tiles out at once, `to: "claimed"` also claims them for the player. Rooms and rock stay |
+| `setup_room` | `x1`, `y1`, `type`, `x2`, `y2`, `player` | With `type`: digs and claims the rectangle and builds the room on it for the player, at once and for nothing. Without: the room on `x1`, `y1` (a Portal, say) goes to the player. A Dungeon Heart can't |
 | `setup_save` | `file` | Writes the level as one of the game's own save games |
 | `setup_load` | `file`, `seed`, `computer` | Loads a save game and makes it the current level, at the game time of the save. Returns what `load_level` returns |
 

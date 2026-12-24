@@ -21,26 +21,30 @@ import com.simsilica.es.EntityId;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.state.CheatState.CheatType;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
 
 /**
  * Tools that set a headless level up for a test, past the rules of the game: a creature out of nothing, gold, mana
- * and health as given, everything unlocked, tiles dug and claimed at once, and the game's own save games. A server
+ * and health as given, everything unlocked, tiles dug and claimed at once, a room for any keeper, and the game's own save games. A server
  * only has them when it is started with the system property {@value #PROPERTY}, so that a game that is played has
  * no way around its rules.
  */
@@ -97,6 +101,13 @@ final class LevelSetupTools {
                                 + "claimed: the player's claimed floor"),
                         "player", player),
                 List.of("x1", "y1", "x2", "y2", "to"), ToolRegistry.HEADLESS_ONLY, env -> new LevelSetupTools(env.level())::terrain);
+        r.tool("setup_room", "TEST SET-UP, not a move of the game: gives a keeper a room at once and for nothing. With a type: digs and "
+                + "claims the rectangle like setup_terrain and builds the room on it. Without one: the whole room on x1, y1, such as "
+                + "a Portal, changes its owner to the keeper. Returns the tiles built or taken",
+                Map.of("type", Map.of("type", "string", "description", "The room type, a name from level_available, or leave it out to hand over the room that is there"),
+                        "x1", column, "y1", row, "x2", Map.of("type", "integer", "minimum", 0, "description", "Tile column, default x1"),
+                        "y2", Map.of("type", "integer", "minimum", 0, "description", "Tile row, default y1"), "player", player),
+                List.of("x1", "y1"), ToolRegistry.HEADLESS_ONLY, env -> new LevelSetupTools(env.level())::room);
         r.tool("setup_save", "TEST SET-UP: writes the loaded level as one of the game's own save games. Returns the file and the game time",
                 Map.of("file", Map.of("type", "string", "description", "The file to write, its folder is made if it is not there")),
                 List.of("file"), ToolRegistry.HEADLESS_ONLY, env -> new LevelSetupTools(env.level())::save);
@@ -226,36 +237,109 @@ final class LevelSetupTools {
         short player = player(w, args, "player");
         int changed = 0;
         int unchanged = 0;
-        for (int y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y++) {
-            for (int x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x++) {
-                Point p = new Point(x, y);
-                boolean change = false;
-                Terrain terrain = terrain(w, p);
-                // What an imp leaves of a wall that it has dug out
-                if (terrain.getFlags().contains(Terrain.TerrainFlag.SOLID) && !terrain.getFlags().contains(Terrain.TerrainFlag.IMPENETRABLE)
-                        && terrain.getDestroyedTypeTerrainId() != 0 && terrain.getDestroyedTypeTerrainId() != terrain.getTerrainId()) {
-                    w.world().alterTerrain(p, terrain.getDestroyedTypeTerrainId(), Player.NEUTRAL_PLAYER_ID);
-                    terrain = terrain(w, p);
-                    change = true;
-                }
-                // What an imp makes of a floor that it has claimed
-                if (target.equals("claimed") && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
-                        && !terrain.getFlags().contains(Terrain.TerrainFlag.ROOM) && w.map().getMapData().getTile(p).getOwnerId() != player
-                        && terrain.getMaxHealthTypeTerrainId() != 0) {
-                    w.world().alterTerrain(p, terrain.getMaxHealthTypeTerrainId(), player);
-                    change = w.map().getMapData().getTile(p).getOwnerId() == player || change;
-                }
-                if (change) {
-                    changed++;
-                } else {
-                    unchanged++;
-                }
+        for (Point p : rectangle(from, to)) {
+            if (clear(w, p, target.equals("claimed"), player)) {
+                changed++;
+            } else {
+                unchanged++;
             }
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("to", target);
         result.put("changed", changed);
         result.put("unchanged", unchanged);
+        return result;
+    }
+
+    private static List<Point> rectangle(Point from, Point to) {
+        List<Point> tiles = new ArrayList<>();
+        for (int y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y++) {
+            for (int x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x++) {
+                tiles.add(new Point(x, y));
+            }
+        }
+        return tiles;
+    }
+
+    /**
+     * Digs a tile out and claims it, if it is wanted
+     *
+     * @return whether the tile changed
+     */
+    private static boolean clear(LevelWorld w, Point p, boolean claim, short player) {
+        boolean change = false;
+        Terrain terrain = terrain(w, p);
+        // What an imp leaves of a wall that it has dug out: a reinforced wall falls back to the rock it was made of,
+        // which takes the imp a second time
+        Set<Short> was = new HashSet<>();
+        while (terrain.getFlags().contains(Terrain.TerrainFlag.SOLID) && !terrain.getFlags().contains(Terrain.TerrainFlag.IMPENETRABLE)
+                && terrain.getDestroyedTypeTerrainId() != 0 && was.add(terrain.getTerrainId())
+                && !was.contains(terrain.getDestroyedTypeTerrainId())) {
+            w.world().alterTerrain(p, terrain.getDestroyedTypeTerrainId(), Player.NEUTRAL_PLAYER_ID);
+            terrain = terrain(w, p);
+            change = true;
+        }
+        // What an imp makes of a floor that it has claimed
+        if (claim && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                && !terrain.getFlags().contains(Terrain.TerrainFlag.ROOM) && w.map().getMapData().getTile(p).getOwnerId() != player
+                && terrain.getMaxHealthTypeTerrainId() != 0) {
+            w.world().alterTerrain(p, terrain.getMaxHealthTypeTerrainId(), player);
+            change = w.map().getMapData().getTile(p).getOwnerId() == player || change;
+        }
+        return change;
+    }
+
+    private Object room(ToolArgs args) {
+        LevelWorld w = levels.level();
+        Point from = tile(w, args, "x1", "y1");
+        short player = player(w, args, "player");
+        if (w.game().getPlayerController(player) == null) {
+            throw new ToolException("player " + player + " is no keeper of this game, it can't have a room");
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (!args.has("type")) {
+            IRoomController there = w.map().getRoomControllerByCoordinates(from);
+            if (there == null) {
+                throw new ToolException("there is no room on " + from.x + ", " + from.y + " to hand over: give 'type' to build one");
+            }
+            if (there.isDungeonHeart()) {
+                throw new ToolException("a Dungeon Heart can't be handed over");
+            }
+            short before = there.getOwnerId();
+            w.map().changeRoomOwner(from, player);
+            result.put("room", there.getRoom().getName());
+            result.put("player", player);
+            result.put("ownerBefore", before);
+            result.put("tiles", there.getRoomInstance().getCoordinates().size());
+            return result;
+        }
+        Point to = new Point((int) args.integer("x2", 0, w.width() - 1, from.x), (int) args.integer("y2", 0, w.height() - 1, from.y));
+        Room room = LevelActionTools.room(w, args.string("type"));
+        boolean land = room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAND);
+        List<Point> tiles = new ArrayList<>();
+        int leftOut = 0;
+        for (Point p : rectangle(from, to)) {
+            if (land) {
+                clear(w, p, true, player);
+            }
+            if (w.map().getRoomControllerByCoordinates(p) == null) {
+                tiles.add(p);
+            } else {
+                leftOut++;
+            }
+        }
+        int built = w.layRoom(room.getRoomId(), player, tiles);
+        if (built == 0) {
+            throw new ToolException("no tile of the rectangle takes a " + room.getName() + ": " + leftOut + " have a room already, "
+                    + tiles.size() + " can't be claimed or are blocked by a thing that stands there");
+        }
+        IRoomController made = w.map().getRoomControllerByCoordinates(tiles.stream()
+                .filter(p -> w.map().getRoomControllerByCoordinates(p) != null).findFirst().orElseThrow());
+        result.put("room", room.getName());
+        result.put("player", player);
+        result.put("built", built);
+        result.put("notBuilt", leftOut + tiles.size() - built);
+        result.put("tiles", made.getRoomInstance().getCoordinates().size());
         return result;
     }
 

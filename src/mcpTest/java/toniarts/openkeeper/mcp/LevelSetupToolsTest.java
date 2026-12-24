@@ -34,6 +34,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.utils.Point;
 
 /**
  * The tools that set a game up for a test. The server only has them when it is started with them; the tests on a
@@ -42,7 +44,7 @@ import org.junit.jupiter.api.io.TempDir;
 @ExtendWith(Dk2SettingGuard.class)
 class LevelSetupToolsTest {
 
-    private static final List<String> SETUP_TOOLS = List.of("setup_spawn", "setup_set", "setup_unlock", "setup_terrain", "setup_save", "setup_load");
+    private static final List<String> SETUP_TOOLS = List.of("setup_spawn", "setup_set", "setup_unlock", "setup_terrain", "setup_room", "setup_save", "setup_load");
 
     private final McpJsonMapper json = McpWorldServer.jsonMapper();
     private WorldTools tools;
@@ -188,6 +190,46 @@ class LevelSetupToolsTest {
         }
         assertEquals(0, ok("setup_terrain", "x1", 20, "y1", 12, "x2", 22, "y2", 12, "to", "claimed").get("changed"));
         assertTrue(error("setup_terrain", "x1", 20, "y1", 12, "x2", 99, "y2", 12, "to", "dug").contains("outside the map"));
+    }
+
+    @Test
+    void aReinforcedWallIsDugOutInOneCall() {
+        withLevels();
+        ok("load_level", "level", "Small");
+        // A wall next to the first claimed land of the keeper, which imps reinforce
+        LevelWorld w = tools.level();
+        short wall = w.level().getTerrain(w.map().getMapData().getTile(20, 12).getTerrainId()).getMaxHealthTypeTerrainId();
+        w.world().alterTerrain(new Point(20, 12), wall, LevelWorld.KEEPER);
+        assertEquals("Reinforced Wall", get(ok("level_tile", "x", 20, "y", 12), "terrain"), "the test needs one");
+        assertEquals(1, ok("setup_terrain", "x1", 20, "y1", 12, "x2", 20, "y2", 12, "to", "claimed").get("changed"));
+        assertEquals(false, ok("level_tile", "x", 20, "y", 12).get("solid"));
+        assertEquals(3, ok("level_tile", "x", 20, "y", 12).get("owner"));
+    }
+
+    @Test
+    void aKeeperGetsARoomForNothing() {
+        withLevels();
+        ok("load_level", "level", "Small", "players", List.of(3, 4));
+        int gold = tools.level().gold((short) 4);
+        Map<String, Object> built = ok("setup_room", "type", "training room", "x1", 20, "y1", 12, "x2", 22, "y2", 14, "player", 4);
+        assertEquals("Training Room", built.get("room"));
+        assertEquals(9, built.get("built"));
+        assertEquals(0, built.get("notBuilt"));
+        assertEquals(9, built.get("tiles"), "one room, not nine");
+        assertEquals(gold, tools.level().gold((short) 4), "it costs nothing");
+        assertEquals("Training Room", get(get(ok("level_tile", "x", 21, "y", 13), "room"), "type"));
+        assertEquals(4, ok("level_tile", "x", 21, "y", 13).get("owner"));
+        assertTrue(tools.level().map().getRoomControllerByCoordinates(new Point(21, 13)).getFurnitureCount() > 0, "with its furniture");
+        assertTrue(error("setup_room", "type", "Lair", "x1", 20, "y1", 12, "x2", 22, "y2", 14).contains("9 have a room already"));
+
+        // Without a type the room that is there changes its owner
+        Map<String, Object> taken = ok("setup_room", "x1", 20, "y1", 12);
+        assertEquals(4, taken.get("ownerBefore"));
+        assertEquals(9, taken.get("tiles"));
+        assertEquals(3, ok("level_tile", "x", 22, "y", 14).get("owner"));
+        assertTrue(error("setup_room", "x1", 25, "y1", 12).contains("no room on 25, 12"));
+        assertTrue(error("setup_room", "x1", 20, "y1", 12, "player", 1).contains("no keeper of this game"));
+        ok("level_step", "seconds", 5);
     }
 
     @Test

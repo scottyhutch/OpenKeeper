@@ -322,13 +322,21 @@ abstract class AdviceContract {
     void theLineIsUnknownInTheFog() {
         Point from = ownFloor(0);
         Point dark = darkFloor();
-        Map<String, Object> answer = sight(from, dark);
-        assertNull(answer.get("clear"), answer::toString);
-        assertEquals(answer, sight(dark, from));
-
         EntityId hidden = spawn("Dwarf", DWARVES, 1, dark);
-        String refused = error("level_line_of_sight", "x", from.x, "y", from.y, "id", hidden.getId());
-        assertEquals("no creature with id " + hidden.getId() + " that you can see", refused);
+        System.setProperty(Sight.MODE_PROPERTY, "fog");
+        try {
+            Map<String, Object> answer = sight(from, dark);
+            assertNull(answer.get("clear"), answer::toString);
+            assertEquals(answer, sight(dark, from));
+            String refused = error("level_line_of_sight", "x", from.x, "y", from.y, "id", hidden.getId());
+            assertEquals("no creature with id " + hidden.getId() + " that you can see", refused);
+        } finally {
+            System.clearProperty(Sight.MODE_PROPERTY);
+        }
+
+        // In open mode there is no fog, so there is always an answer
+        assertNotNull(sight(from, dark).get("clear"));
+        assertEquals(sight(from, dark).get("clear"), ok("level_line_of_sight", "x", from.x, "y", from.y, "id", hidden.getId()).get("clear"));
     }
 
     @Test

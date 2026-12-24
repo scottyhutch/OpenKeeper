@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import toniarts.openkeeper.game.component.CreatureAi;
@@ -281,22 +282,24 @@ final class LevelAdviceTools {
         Point to = tile ? LevelReadTools.tile(w, args, "toX", "toY") : null;
         Long id = tile ? null : args.integer("id", 0, Long.MAX_VALUE);
         Vigil vigil = vigil(w);
+        // In open mode the whole map is known, so there is always an answer
+        Predicate<Point> known = Sight.fog() ? vigil::sees : p -> true;
         return w.read(() -> {
             Vector3f start = WorldUtils.pointToVector3f(from);
-            Vector3f end = to == null ? positionOf(w, vigil, id) : WorldUtils.pointToVector3f(to);
+            Vector3f end = to == null ? positionOf(w, known, id) : WorldUtils.pointToVector3f(to);
             Point target = WorldUtils.vectorToPoint(end);
             Boolean clear;
             String reason;
-            if (!vigil.sees(from) || !vigil.sees(target)) {
+            if (!known.test(from) || !known.test(target)) {
                 clear = null;
                 reason = "one end is not explored";
             } else {
                 boolean free = w.game().getEntityLookupService().hasLineOfSight(start, end);
                 List<Point> line = tilesOfLine(start, end);
-                if (line.stream().allMatch(vigil::sees)) {
+                if (line.stream().allMatch(known)) {
                     clear = free;
                     reason = free ? "free" : "rock or a wall is in the way";
-                } else if (!free && line.stream().skip(1).anyMatch(p -> vigil.sees(p) && w.map().isSolid(p))) {
+                } else if (!free && line.stream().skip(1).anyMatch(p -> known.test(p) && w.map().isSolid(p))) {
                     clear = false;
                     reason = "rock or a wall is in the way";
                 } else {
@@ -313,7 +316,7 @@ final class LevelAdviceTools {
     }
 
     /** Where a creature stands, only for one of the keeper's or one it sees: a hidden one reads like none */
-    private static Vector3f positionOf(WorldSource w, Vigil vigil, long id) {
+    private static Vector3f positionOf(WorldSource w, Predicate<Point> known, long id) {
         for (EntityId creature : w.creatures()) {
             if (creature.getId() != id) {
                 continue;
@@ -323,7 +326,7 @@ final class LevelAdviceTools {
             if (own && (tile == null || w.inHand(creature))) {
                 throw new ToolException("creature " + id + " is in your hand");
             }
-            if (tile != null && !w.inHand(creature) && (own || vigil.sees(tile))) {
+            if (tile != null && !w.inHand(creature) && (own || known.test(tile))) {
                 return w.entityData().getComponent(creature, Position.class).position;
             }
         }
