@@ -101,6 +101,7 @@ import toniarts.openkeeper.view.control.ShotFlightControl;
 import toniarts.openkeeper.view.control.SmoothMoveControl;
 import toniarts.openkeeper.view.control.TortureWheelSpinControl;
 import toniarts.openkeeper.view.control.TrapFlowerControl;
+import toniarts.openkeeper.view.control.TrapTurnControl;
 import toniarts.openkeeper.view.control.TrapViewControl;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
@@ -968,6 +969,9 @@ public class PlayerEntityViewState extends AbstractAppState {
             TrapViewControl control = new TrapViewControl(e.getId(), entityData, trap, trapViewState, assetManager, textParser != null ? textParser.getTrapTextParser() : null);
             control.setUnfinishedExtras(unfinishedExtras);
             result.addControl(control);
+            if (trap.getFlags().contains(Trap.TrapFlag.TRACK_NEAREST_TARGET)) {
+                result.addControl(new TrapTurnControl(1f / kwdFile.getGameLevel().getTicksPerSec(), this::getTurnSpeed));
+            }
 
             TrapFlowerControl flowerControl = new TrapFlowerControl(e.getId(), entityData, trap, assetManager);
             result.addControl(flowerControl);
@@ -980,6 +984,13 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
         nodeTraps.attachChild(result);
         return result;
+    }
+
+    /**
+     * The speed the game runs at, zero while it is paused
+     */
+    private double getTurnSpeed() {
+        return gamePaused ? 0 : gameSpeed;
     }
 
     private Spatial createShotModel(Entity e) {
