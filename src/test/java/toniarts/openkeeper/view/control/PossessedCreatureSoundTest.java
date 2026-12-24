@@ -50,9 +50,9 @@ class PossessedCreatureSoundTest {
 
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final Node model = new Node("Creature");
-    private final Creature jack = SoundFixtures.jack();
+    private final Creature creature = SoundFixtures.jack();
     private final CreatureViewControl control = new CreatureViewControl(entityData.createEntity(), entityData,
-            jack, null, null, new DesktopAssetManager(true) {
+            creature, null, null, new DesktopAssetManager(true) {
         @Override
         public Spatial loadModel(ModelKey key) {
             Node root = new Node();
@@ -75,11 +75,11 @@ class PossessedCreatureSoundTest {
         categories.put(CATEGORY, constructor.newInstance("JACK_BANK", 1, Map.of(
                 ThingSounds.CREATURE_MELEE, new SoundEvent(ThingSounds.CREATURE_MELEE, 100, Set.of(), List.of(group)),
                 ThingSounds.CREATURE_DIG, new SoundEvent(ThingSounds.CREATURE_DIG, 100, Set.of(), List.of(group)))));
-        SoundManager.init(spec -> null);
-        SoundManager.getEngine().setThrottleEnabled(false);
+        startSounds();
 
-        for (Creature.AnimationType animation : List.of(Creature.AnimationType.MELEE_ATTACK, Creature.AnimationType.DIG)) {
-            jack.getAnimations().put(animation, new ArtResource("possessed-" + animation, ArtResource.ArtResourceType.MESH));
+        for (Creature.AnimationType animation : List.of(Creature.AnimationType.MELEE_ATTACK, Creature.AnimationType.DIG,
+                Creature.AnimationType.STAND_STILL)) {
+            creature.getAnimations().put(animation, new ArtResource("possessed-" + animation, ArtResource.ArtResourceType.MESH));
         }
         model.addControl(control);
         model.setCullHint(Spatial.CullHint.Always);
@@ -106,6 +106,31 @@ class PossessedCreatureSoundTest {
         hitAndDig();
 
         assertEquals(2, SoundManager.getEngine().getActiveVoiceCount());
+    }
+
+    @Test
+    void digOfThePossessedCreatureIsHeardOnceABlow() throws Exception {
+        control.setFirstPersonCheck(hidden -> hidden == model);
+        control.setTargetState(Creature.AnimationType.DIG);
+        assertEquals(1, SoundManager.getEngine().getActiveVoiceCount());
+
+        // The sound is over long before the blow is
+        startSounds();
+        var nextDigSound = CreatureViewControl.class.getDeclaredField("nextDigSound");
+        nextDigSound.setAccessible(true);
+        nextDigSound.setLong(control, 0);
+        control.update(0);
+        assertEquals(0, SoundManager.getEngine().getActiveVoiceCount());
+
+        // The next blow
+        control.setTargetState(Creature.AnimationType.STAND_STILL);
+        control.setTargetState(Creature.AnimationType.DIG);
+        assertEquals(1, SoundManager.getEngine().getActiveVoiceCount());
+    }
+
+    private static void startSounds() {
+        SoundManager.init(spec -> null);
+        SoundManager.getEngine().setThrottleEnabled(false);
     }
 
     private void hitAndDig() {

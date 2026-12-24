@@ -1036,6 +1036,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             digSound = SoundEngine.NO_HANDLE;
             return;
         }
+        // The possessed creature strikes blow by blow, each one brings its own sound
+        if (firstPersonCheck.test(spatial)) {
+            return;
+        }
         // A dig that has no sound is not asked again on every frame
         long now = System.currentTimeMillis();
         if (now >= nextDigSound && (digSound == SoundEngine.NO_HANDLE || !SoundManager.isPlaying(digSound))) {
