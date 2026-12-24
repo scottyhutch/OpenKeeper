@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mobile;
+import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -47,7 +48,6 @@ import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
-import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * The action tools of a real level: level_tag_tiles, level_build_room, level_pick_up, level_drop, level_slap and
@@ -151,7 +151,7 @@ final class LevelActionTools {
                 + "Creatures at research stay too (leftOut researching) unless 'researchers' is true, and those that are just "
                 + "making their lair (claimingLair). The place is checked first: when no tile near it takes a drop, nobody is picked "
                 + "up. cutOff: set when they can't walk home from there. heart: set when an enemy Dungeon "
-                + "Heart the keeper has seen is near and the dropped creatures have no clear sight of it",
+                + "Heart the keeper has seen is near and none of the dropped creatures notices it, with how close they must be",
                 Map.of("x", x(), "y", y(),
                         "researchers", Map.of("type", "boolean", "description", "true takes the creatures that are researching too, default false"),
                         "minHealth", Map.of("type", "integer", "minimum", 0, "maximum", 100,
@@ -680,8 +680,6 @@ final class LevelActionTools {
     private static final int BUSY_ORDERS = 60;
     /** ... when there are more than this many tagged tiles for each imp */
     private static final int ORDERS_PER_IMP = 8;
-    /** A creature sees an enemy Dungeon Heart from about this many tiles */
-    private static final int HEART_SIGHT = 4;
     /** level_gather_fighters looks for an enemy Dungeon Heart this many tiles round the place */
     private static final int HEART_NEAR = 10;
 
@@ -771,7 +769,7 @@ final class LevelActionTools {
             if (cutOff != null) {
                 result.put("cutOff", cutOff);
             }
-            String heart = w.read(() -> heartSight(w, p));
+            String heart = w.read(() -> heartSight(w, ids));
             if (heart != null) {
                 result.put("heart", heart);
             }
@@ -818,11 +816,19 @@ final class LevelActionTools {
     }
 
     /**
-     * What stands between the place and an enemy Dungeon Heart near it that the keeper has seen: creatures go for a
-     * Heart only when its centre is in their sight. {@code null} when there is no such Heart or the sight is clear
+     * Why the fighters that were just dropped do not go for the enemy Dungeon Heart near them that the keeper has seen.
+     * The rule is the one of the creatures themselves ({@code CreatureController.getNearestEnemyHeart} over
+     * {@code IEntityPositionLookup.getSensedEntities}): a creature senses what is at most as many steps away over open
+     * tiles as it can hear or see, whichever is more. So a way round a corner will do, a wall between does not
+     *
+     * @return {@code null} when there is no such Heart, or when one of the fighters senses it: the others see it fight
      */
-    private static String heartSight(WorldSource w, Point place) {
+    private static String heartSight(WorldSource w, List<EntityId> dropped) {
         Sight sight = Sight.of(w);
+        Point place = dropped.stream().map(w::tileOf).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        if (place == null) {
+            return null;
+        }
         for (EntityId object : w.entityData().findEntities(null, ObjectComponent.class)) {
             Point heart = Attacks.isHeart(w, object) && Vigil.enemy(w.ownerOf(object)) ? w.tileOf(object) : null;
             if (heart == null || !sight.tile(heart)) {
@@ -832,13 +838,29 @@ final class LevelActionTools {
             if (distance > HEART_NEAR) {
                 continue;
             }
-            boolean clear = w.game().getEntityLookupService().hasLineOfSight(WorldUtils.pointToVector3f(place), WorldUtils.pointToVector3f(heart));
-            if (clear && distance <= HEART_SIGHT) {
-                return null;
+            // Through what the keeper has not seen the answer does not go, it would tell what is there
+            int farthest = 0;
+            int nearest = Integer.MAX_VALUE;
+            Steps ways = Steps.from(w, sight::tile, heart, Steps.FLIER, Integer.MAX_VALUE);
+            for (EntityId id : dropped) {
+                Senses senses = w.entityData().getComponent(id, Senses.class);
+                Point at = w.tileOf(id);
+                if (senses == null || at == null) {
+                    continue;
+                }
+                int reach = (int) Math.max(senses.distanceCanHear, senses.distanceCanSee);
+                farthest = Math.max(farthest, reach);
+                if (ways.reaches(at)) {
+                    if (ways.to(at) <= reach) {
+                        return null;
+                    }
+                    nearest = Math.min(nearest, ways.to(at));
+                }
             }
-            return "no clear sight of the enemy Dungeon Heart at [" + heart.x + ", " + heart.y + "] from here (" + Math.round(distance) + " tiles"
-                    + (clear ? "" : ", a wall or rock between") + "): creatures attack a Heart only when its centre is within their sight, about "
-                    + HEART_SIGHT + " tiles in a straight line with no wall between. Open the wall of the Heart room (level_tag_tiles) and drop them closer";
+            return "they do not notice the enemy Dungeon Heart at [" + heart.x + ", " + heart.y + "] from here (" + Math.round(distance) + " tiles, "
+                    + (nearest == Integer.MAX_VALUE ? "a wall or rock between" : nearest + " steps over open floor") + "): creatures attack a Heart on their own "
+                    + "only from at most " + farthest + " steps over open floor to its centre, a diagonal counts 2. "
+                    + "Open the wall of the Heart room (level_tag_tiles) and drop them closer";
         }
         return null;
     }

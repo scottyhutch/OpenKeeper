@@ -931,8 +931,9 @@ answers about the hand. Optional `minHealth` (percent, default 40): a fighter wi
 Optional `guard` (default 0): that many fit fighters nearest to the Dungeon Heart stay where they are.
 Creatures that are researching stay too (`leftOut.researching`), since research is many minutes of unbroken work;
 `researchers: true` takes them along. When an enemy Dungeon Heart that the keeper has seen is within 10 tiles and the
-place has no clear sight of it within 4 tiles, the answer has `heart` with the reason: creatures go for a Heart only
-when its centre is in their sight.
+dropped creatures do not notice it, the answer has `heart` with the reason and how close they must be. It is the rule of the creatures
+themselves: they go for a Heart that is at most as many steps away over open floor as they hear or see (4 in the original data), a
+diagonal counting 2. A way round a corner will do, a wall between does not.
 
 ```json
 {"name": "level_gather_fighters", "arguments": {"x": 24, "y": 15, "guard": 2}}

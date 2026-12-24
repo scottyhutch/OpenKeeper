@@ -35,6 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.utils.Point;
 
 /**
  * What the players of the first matches asked of the tools, on the skirmish map Small: which tiles a room order left
@@ -248,7 +250,37 @@ class MatchToolsTest {
         Map<String, Object> gathered = ok("level_gather_fighters", "x", 28, "y", 35);
         assertEquals(1, ((List<?>) gathered.get("moved")).size(), gathered.toString());
         String heart = get(gathered, "heart");
-        assertTrue(heart.startsWith("no clear sight of the enemy Dungeon Heart at [35, 35] from here (7 tiles"), heart);
+        assertTrue(heart.startsWith("they do not notice the enemy Dungeon Heart at [35, 35] from here (7 tiles"), heart);
+    }
+
+    @Test
+    void theHintAboutTheEnemyHeartIsTheRuleOfTheCreatures() {
+        small();
+        EntityId goblin = new EntityId(((Number) ok("setup_spawn", "creature", "Goblin", "x", 12, "y", 15).get("entity")).longValue());
+        // A corridor along the west side of the Heart room that opens to it two tiles from the line of the centre
+        LevelWorld w = tools.level();
+        int hints = 0;
+        int silent = 0;
+        for (int y = 32; y <= 35; y++) {
+            for (int x = 31; x <= 35; x++) {
+                if (w.map().getRoomControllerByCoordinates(new Point(x, y)) != null) {
+                    continue;
+                }
+                ok("setup_terrain", "x1", x, "y1", y, "x2", x, "y2", y, "to", "claimed");
+                Map<String, Object> gathered = ok("level_gather_fighters", "x", x, "y", y, "minHealth", 0);
+                if (((List<?>) gathered.get("moved")).isEmpty()) {
+                    continue;
+                }
+                // What it senses is worked out once a tick, and it falls for a moment: before it can walk away
+                ok("level_step", "ticks", 1);
+                boolean notices = w.game().getEntityLookupService().getSensedEntities(goblin).stream()
+                        .anyMatch(e -> Attacks.isHeart(w, e) && w.ownerOf(e) == 4);
+                assertEquals(!notices, gathered.containsKey("heart"), x + ", " + y + " at " + w.tileOf(goblin) + ": " + gathered);
+                hints += notices ? 0 : 1;
+                silent += notices ? 1 : 0;
+            }
+        }
+        assertTrue(hints > 0 && silent > 0, hints + " places with a hint, " + silent + " without");
     }
 
     @Test
