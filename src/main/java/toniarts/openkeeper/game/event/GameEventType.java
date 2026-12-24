@@ -356,5 +356,8 @@ public enum GameEventType {
     REAPER_PICKED_UP_PORTAL_GEM,
 
     /** A Dark Angel's Skeleton Army produced skeletons, the subject is the parent shot type. */
-    SKELETON_ARMY_CREATED
+    SKELETON_ARMY_CREATED,
+
+    /** A Tremor was initialized; the subject is its keeper-spell definition, at the cast centre. */
+    TREMOR_STARTED
 }

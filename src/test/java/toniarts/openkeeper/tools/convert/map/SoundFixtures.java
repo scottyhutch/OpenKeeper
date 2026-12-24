@@ -65,6 +65,12 @@ public final class SoundFixtures {
         return room;
     }
 
+    public static KeeperSpell keeperSpell(String soundCategory) {
+        KeeperSpell spell = new KeeperSpell();
+        spell.setSoundCategory(soundCategory);
+        return spell;
+    }
+
     public static Trap trap(String soundCategory) {
         Trap trap = new Trap();
         trap.setSoundCategory(soundCategory);

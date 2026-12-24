@@ -204,6 +204,8 @@ public final class GameEventSounds {
             }
             case HORNY_READY ->
                 add(sounds, SoundCategory.SPEECH_HORNY, HornyType.HORNG014.getId(), null);
+            case TREMOR_STARTED ->
+                add(sounds, subject, ThingSounds.TREMOR_START, event.position);
             case SHOT_LAUNCH -> {
                 if (event.subjectKind == ThingFlag.CREATURE_SPELL) {
                     var spell = kwdFile.getCreatureSpellById((short) event.subjectId);
