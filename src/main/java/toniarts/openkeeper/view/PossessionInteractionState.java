@@ -156,6 +156,11 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
 
     private void startCameraTransition(Spatial creature, PossessionCameraControl control) {
         cameraTransitionNode.setLocalTransform(creature.getWorldTransform());
+        // Between the keeper view and the eyes of the creature, the first person view starts there
+        Creature possessed = stateManager.getState(PossessionCameraState.class).getCreature();
+        if (possessed != null) {
+            cameraTransitionNode.move(0, possessed.getAttributes().getEyeHeight(), 0);
+        }
         app.getRootNode().attachChild(cameraTransitionNode);
         cameraTransitionNode.addControl(control);
     }
