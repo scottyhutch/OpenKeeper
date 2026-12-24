@@ -132,6 +132,7 @@ public final class Vigil {
     private long polled = -1;
     private final SpellWatch spells;
     private final Approach approach;
+    private final Explored explored;
     /** The game time of the last look at what does not change from tick to tick */
     private double looked = -1;
     /** Where level_gather_fighters dropped fighters last and who they were, {@code null} once told that they left */
@@ -144,6 +145,7 @@ public final class Vigil {
         this.w = w;
         spells = new SpellWatch(w);
         approach = new Approach(w, this);
+        explored = new Explored(w, this);
     }
 
     static int distance(Point a, Point b) {
@@ -162,6 +164,7 @@ public final class Vigil {
                     looked = w.time();
                     spells.look();
                     approach.look();
+                    explored.look();
                 }
             }
         } catch (RuntimeException e) {
@@ -404,6 +407,11 @@ public final class Vigil {
                 found.add(new Threat(What.DOOR, "trap", target, tile, e.getValue(), now));
             }
         }
+    }
+
+    /** What the keeper has seen of the map so far */
+    Explored explored() {
+        return explored;
     }
 
     /** The home of the keeper and who comes near it */

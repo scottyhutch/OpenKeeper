@@ -22,9 +22,12 @@ import io.modelcontextprotocol.json.TypeRef;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -269,15 +272,33 @@ class MatchToolsTest {
         Map<String, Object> search = get(ok("level_summary"), "portalSearch");
         assertEquals(0, search.get("yours"));
         assertFalse(search.containsKey("seen"), search.toString());
-        List<Map<String, Object>> dark = get(search, "dark");
-        assertFalse(dark.isEmpty());
-        for (Map<String, Object> side : dark) {
-            List<Integer> from = get(side, "from");
-            Point edge = new Point(from.get(0), from.get(1));
-            assertTrue(w.vigil().sees(edge), side.toString());
-            assertTrue(java.util.stream.Stream.of(new Point(edge.x + 1, edge.y), new Point(edge.x - 1, edge.y), new Point(edge.x, edge.y + 1),
-                    new Point(edge.x, edge.y - 1)).anyMatch(p -> !w.vigil().sees(p)), "the dark begins there: " + side);
+        List<Map<String, Object>> tunnels = get(search, "tunnels");
+        assertEquals(3, tunnels.size(), search.toString());
+        Point heart = w.tileOf(Attacks.heartOf(w, (short) 3));
+        Set<Point> planned = new HashSet<>();
+        for (Map<String, Object> tunnel : tunnels) {
+            Set<Point> tiles = tiles(tunnel);
+            assertTrue(tiles.stream().allMatch(p -> Vigil.distance(p, heart) <= 12), "near the Heart first: " + tunnel);
+            planned.addAll(tiles);
         }
+        assertTrue(planned.stream().anyMatch(p -> java.util.stream.Stream.of(new Point(p.x + 1, p.y), new Point(p.x - 1, p.y), new Point(p.x, p.y + 1),
+                new Point(p.x, p.y - 1)).anyMatch(q -> !w.map().isSolid(q) && w.vigil().sees(q))), "the imps get to it: " + search);
+        assertTrue(todo().stream().anyMatch(line -> line.contains("tag " + tunnels.get(0).get("tag"))), todo().toString());
+
+        // What is tagged counts as searched, the plan goes on from there
+        tag(tunnels, true);
+        search = get(ok("level_summary"), "portalSearch");
+        assertTrue(((Number) search.get("ordered")).intValue() > 0, search.toString());
+        List<Map<String, Object>> more = get(search, "tunnels");
+        assertTrue(more.stream().allMatch(tunnel -> tiles(tunnel).stream().noneMatch(planned::contains)), search.toString());
+        tag(tunnels, false);
+
+        // A tunnel straight away to the far side
+        ok("level_tag_tiles", "x1", 12, "y1", 15, "x2", 12, "y2", 44);
+        search = get(ok("level_summary"), "portalSearch");
+        assertTrue(((Number) search.get("far")).intValue() > 5, search.toString());
+        assertTrue(todo().stream().anyMatch(line -> line.contains("lead far away")), todo().toString());
+        ok("level_tag_tiles", "x1", 12, "y1", 15, "x2", 12, "y2", 44, "tag", false);
 
         // Dug free and seen, but still nobody's
         Point portal = portals.get(0);
@@ -286,7 +307,7 @@ class MatchToolsTest {
         Map<String, Object> summary = ok("level_summary");
         search = get(summary, "portalSearch");
         List<Map<String, Object>> seen = get(search, "seen");
-        assertFalse(search.containsKey("dark"), search.toString());
+        assertFalse(search.containsKey("tunnels"), search.toString());
         List<Integer> tile = get(seen.get(0), "tile");
         assertTrue(PortalAdvice.isEntrance(w, w.map().getRoomControllerByCoordinates(new Point(tile.get(0), tile.get(1))).getRoom()), seen.toString());
         assertTrue(todo().stream().anyMatch(line -> line.contains("there is an unclaimed one at " + tile)), todo().toString());
@@ -296,6 +317,61 @@ class MatchToolsTest {
         Map<String, Object> after = get(ok("level_summary"), "portalSearch");
         assertEquals(1, after.get("yours"));
         assertTrue(todo().stream().noneMatch(line -> line.contains("Portal")), todo().toString());
+    }
+
+    /** The way of the todo lines: whoever digs what portalSearch names finds a Portal, on Small the one behind the corner of the Heart */
+    @Test
+    void theTunnelsOfThePortalSearchLeadToAPortal() {
+        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
+        small();
+        int dug = 0;
+        StringBuilder log = new StringBuilder();
+        for (int round = 0; round < 12; round++) {
+            Map<String, Object> search = get(ok("level_summary"), "portalSearch");
+            if (search.containsKey("seen")) {
+                List<Map<String, Object>> seen = get(search, "seen");
+                assertTrue(((Number) seen.get(0).get("distance")).intValue() < 12, "the nearest one: " + search);
+                assertTrue(dug <= 70, "tiles dug: " + dug);
+                return;
+            }
+            log.append(search).append("\n");
+            // An imp digs from tile to tile and sees what is around it, so the setup does it in the same steps
+            for (Map<String, Object> tunnel : this.<List<Map<String, Object>>>get(search, "tunnels")) {
+                for (Point p : tiles(tunnel)) {
+                    dug += tools.level().map().isSolid(p) ? 1 : 0;
+                    ok("setup_terrain", "x1", p.x, "y1", p.y, "x2", p.x, "y2", p.y, "to", "claimed");
+                    List<Point> around = new ArrayList<>();
+                    for (int i = 0; i < 9; i++) {
+                        around.add(new Point(p.x - 1 + i % 3, p.y - 1 + i / 3));
+                    }
+                    tools.level().vigil().revealed(around, true);
+                }
+            }
+            ok("level_step", "ticks", 2);
+        }
+        org.junit.jupiter.api.Assertions.fail("no Portal after " + dug + " tiles:\n" + log);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Set<Point> tiles(Map<String, Object> tunnel) {
+        List<Integer> tag = (List<Integer>) tunnel.get("tag");
+        Set<Point> result = new HashSet<>();
+        for (int y = tag.get(1); y <= tag.get(3); y++) {
+            for (int x = tag.get(0); x <= tag.get(2); x++) {
+                result.add(new Point(x, y));
+            }
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void tag(List<Map<String, Object>> tunnels, boolean tag) {
+        for (Map<String, Object> tunnel : tunnels) {
+            List<Integer> r = (List<Integer>) tunnel.get("tag");
+            ok("level_tag_tiles", "x1", r.get(0), "y1", r.get(1), "x2", r.get(2), "y2", r.get(3), "tag", tag);
+        }
     }
 
     /** A corridor from the first land of keeper 3 to the east: x 13 to 38, y 15, dug out and seen */

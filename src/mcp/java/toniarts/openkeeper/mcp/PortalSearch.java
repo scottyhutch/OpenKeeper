@@ -19,41 +19,85 @@ package toniarts.openkeeper.mcp;
 import com.simsilica.es.EntityId;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
-import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.Point;
 
 /**
- * Where to look for a Portal, from what the keeper's own map shows: the unclaimed Portals on tiles that it sees, and in
- * which directions imps can dig on to the most ground that is still dark. What lies in the dark is never read, only that
- * it is dark. To be read inside {@link WorldSource#read}.
+ * Where to look for a Portal, from what the keeper has seen of the map ({@link Explored}): the unclaimed Portals, and while
+ * there is none the tunnels that search the ground near the Heart first. What lies in the dark is never read, only that it
+ * is dark. To be read inside {@link WorldSource#read}.
+ * <p>
+ * A Portal is a block of 3 x 3 tiles, so it can only lie where such a block was never seen: a <em>spot</em>. An imp in a
+ * tunnel one tile wide sees the tunnel, the walls beside it and what is ahead, so a tunnel clears the spots of five rows, and
+ * tunnels five tiles apart leave no Portal between them. The next tunnel is the straight one that clears the most spots for
+ * the tiles to dig, where a spot counts the less the farther it is from the Heart: most Portals lie a few tiles from one.
+ * Tagged tiles count as dug, so the plan goes on where the orders end.
  */
 final class PortalSearch {
 
-    private static final String[] DIRECTIONS = {"east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"};
-    /** The most dark directions that are told */
-    private static final int MAX_DARK = 3;
-    /** A direction with fewer dark tiles than this has no room for a Portal */
-    private static final int LEAST_DARK = 25;
-    /** Dark ground is worth this many steps less of a tunnel */
-    private static final int NEAR = 10;
-    /** With this many Portals of its own the keeper is told no more dark directions */
+    /** The most tunnels that are told, more would only share out the imps */
+    private static final int MAX_TUNNELS = 3;
+    private static final int MAX_LENGTH = 24;
+    /** Every tunnel costs this many tiles more than it has, for the way of the imps to it and the call that tags it */
+    private static final int START = 5;
+    /** A spot is worth 1/e of one that is this many tiles nearer. Tried on the 27 skirmish maps of the game, 4 needs the least digging */
+    private static final double NEAR = 4;
+    /** With this many Portals of its own the keeper is told no more tunnels */
     private static final int ENOUGH = 2;
+    /** Orders that lead this many tiles farther from the Heart than the tunnels here are called far */
+    private static final int FAR = 8;
+    /** How much of what Sight of Evil shows is counted, in tiles from the middle */
+    private static final int SIGHT = 5;
+    private static final String SIGHT_OF_EVIL = "Sight Of Evil";
+    private static final int[][] WAYS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
-    private PortalSearch() {
+    private final WorldSource w;
+    private final Vigil vigil;
+    private final Explored explored;
+    private final Point heart;
+    private final int width;
+    private final int height;
+    /** What a spot is worth by its middle, 0 for none */
+    private final double[] spots;
+    /** What the imps get to: open ground, and what will be when the orders are done */
+    private final BitSet reach = new BitSet();
+    private final BitSet tagged = new BitSet();
+    /** The tagged tiles that will show ground nobody has seen */
+    private final BitSet searching = new BitSet();
+
+    private PortalSearch(WorldSource w, Vigil vigil, Point heart) {
+        this.w = w;
+        this.vigil = vigil;
+        this.explored = vigil.explored();
+        this.heart = heart;
+        width = w.width();
+        height = w.height();
+        spots = new double[width * height];
+    }
+
+    /** One straight tunnel, with the first and the last tile to dig */
+    private record Tunnel(Point from, Point to, int dig, double worth) {
+
+        List<Integer> tag() {
+            return List.of(Math.min(from.x, to.x), Math.min(from.y, to.y), Math.max(from.x, to.x), Math.max(from.y, to.y));
+        }
     }
 
     /**
-     * @return {@code yours}, {@code seen [{tile, distance}]} and {@code dark [{direction, from, steps, unexplored}]},
-     * {@code null} when there is nothing to look for
+     * @return {@code yours} and {@code seen [{tile, distance}]}, or while none is seen {@code tunnels [{tag, tiles}]},
+     * {@code ordered} (tagged tiles that search already), {@code far} (how many of them lead away from the unsearched ground
+     * near the Heart), {@code sightOfEvil} (where to cast it) and {@code searched} (imps can dig to no more). {@code null}
+     * when there is nothing to look for
      */
     static Map<String, Object> of(WorldSource w, Vigil vigil) {
         EntityId object = Attacks.heartOf(w, LevelWorld.KEEPER);
@@ -61,115 +105,241 @@ final class PortalSearch {
         if (heart == null) {
             return null;
         }
+        vigil.explored().look();
         int yours = 0;
-        List<Map<String, Object>> seen = new ArrayList<>();
         for (IRoomController room : w.map().getRoomControllers()) {
-            if (!PortalAdvice.isEntrance(w, room.getRoom()) || room.getRoomInstance().isDestroyed()) {
-                continue;
-            }
-            short owner = room.getRoomInstance().getOwnerId();
-            if (owner == LevelWorld.KEEPER) {
+            if (PortalAdvice.isEntrance(w, room.getRoom()) && !room.getRoomInstance().isDestroyed()
+                    && room.getRoomInstance().getOwnerId() == LevelWorld.KEEPER) {
                 yours++;
-            } else if (owner == Player.NEUTRAL_PLAYER_ID || owner == 0) {
-                room.getRoomInstance().getCoordinates().stream().filter(vigil::sees)
-                        .min(Comparator.comparingInt((Point p) -> Vigil.distance(p, heart)).thenComparingInt(p -> p.y).thenComparingInt(p -> p.x))
-                        .ifPresent(p -> {
-                            Map<String, Object> portal = new LinkedHashMap<>();
-                            portal.put("tile", List.of(p.x, p.y));
-                            portal.put("distance", Vigil.distance(p, heart));
-                            seen.add(portal);
-                        });
             }
         }
-        seen.sort(Comparator.comparingInt(p -> (Integer) p.get("distance")));
-        List<Map<String, Object>> dark = seen.isEmpty() && yours < ENOUGH ? dark(w, vigil, heart) : List.of();
-        if (seen.isEmpty() && dark.isEmpty()) {
+        List<Map<String, Object>> seen = new ArrayList<>();
+        for (Explored.Portal portal : vigil.explored().others()) {
+            if (portal.owner() == Player.NEUTRAL_PLAYER_ID || portal.owner() == 0) {
+                Point p = portal.tiles().stream().min(Comparator.comparingInt((Point q) -> Vigil.distance(q, heart)).thenComparingInt(q -> q.y)
+                        .thenComparingInt(q -> q.x)).orElseThrow();
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("tile", List.of(p.x, p.y));
+                entry.put("distance", Vigil.distance(p, heart));
+                seen.add(entry);
+            }
+        }
+        seen.sort(Comparator.comparingInt((Map<String, Object> p) -> (Integer) p.get("distance")).thenComparing(p -> p.get("tile").toString()));
+        if (seen.isEmpty() && yours >= ENOUGH) {
             return null;
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("yours", yours);
-        if (!seen.isEmpty()) {
+        if (seen.isEmpty()) {
+            new PortalSearch(w, vigil, heart).plan(result);
+        } else {
             result.put("seen", seen);
         }
-        if (!dark.isEmpty()) {
-            result.put("dark", dark);
-        }
         return result;
     }
 
-    /** One direction from the Heart */
-    private static final class Side {
-
-        int unexplored;
-        Point from;
-        int steps;
-
-        double worth() {
-            return unexplored / (double) (NEAR + steps);
+    private void plan(Map<String, Object> result) {
+        reach();
+        spots();
+        List<Tunnel> tunnels = new ArrayList<>();
+        while (tunnels.size() < MAX_TUNNELS) {
+            Tunnel next = next();
+            if (next == null) {
+                break;
+            }
+            tunnels.add(next);
+            line(next).forEach(p -> {
+                reach.set(index(p.x, p.y));
+                clear(p.x, p.y);
+            });
+        }
+        if (tunnels.isEmpty()) {
+            if (searching.isEmpty()) {
+                result.put("searched", true);
+            }
+        } else {
+            result.put("tunnels", tunnels.stream().map(t -> {
+                Map<String, Object> tunnel = new LinkedHashMap<>();
+                tunnel.put("tag", t.tag());
+                tunnel.put("tiles", t.dig());
+                return tunnel;
+            }).toList());
+        }
+        if (!searching.isEmpty()) {
+            result.put("ordered", searching.cardinality());
+            double end = tunnels.stream().mapToDouble(t -> away(t.to())).max().orElse(Double.MAX_VALUE);
+            long far = searching.stream().filter(i -> away(new Point(i % width, i / width)) > end + FAR).count();
+            if (far > 0) {
+                result.put("far", (int) far);
+            }
+        }
+        Point sight = sight();
+        if (sight != null) {
+            result.put("sightOfEvil", List.of(sight.x, sight.y));
         }
     }
 
-    private static List<Map<String, Object>> dark(WorldSource w, Vigil vigil, Point heart) {
-        Side[] sides = new Side[DIRECTIONS.length];
-        Arrays.setAll(sides, i -> new Side());
-        for (int y = 1; y < w.height() - 1; y++) {
-            for (int x = 1; x < w.width() - 1; x++) {
-                Point p = new Point(x, y);
-                if (!vigil.sees(p)) {
-                    sides[side(heart, p)].unexplored++;
-                }
-            }
-        }
-        // The way of the imps: over open ground and through what can be dug, one step a tile
-        int[] steps = new int[w.width() * w.height()];
-        Arrays.fill(steps, -1);
+    private int index(int x, int y) {
+        return y * width + x;
+    }
+
+    private boolean inside(int x, int y) {
+        return x >= 1 && y >= 1 && x < width - 1 && y < height - 1;
+    }
+
+    private double away(Point p) {
+        return Math.hypot(p.x - heart.x, p.y - heart.y);
+    }
+
+    private boolean ordered(int x, int y) {
+        Point p = new Point(x, y);
+        return vigil.sees(p) ? w.map().getMapData().getTile(p).isSelected(LevelWorld.KEEPER) : vigil.taggedBlind(p);
+    }
+
+    /** From the Heart over open ground and through what is tagged */
+    private void reach() {
         Deque<Point> open = new ArrayDeque<>(List.of(heart));
-        steps[heart.y * w.width() + heart.x] = 0;
+        reach.set(index(heart.x, heart.y));
         while (!open.isEmpty()) {
             Point p = open.poll();
-            for (int[] way : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                Point q = new Point(p.x + way[0], p.y + way[1]);
-                if (q.x < 1 || q.y < 1 || q.x >= w.width() - 1 || q.y >= w.height() - 1 || steps[q.y * w.width() + q.x] >= 0) {
+            for (int[] way : WAYS) {
+                int x = p.x + way[0];
+                int y = p.y + way[1];
+                if (!inside(x, y) || reach.get(index(x, y)) || !explored.passable(x, y)) {
                     continue;
                 }
-                if (!vigil.sees(q)) {
-                    // The first tile from which the dark is reached is the nearest one
-                    Side side = sides[side(heart, q)];
-                    if (side.from == null) {
-                        side.from = p;
-                        side.steps = steps[p.y * w.width() + p.x];
+                if (explored.solid(x, y)) {
+                    if (!ordered(x, y)) {
+                        continue;
                     }
-                } else if (passable(w, q)) {
-                    steps[q.y * w.width() + q.x] = steps[p.y * w.width() + p.x] + 1;
-                    open.add(q);
+                    tagged.set(index(x, y));
+                }
+                reach.set(index(x, y));
+                open.add(new Point(x, y));
+            }
+        }
+    }
+
+    /** Where a Portal can still be hidden, but for what the orders will show */
+    private void spots() {
+        for (int y = 1; y < height - 1; y++) {
+            for (int x = 1; x < width - 1; x++) {
+                spots[index(x, y)] = Math.exp(-away(new Point(x, y)) / NEAR);
+            }
+        }
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (!inside(x, y) || explored.seen(x, y)) {
+                    around(x, y, 1);
                 }
             }
         }
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (int i : java.util.stream.IntStream.range(0, sides.length).boxed().filter(i -> sides[i].from != null && sides[i].unexplored >= LEAST_DARK)
-                .sorted(Comparator.comparingDouble((Integer i) -> -sides[i].worth())).limit(MAX_DARK).toList()) {
-            Map<String, Object> side = new LinkedHashMap<>();
-            side.put("direction", DIRECTIONS[i]);
-            side.put("from", List.of(sides[i].from.x, sides[i].from.y));
-            side.put("steps", sides[i].steps);
-            side.put("unexplored", sides[i].unexplored);
-            result.add(side);
+        tagged.stream().forEach(i -> {
+            if (clear(i % width, i / width) > 0) {
+                searching.set(i);
+            }
+        });
+    }
+
+    /** An imp at the tile sees the tiles around it: what the spots that this clears were worth */
+    private double clear(int x, int y) {
+        return around(x, y, 2);
+    }
+
+    private double around(int x, int y, int distance) {
+        double worth = 0;
+        for (int cy = Math.max(0, y - distance); cy <= Math.min(height - 1, y + distance); cy++) {
+            for (int cx = Math.max(0, x - distance); cx <= Math.min(width - 1, x + distance); cx++) {
+                worth += spots[index(cx, cy)];
+                spots[index(cx, cy)] = 0;
+            }
+        }
+        return worth;
+    }
+
+    /** The tunnel that clears the most for the least digging, {@code null} if none clears a spot */
+    private Tunnel next() {
+        Tunnel best = null;
+        for (int start = reach.nextSetBit(0); start >= 0; start = reach.nextSetBit(start + 1)) {
+            for (int[] way : WAYS) {
+                Tunnel tunnel = tunnel(start % width, start / width, way[0], way[1]);
+                if (tunnel != null && (best == null || tunnel.worth() > best.worth() + 1e-15)) {
+                    best = tunnel;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** The best tunnel from the tile straight on */
+    private Tunnel tunnel(int x, int y, int dx, int dy) {
+        if (!inside(x + dx, y + dy) || reach.get(index(x + dx, y + dy))) {
+            return null;
+        }
+        Point from = null;
+        Tunnel best = null;
+        double cleared = 0;
+        int dig = 0;
+        for (int length = 1; length <= MAX_LENGTH; length++) {
+            x += dx;
+            y += dy;
+            if (!inside(x, y) || !explored.passable(x, y)) {
+                break;
+            }
+            if (explored.solid(x, y)) {
+                dig++;
+                from = from == null ? new Point(x, y) : from;
+            }
+            // Of the block that an imp here sees only the row ahead is new, but for the first tile
+            for (int ahead = length == 1 ? -2 : 2; ahead <= 2; ahead++) {
+                for (int side = -2; side <= 2; side++) {
+                    int cx = x + dx * ahead + dy * side;
+                    int cy = y + dy * ahead + dx * side;
+                    cleared += inside(cx, cy) ? spots[index(cx, cy)] : 0;
+                }
+            }
+            double worth = cleared / (dig + START);
+            if (from != null && worth > 0 && (best == null || worth > best.worth())) {
+                best = new Tunnel(from, new Point(x, y), dig, worth);
+            }
+        }
+        return best;
+    }
+
+    private static List<Point> line(Tunnel t) {
+        List<Point> result = new ArrayList<>();
+        List<Integer> tag = t.tag();
+        for (int y = tag.get(1); y <= tag.get(3); y++) {
+            for (int x = tag.get(0); x <= tag.get(2); x++) {
+                result.add(new Point(x, y));
+            }
         }
         return result;
     }
 
-    /** Whether imps get over the tile or through it: not water, lava or what can't be dug */
-    private static boolean passable(WorldSource w, Point p) {
-        if (!w.map().isSolid(p)) {
-            return Steps.carries(w, p, Steps.WALKER);
+    /** Where Sight of Evil shows the most of what is left, {@code null} if the keeper can't cast it now */
+    private Point sight() {
+        KeeperSpell spell = SpellWatch.own(w).stream().filter(s -> s.getName().equalsIgnoreCase(SIGHT_OF_EVIL)).findFirst().orElse(null);
+        if (spell == null || SpellWatch.rechargeLeft(w, spell) > 0
+                || w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana() < KeeperActions.castCost(w, spell.getKeeperSpellId())) {
+            return null;
         }
-        Terrain terrain = w.map().getTerrain(w.map().getMapData().getTile(p));
-        return !terrain.getFlags().contains(Terrain.TerrainFlag.IMPENETRABLE);
-    }
-
-    /** The direction of the eight in which a tile lies from the Heart, the rows of the map count to the south */
-    private static int side(Point heart, Point p) {
-        double angle = Math.atan2(p.y - heart.y, p.x - heart.x);
-        return (int) Math.round(angle / (Math.PI / 4) + DIRECTIONS.length) % DIRECTIONS.length;
+        Point best = null;
+        double most = 0;
+        for (int y = 1; y < height - 1; y++) {
+            for (int x = 1; x < width - 1; x++) {
+                double worth = 0;
+                for (int cy = Math.max(0, y - SIGHT); cy <= Math.min(height - 1, y + SIGHT); cy++) {
+                    for (int cx = Math.max(0, x - SIGHT); cx <= Math.min(width - 1, x + SIGHT); cx++) {
+                        worth += spots[index(cx, cy)];
+                    }
+                }
+                if (worth > most) {
+                    most = worth;
+                    best = new Point(x, y);
+                }
+            }
+        }
+        return best;
     }
 }
