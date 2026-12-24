@@ -1762,7 +1762,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 // Dealt here and not in the Slap System, so that a pick up in the same tick knows about it
                 int damage = kwdFile.getCreature(entityData.getComponent(entity, CreatureComponent.class).creatureId).getAttributes().getSlapDamage();
                 if (damage != 0) {
-                    EntityController.setDamage(entityData, entity, damage);
+                    EntityController.setDamage(entityData, entity, damage, entityData.getComponent(entity, Owner.class).ownerId);
                 }
                 notifySlap(entity, playerId);
             }

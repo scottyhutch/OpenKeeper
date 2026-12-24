@@ -667,6 +667,7 @@ class ShotsControllerTest {
         shotsController.hit(shot, target);
 
         assertEquals(50, entityData.getComponent(target, Damage.class).damage);
+        assertEquals(PLAYER_ID, entityData.getComponent(target, Damage.class).playerId);
     }
 
     @Test
@@ -832,6 +833,7 @@ class ShotsControllerTest {
         shotsController.createShot(DOOR_FIREBALL_ID, 150, 0, PLAYER_ID, new Vector3f(10, 1, 10), null, null);
 
         assertEquals(300, entityData.getComponent(target, Damage.class).damage);
+        assertEquals(PLAYER_ID, entityData.getComponent(target, Damage.class).playerId);
         assertNull(entityData.getComponent(bystander, Damage.class));
     }
 
@@ -848,6 +850,7 @@ class ShotsControllerTest {
         shotsController.createShot(SPIKE_ID, 750, 1, PLAYER_ID, new Vector3f(10, 1, 10), target, null);
 
         assertEquals(750, entityData.getComponent(target, Damage.class).damage);
+        assertEquals(PLAYER_ID, entityData.getComponent(target, Damage.class).playerId);
         assertEquals(750, entityData.getComponent(other, Damage.class).damage);
         assertEquals(750, entityData.getComponent(lowerCorner, Damage.class).damage);
         assertNull(entityData.getComponent(own, Damage.class));
@@ -866,6 +869,7 @@ class ShotsControllerTest {
         shotsController.createShot(SPIKE_ID, 750, 1, PLAYER_ID, new Vector3f(10, 1, 10), target, null);
 
         assertEquals(750, entityData.getComponent(target, Damage.class).damage);
+        assertEquals(PLAYER_ID, entityData.getComponent(target, Damage.class).playerId);
         assertNull(entityData.getComponent(pickedUp, Damage.class));
     }
 

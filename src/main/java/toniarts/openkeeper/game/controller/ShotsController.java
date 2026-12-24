@@ -246,7 +246,7 @@ public final class ShotsController implements IShotsController {
 
             // Healing does nothing without a creature to heal, or to a Horned Reaper (0x4ADB30)
             if (request.target() != null && !isHornedReaper(request.target())) {
-                EntityController.setDamage(entityData, request.target(), -request.shotData1());
+                EntityController.setDamage(entityData, request.target(), -request.shotData1(), request.playerId());
             }
         });
         // Haste and Slow: the first value is the new speed as a percentage of the current one, the second how many
@@ -322,8 +322,8 @@ public final class ShotsController implements IShotsController {
             Health shooterHealth = request.shooter() != null ? entityData.getComponent(request.shooter(), Health.class) : null;
             if (health != null && shooterHealth != null) {
                 int amount = Math.min(health.health, shooterHealth.maxHealth * request.shotData1() / 100);
-                EntityController.setDamage(entityData, request.target(), amount);
-                EntityController.setDamage(entityData, request.shooter(), -amount);
+                EntityController.setDamage(entityData, request.target(), amount, request.playerId());
+                EntityController.setDamage(entityData, request.shooter(), -amount, request.playerId());
             }
         });
         result.put(INFERNO, new InfernoShotProcessor(entityData, gameTimer, () -> kwdFile.getGameLevel().getTicksPerSec()));
@@ -462,7 +462,7 @@ public final class ShotsController implements IShotsController {
     private void damage(ShotRequest request) {
         Shot.DamageType damageType = request.shot().getDamageType();
         if (damageType == Shot.DamageType.HIT_THING && request.target() != null) {
-            EntityController.setDamage(entityData, request.target(), request.shotData1());
+            EntityController.setDamage(entityData, request.target(), request.shotData1(), request.playerId());
         } else if (damageType == Shot.DamageType.CONSTANT) {
             damageCreatures(request);
         } else if (damageType == Shot.DamageType.RANGE_FROM_ORIGIN && request.shotData2() > 0) {
@@ -495,7 +495,7 @@ public final class ShotsController implements IShotsController {
 
                     // One picked up this tick is still in the lookup, but not on the map
                     if (EntityController.getPosition(entityData, entityId) != null) {
-                        EntityController.setDamage(entityData, entityId, request.shotData1());
+                        EntityController.setDamage(entityData, entityId, request.shotData1(), request.playerId());
                     }
                 }
             }
@@ -539,7 +539,7 @@ public final class ShotsController implements IShotsController {
                     if (damage == 0) {
                         return;
                     }
-                    EntityController.setDamage(entityData, entityId, damage);
+                    EntityController.setDamage(entityData, entityId, damage, request.playerId());
                 }
             }
         }
@@ -748,7 +748,7 @@ public final class ShotsController implements IShotsController {
         if (owner == null || keeper == null || !keeper.isEnemy(owner.ownerId)) {
             return;
         }
-        EntityController.setDamage(entityData, request.target(), request.shotData1());
+        EntityController.setDamage(entityData, request.target(), request.shotData1(), request.playerId());
         scare(request);
 
         IEntityPositionLookup entityPositionLookup = gameController.getEntityLookupService();
@@ -986,7 +986,7 @@ public final class ShotsController implements IShotsController {
 
                     // One picked up this tick is still in the lookup, but not on the map
                     if (EntityController.getPosition(entityData, entityId) != null) {
-                        EntityController.setDamage(entityData, entityId, request.shotData1());
+                        EntityController.setDamage(entityData, entityId, request.shotData1(), request.playerId());
                     }
                 }
             }
@@ -1021,7 +1021,7 @@ public final class ShotsController implements IShotsController {
                     // One picked up this tick is still in the lookup, but not on the map
                     if (isHitByLifetime(entityId, flight.ownerId)
                             && EntityController.getPosition(entityData, entityId) != null) {
-                        EntityController.setDamage(entityData, entityId, damage);
+                        EntityController.setDamage(entityData, entityId, damage, flight.ownerId);
                     }
                 }
             }
@@ -1095,7 +1095,7 @@ public final class ShotsController implements IShotsController {
             }
             int damage = damageTaken(thing, shot, flight);
             if (damage > 0) {
-                EntityController.setDamage(entityData, thing, damage);
+                EntityController.setDamage(entityData, thing, damage, flight.ownerId);
             }
         }
     }

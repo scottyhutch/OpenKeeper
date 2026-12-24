@@ -42,26 +42,12 @@ public final class PlayerStatsControl {
     private final Map<Short, Integer> slapsMap = new HashMap<>();
     private final Map<Short, Integer> pickUpsMap = new HashMap<>();
     private final Map<Short, Integer> dropsMap = new HashMap<>();
+    private final Map<Short, Integer> creaturesKilledByOwner = new HashMap<>();
     private final transient Keeper keeper;
     private final transient SafeArrayList<PlayerStatsListener> listeners = new SafeArrayList<>(PlayerStatsListener.class);
 
     public PlayerStatsControl(Keeper keeper) {
         this.keeper = keeper;
-    }
-
-    /**
-     * The player has killed a creature, DK II counts the heroes apart from the
-     * other creatures (DKII.EXE 0x487C70, CPlayer +0x14A and +0x146)
-     *
-     * @param creature the creature that was killed
-     */
-    public void creatureKilled(Creature creature) {
-        if (creature.getFlags().contains(Creature.CreatureFlag.IS_GOOD)) {
-            keeper.setHeroesDestroyed(keeper.getHeroesDestroyed() + 1);
-        } else {
-            keeper.setEnemyCreaturesKilled(keeper.getEnemyCreaturesKilled() + 1);
-        }
-        updateListeners();
     }
 
     /**
@@ -116,6 +102,31 @@ public final class PlayerStatsControl {
 
     public void entitySlapped() {
         slapCount.incrementAndGet();
+    }
+
+    /**
+     * The player has killed a creature. DK II counts the heroes apart from the
+     * other creatures, and every kill once more by the creature's owner, his
+     * own creatures too (DKII.EXE 0x487C70, CPlayer +0x14A, +0x146 and +0x19E)
+     *
+     * @param killerId the player
+     * @param victimOwnerId the owner of the creature that was killed
+     * @param hero whether the creature is a hero
+     */
+    public void creatureKilled(short killerId, short victimOwnerId, boolean hero) {
+        creaturesKilledByOwner.merge(victimOwnerId, 1, Integer::sum);
+        if (hero) {
+            keeper.setHeroesDestroyed(keeper.getHeroesDestroyed() + 1);
+        } else if (killerId != victimOwnerId) {
+            keeper.setEnemyCreaturesKilled(keeper.getEnemyCreaturesKilled() + 1);
+        }
+        updateListeners();
+    }
+
+    /** Victim player 0 selects the total, which has no heroes in it, otherwise the selected owner's deaths. */
+    public int getCreaturesKilled(short victimOwnerId) {
+        return victimOwnerId == 0 ? keeper.getEnemyCreaturesKilled()
+                : creaturesKilledByOwner.getOrDefault(victimOwnerId, 0);
     }
 
     public boolean hasSlapped() {

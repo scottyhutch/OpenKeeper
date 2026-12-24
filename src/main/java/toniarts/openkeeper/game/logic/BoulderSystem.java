@@ -296,7 +296,8 @@ public final class BoulderSystem implements IGameLogicUpdatable {
             }
 
             int damage = Math.min(creatureHealth.maxHealth / 2 * 100 / Math.max(1, creatureDamagePercentage), healthLeft - wear);
-            EntityController.setDamage(entityData, thing, damage);
+            Owner owner = entityData.getComponent(entityId, Owner.class);
+            EntityController.setDamage(entityData, thing, damage, owner == null ? null : owner.ownerId);
             wear += Math.min(damage, creatureHealth.health);
             creaturesController.createController(thing).knockDown();
             gameEventService.emit(damage < creatureHealth.health ? GameEventType.BOULDER_HIT_CREATURE

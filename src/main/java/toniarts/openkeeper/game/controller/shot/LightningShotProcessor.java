@@ -107,7 +107,7 @@ public final class LightningShotProcessor implements IShotProcessor {
                 if (isOnWater(targetPosition)) {
                     damage *= 2;
                 }
-                EntityController.setDamage(entityData, target, damage);
+                EntityController.setDamage(entityData, target, damage, request.playerId());
             }
 
             if (creature != null) {

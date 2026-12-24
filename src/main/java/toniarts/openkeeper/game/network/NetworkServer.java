@@ -55,6 +55,7 @@ import toniarts.openkeeper.game.component.CombatPitSpectator;
 import toniarts.openkeeper.game.component.Crate;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureDeathCredit;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureExperienceTimer;
@@ -333,6 +334,7 @@ public final class NetworkServer {
             Serializer.registerClass(Crate.class, new FieldSerializer());
             Serializer.registerClass(CreatureAi.class, new FieldSerializer());
             Serializer.registerClass(CreatureComponent.class, new FieldSerializer());
+            Serializer.registerClass(CreatureDeathCredit.class, new FieldSerializer());
             Serializer.registerClass(CreatureEfficiency.class, new FieldSerializer());
             Serializer.registerClass(CreatureExperience.class, new FieldSerializer());
             Serializer.registerClass(CreatureExperienceTimer.class, new FieldSerializer());

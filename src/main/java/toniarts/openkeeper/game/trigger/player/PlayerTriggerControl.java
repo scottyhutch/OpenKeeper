@@ -322,6 +322,22 @@ public class PlayerTriggerControl extends TriggerControl {
             case PLAYER_SLAPS:
                 return compare(trigger, getPlayerController(playerId).getStatsControl().getSlapCount(),
                         trigger.getUserData("value", int.class));
+            case PLAYER_CREATURES_KILLED: {
+                short killerPlayerId = trigger.getUserData("playerId", short.class);
+                int lost;
+                if (killerPlayerId == 0) {
+                    lost = getPlayerController(playerId).getStatsControl().getOwnCreaturesKilled();
+                } else {
+                    IPlayerController killer = getPlayerController(killerPlayerId);
+                    lost = killer == null ? 0 : killer.getStatsControl()
+                            .getCreaturesKilled(getPlayerController(playerId).getKeeper().getId());
+                }
+                return compare(trigger, lost, trigger.getUserData("value", int.class));
+            }
+
+            case PLAYER_KILLS_CREATURES:
+                return compare(trigger, getPlayerController(playerId).getStatsControl()
+                        .getCreaturesKilled(trigger.getUserData("playerId", short.class)), trigger.getUserData("value", int.class));
 
             case PLAYER_KILLED:
                 // Has this player been defeated, by a certain player or by anyone (0)
@@ -392,9 +408,6 @@ public class PlayerTriggerControl extends TriggerControl {
         putStub(result, "Nothing in the game logic announces it",
                 TriggerGeneric.TargetType.PLAYER_CREATURE_SACKED);
 
-        // STUB: creatures lost / killed, optionally by a certain opponent
-        putStub(result, "A creature's death is not attributed to anybody, so there is nothing to count",
-                TriggerGeneric.TargetType.PLAYER_CREATURES_KILLED, TriggerGeneric.TargetType.PLAYER_KILLS_CREATURES);
         return result;
     }
 
