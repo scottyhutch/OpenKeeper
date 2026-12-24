@@ -230,5 +230,20 @@ public enum GameEventType {
     RAISE_DEAD_HIT,
 
     /** A positive gold receipt, only for its keeper; subjectId is the amount and position is the creature's tile. */
-    GOLD_COLLECTED
+    GOLD_COLLECTED,
+
+    /** A creature begins the standing phase of Guard Room duty. */
+    CREATURE_STANDING_GUARD,
+
+    /** Jack explodes after leaving the Jack in the Box. */
+    JACK_EXPLODED,
+
+    /** Sent to the keeper who acquired a Mana Vault. */
+    MANA_VAULT_CLAIMED,
+
+    /** Sent to the keeper who lost a Mana Vault. */
+    MANA_VAULT_LOST,
+
+    /** Sent to the keeper whose pay day it is. */
+    PAY_DAY
 }
