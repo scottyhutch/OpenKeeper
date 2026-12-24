@@ -156,7 +156,8 @@ public final class DoorsController implements IDoorsController {
 
     private EntityId loadDoor(int x, int y, short doorId, short ownerId, Integer triggerId, boolean locked, boolean blueprint) {
         EntityId entity = entityData.createEntity();
-        boolean hidden = !blueprint && isSecret(kwdFile.getDoorById(doorId));
+        Door door = kwdFile.getDoorById(doorId);
+        boolean hidden = !blueprint && isSecret(door);
         entityData.setComponent(entity, new DoorComponent(doorId, locked, blueprint, hidden));
         entityData.setComponent(entity, new Owner(ownerId, ownerId));
 

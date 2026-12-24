@@ -44,7 +44,6 @@ public final class DoorComponent implements EntityComponent {
         this.doorId = doorId;
         this.locked = locked;
         this.blueprint = blueprint;
-        this.secret = secret;
     }
 
     @Override
