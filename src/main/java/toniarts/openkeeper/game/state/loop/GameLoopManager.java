@@ -305,6 +305,8 @@ public final class GameLoopManager implements IGameLoopManager {
                         levelInfo.getLevelData().getGameLevel().getIntroductionOverrideTextIds()),
                 new ChickenAiSystem(entityData, gameWorldController.getObjectsController()),
                 new SeparationSystem(entityData, level, gameWorldController.getMapController(), positionSystem),
+                // Sees the swing a turn after it starts. The creatures' motion is drawn a turn late too, so the dummy moves
+                // when it is seen being hit
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
                 creatureViewSystem,
