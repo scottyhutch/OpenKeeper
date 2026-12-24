@@ -268,7 +268,10 @@ public enum GameEventType {
     /** A creature withdrew a positive amount of its Casino winnings. */
     CREATURE_COLLECTED_WINNINGS,
 
-    /** A positive gold receipt, only for its keeper; subjectId is the amount and position is the creature's tile. */
+    /**
+     * Gold a creature received, or was charged for its training, only for its keeper; subjectId is the amount and
+     * position is the creature's tile.
+     */
     GOLD_COLLECTED,
 
     /** A worker started repairing a damaged wall. */

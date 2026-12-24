@@ -214,6 +214,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean isTrainingSwingOver();
 
     /**
+     * Counts a second of training that has been paid for
+     *
+     * @param secondsShown how many seconds are shown at a time
+     * @return true if the gold of that many seconds should be shown now, the
+     * count starts over then
+     */
+    public boolean countPaidTraining(int secondsShown);
+
+    /**
      * Casts the first attacking spell that is ready at the target, without
      * hurting it, like a trainee at a wall target
      *

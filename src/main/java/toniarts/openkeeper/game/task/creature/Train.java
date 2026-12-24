@@ -49,6 +49,12 @@ public final class Train extends AbstractCapacityCriticalRoomTask {
      */
     private static final float DISTANCE_FROM_DUMMY = 0x7FF / 4096f;
 
+    /**
+     * DK II shows the gold of this many seconds over the trainee at once
+     * (0x47B2D0)
+     */
+    private static final int PAID_SECONDS_SHOWN = 4;
+
     private final IGameWorldController gameWorldController;
     private final IPlayerController playerController;
     private final int trainingRoomMaxExperienceLevel;
@@ -153,7 +159,9 @@ public final class Train extends AbstractCapacityCriticalRoomTask {
         if (!isWorkStepDue(creature, executionDuration)) {
             return;
         }
-        gameWorldController.substractGold(trainingCost, playerId);
+        if (gameWorldController.substractGold(trainingCost, playerId) == 0 && creature.countPaidTraining(PAID_SECONDS_SHOWN)) {
+            gameWorldController.showGoldCollected(creature.getEntityId(), PAID_SECONDS_SHOWN * trainingCost);
+        }
     }
 
     @Override

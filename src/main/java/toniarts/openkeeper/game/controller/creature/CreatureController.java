@@ -109,6 +109,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Teleport;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrainingBlow;
+import toniarts.openkeeper.game.component.TrainingPay;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.WorkstationUse;
 import toniarts.openkeeper.game.component.Turncoat;
@@ -3317,6 +3318,15 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public boolean countPaidTraining(int secondsShown) {
+        TrainingPay pay = entityData.getComponent(entityId, TrainingPay.class);
+        int seconds = (pay != null ? pay.seconds : 0) + 1;
+        boolean shown = seconds >= secondsShown;
+        entityData.setComponent(entityId, new TrainingPay(shown ? 0 : seconds));
+        return shown;
+    }
+
+    @Override
     public void castTrainingShot(EntityId target) {
         CreatureSpells creatureSpells = entityData.getComponent(entityId, CreatureSpells.class);
         if (creatureSpells == null) {
@@ -4247,6 +4257,11 @@ public final class CreatureController extends EntityController implements ICreat
 
         // Unassign previous task
         unassingCurrentTask();
+
+        // The training goes on at the next spot, any other task ends it
+        if (task.getTaskType() != TaskType.TRAIN) {
+            entityData.removeComponent(entityId, TrainingPay.class);
+        }
 
         //workNavigationRequired = true;
         entityData.setComponent(entityId, new TaskComponent(task.getId(), task.getTaskTarget(), task.getTaskLocation(), task.getTaskType(), 0.0f, false));

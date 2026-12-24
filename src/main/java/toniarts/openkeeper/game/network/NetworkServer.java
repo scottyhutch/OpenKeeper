@@ -195,6 +195,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Teleport;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrainingBlow;
+import toniarts.openkeeper.game.component.TrainingPay;
 import toniarts.openkeeper.game.component.TransferredCreature;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapFiring;
@@ -470,6 +471,7 @@ public final class NetworkServer {
             Serializer.registerClass(TaskComponent.class, new FieldSerializer());
             Serializer.registerClass(Teleport.class, new FieldSerializer());
             Serializer.registerClass(TrainingBlow.class, new FieldSerializer());
+            Serializer.registerClass(TrainingPay.class, new FieldSerializer());
             Serializer.registerClass(TransferredCreature.class, new FieldSerializer());
             Serializer.registerClass(Tremor.class, new FieldSerializer());
             Serializer.registerClass(WoodenBridgeDecay.class, new FieldSerializer());

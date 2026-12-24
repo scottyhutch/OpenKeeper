@@ -73,6 +73,7 @@ import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrainingBlow;
+import toniarts.openkeeper.game.component.TrainingPay;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.WithdrawnFrom;
@@ -1602,6 +1603,28 @@ class CreatureControllerTest {
 
             f.time = 3;
             assertTrue(f.controller.isTrainingSwingOver());
+        }
+    }
+
+    /**
+     * DK II counts the paid seconds for as long as the creature trains, also
+     * while it walks to its next spot (0x47B230, 0x47B2D0)
+     */
+    @Test
+    void paidTrainingSecondsAreCountedUntilTheTrainingEnds() {
+        try (Fixture f = new Fixture(9)) {
+            for (int i = 0; i < 2; i++) {
+                f.controller.setAssignedTask(f.task(-1, TaskType.TRAIN));
+                assertFalse(f.controller.countPaidTraining(4));
+                f.controller.setAssignedTask(f.task(-2, TaskType.TRAIN));
+                assertFalse(f.controller.countPaidTraining(4));
+                assertFalse(f.controller.countPaidTraining(4));
+                assertTrue(f.controller.countPaidTraining(4));
+            }
+
+            assertFalse(f.controller.countPaidTraining(4));
+            f.controller.setAssignedTask(f.task(-3, TaskType.RESEARCH));
+            assertNull(f.data.getComponent(f.entity, TrainingPay.class));
         }
     }
 
