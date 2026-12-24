@@ -295,7 +295,7 @@ public final class GameLoopManager implements IGameLoopManager {
                 new ChickenAiSystem(entityData, gameWorldController.getObjectsController()),
                 new SeparationSystem(entityData, level, gameWorldController.getMapController(), positionSystem),
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
-                        gameController.getGameTimer()),
+                        gameController.getGameTimer(), gameEventService),
                 creatureViewSystem,
                 new DoorSystem(entityData, gameWorldController.getMapController(), levelInfo),
                 new DoorPushSystem(entityData, positionSystem, gameWorldController.getMapController(), levelInfo.getLevelData()),
