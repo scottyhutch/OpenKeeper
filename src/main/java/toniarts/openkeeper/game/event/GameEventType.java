@@ -359,5 +359,8 @@ public enum GameEventType {
     SKELETON_ARMY_CREATED,
 
     /** A Tremor was initialized; the subject is its keeper-spell definition, at the cast centre. */
-    TREMOR_STARTED
+    TREMOR_STARTED,
+
+    /** A possessed creature ate a chicken. Only its keeper hears the first-person reaction. */
+    POSSESSED_ATE_CHICKEN
 }
