@@ -1014,8 +1014,14 @@ public final class ShotsController implements IShotsController {
             return;
         }
 
-        process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
-                EntityController.getPosition(entityData, shotEntity), null, flight.shooter));
+        if (!isProcessedAtStartOnly(shot)) {
+            process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
+                    EntityController.getPosition(entityData, shotEntity), null, flight.shooter));
+        }
+    }
+
+    private static boolean isProcessedAtStartOnly(Shot shot) {
+        return shot.getShotProcessFlags().equals(EnumSet.of(Shot.ShotProcessFlag.AT_START));
     }
 
     @Override
