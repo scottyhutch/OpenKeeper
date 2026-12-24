@@ -234,6 +234,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private CreatureTrail attackTrail;
     private final GameObject chickenObject;
     private boolean drawnAsChicken;
+    private float gameSpeed = 1;
 
     public void setGameTime(java.util.function.DoubleSupplier gameTime) {
         this.gameTime = Objects.requireNonNull(gameTime);
@@ -604,7 +605,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * tiles a second, at which its frames play at their own frame rate. A step
      * is measured as its longer side plus half the shorter one, and the
      * animation plays less than a cycle a tick. Without a start distance it
-     * doesn't play. Other animations play as they are.
+     * doesn't play. Other animations play at the game speed.
      *
      * @param dx the step along x, in tiles
      * @param dz the step along z, in tiles
@@ -620,7 +621,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
         ArtResource animation = getAnimationData(currentState);
         if ((currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.RUN) || animation == null) {
-            return 1;
+            return gameSpeed;
         }
         Number startDistance = animation.getData(ArtResource.KEY_START_DIST);
         Number fps = animation.getData(ArtResource.KEY_FPS);
@@ -633,7 +634,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         float framesPerSecond = fps.floatValue() * (longer + shorter / 2) * 4096 / startDistance.floatValue() / tpf;
         Number frames = animation.getData(ArtResource.KEY_FRAMES);
         if (frames != null && ticksPerSecond > 0) {
-            framesPerSecond = Math.min(framesPerSecond, frames.floatValue() * ticksPerSecond * 4095 / 4096);
+            framesPerSecond = Math.min(framesPerSecond, frames.floatValue() * ticksPerSecond * gameSpeed * 4095 / 4096);
         }
         return framesPerSecond / KmfModelLoader.FRAMES_PER_SECOND;
     }
@@ -1024,6 +1025,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     public void setWaterCheck(Predicate<Vector3f> waterCheck) {
         this.waterCheck = waterCheck;
+    }
+
+    /**
+     * @param gameSpeed how fast the game runs, the animations keep up with it
+     */
+    public void setGameSpeed(float gameSpeed) {
+        this.gameSpeed = gameSpeed;
     }
 
     private AnimComposer getAnimComposer() {

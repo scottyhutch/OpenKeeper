@@ -32,6 +32,7 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityContainer;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.EntitySet;
 import com.simsilica.event.EventBus;
 import com.simsilica.event.EventListener;
 import com.simsilica.event.EventType;
@@ -49,6 +50,7 @@ import java.util.function.Predicate;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.DoorViewState;
+import toniarts.openkeeper.game.component.GameSpeed;
 import toniarts.openkeeper.game.component.LightningStruck;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
@@ -255,6 +257,8 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     private final Map<EntityId, IUnitFlowerControl> flowerControls = new HashMap<>();
     private final Map<EntityId, IEntityViewControl> entityViewControls = new HashMap<>();
+    private final EntitySet gameSpeeds;
+    private float gameSpeed = 1;
     private final Map<EntityId, VisualEffect> shotTrails = new HashMap<>();
     private final Set<Spatial> shockedCreatures = new HashSet<>();
     private final Map<Node, Node> chairArcs = new HashMap<>();
@@ -330,6 +334,8 @@ public class PlayerEntityViewState extends AbstractAppState {
         // Not under the root, the root is what the cursor picks from. Bolts and particles are nothing to point
         // at, and they would sit right in front of the creature the player keeps on striking
         nodeShots = new Node("Shots");
+
+        gameSpeeds = entityData.getEntities(GameSpeed.class);
 
         // Create the model "listener"
         objectModelContainer = new ObjectModelContainer(entityData);
@@ -412,7 +418,8 @@ public class PlayerEntityViewState extends AbstractAppState {
     public void update(float tpf) {
         if (disposed) return;
         shadowRenderer.updateRange(tpf);
-        presentationClock.update(tpf);
+        updateGameSpeed();
+        presentationClock.update(tpf * gameSpeed);
 
         // Update the models
         objectModelContainer.update();
@@ -512,6 +519,27 @@ public class PlayerEntityViewState extends AbstractAppState {
             casters.add(new ShadowRenderer.Caster(object, lightRules.getThingLight(control.getEntityId())));
         }
         return casters;
+    }
+
+    /**
+     * The creatures' animations and the shots in the air keep up with the game
+     */
+    private void updateGameSpeed() {
+        if (!gameSpeeds.applyChanges() || gameSpeeds.isEmpty()) {
+            return;
+        }
+        gameSpeed = gameSpeeds.iterator().next().get(GameSpeed.class).speed;
+        for (IEntityViewControl control : entityViewControls.values()) {
+            if (control instanceof CreatureViewControl creatureControl) {
+                creatureControl.setGameSpeed(gameSpeed);
+            }
+        }
+        for (Spatial shot : shotModelContainer.getModels()) {
+            ShotFlightControl flight = shot.getControl(ShotFlightControl.class);
+            if (flight != null) {
+                flight.setGameSpeed(gameSpeed);
+            }
+        }
     }
 
     /**
@@ -673,6 +701,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         stateManager.detach(corpseFliesSounds);
         stateManager.detach(shotSounds);
         shotModelContainer.stop();
+        gameSpeeds.release();
         EventBus.removeListener(ClientEvents.GAME_EVENT, gameEventListener);
         EventBus.removeListener(ClientEvents.GENERATED_EFFECT, generatedEffectListener);
         EventBus.removeListener(ClientEvents.GAME_EVENT, possessionEffectListener);
@@ -853,6 +882,7 @@ public class PlayerEntityViewState extends AbstractAppState {
                 control.setGameTime(presentationClock::getTime);
                 control.setUnfinishedExtras(unfinishedExtras);
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
+                control.setGameSpeed(gameSpeed);
                 result.addControl(control);
 
                 if (motionSnapshots != null) {
@@ -952,7 +982,9 @@ public class PlayerEntityViewState extends AbstractAppState {
         if (shotViewState.velocity != null) {
             Node flyingShot = new Node(result.getName());
             flyingShot.attachChild(result);
-            flyingShot.addControl(new ShotFlightControl(shotViewState.velocity));
+            ShotFlightControl flight = new ShotFlightControl(shotViewState.velocity);
+            flight.setGameSpeed(gameSpeed);
+            flyingShot.addControl(flight);
             addShotTrail(e.getId(), kwdFile.getShotById(shotViewState.shotId), flyingShot);
             result = flyingShot;
         }
@@ -1850,6 +1882,10 @@ public class PlayerEntityViewState extends AbstractAppState {
                 trail.removeEffect();
             }
             removeModel(object, e);
+        }
+
+        Spatial[] getModels() {
+            return getArray();
         }
     }
 }

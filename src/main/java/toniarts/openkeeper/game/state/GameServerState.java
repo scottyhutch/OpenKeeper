@@ -171,6 +171,19 @@ public final class GameServerState extends AbstractAppState {
     }
 
     /**
+     * Sets the game speed, for all the players
+     *
+     * @param speed the speed, 1 is the speed the level is made for
+     */
+    public void setGameSpeed(float speed) {
+        withGame(() -> {
+            if (game instanceof GameLoopManager manager) {
+                manager.setSpeed(speed);
+            }
+        });
+    }
+
+    /**
      * Whether the game has loaded and can be saved
      *
      * @return {@code true} when the game has loaded

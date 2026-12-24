@@ -69,6 +69,7 @@ import javax.annotation.Nullable;
 import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureMotion;
+import toniarts.openkeeper.game.component.GameSpeed;
 import toniarts.openkeeper.game.component.Party;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SimulationTime;
@@ -112,9 +113,10 @@ public final class SaveGame {
     /**
      * Components that only drive the presentation. The game publishes them
      * again on its first tick, a loaded copy would be stale (a second clock,
-     * motion snapshots with sequence numbers from before)
+     * motion snapshots with sequence numbers from before, a second game speed)
      */
-    private static final Set<Class<? extends EntityComponent>> PRESENTATION_ONLY = Set.of(SimulationTime.class, CreatureMotion.class);
+    private static final Set<Class<? extends EntityComponent>> PRESENTATION_ONLY = Set.of(SimulationTime.class, CreatureMotion.class,
+            GameSpeed.class);
     private static final Type PLAYERS_TYPE = new TypeToken<List<Keeper>>() {
     }.getType();
     private static final Type ENTITY_IDS_TYPE = new TypeToken<List<EntityId>>() {
