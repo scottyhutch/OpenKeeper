@@ -204,7 +204,7 @@ class SacrificeControllerTest {
     void theMentorRepliesToASacrificeThatCompletesNothing() {
         sacrificeController.sacrificeCreature(temple, creature(TROLL, 1));
 
-        assertEquals(List.of(GameEventType.SACRIFICE_SPEECH, 1, OWNER), events.get(1));
+        assertEquals(List.of(List.of(GameEventType.SACRIFICE_SPEECH, 1, OWNER)), events);
     }
 
     @Test
@@ -214,11 +214,11 @@ class SacrificeControllerTest {
 
         sacrificeController.sacrificeCreature(temple, creature(TROLL, 1));
 
-        assertEquals(3, events.size());
-        List<Object> reward = events.get(1);
+        assertEquals(2, events.size());
+        List<Object> reward = events.get(0);
         assertEquals(List.of(GameEventType.SACRIFICE_REWARD, ThingFlag.ROOM, 13), reward.subList(0, 3));
         assertOnTempleFloor((Point) reward.get(3));
-        assertEquals(List.of(GameEventType.SACRIFICE_SPEECH, 24, OWNER), events.get(2));
+        assertEquals(List.of(GameEventType.SACRIFICE_SPEECH, 24, OWNER), events.get(1));
     }
 
     @Test
