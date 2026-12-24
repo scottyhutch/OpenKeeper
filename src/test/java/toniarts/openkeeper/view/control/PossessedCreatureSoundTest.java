@@ -109,16 +109,13 @@ class PossessedCreatureSoundTest {
     }
 
     @Test
-    void digOfThePossessedCreatureIsHeardOnceABlow() throws Exception {
+    void digOfThePossessedCreatureIsHeardOnceABlow() {
         control.setFirstPersonCheck(hidden -> hidden == model);
         control.setTargetState(Creature.AnimationType.DIG);
         assertEquals(1, SoundManager.getEngine().getActiveVoiceCount());
 
         // The sound is over long before the blow is
         startSounds();
-        var nextDigSound = CreatureViewControl.class.getDeclaredField("nextDigSound");
-        nextDigSound.setAccessible(true);
-        nextDigSound.setLong(control, 0);
         control.update(0);
         assertEquals(0, SoundManager.getEngine().getActiveVoiceCount());
 

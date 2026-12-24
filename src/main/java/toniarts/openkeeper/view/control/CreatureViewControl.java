@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.AttackTarget;
@@ -77,6 +78,7 @@ import toniarts.openkeeper.tools.convert.map.CreatureSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.AssetUtils;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.animation.AnimationLoader;
@@ -95,7 +97,6 @@ import toniarts.openkeeper.view.text.EntityTextParser;
 public final class CreatureViewControl extends EntityViewControl<Creature, Creature.AnimationType> {
 
     private static final long IN_HAND_SOUND_INTERVAL_MS = 8000;
-    private static final long DIG_SOUND_RETRY_MS = 250;
     /**
      * The "firey head effect" at the fire points of a burning creature
      */
@@ -209,7 +210,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
-    private long nextDigSound;
+    private long digTaskId = -1;
+    private Point digTarget;
+    private int digEvent = -1;
+    /** The strike of the dig animation that was reached last, -1 before the first */
+    private long digStrikes = -1;
+    private Function<Point, Terrain> terrainLookup = location -> null;
     private static final Logger LOGGER = System.getLogger(CreatureViewControl.class.getName());
 
     private float previousStepTime = -1;
@@ -363,6 +369,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         previousStepTime = -1;
         previousMarkerAge = Double.NaN;
         nextInHandSound = 0;
+        digStrikes = -1;
     }
 
     private void holdFailedVisual() {
@@ -373,8 +380,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private void stopActivitySounds() {
         playResearchSound(null);
-        if (digSound != SoundEngine.NO_HANDLE) SoundManager.stopSound(digSound);
-        digSound = SoundEngine.NO_HANDLE;
+        stopDigSound();
     }
 
     @Override
@@ -428,6 +434,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             long bytes = Math.clamp(toniarts.openkeeper.Main.getUserSettings().getInteger(
                     toniarts.openkeeper.game.data.Settings.Setting.ANIMATION_CACHE_KIB),0,4096) * 1024L;
             if (clips > 0) spatial.addControl(new toniarts.openkeeper.view.animation.PreparedAnimationCache(clips,bytes));
+        }
+        if (spatial == null) {
+            stopDigSound();
         }
 
         // Play the starting animation
@@ -655,7 +664,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             nextInHandSound = 0;
         }
 
-        playDigSound();
+        updateDigSound();
         playFootsteps();
     }
 
@@ -1028,24 +1037,65 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     /**
-     * The digging sound is restarted when it ends so that it lasts as long as the work
+     * The native work animation begins at the strike pose. Sound it when the
+     * main animation reaches that pose, after any wind-up, and when it wraps
+     * back to it. Clip completion alone never requests another sound.
      */
-    private void playDigSound() {
-        if (currentState != Creature.AnimationType.DIG || !isHeard()) {
-            if (digSound != SoundEngine.NO_HANDLE) SoundManager.stopSound(digSound);
-            digSound = SoundEngine.NO_HANDLE;
-            return;
-        }
+    private void updateDigSound() {
         // The possessed creature strikes blow by blow, each one brings its own sound
-        if (firstPersonCheck.test(spatial)) {
+        if (currentState == Creature.AnimationType.DIG && firstPersonCheck.test(spatial)) {
             return;
         }
-        // A dig that has no sound is not asked again on every frame
-        long now = System.currentTimeMillis();
-        if (now >= nextDigSound && (digSound == SoundEngine.NO_HANDLE || !SoundManager.isPlaying(digSound))) {
-            digSound = ThingSounds.playCreature(getDataObject(), currentState, spatial.getWorldTranslation());
-            nextDigSound = now + DIG_SOUND_RETRY_MS;
+        if (currentState != Creature.AnimationType.DIG || targetState != Creature.AnimationType.DIG) {
+            stopDigSound();
+            return;
         }
+        // The strikes are counted all the time, one that nobody hears is not caught up on
+        double age = AnimationLoader.getPlaybackAge(spatial) - AnimationLoader.getMainStartDelay(spatial);
+        double period = AnimationLoader.getWrapPeriod(spatial);
+        long strikes = age >= 0 ? (period > 0 ? (long) (age / period) : 0) : -1;
+        boolean strike = strikes >= 0 && strikes != digStrikes;
+        digStrikes = strikes;
+
+        TaskComponent task = getEntity().get(TaskComponent.class);
+        if (!isHeard() || task == null || task.taskType != TaskType.DIG_TILE || !task.taskStarted
+                || task.targetLocation == null) {
+            stopDigSound();
+            return;
+        }
+        int event = ThingSounds.getDigEvent(terrainLookup.apply(task.targetLocation));
+        if (event == -1) {
+            stopDigSound();
+            return;
+        }
+        if (task.taskId != digTaskId || !Objects.equals(task.targetLocation, digTarget) || event != digEvent) {
+            stopDigSound();
+            digTaskId = task.taskId;
+            digTarget = task.targetLocation;
+            digEvent = event;
+        }
+        if (strike && !SoundManager.isPlaying(digSound)) {
+            digSound = ThingSounds.play(getDataObject().getSoundCategory(), event, spatial.getWorldTranslation());
+        }
+    }
+
+    private void stopDigSound() {
+        if (digSound != SoundEngine.NO_HANDLE) {
+            SoundManager.stopSound(digSound);
+            digSound = SoundEngine.NO_HANDLE;
+        }
+        digTaskId = -1;
+        digTarget = null;
+        digEvent = -1;
+    }
+
+    /**
+     * Supplies terrain from the replicated client map, without entity lookups.
+     *
+     * @param terrainLookup the definition at a work target, or null if unavailable
+     */
+    public void setTerrainLookup(Function<Point, Terrain> terrainLookup) {
+        this.terrainLookup = terrainLookup;
     }
 
     /**
@@ -1172,13 +1222,16 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK
                     && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
                     ? Creature.AnimationType.TRAINING : state;
+            // The strikes of a dig are heard one by one as they land
+            if (state == Creature.AnimationType.DIG && !firstPersonCheck.test(spatial)) {
+                return;
+            }
             // Prisoners share the angry animation, but have their own reaction voice.
             int handle = state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null
                     ? ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
                             spatial.getWorldTranslation())
                     : ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
             digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
-            nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
             playResearchSound(state);
         }
     }
