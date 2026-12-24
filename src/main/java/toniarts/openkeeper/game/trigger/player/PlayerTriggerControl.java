@@ -34,6 +34,7 @@ import java.util.function.Predicate;
 import java.util.function.ToIntBiFunction;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IDoorsController.DoorCountMode;
+import toniarts.openkeeper.game.controller.ITrapsController.TrapCountMode;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
@@ -273,6 +274,23 @@ public class PlayerTriggerControl extends TriggerControl {
                 int value = trigger.getUserData("value", int.class);
                 return compare(trigger, target, value);
             }
+            case PLAYER_TRAPS: {
+                short trapId = trigger.getUserData("targetId", short.class);
+                if (trigger.getComparison() == TriggerGeneric.ComparisonType.NONE) {
+                    return getPlayerController(playerId).getTrapControl().getTypes().entrySet().stream()
+                            .anyMatch(entry -> (trapId == 0 || entry.getKey().getTrapId() == trapId)
+                            && entry.getValue().isDiscovered());
+                }
+                short trapFlags = trigger.getUserData("flag", short.class);
+                TrapCountMode mode = (trapFlags & 8) != 0 ? TrapCountMode.BLUEPRINTS
+                        : (trapFlags & 16) != 0 ? TrapCountMode.BUILT : TrapCountMode.ALL;
+                // Native filtered modes count all trap types, ignoring the authored selector.
+                int target = gameController.getGameWorldController().getTrapsController()
+                        .getTrapCount(playerId, mode == TrapCountMode.ALL ? trapId : 0, mode);
+                // The native evaluator always uses the fixed numeric operand.
+                int value = trigger.getUserData("value", int.class);
+                return compare(trigger, target, value);
+            }
 
             case PLAYER_KEEPER_SPELL: {
 
@@ -377,9 +395,6 @@ public class PlayerTriggerControl extends TriggerControl {
         // STUB: creatures lost / killed, optionally by a certain opponent
         putStub(result, "A creature's death is not attributed to anybody, so there is nothing to count",
                 TriggerGeneric.TargetType.PLAYER_CREATURES_KILLED, TriggerGeneric.TargetType.PLAYER_KILLS_CREATURES);
-
-        // STUB: owned traps by type, blueprints and built ones separately
-        result.put(TriggerGeneric.TargetType.PLAYER_TRAPS, "The trap control keeps availability only");
         return result;
     }
 
