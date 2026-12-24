@@ -355,6 +355,7 @@ A tile counts as seen by the game's own fog of war rules for player 3 (the same 
 - `level_status`: of another player only `id` and `creaturesSeen`; only the rooms that are the keeper's or have a seen tile (of another player's room the seen tiles, `partly: true` when that is not all, and never `use`); `flags` is empty and `errors` is left out.
 - `level_creatures`: the keeper's own, and others only on a seen tile, without `gold`, `task`, `satisfaction` and `anger`.
 - `level_tile`: an unseen tile is `{tile, seen: false, tagged}`. `tagged` is the keeper's own tag.
+- Another keeper's Dungeon Heart has `looks` instead of `health` and `maxHealth`: `81-100%`, `61-80%`, `41-60%`, `21-40%` or `0-20%`, wherever it is described. Dungeon Keeper II shows no number for it, only a Heart that looks more decayed for every fifth of its health it has lost. Another keeper's doors, traps, floor and walls have no health at all, only that they are there; a creature's health is over its head for all to see.
 - `level_attacks`: only pairs of which the keeper sees both. In the `attack` events an attacker that is not seen is `{kind: "unseen"}`.
 - `level_tasks`: only the keeper's, only tasks on seen tiles, without the task `id` (the game numbers the tasks of all players in one row).
 - `level_events`: the flag changes of the level's scripts are not logged, nor the sounds for other players, nor sounds for everybody on a tile the keeper does not see. Such an event takes no number either.
@@ -528,6 +529,7 @@ that are empty or zero are left out, apart from `gold`, `mana` and `heart`.
 | --- | --- |
 | `time`, `paused` | Game seconds; `paused` only when it is |
 | `gold`, `mana`, `heart` | `heart` is `health/max` or `destroyed` |
+| `enemyHearts` | The Dungeon Hearts of other keepers that the keeper has seen: `owner`, `tile` and `health` (`health/max`), in human mode `looks` instead |
 | `manaPerSecond` | `income` and `expense`: what the game adds and takes each game second (the two figures of the HUD: the heart and the keeper's tiles and rooms against upkeep). A part that is 0 is left out. A cast is not in it, and at the mana maximum the income is lost |
 | `payDay` | `in` (game seconds, left out before the clock starts) and `cost` |
 | `creatures`, `imps` | Per type: `n`, `levels` (`1x2 3x1`: two of level 1, one of level 3) and how many are `idle`, `working` (every other activity, also eating and sleeping), `fighting`, `fleeing`, `unhappy` (counts apart), `unconscious`, `captive`, `hand` |

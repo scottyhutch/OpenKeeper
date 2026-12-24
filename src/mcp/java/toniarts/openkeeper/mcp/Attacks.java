@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
+import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.utils.Point;
 
@@ -116,13 +117,33 @@ final class Attacks {
         }
     }
 
-    /** Adds {@code health} and {@code maxHealth} if the entity has a health component */
+    /**
+     * Adds {@code health} and {@code maxHealth} if the entity has a health component. In human mode the numbers of
+     * another keeper's things are no player's to know: a Heart only shows how decayed it is, {@code looks}, and a door
+     * or trap shows nothing. A creature has its health in the flower over its head
+     */
     static void health(WorldSource w, EntityId entity, Map<String, Object> into) {
         Health health = w.entityData().getComponent(entity, Health.class);
-        if (health != null) {
+        if (health == null) {
+            return;
+        }
+        if (Sight.human() && w.ownerOf(entity) != LevelWorld.KEEPER && w.entityData().getComponent(entity, CreatureComponent.class) == null) {
+            if (isHeart(w, entity)) {
+                into.put("looks", looks(health));
+            }
+        } else {
             into.put("health", health.health);
             into.put("maxHealth", health.maxHealth);
         }
+    }
+
+    /**
+     * How a Dungeon Heart looks, as the health it can have in percent: DK II shows another keeper's Heart more decayed
+     * for every fifth of its health that it has lost (DKII.EXE 0x4DA200), and no number anywhere
+     */
+    static String looks(Health health) {
+        int lost = health.maxHealth <= 0 ? 0 : (int) Math.min(4, (health.maxHealth - Math.max(0L, health.health)) * 5 / health.maxHealth);
+        return List.of("81-100%", "61-80%", "41-60%", "21-40%", "0-20%").get(lost);
     }
 
     /** An entity of an attack: id, kind, type, owner, tile, and for the target the health, {@code heart: true} for a Dungeon Heart */

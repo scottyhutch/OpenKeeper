@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PayDayClock;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -77,7 +78,7 @@ final class LevelSummary {
 
     static void register(ToolRegistry r) {
         r.tool("level_summary", "The situation in one short answer, use it for orientation instead of several reads. time (game seconds), "
-                + "paused, gold, goldCapacity (what the Treasuries and the heart hold: gold over it stays on the floor), payDay {in (game seconds), cost}, mana, manaPerSecond {income, expense: added and taken each game second}, heart (health/max, or 'destroyed'), creatures: the keeper's "
+                + "paused, gold, goldCapacity (what the Treasuries and the heart hold: gold over it stays on the floor), payDay {in (game seconds), cost}, mana, manaPerSecond {income, expense: added and taken each game second}, heart (health/max, or 'destroyed'), enemyHearts [{owner, tile, health, in human mode looks: '61-80%', how decayed it looks}] that you see, creatures: the keeper's "
                 + "fighters by type {n, levels ('1x2 3x1': two of level 1, one of level 3), and how many are idle, working (every other "
                 + "activity, also eating and sleeping), fighting, fleeing, unhappy, unconscious, captive, hand}, satisfaction of the "
                 + "fighters {angry, unhappy, close: {n, and how many of them by reason: hunger, lair, work, pay, other, general}} "
@@ -148,6 +149,7 @@ final class LevelSummary {
             Map<String, Object> heart = new LinkedHashMap<>();
             LevelReadTools.heart(w, heart);
             result.put("heart", heart.get("heartHealth") == null ? "destroyed" : heart.get("heartHealth") + "/" + heart.get("heartMaxHealth"));
+            enemyHearts(w, vigil, result);
             List<Vigil.Threat> threats = vigil.current();
             creatures(w, vigil, result);
             rooms(w, result);
@@ -178,6 +180,28 @@ final class LevelSummary {
             }
             return result;
         });
+    }
+
+    /** The Dungeon Hearts of the other keepers that the keeper sees, with their health or how decayed they look */
+    private static void enemyHearts(WorldSource w, Vigil vigil, Map<String, Object> into) {
+        List<Object> hearts = new ArrayList<>();
+        for (EntityId object : w.entityData().findEntities(null, ObjectComponent.class).stream()
+                .sorted(Comparator.comparingLong(EntityId::getId)).toList()) {
+            Point tile = Attacks.isHeart(w, object) && Vigil.enemy(w.ownerOf(object)) ? w.tileOf(object) : null;
+            if (tile == null || !vigil.sees(tile)) {
+                continue;
+            }
+            Map<String, Object> heart = new LinkedHashMap<>();
+            heart.put("owner", w.ownerOf(object));
+            heart.put("tile", List.of(tile.x, tile.y));
+            Map<String, Object> health = new LinkedHashMap<>();
+            Attacks.health(w, object, health);
+            heart.putAll(health.containsKey("looks") ? health : Map.of("health", health.get("health") + "/" + health.get("maxHealth")));
+            hearts.add(heart);
+        }
+        if (!hearts.isEmpty()) {
+            into.put("enemyHearts", hearts);
+        }
     }
 
     /** What the game adds to the mana and takes from it each game second, as the HUD shows it */

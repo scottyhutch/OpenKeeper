@@ -284,6 +284,32 @@ class MatchToolsTest {
     }
 
     @Test
+    void anEnemyHeartShowsHowItLooksInHumanMode() {
+        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
+        small();
+        assertFalse(ok("level_summary").containsKey("enemyHearts"), "it is not seen yet");
+        ok("setup_terrain", "x1", 27, "y1", 33, "x2", 31, "y2", 36, "to", "claimed");
+        ok("level_step", "ticks", 4);
+        LevelWorld w = tools.level();
+        EntityId heart = Attacks.heartOf(w, (short) 4);
+        int max = w.entityData().getComponent(heart, Health.class).maxHealth;
+        for (Object[] step : new Object[][]{{max, "81-100%"}, {max / 10 * 7, "61-80%"}, {max / 2, "41-60%"}, {1, "0-20%"}}) {
+            ok("setup_set", "entity", heart.getId(), "health", step[0]);
+            assertEquals(List.of(Map.of("owner", 4, "tile", List.of(35, 35), "looks", step[1])), ok("level_summary").get("enemyHearts"));
+            List<Map<String, Object>> things = get(ok("level_tile", "x", 35, "y", 35), "entities");
+            Map<String, Object> there = things.stream().filter(t -> t.containsKey("heart")).findFirst().orElseThrow();
+            assertEquals(step[1], there.get("looks"));
+            assertFalse(there.containsKey("health") || there.containsKey("maxHealth"), there.toString());
+        }
+        assertFalse(ok("level_tile", "x", 35, "y", 35).containsKey("health"), "nor how far its floor is worn");
+
+        System.setProperty(Sight.MODE_PROPERTY, "open");
+        assertEquals(List.of(Map.of("owner", 4, "tile", List.of(35, 35), "health", "1/" + max)), ok("level_summary").get("enemyHearts"));
+    }
+
+    @Test
     void aTagInHumanModeSaysWhatThePlayerSeesMarked() {
         System.setProperty(Sight.MODE_PROPERTY, "human");
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");

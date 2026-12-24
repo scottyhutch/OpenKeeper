@@ -132,7 +132,7 @@ final class LevelReadTools {
     private static void tile(ToolRegistry r) {
         Map<String, Object> x = Map.of("type", "integer", "minimum", 0, "description", "Tile column");
         Map<String, Object> y = Map.of("type", "integer", "minimum", 0, "description", "Tile row");
-        r.tool("level_tile", "The terrain, owner, health, gold, whether it is tagged for digging, whether it flashes for the keeper, the room and the things on a tile of the loaded level (entities: id, kind, type, owner, and health and maxHealth of everything that has health: creatures, doors, traps and the Dungeon Heart object, which is also marked heart: true; a door also has locked. The health of the tile itself is the terrain's, not the heart's). "
+        r.tool("level_tile", "The terrain, owner, health, gold, whether it is tagged for digging, whether it flashes for the keeper, the room and the things on a tile of the loaded level (entities: id, kind, type, owner, and health and maxHealth of everything that has health: creatures, doors, traps and the Dungeon Heart object, which is also marked heart: true; a door also has locked. In human mode another keeper's Heart has looks ('61-80%', how decayed it looks, in fifths) instead of the numbers, and its doors, traps and tiles have no health. The health of the tile itself is the terrain's, not the heart's). "
                 + "Only for one single tile, never in a loop: for an area, a search (gold, rooms, buildable floor) or the whole map use level_map",
                 Map.of("x", x, "y", y), List.of("x", "y"), ToolRegistry.LEVEL_READ, env -> env.reads()::tile);
     }
@@ -536,7 +536,10 @@ final class LevelReadTools {
             result.put("terrainId", terrain.getTerrainId());
             result.put("solid", terrain.getFlags().contains(Terrain.TerrainFlag.SOLID));
             result.put("owner", tile.getOwnerId());
-            result.put("health", tile.getHealth());
+            if (!sight.limited() || !Vigil.enemy(tile.getOwnerId())) {
+                // How far another keeper's floor or wall is worn is told to no player
+                result.put("health", tile.getHealth());
+            }
             result.put("gold", tile.getGold());
             result.put("tagged", tile.isSelected(LevelWorld.KEEPER));
             result.put("flashed", tile.isFlashed(LevelWorld.KEEPER));
