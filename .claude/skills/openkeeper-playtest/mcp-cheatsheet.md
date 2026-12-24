@@ -51,8 +51,8 @@ The reference for the tools is `docs/mcp-world.md` (from the repo root). Look th
 - Way to a place: `level_dig_path` `{"toX":..,"toY":..}` (from our land; `x`,`y` for another start) names what to dig and claim; each rectangle of `tag` is a `level_tag_tiles` call. It tags nothing; water, lava and rock in the way are named.
 - Fighters to one place: `level_gather_fighters` `{"x":..,"y":..}` (optional `minHealth` percent, `guard` = how many stay by the Heart) picks up and drops all fit ones; `leftOut` and `refused` say who did not go. With `fightersAtHome: 0` nobody guards the Heart; `heart` says that they do not notice the enemy Heart from there, `cutOff` that they can't walk home.
 - Enemies on their way: `level_summary.approaching` and the event `enemies_near` (`level_events`, `level_wait` `untilEvent=enemies_near`) name them before they hit anything; `home` says whether the fighters at home can take them. `attack.home` tells an attack on the rooms from one on imps far out.
-- A Portal to claim: `level_summary.portalSearch` has the ones you have `seen` and the best directions into the `dark`.
-- A spell that recharges: `level_summary.recharging`, and the event `spell_ready` when it can be cast again.
+- A Portal to claim: `level_summary.portalSearch` has the ones you have `seen`, and while there are none the `tunnels` to dig next (`tag` goes into `level_tag_tiles` as it is), near your Heart first.
+- A spell that recharges: `level_summary.recharging`, and the event `spell_ready` when it can be cast again. The Horned Reaper: `stays` in the answer of the cast says for how long, the event `reaper_left` that he goes.
 - Ranged fighters: `level_line_of_sight` `{"x":..,"y":..,"id":..}` (or `toX`,`toY`) says whether the line from a drop tile is free.
 
 - Room: `level_wait` `{"ticks":60,"untilBuildable":"lair","x1":..,"y1":..,"x2":..,"y2":..}` waits until every tile can take the room and the gold is there (`waitForGold:false` for the tiles only), then `level_build_room`. `buildable.missing` says what is still missing; `reason: "impossible"` or a tool error: pick other tiles. `level_build_room` answers `tilesOrdered` (queued, not yet built).
