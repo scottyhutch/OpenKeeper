@@ -61,7 +61,7 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
             TriggerGeneric.TargetType.CREATURE_STUNNED, TriggerGeneric.TargetType.CREATURE_DYING,
             TriggerGeneric.TargetType.CREATURE_HUNGER_SATED, TriggerGeneric.TargetType.CREATURE_PICKS_UP_PORTAL_GEM,
             TriggerGeneric.TargetType.CREATURE_PICKED_UP, TriggerGeneric.TargetType.CREATURE_ANGRY,
-            TriggerGeneric.TargetType.CREATURE_STEALS);
+            TriggerGeneric.TargetType.CREATURE_STEALS, TriggerGeneric.TargetType.CREATURE_SACKED);
     private static final Set<TriggerGeneric.TargetType> MEASURED_CONDITIONS = EnumSet.of(
             TriggerGeneric.TargetType.CREATURE_HEALTH, TriggerGeneric.TargetType.CREATURE_GOLD_HELD,
             TriggerGeneric.TargetType.CREATURE_EXPERIENCE_LEVEL);
@@ -249,9 +249,8 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
         return switch (targetType) {
             // CREATURE_STEALS is an event of eventStates: the thief is marked when the steal job starts. The
             // thieves only steal gold, not the spells or crates of the trigger's other targets
-            // STUB, events: the creature left the dungeon (leaves has no producer in the original
-            // either) / was sacked. A creature leaving is not announced in the game logic
-            case CREATURE_LEAVES, CREATURE_SACKED ->
+            // STUB, event: the creature left the dungeon, it has no producer in the original either
+            case CREATURE_LEAVES ->
                 "A creature leaving is not announced in the game logic";
             default ->
                 null;

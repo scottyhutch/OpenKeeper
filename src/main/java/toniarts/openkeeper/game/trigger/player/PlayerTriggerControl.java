@@ -70,8 +70,8 @@ public class PlayerTriggerControl extends TriggerControl {
     private static final Set<TriggerGeneric.TargetType> EVENT_CONDITIONS = EnumSet.of(
             TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP, TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED,
             TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED,
-            TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED, TriggerGeneric.TargetType.GUI_BUTTON_PRESSED);
-    private static final Map<TriggerGeneric.TargetType, String> STUB_REASONS = createStubReasons();
+            TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED, TriggerGeneric.TargetType.GUI_BUTTON_PRESSED,
+            TriggerGeneric.TargetType.PLAYER_CREATURE_SACKED);
 
     private final short playerId;
     private int seenPayDays;
@@ -256,12 +256,6 @@ public class PlayerTriggerControl extends TriggerControl {
             return false;
         }
 
-        String stubReason = STUB_REASONS.get(targetType);
-        if (stubReason != null) {
-            logStub(trigger, stubReason);
-            return false;
-        }
-
         switch (targetType) {
             case PLAYER_DOORS: {
                 short doorId = trigger.getUserData("targetId", short.class);
@@ -399,22 +393,6 @@ public class PlayerTriggerControl extends TriggerControl {
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD_MINED, (pid, trigger) -> getPlayer(pid).getGoldMined());
         result.put(TriggerGeneric.TargetType.PLAYER_MANA, (pid, trigger) -> getPlayer(pid).getMana());
         return result;
-    }
-
-    private static Map<TriggerGeneric.TargetType, String> createStubReasons() {
-        Map<TriggerGeneric.TargetType, String> result = new EnumMap<>(TriggerGeneric.TargetType.class);
-
-        // STUB, event: a creature left the player
-        putStub(result, "Nothing in the game logic announces it",
-                TriggerGeneric.TargetType.PLAYER_CREATURE_SACKED);
-
-        return result;
-    }
-
-    private static void putStub(Map<TriggerGeneric.TargetType, String> map, String reason, TriggerGeneric.TargetType... types) {
-        for (TriggerGeneric.TargetType type : types) {
-            map.put(type, reason);
-        }
     }
 
     @Override

@@ -21,6 +21,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Array;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -32,6 +33,7 @@ import toniarts.openkeeper.game.logic.PortalCreatureChoice;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
@@ -62,6 +64,26 @@ class CreatureLeaveDungeonTest {
         assertEquals(PLAYER_ID, penalty.playerId);
         assertEquals(CREATURE_ID, penalty.creatureId);
         assertEquals(PortalCreatureChoice.PENALTY_GENERATIONS, penalty.penalty);
+    }
+
+    @Test
+    void scriptsHearTwiceThatItLeftWhileItIsStillThere() {
+        EntityId creature = creature();
+        List<Short> sacked = new ArrayList<>();
+        IGameController gameController = (IGameController) Proxy.newProxyInstance(IGameController.class.getClassLoader(),
+                new Class<?>[]{IGameController.class}, (proxy, method, args) -> {
+            if (method.getName().equals("onCreatureSacked")) {
+                assertNotNull(entityData.getComponent(creature, CreatureComponent.class));
+                sacked.add((Short) args[0]);
+                return null;
+            }
+            return method.invoke(stub(IGameController.class), args);
+        });
+        new CreaturesController(stub(IKwdFile.class), entityData, Collections.emptyMap(), stub(IGameTimer.class),
+                gameController, stub(IMapController.class), null, null).leaveDungeon(creature);
+
+        assertEquals(List.of(PLAYER_ID, PLAYER_ID), sacked);
+        assertNull(entityData.getComponent(creature, CreatureComponent.class));
     }
 
     private EntityId creature() {

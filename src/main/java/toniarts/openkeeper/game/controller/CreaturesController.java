@@ -72,6 +72,7 @@ import toniarts.openkeeper.game.controller.room.ICreatureEntrance;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.storage.RoomTortureeControl;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -84,6 +85,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
@@ -971,6 +973,19 @@ public final class CreaturesController implements ICreaturesController {
 
     @Override
     public void leaveDungeon(EntityId entityId) {
+
+        // DK II raises both script events when the creature falls through the Portal (0x459D50), and once more when it
+        // is gone (0x45A0D0), the creature's own script first. The scripts still see it, and may remove it
+        for (int i = 0; i < 2 && isValidEntity(entityId); i++) {
+            CreatureScriptEvent.publish(entityData, entityId, TriggerGeneric.TargetType.CREATURE_SACKED);
+            Owner owner = entityData.getComponent(entityId, Owner.class);
+            if (owner != null) {
+                gameController.onCreatureSacked(owner.ownerId);
+            }
+        }
+        if (!isValidEntity(entityId)) {
+            return;
+        }
 
         // The mentor tells the keeper which creature type left, like DK II (0x45A0D0, message 0x14)
         short playerId = entityData.getComponent(entityId, Owner.class).ownerId;

@@ -65,6 +65,7 @@ import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 import toniarts.openkeeper.tools.convert.map.Variable;
 
 import java.lang.System.Logger;
@@ -180,6 +181,13 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     @Override
     public void onCreaturePickedUp(short playerId) {
         playerCreatureEvents.enqueuePickedUp(playerId);
+    }
+
+    @Override
+    public void onCreatureSacked(short playerId) {
+        if (playerTriggers != null) {
+            playerTriggers.onCreatureEvent(playerId, TriggerGeneric.TargetType.PLAYER_CREATURE_SACKED);
+        }
     }
 
     @Override

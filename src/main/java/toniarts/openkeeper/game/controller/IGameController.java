@@ -63,6 +63,9 @@ public interface IGameController {
     /** Enqueue a completed keeper-hand creature pickup for the picking player's scripts. */
     void onCreaturePickedUp(short playerId);
 
+    /** Delivers the departure of a keeper's creature on the simulation thread, before it is removed. */
+    void onCreatureSacked(short playerId);
+
     GameResult getGameResult();
 
     IPlayerController getPlayerController(short playerId);
