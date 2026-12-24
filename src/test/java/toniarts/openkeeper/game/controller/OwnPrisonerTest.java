@@ -232,7 +232,7 @@ class OwnPrisonerTest {
             default ->
                 null;
         });
-        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
+        PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(prison));
         GameWorldController gameWorld = new GameWorldController(gameController, levelInfo, entityData, Map.of(),
                 Map.of(KEEPER_ID, proxy(IPlayerController.class, (name, args) -> switch (name) {
@@ -244,7 +244,7 @@ class OwnPrisonerTest {
                         hand;
                     default ->
                         null;
-                })), () -> 0.0, proxy(GameEventService.class, (name, args) -> null));
+                })), () -> 0.0, proxy(GameEventService.class, (name, args) -> null), null);
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;
     }
