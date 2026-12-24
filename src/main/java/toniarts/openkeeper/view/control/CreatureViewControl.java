@@ -1398,8 +1398,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 return;
             }
             // Prisoners share the angry animation, but have their own reaction voice.
+            // The Horned Reaper's praying slot is his pick-up of the Portal Gem, which has its own sound (0x4744F0)
             int handle;
-            if (state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null) {
+            if (state == Creature.AnimationType.PRAYING && getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)) {
+                handle = SoundEngine.NO_HANDLE;
+            } else if (state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null) {
                 handle = ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
                         spatial.getWorldTranslation());
             } else if (state == Creature.AnimationType.ANGRY && SoundManager.isPlaying(angryMoodSound)) {
