@@ -5469,9 +5469,7 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
 
-        // Nothing to hit, a worker digs but others don't swing at all. The dig is another animation state with its
-        // own sound (DKII.EXE 0x514830)
-        Creature.AnimationType blow = Creature.AnimationType.MELEE_ATTACK;
+        // Nothing to hit, a worker digs but others don't swing at all
         EntityId target = getPossessedAttackTarget(position, false);
         if (target != null && entityData.getComponent(target, Food.class) != null) {
             eatOrKillChicken(target);
@@ -5492,14 +5490,13 @@ public final class CreatureController extends EntityController implements ICreat
             }
         } else if (isWorker() && digTileInFront(position)) {
             entityData.setComponent(entityId, new CreatureMeleeAttack(meleeAttack, gameTimer.getGameTime()));
-            blow = Creature.AnimationType.DIG;
         } else {
             return;
         }
         CreatureViewState previousView = entityData.getComponent(entityId, CreatureViewState.class);
         entityData.setComponent(entityId, previousView == null
-                ? new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), blow)
-                : previousView.next(gameTimer.getGameTime(), blow));
+                ? new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK)
+                : previousView.next(gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK));
     }
 
     /**
