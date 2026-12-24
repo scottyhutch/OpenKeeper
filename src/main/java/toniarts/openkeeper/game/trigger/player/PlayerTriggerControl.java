@@ -70,7 +70,7 @@ public class PlayerTriggerControl extends TriggerControl {
     private static final Set<TriggerGeneric.TargetType> EVENT_CONDITIONS = EnumSet.of(
             TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP, TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED,
             TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED,
-            TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED);
+            TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED, TriggerGeneric.TargetType.GUI_BUTTON_PRESSED);
     private static final Map<TriggerGeneric.TargetType, String> STUB_REASONS = createStubReasons();
 
     private final short playerId;
@@ -149,6 +149,10 @@ public class PlayerTriggerControl extends TriggerControl {
         fire(TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED);
     }
 
+    void onGuiButtonPressed(short category, short buttonId) {
+        fire(TriggerGeneric.TargetType.GUI_BUTTON_PRESSED, category, buttonId);
+    }
+
     /**
      * What the player did before the game was saved is not an event any more,
      * so the statistics must be restored before this
@@ -222,6 +226,10 @@ public class PlayerTriggerControl extends TriggerControl {
     @Override
     protected boolean eventMatches(TriggerGenericData condition, int arg1, int arg2) {
         TriggerGeneric.TargetType type = condition.getType();
+        if (type == TriggerGeneric.TargetType.GUI_BUTTON_PRESSED) {
+            return condition.getUserData("targetType", short.class) == arg1
+                    && condition.getUserData("targetId", short.class) == arg2;
+        }
         if (type == TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP
                 || type == TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED
                 || type == TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED) {
@@ -382,15 +390,9 @@ public class PlayerTriggerControl extends TriggerControl {
     private static Map<TriggerGeneric.TargetType, String> createStubReasons() {
         Map<TriggerGeneric.TargetType, String> result = new EnumMap<>(TriggerGeneric.TargetType.class);
 
-        // STUB, event: a GUI button was clicked, matched by the button group and button
-        // (userdata targetType / targetId). The place to raise it from is fire(GUI_BUTTON_PRESSED, group, button)
-        result.put(TriggerGeneric.TargetType.GUI_BUTTON_PRESSED, "The HUD buttons do not report their clicks to the game logic, and the map's button IDs would need a mapping to our own buttons. The place to raise it from is fire(GUI_BUTTON_PRESSED, group, button)");
-
         // STUB, event: a creature left the player
         putStub(result, "Nothing in the game logic announces it",
                 TriggerGeneric.TargetType.PLAYER_CREATURE_SACKED);
-
-        // STUB: non-worker creatures that are happy
 
         // STUB: creatures lost / killed, optionally by a certain opponent
         putStub(result, "A creature's death is not attributed to anybody, so there is nothing to count",
