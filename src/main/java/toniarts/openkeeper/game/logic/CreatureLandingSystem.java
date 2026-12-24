@@ -122,16 +122,18 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
                 position = fly(entity.getId(), position, creatureFall);
             }
 
-            // Like in DK II (0x46EAB0), the pool bubbles on every tick the creature is below the floor
+            // Like in DK II (0x46EAB0), the pool bubbles on every tick the creature is below the floor. It cries
+            // out on the first of them, when it was last shown above the floor or is a turn's fall below it at most
+            CreatureMotion motion = entityData.getComponent(entity.getId(), CreatureMotion.class);
             if (sinking && position.position.y < WorldUtils.FLOOR_HEIGHT) {
-                sacrificeController.sink(entity.getId());
+                sacrificeController.sink(entity.getId(), motion != null ? motion.y >= WorldUtils.FLOOR_HEIGHT
+                        : position.position.y >= WorldUtils.FLOOR_HEIGHT - CreatureFallSystem.GRAVITY * tpf);
             }
             if (position.position.y > floorHeight) {
                 continue;
             }
 
             // The creature is drawn a turn behind where it is, it is taken once it has been shown at the bottom
-            CreatureMotion motion = entityData.getComponent(entity.getId(), CreatureMotion.class);
             if (sinking && motion != null && motion.y > floorHeight) {
                 continue;
             }

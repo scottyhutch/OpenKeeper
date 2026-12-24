@@ -129,12 +129,14 @@ public final class SacrificeController {
 
     /**
      * A creature dropped into a temple's pool goes under. Like in DK II
-     * (0x4F1940), the temple's bubbles rise where it went in and the creature
-     * cries out
+     * (0x4F1940), the temple's bubbles rise where it went in on every turn it
+     * is under, and the creature cries out
      *
      * @param creature the sinking creature
+     * @param cry whether it cries out, DK II doesn't start the cry again
+     * while it still plays (0x608C20)
      */
-    public void sink(EntityId creature) {
+    public void sink(EntityId creature, boolean cry) {
         Vector3f position = entityData.getComponent(creature, Position.class).position.clone().setY(WorldUtils.FLOOR_HEIGHT);
         TempleController temple = getPool(position);
         if (temple != null) {
@@ -142,7 +144,9 @@ public final class SacrificeController {
             if (effects.size() > POOL_EFFECT && effects.get(POOL_EFFECT) != 0) {
                 gameEventService.emitEffect(effects.get(POOL_EFFECT), position, 0);
             }
-            gameEventService.emit(GameEventType.CREATURE_SACRIFICED, creature, position);
+            if (cry) {
+                gameEventService.emit(GameEventType.CREATURE_SACRIFICED, creature, position);
+            }
         }
     }
 
@@ -180,7 +184,9 @@ public final class SacrificeController {
         CreatureExperience experience = entityData.getComponent(creature, CreatureExperience.class);
         int level = experience != null ? experience.level : 1;
 
-        gameEventService.emit(GameEventType.CREATURE_SACRIFICED, creature);
+
+        // It cried out when it went under. DK II calls for the cry here again (0x472930), but a sound that still
+        // plays on the creature isn't started again (0x608C20)
 
         // Like in DK II (0x472930, 0x487C70), the gold it carries goes with it, no pile is left behind
         entityData.removeComponent(creature, Gold.class);

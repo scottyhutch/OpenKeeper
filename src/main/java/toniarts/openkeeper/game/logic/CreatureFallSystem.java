@@ -34,7 +34,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  */
 public final class CreatureFallSystem implements IGameLogicUpdatable {
 
-    private static final float GRAVITY = 2.0f;
+    static final float GRAVITY = 2.0f;
 
     private final EntityData entityData;
     private final EntitySet fallEntities;

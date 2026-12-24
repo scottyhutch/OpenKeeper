@@ -181,6 +181,7 @@ class SacrificeControllerTest {
         assertNull(entityData.getComponent(creature, CreatureComponent.class));
         assertEquals(List.of(GameEventType.SACRIFICE_SPEECH, 1, OWNER), events.get(events.size() - 1));
         assertTrue(events.stream().noneMatch(event -> event.get(0) == GameEventType.CREATURE_LAND));
+        assertEquals(1, events.stream().filter(event -> event.get(0) == GameEventType.CREATURE_SACRIFICED).count(), "one cry");
         assertEquals(1, temple.getSacrificeHistory().size());
     }
 
@@ -197,15 +198,6 @@ class SacrificeControllerTest {
         assertEquals(WorldUtils.FLOOR_HEIGHT, entityData.getComponent(creature, Position.class).position.y);
         assertEquals(List.of(GameEventType.CREATURE_LAND), events.stream().map(event -> event.get(0)).toList());
         assertTrue(entityData.getComponent(creature, CreatureAi.class) != null, "it gets up");
-    }
-
-    @Test
-    void theSacrificedCreatureCriesOut() {
-        EntityId creature = creature(TROLL, 1);
-
-        sacrificeController.sacrificeCreature(temple, creature);
-
-        assertEquals(List.of(GameEventType.CREATURE_SACRIFICED, creature), events.get(0));
     }
 
     @Test
