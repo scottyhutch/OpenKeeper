@@ -86,7 +86,7 @@ class PlayerSlapsTriggerTest {
     }
 
     private final class Fixture {
-        final PlayerStatsControl stats = new PlayerStatsControl();
+        final PlayerStatsControl stats = new PlayerStatsControl(null);
         final AtomicInteger result = new AtomicInteger();
         final ILevelInfo level;
         final IGameController game;

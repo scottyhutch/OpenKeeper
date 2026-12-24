@@ -524,9 +524,7 @@ public class PlayerTriggerControl extends TriggerControl {
     }
 
     private void setSlapsLimit(TriggerActionData trigger) {
-        // STUB: limit the number of slaps of the player (value 0 = off). The slap system does not
-        // have a limit to set, the player can slap without any restrictions
-        logStub(trigger, "The slap system does not have a limit to set, the player can slap without any restrictions");
+        gameController.getGameWorldController().setSlapsLimit(trigger.getUserData("value", int.class));
     }
 
     protected Keeper getPlayer() {

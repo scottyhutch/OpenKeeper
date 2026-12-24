@@ -305,7 +305,7 @@ class PlayerCreaturePickedUpTriggerTest {
             records.put(-100,PlayerDropFixtures.action(-100,2,0));
             for(short id:new short[]{3,4}) {
                 hands.put(id,new PlayerHandControl(new Keeper(false,id),capacity,data));
-                stats.put(id,new PlayerStatsControl());final short player=id;
+                stats.put(id,new PlayerStatsControl(null));final short player=id;
                 players.put(id,proxy(IPlayerController.class,(name,args)->switch(name) {
                     case "getHandControl" -> hands.get(player);
                     case "getStatsControl" -> stats.get(player);

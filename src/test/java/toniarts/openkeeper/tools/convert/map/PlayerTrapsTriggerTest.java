@@ -336,7 +336,7 @@ class PlayerTrapsTriggerTest {
                 case "getTrapsController" -> traps;
                 default -> throw new UnsupportedOperationException(method);
             });
-            PlayerStatsControl stats = new PlayerStatsControl();
+            PlayerStatsControl stats = new PlayerStatsControl(null);
             IPlayerController player = proxy(IPlayerController.class, (method,args)->switch(method) {
                 case "getTrapControl" -> available;
                 case "getStatsControl" -> stats;

@@ -37,7 +37,7 @@ class PlayerSlapCounterTest {
     void creditsTheTargetOwnerForCreatureAndObjectSlaps() {
         try (EntityDataResource resource = new EntityDataResource()) {
             DefaultEntityData data = resource.data;
-            PlayerStatsControl owner = new PlayerStatsControl(), other = new PlayerStatsControl();
+            PlayerStatsControl owner = new PlayerStatsControl(null), other = new PlayerStatsControl(null);
             Map<Short,IPlayerController> players = Map.of((short) 3, player(owner), (short) 4, player(other));
             EntityId creature = data.createEntity();
             data.setComponents(creature, new CreatureComponent(), new Owner((short) 3, (short) 3));
@@ -54,7 +54,7 @@ class PlayerSlapCounterTest {
     void prisonerCreditBelongsToItsOwnerRatherThanItsJailer() {
         try (EntityDataResource resource = new EntityDataResource()) {
             DefaultEntityData data = resource.data;
-            PlayerStatsControl owner = new PlayerStatsControl(), jailer = new PlayerStatsControl();
+            PlayerStatsControl owner = new PlayerStatsControl(null), jailer = new PlayerStatsControl(null);
             Map<Short,IPlayerController> players = Map.of((short) 3, player(owner), (short) 4, player(jailer));
             EntityId captive = data.createEntity();
             data.setComponents(captive, new CreatureComponent(), new Owner((short) 3, (short) 4),
@@ -69,7 +69,7 @@ class PlayerSlapCounterTest {
     void repeatedAcceptedSlapsCountEvenWithTheSameEffectTimestamp() {
         try (EntityDataResource resource = new EntityDataResource()) {
             DefaultEntityData data = resource.data;
-            PlayerStatsControl stats = new PlayerStatsControl();
+            PlayerStatsControl stats = new PlayerStatsControl(null);
             EntityId id = data.createEntity();
             data.setComponents(id, new CreatureComponent(), new Owner((short) 3, (short) 3), new Slapped(1));
             Map<Short,IPlayerController> players = Map.of((short) 3, player(stats));
@@ -87,7 +87,7 @@ class PlayerSlapCounterTest {
     void missingOwnersAndNonparticipatingOwnersDoNotCreditAnotherPlayer() {
         try (EntityDataResource resource = new EntityDataResource()) {
             DefaultEntityData data = resource.data;
-            PlayerStatsControl stats = new PlayerStatsControl();
+            PlayerStatsControl stats = new PlayerStatsControl(null);
             EntityId id = data.createEntity();
             Map<Short,IPlayerController> players = Map.of((short) 3, player(stats));
             GameWorldController.recordSlap(data, players, id);
@@ -99,7 +99,7 @@ class PlayerSlapCounterTest {
 
     @Test
     void concurrentAcceptedInteractionsDoNotLoseCounterUpdates() throws Exception {
-        PlayerStatsControl stats = new PlayerStatsControl();
+        PlayerStatsControl stats = new PlayerStatsControl(null);
         try (var executor = Executors.newFixedThreadPool(4)) {
             var results = new ArrayList<Future<?>>();
             for (int worker = 0; worker < 4; worker++) {
@@ -110,7 +110,7 @@ class PlayerSlapCounterTest {
             for (Future<?> result : results) result.get();
         }
         assertEquals(4000, stats.getSlapCount());
-        assertEquals(0, new PlayerStatsControl().getSlapCount());
+        assertEquals(0, new PlayerStatsControl(null).getSlapCount());
     }
 
     private static final class EntityDataResource implements AutoCloseable {

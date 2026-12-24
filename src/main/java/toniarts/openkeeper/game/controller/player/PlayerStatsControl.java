@@ -33,7 +33,11 @@ import toniarts.openkeeper.tools.convert.map.Creature;
  */
 public final class PlayerStatsControl {
 
+    private static final int NO_SLAPS_LIMIT = 0;
+
     private int payDays;
+    private int slapsLimit = NO_SLAPS_LIMIT;
+    private int slapsSinceLimit;
     private final AtomicInteger slapCount = new AtomicInteger();
     private final Map<Short, Integer> slapsMap = new HashMap<>();
     private final Map<Short, Integer> pickUpsMap = new HashMap<>();
@@ -140,6 +144,34 @@ public final class PlayerStatsControl {
 
     public void creatureSlapped(Creature creature) {
         increaseMapCount(creature, slapsMap);
+    }
+
+    /**
+     * Sets how many times the player may slap from now on
+     *
+     * @param limit the number of slaps, 0 for no limit
+     */
+    public void setSlapsLimit(int limit) {
+
+        // An unsigned limit too big for an int comes in negative, take it as no limit
+        slapsLimit = Math.max(NO_SLAPS_LIMIT, limit);
+        slapsSinceLimit = 0;
+    }
+
+    /**
+     * Uses one slap of the player, if the limit allows it
+     *
+     * @return whether the player may slap
+     */
+    public boolean tryUseSlap() {
+        if (slapsLimit == NO_SLAPS_LIMIT) {
+            return true;
+        }
+        if (slapsSinceLimit >= slapsLimit) {
+            return false;
+        }
+        slapsSinceLimit++;
+        return true;
     }
 
     private void increaseMapCount(Creature creature, Map<Short, Integer> map) {

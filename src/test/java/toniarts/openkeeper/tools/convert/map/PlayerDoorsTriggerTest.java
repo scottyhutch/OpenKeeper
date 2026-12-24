@@ -229,7 +229,7 @@ class PlayerDoorsTriggerTest {
                 case "getDoorsController" -> doors;
                 default -> throw new UnsupportedOperationException(method);
             });
-            PlayerStatsControl stats = new PlayerStatsControl();
+            PlayerStatsControl stats = new PlayerStatsControl(null);
             IPlayerController player = proxy(IPlayerController.class, (method,args)->switch(method) {
                 case "getDoorControl" -> available;
                 case "getStatsControl" -> stats;
