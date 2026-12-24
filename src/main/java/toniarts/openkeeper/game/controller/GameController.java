@@ -55,6 +55,7 @@ import toniarts.openkeeper.game.trigger.creature.CreatureTriggerLogicController;
 import toniarts.openkeeper.game.trigger.door.DoorTriggerLogicController;
 import toniarts.openkeeper.game.trigger.object.ObjectTriggerLogicController;
 import toniarts.openkeeper.game.trigger.party.PartyTriggerLogicController;
+import toniarts.openkeeper.game.trigger.player.PlayerCreatureEventQueue;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerLogicController;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.GameObject;
@@ -101,6 +102,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     private final List<TriggerControl> triggerControls = new ArrayList<>();
     private PlayerTriggerLogicController playerTriggers;
     private CreatureTriggerLogicController creatureTriggers;
+    private final PlayerCreatureEventQueue playerCreatureEvents = new PlayerCreatureEventQueue();
     private final List<IGameLogicUpdatable> controllers = new ArrayList<>();
 
     private GameWorldController gameWorldController;
@@ -166,6 +168,16 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         if (playerTriggers != null) {
             playerTriggers.onGuiButtonPressed(playerId, category, buttonId);
         }
+    }
+
+    @Override
+    public void onCreatureDropped(short playerId) {
+        playerCreatureEvents.enqueueDropped(playerId);
+    }
+
+    @Override
+    public void onCreaturePickedUp(short playerId) {
+        playerCreatureEvents.enqueuePickedUp(playerId);
     }
 
     @Override
@@ -447,6 +459,8 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         for (GameTimer timer : levelInfo.timers.getArray()) {
             timer.update(tpf);
         }
+
+        playerCreatureEvents.drain(playerTriggers::onCreatureEvent);
 
         // One failing script trigger or controller must not stop the rest of the tick
         if (triggerControl != null) {
@@ -752,6 +766,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     @Override
     public void stop() {
+        playerCreatureEvents.clear();
         gameWorldController.clearRoomActions();
         try {
             toniarts.openkeeper.game.logic.GameLogicManager.stopAll(controllers.toArray(IGameLogicUpdatable[]::new));

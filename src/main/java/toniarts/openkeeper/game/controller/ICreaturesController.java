@@ -243,6 +243,9 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
     /** Counts owned non-worker creatures in normal mood; type zero selects all types. */
     int getHappyCreatureCount(short playerId, short creatureId);
 
+    /** Reports that this player released a creature from the hand or a carrier. */
+    void onCreatureDropped(short playerId);
+
     /**
      * Counts living, fully angry non-worker creatures belonging to a player.
      *

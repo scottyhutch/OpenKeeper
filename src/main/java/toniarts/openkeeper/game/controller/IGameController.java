@@ -62,6 +62,9 @@ public interface IGameController {
     /** Delivers a transition into full anger to the creature's script immediately. */
     void onCreatureAngry(EntityId entityId);
 
+    /** Enqueue a completed keeper-hand creature pickup for the picking player's scripts. */
+    void onCreaturePickedUp(short playerId);
+
     GameResult getGameResult();
 
     IPlayerController getPlayerController(short playerId);
@@ -111,4 +114,6 @@ public interface IGameController {
      */
     public void setPossession(EntityId target, short playerId);
 
+    /** Queues a creature release for delivery on the simulation thread. */
+    void onCreatureDropped(short playerId);
 }

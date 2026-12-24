@@ -52,6 +52,7 @@ import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.IdleAnimation;
 import toniarts.openkeeper.game.component.MeleeHit;
@@ -2033,6 +2034,18 @@ class CreatureControllerTest {
     }
 
     @Test
+    void releasingAHauledCreatureNotifiesTheCarriersPlayerExactlyOnce() {
+        try (Fixture f = new Fixture(4)) {
+            EntityId carrier = f.data.createEntity();
+            f.data.setComponent(carrier, new Owner((short) 4, (short) 4));
+            f.data.setComponent(f.entity, new HauledBy(carrier));
+            f.controller.setHaulable(null);
+            f.controller.setHaulable(null);
+            assertEquals(List.of((short) 4), f.droppingPlayers);
+        }
+    }
+
+    @Test
     void aCallToArmsJustBehindAnEnemyDoorIsNotReachedYet() {
         try (Fixture f = new Fixture(CombatCreatureFixtures.fighter((short) 6, Creature.FightStyle.BLITZER))) {
             assertTrue(f.heedCallToArmsBehindDoor((short) 4));
@@ -2042,11 +2055,38 @@ class CreatureControllerTest {
     }
 
     @Test
+    void attachingToACarrierDoesNotGenerateADrop() {
+        try (Fixture f = new Fixture(4)) {
+            EntityId carrier = f.data.createEntity();
+            f.data.setComponent(carrier, new Owner((short) 4, (short) 4));
+            ICreatureController control = proxy(ICreatureController.class, (method, args) -> {
+                if (method.equals("getEntityId")) {
+                    return carrier;
+                }
+                throw new UnsupportedOperationException(method);
+            });
+            f.controller.setHaulable(control);
+            assertTrue(f.droppingPlayers.isEmpty());
+            f.controller.setHaulable(null);
+            assertEquals(List.of((short) 4), f.droppingPlayers);
+        }
+    }
+
+    @Test
     void aCallToArmsJustBehindOnesOwnDoorIsReached() {
         try (Fixture f = new Fixture(CombatCreatureFixtures.fighter((short) 6, Creature.FightStyle.BLITZER))) {
             assertTrue(f.heedCallToArmsBehindDoor((short) 3));
 
             assertNull(f.data.getComponent(f.door, Damage.class));
+        }
+    }
+
+    @Test
+    void anUnknownCarrierDoesNotInventADroppingPlayer() {
+        try (Fixture f = new Fixture(4)) {
+            f.data.setComponent(f.entity, new HauledBy(f.data.createEntity()));
+            f.controller.setHaulable(null);
+            assertTrue(f.droppingPlayers.isEmpty());
         }
     }
 
@@ -2075,6 +2115,7 @@ class CreatureControllerTest {
         final CreatureLandingSystem landing;
         final List<GameEventType> events = new java.util.ArrayList<>();
         Set<EntityId> sensed = new java.util.HashSet<>();
+        final List<Short> droppingPlayers = new java.util.ArrayList<>();
         final ICreaturesController creatures;
         boolean clearSight = true;
         final List<Object[]> eventArguments = new java.util.ArrayList<>();
@@ -2261,6 +2302,7 @@ class CreatureControllerTest {
                         });
                 case "isValidEntity" -> data.getComponent((EntityId) args[0], Position.class) != null;
                 case "creatureMoodWorsened" -> null;
+                case "onCreatureDropped" -> droppingPlayers.add((Short) args[0]);
                 default -> null;
             });
             creatures = creaturesController[0];
