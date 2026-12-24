@@ -365,5 +365,8 @@ public enum GameEventType {
     POSSESSED_ATE_CHICKEN,
 
     /** Level countdown warning; subjectId is the remaining time in seconds. */
-    TIME_LIMIT_WARNING
+    TIME_LIMIT_WARNING,
+
+    /** Sent to the keeper whose trap could not afford its shot. */
+    TRAP_INSUFFICIENT_MANA
 }
