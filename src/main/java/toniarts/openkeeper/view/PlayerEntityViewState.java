@@ -220,6 +220,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final EntityData entityData;
     private final toniarts.openkeeper.view.animation.PresentationClock presentationClock;
     private final com.simsilica.es.EntitySet motionSnapshots;
+    private final com.simsilica.es.EntitySet hauledEntities;
     private final Map<EntityId, MotionTrack> motionTracks = new HashMap<>();
     private boolean gamePaused;
     private final short playerId;
@@ -314,6 +315,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         motionSnapshots = toniarts.openkeeper.Main.getUserSettings().getBoolean(
                 toniarts.openkeeper.game.data.Settings.Setting.ANIMATION_INTERPOLATION)
                 ? entityData.getEntities(toniarts.openkeeper.game.component.CreatureMotion.class) : null;
+        hauledEntities = entityData.getEntities(HauledBy.class);
         this.playerId = playerId;
         this.textParser = textParser;
         this.rootNode = rootNode;
@@ -429,6 +431,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         presentationClock.update(tpf * gameSpeed);
 
         // Update the models
+        hauledEntities.applyChanges();
         objectModelContainer.update();
         creatureModelContainer.update();
         if (motionSnapshots != null) {
@@ -684,6 +687,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         presentationClock.close();
         gameSpeeds.release();
         if (motionSnapshots != null) motionSnapshots.release();
+        hauledEntities.release();
         motionTracks.clear();
         if (!isInitialized()) {
             haulingSounds.cleanup();
@@ -1553,7 +1557,7 @@ public class PlayerEntityViewState extends AbstractAppState {
      */
     private void moveModel(Spatial object, Entity e) {
         SmoothMoveControl control = object.getControl(SmoothMoveControl.class);
-        if (motionSnapshots == null || entityData.getComponent(e.getId(), HauledBy.class) != null) {
+        if (motionSnapshots == null || hauledEntities.containsId(e.getId())) {
             object.removeControl(control);
             updateModelPosition(object, e);
             return;
