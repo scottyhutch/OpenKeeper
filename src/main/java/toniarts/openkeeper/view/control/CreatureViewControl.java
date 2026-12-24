@@ -214,6 +214,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private float previousStepTime = -1;
     private boolean stepWarningLogged;
+    private Predicate<Spatial> firstPersonCheck = model -> false;
     private Predicate<Vector3f> waterCheck = position -> false;
     private CreatureAnimationRequest lastAttempt;
     private CreatureAnimationRequest activeRequest;
@@ -1033,8 +1034,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * The digging sound is restarted when it ends so that it lasts as long as the work
      */
     private void playDigSound() {
-        if (currentState != Creature.AnimationType.DIG || spatial == null
-                || AnimationLoader.isHidden(spatial)) {
+        if (currentState != Creature.AnimationType.DIG || !isHeard()) {
             if (digSound != SoundEngine.NO_HANDLE) SoundManager.stopSound(digSound);
             digSound = SoundEngine.NO_HANDLE;
             return;
@@ -1045,6 +1045,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             digSound = ThingSounds.playCreature(getDataObject(), currentState, spatial.getWorldTranslation());
             nextDigSound = now + DIG_SOUND_RETRY_MS;
         }
+    }
+
+    /**
+     * A creature out of sight is not heard, but the one the player looks out of
+     * is, although its model is hidden
+     */
+    private boolean isHeard() {
+        return spatial != null && (!AnimationLoader.isHidden(spatial) || firstPersonCheck.test(spatial));
     }
 
     /**
@@ -1101,6 +1109,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     /**
+     * @param firstPersonCheck tells if a model is the one of the creature the
+     * player looks out of
+     */
+    public void setFirstPersonCheck(Predicate<Spatial> firstPersonCheck) {
+        this.firstPersonCheck = firstPersonCheck;
+    }
+
+    /**
      * @param gameSpeed how fast the game runs, the animations keep up with it
      */
     public void setGameSpeed(float gameSpeed) {
@@ -1149,7 +1165,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private void playStateSounds(Creature.AnimationType state) {
         // State exit always releases a loop, including transitions hidden by fog.
         stopActivitySounds();
-        if (spatial != null && !AnimationLoader.isHidden(spatial)) {
+        if (isHeard()) {
             // Dummy training shares the melee animation, but has its own voice.
             TaskComponent task = getEntity().get(TaskComponent.class);
             Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK

@@ -5493,10 +5493,13 @@ public final class CreatureController extends EntityController implements ICreat
         } else {
             return;
         }
+
+        // The dig is an action of its own, with its own sound (0x514830)
+        Creature.AnimationType blow = target != null ? Creature.AnimationType.MELEE_ATTACK : Creature.AnimationType.DIG;
         CreatureViewState previousView = entityData.getComponent(entityId, CreatureViewState.class);
         entityData.setComponent(entityId, previousView == null
-                ? new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK)
-                : previousView.next(gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK));
+                ? new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), blow)
+                : previousView.next(gameTimer.getGameTime(), blow));
     }
 
     /**
