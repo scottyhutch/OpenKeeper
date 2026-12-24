@@ -353,5 +353,8 @@ public enum GameEventType {
     CHICKEN_FLAPPED,
 
     REAPER_SUMMONED_FOR_PORTAL_GEM,
-    REAPER_PICKED_UP_PORTAL_GEM
+    REAPER_PICKED_UP_PORTAL_GEM,
+
+    /** A Dark Angel's Skeleton Army produced skeletons, the subject is the parent shot type. */
+    SKELETON_ARMY_CREATED
 }
