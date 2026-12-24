@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller;
 
+import com.badlogic.gdx.ai.fsm.DefaultStateMachine;
 import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityData;
@@ -39,12 +40,14 @@ import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.Opacity;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.PositionSystem;
@@ -78,10 +81,16 @@ class ReaperSummonerTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final List<EntityId> emitters = new ArrayList<>();
+    private final List<GameEventType> eventTypes = new ArrayList<>();
+    private final List<Integer> effects = new ArrayList<>();
     private final GameEventService events = (GameEventService) Proxy.newProxyInstance(getClass().getClassLoader(),
             new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
+                if (method.getName().equals("emitEffect")) {
+                    effects.add((Integer) args[0]);
+                    return null;
+                }
                 assertEquals("emit", method.getName());
-                assertEquals(GameEventType.REAPER_SUMMONED_FOR_PORTAL_GEM, args[0]);
+                eventTypes.add((GameEventType) args[0]);
                 emitters.add((EntityId) args[1]);
                 return null;
             });
@@ -103,23 +112,27 @@ class ReaperSummonerTest {
     void summonsTheHornedReaperAtTheCastPoint() {
         Vector2f position = new Vector2f(10.5f, 4.5f);
 
-        EntityId reaper = summoner().summon(REAPER_SHOT_ID, 0, PLAYER_ID, position);
+        EntityId reaper = summoner().summon(REAPER_SHOT_ID, 0, PLAYER_ID, position, events);
 
         assertEquals(1, spawns.size());
         Object[] spawn = spawns.get(0);
         assertEquals(REAPER_ID, spawn[0]);
         assertEquals(PLAYER_ID, spawn[1]);
         assertEquals(position, spawn[3]);
-        assertEquals(ICreaturesController.SpawnType.CONJURE, spawn[4]);
         assertNotNull(entityData.getComponent(reaper, SummonedReaper.class));
 
-        // Once it has landed and is on its feet, it stands and roars before it hunts
-        assertEquals(CreatureState.REAPER_ARRIVE, entityData.getComponent(reaper, CreatureAi.class).getTargetState());
+        // It is there on the floor at once, but unseen, and with its effect and sound it starts to appear
+        assertEquals(ICreaturesController.SpawnType.PLACE, spawn[4]);
+        assertEquals(CreatureState.REAPER_ARRIVE, entityData.getComponent(reaper, CreatureAi.class).getCreatureState());
+        assertEquals(0, entityData.getComponent(reaper, Opacity.class).opacity);
+        assertEquals(List.of(ReaperSummoner.ENTRANCE_EFFECT_ID), effects);
+        assertEquals(List.of(GameEventType.REAPER_SUMMONED), eventTypes);
+        assertEquals(List.of(reaper), emitters);
     }
 
     @Test
     void reaperSummonedBySpellIsLevelTenAndPaidWithMana() {
-        EntityId reaper = summoner().summon(REAPER_SHOT_ID, 0, PLAYER_ID, new Vector2f(1, 1));
+        EntityId reaper = summoner().summon(REAPER_SHOT_ID, 0, PLAYER_ID, new Vector2f(1, 1), events);
 
         assertEquals(10, spawns.get(0)[2]);
         SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
@@ -132,7 +145,7 @@ class ReaperSummonerTest {
 
     @Test
     void oneShotReaperUsesTheLevelOfTheMapAndStaysForTheShotTime() {
-        EntityId reaper = summoner().summon(REAPER_SHOT_ID, 99, PLAYER_ID, new Vector2f(1, 1));
+        EntityId reaper = summoner().summon(REAPER_SHOT_ID, 99, PLAYER_ID, new Vector2f(1, 1), events);
 
         assertEquals(6, spawns.get(0)[2]);
         SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
@@ -144,7 +157,7 @@ class ReaperSummonerTest {
     void nothingIsSummonedWithoutReaperCreature() {
         creatures.remove(1);
 
-        assertNull(summoner().summon(REAPER_SHOT_ID, 0, PLAYER_ID, new Vector2f(1, 1)));
+        assertNull(summoner().summon(REAPER_SHOT_ID, 0, PLAYER_ID, new Vector2f(1, 1), events));
         assertEquals(0, spawns.size());
     }
 
@@ -164,6 +177,13 @@ class ReaperSummonerTest {
         assertEquals(6, spawn[2]);
         assertEquals(WorldUtils.pointToVector2f(25, 20), spawn[3]);
         assertEquals(gem, entityData.getComponent(reaper, SummonedReaper.class).gem);
+
+        // Unseen until his entrance
+        assertEquals(CreatureState.REAPER_SENT, entityData.getComponent(reaper, CreatureAi.class).getCreatureState());
+        assertEquals(0, entityData.getComponent(reaper, Opacity.class).opacity);
+        assertEquals(new Point(25, 20), WorldUtils.vectorToPoint(entityData.getComponent(reaper, SummonedReaper.class).entrance));
+        assertTrue(effects.isEmpty());
+        assertTrue(emitters.isEmpty());
     }
 
     @Test
@@ -213,6 +233,7 @@ class ReaperSummonerTest {
         entityData.setComponent(ownReaper, new SummonedReaper(0, 0, 2000));
         entityData.setComponent(ownReaper, new AttackTarget(entityData.createEntity()));
 
+        roll(5, 0);
         EntityId reaper = sendForGem();
 
         assertEquals(ownReaper, reaper);
@@ -221,6 +242,11 @@ class ReaperSummonerTest {
         assertEquals(gem, entityData.getComponent(reaper, SummonedReaper.class).gem);
         assertEquals(2000, entityData.getComponent(reaper, SummonedReaper.class).manaDrain);
         assertNull(entityData.getComponent(reaper, AttackTarget.class));
+
+        // He goes up in smoke, to appear near the gem
+        assertEquals(List.of(ReaperSummoner.SMOKE_EFFECT_ID), effects);
+        assertEquals(CreatureState.REAPER_SENT, entityData.getComponent(reaper, CreatureAi.class).getCreatureState());
+        assertEquals(new Point(25, 20), WorldUtils.vectorToPoint(entityData.getComponent(reaper, SummonedReaper.class).entrance));
     }
 
     @Test
@@ -247,16 +273,15 @@ class ReaperSummonerTest {
     }
 
     @Test
-    void walledOffOwnReaperIsNotSentForTheGem() {
+    void walledOffOwnReaperIsSentForTheGemToo() {
         addGem(GEM_TILE);
         EntityId walledOff = addCreature(REAPER_ID, PLAYER_ID, new Point(3, 3));
         unreachableTiles.add(GEM_TILE);
 
+        // He doesn't walk from where he is
         roll(5, 0);
-        EntityId reaper = sendForGem();
-
-        assertFalse(reaper.equals(walledOff));
-        assertEquals(1, spawns.size());
+        assertEquals(walledOff, sendForGem());
+        assertTrue(spawns.isEmpty());
     }
 
     @Test
@@ -279,7 +304,6 @@ class ReaperSummonerTest {
         EntityId reaper = sendForGem();
         assertNotNull(reaper);
         assertNull(sendForGem());
-        assertEquals(List.of(reaper), emitters);
         assertEquals(1, spawns.size());
     }
 
@@ -406,6 +430,7 @@ class ReaperSummonerTest {
         entityData.setComponent(entityId, new Owner(ownerId, ownerId));
         entityData.setComponent(entityId, new Position(0, WorldUtils.pointToVector3f(tile)));
         entityData.setComponent(entityId, new Health(100, 100));
+        entityData.setComponent(entityId, new CreatureAi(0, CreatureState.IDLE, creatureId));
         return entityId;
     }
 
@@ -467,11 +492,23 @@ class ReaperSummonerTest {
     private ICreaturesController creaturesController() {
         return (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
                 new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("createController")) {
+                        return creatureController();
+                    }
                     if (!method.getName().equals("spawnCreature") || args.length != 5) {
                         throw new UnsupportedOperationException(method.getName());
                     }
                     spawns.add(args);
                     return entityData.createEntity();
+                });
+    }
+
+    private static ICreatureController creatureController() {
+        return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
+                new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "unassingCurrentTask" -> null;
+                    case "getStateMachine" -> new DefaultStateMachine<ICreatureController, CreatureState>((ICreatureController) proxy);
+                    default -> throw new UnsupportedOperationException(method.getName());
                 });
     }
 

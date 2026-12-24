@@ -14,6 +14,9 @@ MaterialDef DK Smooth Lighting {
         // must be declared here or that call throws.
         Float AlphaDiscardThreshold
 
+        // Scales the alpha of a model that fades. Unset = as it is
+        Float Opacity
+
         // Custom shadow passes preserve the same cutout coverage as color.
         Boolean UseAlphaCoverage : true
         Int FilterMode
@@ -153,6 +156,7 @@ MaterialDef DK Smooth Lighting {
             ANIMATED_TILES : NumberOfTiles
             ALPHA_COVERAGE : UseAlphaCoverage
             DISCARD_ALPHA : AlphaDiscardThreshold
+            OPACITY : Opacity
             AMBIENT_MAP : AmbientMap
             LIGHT_DATA : LightData
             IGNORE_OBJECT_LIGHTS : IgnoreObjectLights

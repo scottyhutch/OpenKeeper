@@ -26,14 +26,17 @@ import java.util.Map;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.Opacity;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IDoorsController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.ReaperSummoner;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -45,11 +48,13 @@ import toniarts.openkeeper.tools.convert.map.Creature;
  * Keeps the summoned Horned Reapers. The keeper pays nothing for the first 50
  * seconds, after that the Reaper costs the mana drain every second. When the
  * keeper has less mana than that, the Reaper leaves. A Reaper summoned for a
- * set time leaves when the time is up, and costs nothing. Slapping the Reaper
+ * set time leaves when the time is up, and costs nothing. A summoned Reaper
+ * fades in over eight game ticks (DKII.EXE 0x4747E0). Slapping the Reaper
  * sends him back too, and so does running out of things to destroy. A leaving
  * Reaper stops what he is doing, and after six seconds takes eight more game
  * ticks to fade away (DKII.EXE 0x474CC0). A Reaper sent for the Portal Gem at
- * the end of the level only goes for the gem.
+ * the end of the level makes his grand entrance near the gem and then only goes
+ * for the gem.
  */
 public final class SummonedReaperSystem implements IGameLogicUpdatable {
 
@@ -64,10 +69,35 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     public static final double LEAVE_DURATION_SECONDS = 6;
 
     /**
-     * The game ticks the fade takes: DK II takes 32 off an opacity of 255 on
-     * each tick
+     * What the opacity changes by on each game tick as the Reaper arrives or
+     * leaves (DKII.EXE 0x4747E0, 0x474CC0), as a Reaper on the map vanishes to
+     * go for the Portal Gem (0x473F80), and as he makes his entrance there
+     * (0x4741D0)
      */
-    public static final int LEAVE_FADE_TICKS = 8;
+    private static final int FADE_STEP = 32;
+    private static final int VANISH_STEP = 64;
+    private static final int ENTRANCE_STEP = 16;
+
+    /**
+     * The seconds until a Reaper sent for the Portal Gem is out of sight, he
+     * starts to vanish after half of them, and the game ticks he then waits for
+     * his entrance (DKII.EXE 0x473F80, 0x474100)
+     */
+    private static final int VANISH_SECONDS = 2;
+    private static final int ENTRANCE_DELAY_TICKS = 4;
+
+    /**
+     * The "Horny Birth Trail" as the Reaper starts to vanish (DKII.EXE
+     * 0x473F80)
+     */
+    private static final int BIRTH_TRAIL_EFFECT_ID = 30;
+
+    /**
+     * How long the sound of a summoned Reaper's arrival takes. He has one voice
+     * and the arrival is the most important, so his roar isn't heard until it
+     * is over (DKII.EXE 0x608C20)
+     */
+    private static final double ARRIVAL_SOUND_SECONDS = 23.8;
 
     /**
      * How long the Reaper holds the Portal Gem before its beams go up (DKII.EXE
@@ -106,7 +136,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     private final Map<Short, IPlayerController> players;
     private final ICreaturesController creaturesController;
     private final IGameTimer gameTimer;
-    private final double leaveFadeSeconds;
+    private final int ticksPerSec;
     private final PortalGemFetch portalGemFetch;
     private final GameEventService gameEventService;
 
@@ -124,7 +154,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         this.entityData = entityData;
         this.creaturesController = creaturesController;
         this.gameTimer = gameTimer;
-        leaveFadeSeconds = LEAVE_FADE_TICKS / (double) ticksPerSec;
+        this.ticksPerSec = ticksPerSec;
         this.gameEventService = gameEventService;
         players = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
@@ -149,7 +179,8 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
             if (summonedReaper.gem != null) {
 
                 // Nothing can stop him now, he does it once he is on his feet
-                if (entityData.getComponent(entityId, CreatureAi.class) != null) {
+                CreatureAi creatureAi = entityData.getComponent(entityId, CreatureAi.class);
+                if (creatureAi != null && !makeEntrance(entityId, summonedReaper, creatureAi, gameTime)) {
                     portalGemFetch.fetchPortalGem(entityId, summonedReaper.gem);
                     if (entityData.getComponent(entityId, PortalGem.class) != null) {
                         if (!summonedReaper.complete && summonedReaper.gemTime == SummonedReaper.NOT_YET) {
@@ -168,12 +199,86 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
                     }
                 }
             } else if (summonedReaper.isLeaving()) {
-                if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS + leaveFadeSeconds) {
+                int opacity = Opacity.OPAQUE - FADE_STEP * getTicksSince(summonedReaper.leaveTime + LEAVE_DURATION_SECONDS, gameTime);
+                if (opacity <= 0) {
                     creaturesController.createController(entityId).remove();
+                } else {
+                    setOpacity(entityId, opacity);
                 }
             } else if (isDismissed(entityId, ownerId, summonedReaper, gameTime) || hasNothingLeftToAttack(entityId)) {
                 leave(entityId, summonedReaper, gameTime);
+            } else if (entityData.getComponent(entityId, Opacity.class) != null) {
+                setOpacity(entityId, FADE_STEP * getTicksSince(summonedReaper.summonTime, gameTime));
             }
+        }
+    }
+
+    /**
+     * The Reaper's entrance before he walks to the Portal Gem. One from the map
+     * goes up in smoke and vanishes first, a new one is not to be seen yet.
+     * Then he appears near the gem, makes his entrance and roars (DK II states
+     * 0xE4 to 0xE7, 0x473F80, 0x474100, 0x4741D0 and 0x4743C0)
+     *
+     * @return {@code false} once he is ready to go
+     */
+    private boolean makeEntrance(EntityId entityId, SummonedReaper summonedReaper, CreatureAi creatureAi, double gameTime) {
+        switch (creatureAi.getCreatureState()) {
+            case REAPER_SENT -> {
+                Opacity opacity = entityData.getComponent(entityId, Opacity.class);
+                int ticks = getTicksSince(summonedReaper.sentTime, gameTime);
+                int vanishTicks = VANISH_SECONDS * ticksPerSec;
+                if (ticks > vanishTicks + ENTRANCE_DELAY_TICKS) {
+                    gameEventService.emitEffect(ReaperSummoner.ENTRANCE_EFFECT_ID, summonedReaper.entrance, 0);
+                    gameEventService.emit(GameEventType.REAPER_SUMMONED_FOR_PORTAL_GEM, entityId);
+                    creaturesController.createController(entityId).getStateMachine().changeState(CreatureState.REAPER_ENTRANCE);
+                } else if (ticks >= vanishTicks) {
+                    setOpacity(entityId, 0);
+                    entityData.setComponent(entityId, new Position(0, summonedReaper.entrance));
+                } else if (ticks >= ticksPerSec && opacity == null) {
+                    gameEventService.emitEffect(BIRTH_TRAIL_EFFECT_ID, entityData.getComponent(entityId, Position.class).position, 0);
+                    entityData.setComponent(entityId, new Opacity(Opacity.OPAQUE));
+                } else if (ticks > ticksPerSec) {
+                    setOpacity(entityId, Math.min(opacity.opacity, Opacity.OPAQUE - VANISH_STEP * (ticks - ticksPerSec)));
+                }
+                return true;
+            }
+            case REAPER_ENTRANCE -> {
+                ICreatureController creatureController = creaturesController.createController(entityId);
+                if (creatureController.isStateTimeExceeded()) {
+                    entityData.removeComponent(entityId, Opacity.class);
+                    creatureController.getStateMachine().changeState(CreatureState.REAPER_ROAR);
+                    gameEventService.emit(GameEventType.REAPER_ROARED, entityId);
+                } else if (entityData.getComponent(entityId, Opacity.class) != null) {
+                    setOpacity(entityId, ENTRANCE_STEP * getTicksSince(creatureAi.stateStartTime, gameTime));
+                }
+                return true;
+            }
+            case REAPER_ROAR -> {
+                return true;
+            }
+            default -> {
+                return false;
+            }
+        }
+    }
+
+    /**
+     * The whole game ticks since a time, 0 before it
+     */
+    private int getTicksSince(double time, double gameTime) {
+
+        // The game time is a sum of ticks, a tiny bit off
+        return Math.max(0, (int) ((gameTime - time) * ticksPerSec + 0.01));
+    }
+
+    /**
+     * Lets the creature fade, it is all there without the component
+     */
+    private void setOpacity(EntityId entityId, int opacity) {
+        if (opacity >= Opacity.OPAQUE) {
+            entityData.removeComponent(entityId, Opacity.class);
+        } else {
+            entityData.setComponent(entityId, new Opacity(Math.max(0, opacity)));
         }
     }
 
@@ -234,7 +339,16 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         }
         setSummonedReaper(entityId, summonedReaper, SummonedReaper.NOT_YET, gameTime);
 
-        // He's done, nothing more to do or go to. He roars once as he starts to leave (DK II 0x474CC0)
+        // He's done, nothing more to do or go to. He roars once as he starts to leave, in a cloud of smoke (DK II
+        // 0x474CC0)
+        entityData.removeComponent(entityId, Opacity.class);
+        Position position = entityData.getComponent(entityId, Position.class);
+        if (position != null) {
+            gameEventService.emitEffect(ReaperSummoner.SMOKE_EFFECT_ID, position.position, 0);
+        }
+        if (gameTime >= summonedReaper.summonTime + ARRIVAL_SOUND_SECONDS) {
+            gameEventService.emit(GameEventType.REAPER_ROARED, entityId);
+        }
         ICreatureController creatureController = creaturesController.createController(entityId);
         creatureController.unassingCurrentTask();
         creatureController.playAnimation(Creature.AnimationType.ROAR);

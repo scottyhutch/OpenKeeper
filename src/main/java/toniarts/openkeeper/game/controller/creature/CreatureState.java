@@ -1561,5 +1561,49 @@ public enum CreatureState implements State<ICreatureController> {
         public boolean onMessage(ICreatureController entity, Telegram telegram) {
             return true;
         }
+    }, REAPER_SENT {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            // Sent for the Portal Gem, the Reaper vanishes and waits unseen where he will appear (DK II states 0xE4 and
+            // 0xE5, 0x473F80 and 0x474100). SummonedReaperSystem takes care of it
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, REAPER_ENTRANCE {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            // The Reaper's grand entrance on his way to the Portal Gem (DK II state 0xE6, 0x4741D0).
+            // SummonedReaperSystem fades him in and has him roar after it
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
     }
 }

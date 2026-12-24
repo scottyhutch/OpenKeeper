@@ -5065,6 +5065,9 @@ public final class CreatureController extends EntityController implements ICreat
             case REAPER_ARRIVE -> {
                 stateTargetTime = (double) REAPER_ARRIVE_TICKS / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
             }
+            case REAPER_ENTRANCE -> {
+                stateTargetTime = getAnimationTime(creature, Creature.AnimationType.DRAGGED);
+            }
             case REAPER_ROAR -> {
                 stateTargetTime = getAnimationTime(creature, Creature.AnimationType.ROAR);
             }

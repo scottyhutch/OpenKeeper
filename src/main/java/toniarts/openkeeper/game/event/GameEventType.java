@@ -364,6 +364,12 @@ public enum GameEventType {
     /** A chicken finished moving and flapped; the subject is its object type. */
     CHICKEN_FLAPPED,
 
+    /** A keeper spell or the Reaper Talisman has summoned the Horned Reaper. */
+    REAPER_SUMMONED,
+
+    /** The Horned Reaper roars out loud, before he goes for the Portal Gem or as he leaves. */
+    REAPER_ROARED,
+
     REAPER_SUMMONED_FOR_PORTAL_GEM,
     REAPER_PICKED_UP_PORTAL_GEM,
 
