@@ -24,6 +24,7 @@ import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.FoodHunt;
@@ -32,6 +33,7 @@ import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
@@ -109,6 +111,20 @@ class CreatureViewSystemTest {
 
         system.processTick(1);
         assertEquals(Creature.AnimationType.IDLE_1, entityData.getComponent(creature, CreatureViewState.class).state);
+    }
+
+    @Test
+    void digOfAPossessedWorkerShowsForHalfOfTheRecharge() {
+        EntityId worker = entityData.createEntity();
+        entityData.setComponents(worker, new CreatureViewState((short) 1, 0, Creature.AnimationType.DIG),
+                new Position(0, new Vector3f()), new Possessed(), new CreatureMeleeAttack(0, 1, 4, 1));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.DIG, entityData.getComponent(worker, CreatureViewState.class).state);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(worker, CreatureViewState.class).state);
     }
 
     @Test

@@ -379,18 +379,22 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
 
     /**
      * Shows the swipe of the melee attack in front of the camera when the
-     * possessed creature swings. DKII.EXE (0x4100F0) takes turns between the
-     * two melee swipes of the creature, if it has the second one.
+     * possessed creature hits or digs, and plays the sound of the blow: the
+     * creature's own model is hidden, and makes no sounds. DKII.EXE (0x4100F0)
+     * takes turns between the two melee swipes of the creature, if it has the
+     * second one.
      */
     private void updateSwipe(float tpf) {
         if (watchedTarget != null && watchedTarget.applyChanges()) {
             CreatureViewState viewState = watchedTarget.get(CreatureViewState.class);
             boolean newViewState = viewState != shownViewState;
             shownViewState = viewState;
-            if (newViewState && viewState != null && viewState.state == Creature.AnimationType.MELEE_ATTACK) {
+            if (newViewState && viewState != null && (viewState.state == Creature.AnimationType.MELEE_ATTACK
+                    || viewState.state == Creature.AnimationType.DIG)) {
                 boolean second = secondSwipe && creature.getMelee2Swipe() != Creature.Swipe.NONE;
                 secondSwipe = !second && creature.getMelee2Swipe() != Creature.Swipe.NONE;
                 showSwipe(second ? creature.getMelee2Swipe() : creature.getMelee1Swipe());
+                ThingSounds.playCreature(creature, viewState.state, app.getCamera().getLocation());
             }
         }
 

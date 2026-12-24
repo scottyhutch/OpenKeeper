@@ -387,15 +387,15 @@ public final class CreatureViewSystem extends GameTimeCounter {
 
     /**
      * A possessed creature has no AI to tell its animation. It walks or stands
-     * as its keeper steers it, or prays. A melee swing shows for half of the
+     * as its keeper steers it, or prays. A blow or a dig shows for half of the
      * attack's recharge time, so that the next swing starts the animation
      * again.
      */
     private Creature.AnimationType getPossessedAnimation(EntityId entityId, CreatureViewState state, boolean moving) {
         CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
-        if (state.state == Creature.AnimationType.MELEE_ATTACK && meleeAttack != null
-                && timeElapsed < state.stateStartTime + meleeAttack.rechargeTime / 2) {
-            return Creature.AnimationType.MELEE_ATTACK;
+        if ((state.state == Creature.AnimationType.MELEE_ATTACK || state.state == Creature.AnimationType.DIG)
+                && meleeAttack != null && timeElapsed < state.stateStartTime + meleeAttack.rechargeTime / 2) {
+            return state.state;
         }
 
         PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
