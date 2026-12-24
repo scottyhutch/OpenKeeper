@@ -33,7 +33,6 @@ import com.jme3.post.filters.TranslucentBucketFilter;
 import com.jme3.post.ssao.SSAOFilter;
 import com.jme3.renderer.Limits;
 import com.jme3.renderer.RenderManager;
-import com.jme3.renderer.Limits;
 import com.jme3.renderer.opengl.GLRenderer;
 import com.jme3.system.AppSettings;
 import com.jme3.system.JmeSystem;
