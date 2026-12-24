@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.math.Vector2f;
@@ -1589,18 +1590,42 @@ abstract class ActionToolsContract {
     }
 
     @Test
-    void aRefusedDropLeavesNobodyInTheHandAndIsReported() {
+    void aPlaceThatTakesNoDropIsRefusedBeforeAnybodyIsPickedUp() {
         List<EntityId> fighters = spawnFighters(2);
+        List<toniarts.openkeeper.utils.Point> before = fighters.stream().map(source()::tileOf).toList();
 
         // The corner of the map is rock, with no floor of ours near
-        Map<String, Object> answer = ok("level_gather_fighters", "x", 0, "y", 0);
+        String refused = error("level_gather_fighters", "x", 0, "y", 0);
 
-        assertEquals(List.of(), movedIds(answer), answer::toString);
-        List<Map<String, Object>> refused = get(answer, "refused");
-        assertEquals(fighters.size(), refused.size(), answer::toString);
-        assertTrue(refused.stream().allMatch(r -> r.get("nowAt") instanceof List), answer::toString);
-        assertNotNull(answer.get("stopped"));
-        assertEquals(0, handSize(), answer::toString);
+        assertTrue(refused.startsWith("nobody was picked up: ") && refused.contains("no tile near [0, 0]"), refused);
+        assertEquals(before, fighters.stream().map(source()::tileOf).toList());
+        assertEquals(0, handSize());
+    }
+
+    @Test
+    void whoMakesItsLairStays() {
+        List<EntityId> fighters = spawnFighters(2);
+        entities().setComponent(fighters.get(0), new toniarts.openkeeper.game.component.TaskComponent(1, null, null,
+                toniarts.openkeeper.game.task.TaskType.CLAIM_LAIR, 0, false));
+        int[] spot = dropSpot();
+
+        Map<String, Object> answer = ok("level_gather_fighters", "x", spot[0], "y", spot[1]);
+
+        assertEquals(List.of(fighters.get(0).getId()), leftOut(answer, "claimingLair"), answer::toString);
+        assertEquals(List.of(fighters.get(1).getId()), movedIds(answer), answer::toString);
+        assertNull(answer.get("cutOff"), answer::toString);
+    }
+
+    @Test
+    void aPlaceWithNoWayHomeIsSaid() {
+        spawnFighters(1);
+        short terrain = source().map().getMapData().getTile(ownFloorPoint()).getTerrainId();
+        source().map().alterTerrain(new toniarts.openkeeper.utils.Point(2, 2), terrain, (short) KEEPER);
+
+        Map<String, Object> answer = ok("level_gather_fighters", "x", 2, "y", 2);
+
+        assertEquals(1, movedIds(answer).size(), answer::toString);
+        assertTrue(String.valueOf(answer.get("cutOff")).contains("no way on foot"), answer::toString);
     }
 
     // ------------------------------------------------------------ prisoners in the keeper's hand

@@ -943,8 +943,10 @@ when its centre is in their sight.
 ```
 
 `leftOut` reasons: `injured`, `unconscious`, `captive`, `fighting` (also fleeing), `alreadyInHand` (it stays in the
-hand), `homeGuard`, `notPickedUp` `[{id, why}]` (the game did not let the hand take it) and `notTried` (after a stop).
-Workers are only counted. A drop the game refuses is tried at the nearest tile where it works, as `level_drop_all` does,
+hand), `homeGuard`, `researching`, `claimingLair` (it is just making its lair), `noPlaceThere` (it can't stand there), `notPickedUp` `[{id, why}]` (the game did not let the hand take it) and `notTried` (after a stop).
+Workers are only counted. The place is checked before anybody is picked up: when neither the tile nor one near it takes a
+drop, the call is refused and nobody was disturbed. `cutOff` is set when no way on foot leads from there to the keeper's
+Heart (in human mode: none that the keeper has seen). A drop the game refuses is tried at the nearest tile where it works, as `level_drop_all` does,
 then where the creature was picked up; it is listed in `refused` with `nowAt` (`"hand"` if it is still held: use
 `level_drop`), and `stopped` says so.
 

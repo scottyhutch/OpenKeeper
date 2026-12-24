@@ -28,6 +28,7 @@ import java.util.function.Supplier;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -147,7 +148,9 @@ final class LevelActionTools {
                 + "game refuses is tried at the nearest tile where it works, then where the creature was picked up, and no further round "
                 + "starts. Returns moved [{id, type, tile}], rounds, leftOut {reason: [ids]}, workers (how many imps), refused "
                 + "[{id, type, why, nowAt: [x, y] or 'hand'}] and stopped (why it stopped early, null if all fit fighters were handled). "
-                + "Creatures at research stay too (leftOut researching) unless 'researchers' is true. heart: set when an enemy Dungeon "
+                + "Creatures at research stay too (leftOut researching) unless 'researchers' is true, and those that are just "
+                + "making their lair (claimingLair). The place is checked first: when no tile near it takes a drop, nobody is picked "
+                + "up. cutOff: set when they can't walk home from there. heart: set when an enemy Dungeon "
                 + "Heart the keeper has seen is near and the dropped creatures have no clear sight of it",
                 Map.of("x", x(), "y", y(),
                         "researchers", Map.of("type", "boolean", "description", "true takes the creatures that are researching too, default false"),
@@ -696,6 +699,7 @@ final class LevelActionTools {
         boolean researchers = args.has("researchers") && args.bool("researchers");
         List<EntityId> fit = new ArrayList<>(w.read(() -> fit(w, minHealth, researchers, leftOut, workers)));
         homeGuard(w, fit, guard, leftOut);
+        checkDropPlace(w, fit, p, leftOut);
 
         List<Object> moved = new ArrayList<>();
         List<Object> refused = new ArrayList<>();
@@ -763,12 +767,54 @@ final class LevelActionTools {
                 return "A dropped creature fights what is in its reach and walks back to its job when nothing is: drop them next to"
                         + " what they shall attack. A fighters_left event tells when fewer than half are still there. " + callToArmsHint(w);
             }));
+            String cutOff = w.read(() -> cutOff(w, ids));
+            if (cutOff != null) {
+                result.put("cutOff", cutOff);
+            }
             String heart = w.read(() -> heartSight(w, p));
             if (heart != null) {
                 result.put("heart", heart);
             }
         }
         return result;
+    }
+
+    /**
+     * Asks the rules of the hand about the place before anybody is picked up. Who can't be dropped there or near it
+     * goes to {@code leftOut}; when nobody can, the gather is refused and nobody was disturbed
+     */
+    private static void checkDropPlace(WorldSource w, List<EntityId> fit, Point p, Map<String, List<Object>> leftOut) {
+        String[] why = {null};
+        List<EntityId> no = w.read(() -> fit.stream().filter(id -> {
+            KeeperActions.DropSpot spot = KeeperActions.dropSpot(w, id, p);
+            if (spot.tile() == null) {
+                why[0] = spot.refusal();
+            }
+            return spot.tile() == null;
+        }).toList());
+        if (no.isEmpty()) {
+            return;
+        }
+        if (no.size() == fit.size()) {
+            throw new ToolException("nobody was picked up: " + why[0] + ", and no tile near [" + p.x + ", " + p.y + "] takes them. "
+                    + "Creatures are dropped on your own claimed land, imps claim it (level_dig_path shows a way there)");
+        }
+        fit.removeAll(no);
+        leftOut.put("noPlaceThere", new ArrayList<>(no.stream().map(id -> (Object) id.getId()).toList()));
+    }
+
+    /** That no way on foot leads from where the fighters were dropped to the keeper's Heart, {@code null} if one does */
+    private static String cutOff(WorldSource w, List<EntityId> dropped) {
+        EntityId heart = Attacks.heartOf(w, LevelWorld.KEEPER);
+        Point home = heart == null ? null : w.tileOf(heart);
+        if (home == null) {
+            return null;
+        }
+        Steps ways = Steps.from(w, Sight.of(w)::tile, home, Steps.WALKER, Integer.MAX_VALUE);
+        List<Long> there = dropped.stream().filter(id -> w.tileOf(id) != null && !ways.reaches(w.tileOf(id))
+                && !w.entityData().getComponent(id, Mobile.class).canFly).map(EntityId::getId).toList();
+        return there.isEmpty() ? null : "no way on foot that you know leads from there to your Dungeon Heart: " + there.size()
+                + " of them can't walk back to eat, sleep or defend, pick them up again when they are done";
     }
 
     /**
@@ -820,6 +866,10 @@ final class LevelActionTools {
             if (why == null && !researchers && task != null && task.taskType == toniarts.openkeeper.game.task.TaskType.RESEARCH) {
                 // Research takes many minutes of unbroken work; a gather that pulls the researchers out every time halves it
                 why = "researching";
+            }
+            if (why == null && task != null && task.taskType == toniarts.openkeeper.game.task.TaskType.CLAIM_LAIR) {
+                // It has no lair yet: taken out now it goes without sleep, and grows angry
+                why = "claimingLair";
             }
             if (why == null) {
                 result.add(id);

@@ -244,12 +244,9 @@ public final class KeeperActions {
             if (mapTile == null) {
                 return "the tile is outside the map";
             }
-            String reason = dropRefusal(creature, mapTile);
-            if (reason == null) {
-                return null;
-            }
-            Point near = nearestDropTile(creature, tile);
-            return near == null ? reason : Rejections.withNearby(reason, near.x, near.y);
+            DropSpot spot = dropSpot(source, creature, tile);
+            return spot.refusal() == null || spot.tile() == null ? spot.refusal()
+                    : Rejections.withNearby(spot.refusal(), spot.tile().x, spot.tile().y);
         });
         if (refusal != null) {
             return refusal;
@@ -259,26 +256,49 @@ public final class KeeperActions {
         return source.read(() -> source.inHand(creature) ? "the drop was refused by the game, the creature is still in the hand" : null);
     }
 
-    /** Why a creature in the hand can't be dropped on a tile, {@code null} if it can. To be read inside {@link WorldSource#read} */
-    private String dropRefusal(EntityId creature, IMapTileInformation mapTile) {
+    /**
+     * Where a creature lands that is dropped on a tile
+     *
+     * @param tile the tile itself, or the nearest one that takes the creature when it does not; {@code null} if none near does
+     * @param refusal why the tile itself does not take it, {@code null} if it does
+     */
+    public record DropSpot(Point tile, String refusal) {
+    }
+
+    /**
+     * Where a creature would land, whether it is in the hand already or not, so that it can be asked before it is
+     * picked up. To be read inside {@link WorldSource#read}
+     *
+     * @param source the game
+     * @param creature the creature
+     * @param tile the tile it is dropped on, a tile of the map
+     * @return where it lands and why not on the tile
+     */
+    public static DropSpot dropSpot(WorldSource source, EntityId creature, Point tile) {
+        String reason = dropRefusal(source, creature, source.map().getMapData().getTile(tile));
+        return reason == null ? new DropSpot(tile, null) : new DropSpot(nearestDropTile(source, creature, tile), reason);
+    }
+
+    /** Why a creature can't be dropped on a tile, {@code null} if it can. To be read inside {@link WorldSource#read} */
+    private static String dropRefusal(WorldSource source, EntityId creature, IMapTileInformation mapTile) {
         Interaction interaction = source.entityData().getComponent(creature, Interaction.class);
         DropValidator.LandRefusal land = DropValidator.landRefusal(interaction, GameWorldController.isTool(creature, source.entityData()),
                 mapTile, source.map().getTerrain(mapTile), LevelWorld.KEEPER);
         if (land != DropValidator.LandRefusal.NONE) {
             return Rejections.dropLand(land);
         }
-        return Rejections.dropBlocker(world().dropBlocker(creature, new Point(mapTile.getX(), mapTile.getY())));
+        return Rejections.dropBlocker(((GameWorldController) source.game().getGameWorldController()).dropBlocker(creature, new Point(mapTile.getX(), mapTile.getY())));
     }
 
     /** The tile nearest to a tile (up to 4 tiles away) where a creature can be dropped, {@code null} if there is none */
-    private Point nearestDropTile(EntityId creature, Point from) {
+    private static Point nearestDropTile(WorldSource source, EntityId creature, Point from) {
         Point best = null;
         int bestDistance = Integer.MAX_VALUE;
         for (int dx = -DROP_SEARCH_RADIUS; dx <= DROP_SEARCH_RADIUS; dx++) {
             for (int dy = -DROP_SEARCH_RADIUS; dy <= DROP_SEARCH_RADIUS; dy++) {
                 IMapTileInformation mapTile = source.map().getMapData().getTile(from.x + dx, from.y + dy);
                 int distance = dx * dx + dy * dy;
-                if (mapTile != null && distance < bestDistance && dropRefusal(creature, mapTile) == null) {
+                if (mapTile != null && distance < bestDistance && dropRefusal(source, creature, mapTile) == null) {
                     best = new Point(from.x + dx, from.y + dy);
                     bestDistance = distance;
                 }
