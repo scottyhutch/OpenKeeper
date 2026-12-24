@@ -2310,7 +2310,7 @@ class CreatureControllerTest {
                     settings, creaturesController[0], lookup, map, levelInfo, objects, null, eventService);
             controller = controllers.get();
             sleepSystem = new CreatureSleepSystem(data, kwd, () -> time);
-            moodSystem = new CreatureMoodSystem(data, kwd, List.of(), () -> time, settings, null, id -> {}, null);
+            moodSystem = new CreatureMoodSystem(data, kwd, List.of(), () -> time, settings, null, null);
             healthSystem = new HealthSystem(data, lookup, settings, null, null, null, List.of(), map, () -> time, eventService);
         }
 

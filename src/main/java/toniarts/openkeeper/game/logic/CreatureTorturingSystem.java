@@ -48,6 +48,7 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -215,7 +216,7 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
             return;
         }
         CreatureMood updatedMood = mood.add(CreatureMood.REASON_OTHER, creature.getAttributes().getTortureMoodChange());
-        entityData.setComponent(victim, updatedMood);
+        CreatureAnger.set(entityData, victim, mood, updatedMood);
         creaturesController.creatureMoodWorsened(victim, mood, updatedMood, RoomAttackMessages.MOOD_REASON_TORTURED);
     }
 

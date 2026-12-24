@@ -78,6 +78,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.TempleController;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.PlayerCreature;
@@ -746,7 +747,7 @@ public final class HealthSystem extends GameTimeCounter {
                 // The same step angers the prisoner with the hated company value, taken as it is
                 CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
                 if (mood != null) {
-                    entityData.setComponent(entityId, mood.add(CreatureMood.REASON_GENERAL, prisonAnger));
+                    CreatureAnger.set(entityData, entityId, mood, mood.add(CreatureMood.REASON_GENERAL, prisonAnger));
                 }
 
                 return delta; // Assume no other states can be

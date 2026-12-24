@@ -32,7 +32,6 @@ import java.util.Set;
 import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureAi;
-import java.util.function.Consumer;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureHunger;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
@@ -54,6 +53,7 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.event.CreatureUpset;
 import toniarts.openkeeper.game.event.ServerEvents;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -87,7 +87,6 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
             CreatureState.IMPRISONED, CreatureState.TORTURED, CreatureState.ENTERING_DUNGEON);
 
     private final EntityData entityData;
-    private final Consumer<EntityId> onAngry;
     private final IKwdFile kwdFile;
     private final Room lair;
     private final Room hatchery;
@@ -101,10 +100,9 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
 
     public CreatureMoodSystem(EntityData entityData, IKwdFile kwdFile,
             Collection<IPlayerController> playerControllers, IGameTimer gameTimer,
-            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, RoomAttackMessages messages, Consumer<EntityId> onAngry,
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, RoomAttackMessages messages,
             IMapController mapController) {
         this.entityData = entityData;
-        this.onAngry = onAngry;
         this.kwdFile = kwdFile;
         this.gameTimer = gameTimer;
         this.messages = messages;
@@ -143,7 +141,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
             }
 
             Creature creature = kwdFile.getCreature(entity.get(CreatureComponent.class).creatureId);
-            if (creature == null || creature.getFlags2() != null && creature.getFlags2().contains(Creature.CreatureFlag2.IS_EMOTIONLESS)) {
+            if (creature == null || isEmotionless(creature)) {
                 continue;
             }
             mood = applyInHandAnger(entity, mood, creature, tpf);
@@ -171,7 +169,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
                                 counters(mood), counters(updatedMood)});
                     mood = updatedMood;
                 }
-                applyLairMoodRecovery(entity, mood, creature);
+                applyLairMoodRecovery(entity, mood);
                 continue;
             }
 
@@ -183,7 +181,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
             int anger = CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoLair());
             if (anger != 0) {
                 CreatureMood updatedMood = mood.add(CreatureMood.REASON_NO_LAIR, anger);
-                CreatureMoodUpdates.set(entityData, entity.getId(), creature, mood, updatedMood, anger, onAngry);
+                CreatureAnger.set(entityData, entity.getId(), mood, updatedMood);
                 if (messages != null) {
                     messages.creatureMoodWorsened(entity.getId(), owner.ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_NO_LAIR);
                 }
@@ -215,7 +213,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
         Owner owner = entity.get(Owner.class);
         Creature creature = kwdFile.getCreature(entity.get(CreatureComponent.class).creatureId);
         if (owner.ownerId <= Player.NEUTRAL_PLAYER_ID || creature == null
-                || creature.getFlags2() != null && creature.getFlags2().contains(Creature.CreatureFlag2.IS_EMOTIONLESS)) {
+                || isEmotionless(creature)) {
             return;
         }
 
@@ -257,7 +255,11 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
         return calmMood;
     }
 
-    private void applyLairMoodRecovery(Entity entity, CreatureMood mood, Creature creature) {
+    public static boolean isEmotionless(Creature creature) {
+        return creature.getFlags2() != null && creature.getFlags2().contains(Creature.CreatureFlag2.IS_EMOTIONLESS);
+    }
+
+    private void applyLairMoodRecovery(Entity entity, CreatureMood mood) {
         CreatureRecuperating recuperating = entityData.getComponent(
                 entity.getId(), CreatureRecuperating.class);
         if (recuperating == null
@@ -269,8 +271,8 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
                 recuperating.startTime, recuperating.healthCheckTime,
                 recuperating.moodCheckTime + 1));
         if (angerRecoveryInLairPerSecond != 0) {
-            CreatureMoodUpdates.set(entityData, entity.getId(), creature, mood,
-                    recoverInLair(mood, angerRecoveryInLairPerSecond), angerRecoveryInLairPerSecond, onAngry);
+            CreatureAnger.set(entityData, entity.getId(), mood, recoverInLair(
+                    mood, angerRecoveryInLairPerSecond));
         }
     }
 
@@ -361,7 +363,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
         if (updatedMood.other == mood.other) {
             return mood;
         }
-        entityData.setComponent(entity.getId(), updatedMood);
+        CreatureAnger.set(entityData, entity.getId(), mood, updatedMood);
         if (messages != null) {
             messages.creatureMoodWorsened(entity.getId(), entity.get(Owner.class).ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_IN_HAND);
         }
@@ -419,7 +421,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
         }
 
         CreatureMood updatedMood = mood.add(CreatureMood.REASON_OTHER, hatedCompanyAnger);
-        entityData.setComponent(entity.getId(), updatedMood);
+        CreatureAnger.set(entityData, entity.getId(), mood, updatedMood);
         return updatedMood;
     }
 
@@ -463,7 +465,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
         if (updatedMood.noFood == mood.noFood) {
             return mood;
         }
-        entityData.setComponent(entity.getId(), updatedMood);
+        CreatureAnger.set(entityData, entity.getId(), mood, updatedMood);
         if (messages != null) {
             messages.creatureMoodWorsened(entity.getId(), ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_NO_FOOD);
         }

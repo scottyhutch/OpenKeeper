@@ -25,7 +25,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import java.util.Set;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -47,6 +46,7 @@ import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Variable;
@@ -87,7 +87,6 @@ public final class SlapSystem extends GameTimeCounter {
     private final EntitySet speedChangeEntities;
     private final EntityData entityData;
     private final IObjectsController objectsController;
-    private final Consumer<EntityId> onAngry;
     private final int maxSlapDuration;
     private final int maxGoldPile;
     private final Map<Short, PlayerStatsControl> statControls;
@@ -96,12 +95,11 @@ public final class SlapSystem extends GameTimeCounter {
 
     public SlapSystem(EntityData entityData, IKwdFile kwdFile, Collection<IPlayerController> playerControllers,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IObjectsController objectsController,
-            RoomAttackMessages messages, Consumer<EntityId> onAngry) {
+            RoomAttackMessages messages) {
         this.kwdFile = kwdFile;
         this.messages = messages;
         this.entityData = entityData;
         this.objectsController = objectsController;
-        this.onAngry = onAngry;
         statControls = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
             statControls.put(playerController.getKeeper().getId(), playerController.getStatsControl());
@@ -210,11 +208,11 @@ public final class SlapSystem extends GameTimeCounter {
 
         // Mood
         short moodChange = creature.getAttributes().getAngerSlap();
-        if (moodChange != 0) {
+        if (moodChange != 0 && !CreatureMoodSystem.isEmotionless(creature)) {
             CreatureMood mood = entityData.getComponent(entity.getId(), CreatureMood.class);
             if (mood != null) {
                 CreatureMood updatedMood = applySlapAnger(mood, moodChange);
-                CreatureMoodUpdates.set(entityData, entity.getId(), creature, mood, updatedMood, moodChange, onAngry);
+                CreatureAnger.set(entityData, entity.getId(), mood, updatedMood);
                 if (messages != null) {
                     messages.creatureMoodWorsened(entity.getId(), ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_SLAPPED);
                 }
@@ -296,7 +294,7 @@ public final class SlapSystem extends GameTimeCounter {
         // Its own mood
         CreatureMood mood = entityData.getComponent(entity.getId(), CreatureMood.class);
         if (mood != null) {
-            entityData.setComponent(entity.getId(), mood.add(CreatureMood.REASON_OTHER, mood.other / 4));
+            CreatureAnger.set(entityData, entity.getId(), mood, mood.add(CreatureMood.REASON_OTHER, mood.other / 4));
         }
 
         // Slapped again, all of the keeper's creatures get angry
@@ -304,7 +302,7 @@ public final class SlapSystem extends GameTimeCounter {
             for (EntityId creature : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", ownerId), Owner.class, CreatureMood.class)) {
                 if (!creature.equals(entity.getId())) {
                     CreatureMood creatureMood = entityData.getComponent(creature, CreatureMood.class);
-                    entityData.setComponent(creature, creatureMood.add(CreatureMood.REASON_OTHER, BIG_WINNER_SLAPPED_AGAIN_ANGER));
+                    CreatureAnger.set(entityData, creature, creatureMood, creatureMood.add(CreatureMood.REASON_OTHER, BIG_WINNER_SLAPPED_AGAIN_ANGER));
                 }
             }
         }

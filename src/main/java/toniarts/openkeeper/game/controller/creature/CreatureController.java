@@ -135,6 +135,9 @@ import toniarts.openkeeper.game.controller.room.storage.RoomPrisonerControl;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ObjectiveType;
+import toniarts.openkeeper.game.event.CreatureAnger;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -558,6 +561,11 @@ public final class CreatureController extends EntityController implements ICreat
         if (!isFearless() && !isCombatPitFighter()
                 && ((fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())
                 || isFrightened(entityData.getComponent(entityId, CreatureComponent.class).fear))) {
+
+            // Fear precedes the escape attempt, even if the heart or a missing route prevents it.
+            if (!stateMachine.isInState(CreatureState.FLEE)) {
+                CreatureScriptEvent.publish(entityData, entityId, TargetType.CREATURE_AFRAID);
+            }
 
             // Fighters no longer flee from DHeart, our own one that still stands
             IRoomController roomController = fighter ? mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) : null;
@@ -1206,7 +1214,7 @@ public final class CreatureController extends EntityController implements ICreat
         if (nearest == null && mood != null) {
             CreatureMood updatedMood = mood.add(CreatureMood.REASON_NO_FOOD,
                     CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoFood()));
-            entityData.setComponent(entityId, updatedMood);
+            CreatureAnger.set(entityData, entityId, mood, updatedMood);
             creaturesController.creatureMoodWorsened(entityId, mood, updatedMood, RoomAttackMessages.MOOD_REASON_NO_FOOD);
         }
     }
@@ -1491,7 +1499,7 @@ public final class CreatureController extends EntityController implements ICreat
         if (mood != null) {
             CreatureMood updatedMood = mood.add(CreatureMood.REASON_NO_WORK,
                     CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoWork()));
-            entityData.setComponent(entityId, updatedMood);
+            CreatureAnger.set(entityData, entityId, mood, updatedMood);
             creaturesController.creatureMoodWorsened(entityId, mood, updatedMood, RoomAttackMessages.MOOD_REASON_NO_WORK);
         }
     }
@@ -3815,7 +3823,7 @@ public final class CreatureController extends EntityController implements ICreat
     public void cheerUpCombatPitVictor() {
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         if (mood != null) {
-            entityData.setComponent(entityId, mood.add(CreatureMood.REASON_OTHER,
+            CreatureAnger.set(entityData, entityId, mood, mood.add(CreatureMood.REASON_OTHER,
                     (int) gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR).getValue()));
         }
     }

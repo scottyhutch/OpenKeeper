@@ -59,8 +59,6 @@ public interface IGameController {
 
     /** Delivers the breached wall owner event on the simulation thread. */
     void onDungeonBreached(short playerId);
-    /** Delivers a transition into full anger to the creature's script immediately. */
-    void onCreatureAngry(EntityId entityId);
 
     /** Enqueue a completed keeper-hand creature pickup for the picking player's scripts. */
     void onCreaturePickedUp(short playerId);

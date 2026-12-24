@@ -196,11 +196,6 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
     }
 
-    @Override
-    public void onCreatureAngry(EntityId entityId) {
-        creatureTriggers.onAngry(entityId);
-    }
-
     public void createNewGame() {
         createNewGame(null);
     }

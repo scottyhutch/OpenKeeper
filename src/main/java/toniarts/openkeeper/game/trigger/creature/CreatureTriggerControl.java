@@ -49,11 +49,12 @@ import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 public final class CreatureTriggerControl extends AbstractThingTriggerControl<ICreatureController> {
 
     /**
-     * The creature events, they are raised by {@link #pollEvents()} and never
+     * Creature events are dispatched directly or by {@link #pollEvents()} and never
      * hold when walked.
      */
     private static final Set<TriggerGeneric.TargetType> EVENT_CONDITIONS = EnumSet.of(
             TriggerGeneric.TargetType.CREATURE_CREATED, TriggerGeneric.TargetType.CREATURE_KILLED,
+            TriggerGeneric.TargetType.CREATURE_ANGRY, TriggerGeneric.TargetType.CREATURE_AFRAID,
             TriggerGeneric.TargetType.CREATURE_SLAPPED, TriggerGeneric.TargetType.CREATURE_ATTACKED,
             TriggerGeneric.TargetType.CREATURE_IMPRISONED, TriggerGeneric.TargetType.CREATURE_TORTURED,
             TriggerGeneric.TargetType.CREATURE_CONVERTED, TriggerGeneric.TargetType.CREATURE_CLAIMED,
@@ -197,13 +198,15 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
         }
     }
 
-    /**
-     * The creature's anger has just turned full, the mood systems tell its
-     * script at once instead of waiting for the next poll
-     */
-    void onAngry(ICreatureController creature) {
+    void onEvent(TriggerGeneric.TargetType type, ICreatureController creature) {
+        // A new spawn may fire before the next binding tick. Preserve the regular binding.
+        ICreatureController previous = instanceControl;
         instanceControl = creature;
-        fire(TriggerGeneric.TargetType.CREATURE_ANGRY);
+        try {
+            fire(type);
+        } finally {
+            instanceControl = previous;
+        }
     }
 
     @Override
@@ -248,9 +251,6 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
      */
     private static String getStubReason(TriggerGeneric.TargetType targetType) {
         return switch (targetType) {
-            // STUB, event: the creature became afraid. The fear of the creature is a state of its AI
-            case CREATURE_AFRAID ->
-                "The fear of the creature is a state of its AI, nothing tells when it turns on";
             // CREATURE_STEALS is an event of eventStates: the thief is marked when the steal job starts. The
             // thieves only steal gold, not the spells or crates of the trigger's other targets
             // STUB, events: the creature left the dungeon (leaves has no producer in the original

@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.CasinoController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.navigation.INavigationService;
@@ -284,7 +285,7 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
         CreatureMood mood = entityData.getComponent(creature.getEntityId(), CreatureMood.class);
         if (mood != null) {
             int anger = (smiles ? smilesAngerPerSecond : moneyAngerPerSecond);
-            entityData.setComponent(creature.getEntityId(), mood.add(CreatureMood.REASON_OTHER, anger)
+            CreatureAnger.set(entityData, creature.getEntityId(), mood, mood.add(CreatureMood.REASON_OTHER, anger)
                     .add(CreatureMood.REASON_GENERAL, anger)
                     .add(CreatureMood.REASON_NO_WORK, anger));
         }
