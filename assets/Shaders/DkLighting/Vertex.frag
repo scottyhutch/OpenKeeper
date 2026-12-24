@@ -48,6 +48,13 @@ uniform sampler2DArray m_EmbmBumpFrames;
 
 void main() {
     vec4 diffuse = texture2D(m_DiffuseMap, texCoord);
+
+    // The sprite's own texel decides, the liquids below put a nearly black base colour in its place
+    #ifdef DISCARD_ALPHA
+        if (!animationTexelCovered(diffuse, m_AlphaDiscardThreshold)) {
+            discard;
+        }
+    #endif
     vec3 embmReflection = vec3(0.0);
 
 #ifdef EMBM_ENABLED
@@ -107,12 +114,6 @@ void main() {
             * reflectionLighting
             * (m_EmbmReflectionIntensity * luminance * clamp(vSurfaceVisibility, 0.0, 1.0));
 #endif
-
-    #ifdef DISCARD_ALPHA
-        if (!animationTexelCovered(diffuse, m_AlphaDiscardThreshold)) {
-            discard;
-        }
-    #endif
 
     vec3 colour = vVertexColor * diffuse.rgb;
 
