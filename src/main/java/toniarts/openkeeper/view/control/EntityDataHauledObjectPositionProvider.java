@@ -27,7 +27,7 @@ import toniarts.openkeeper.game.component.Position;
  * carried object's own height. The client can't look the carrier up from the
  * entity data (#609), so it is watched while it carries the object.
  */
-final class EntityDataHauledObjectPositionProvider implements HauledObjectPositionProvider {
+public final class EntityDataHauledObjectPositionProvider implements HauledObjectPositionProvider {
 
     private WatchedEntity hauler;
 

@@ -21,6 +21,7 @@ import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
 import com.jme3.math.FastMath;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
@@ -92,7 +93,9 @@ import toniarts.openkeeper.view.control.CreatureFlowerControl;
 import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.DoorFlowerControl;
 import toniarts.openkeeper.view.control.DoorViewControl;
+import toniarts.openkeeper.view.control.EntityDataHauledObjectPositionProvider;
 import toniarts.openkeeper.view.control.EntityViewControl;
+import toniarts.openkeeper.view.control.HauledObjectPositionProvider;
 import toniarts.openkeeper.view.control.IEntityViewControl;
 import toniarts.openkeeper.view.control.IUnitFlowerControl;
 import toniarts.openkeeper.view.control.ObjectViewControl;
@@ -280,6 +283,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private static final Set<Integer> DUNGEON_HEART_PART_IDS = Set.of(86, 88, 96, 100);
     private final Map<EntityId, TrackedLight> trackedLights = new HashMap<>(); // Things with a light, driven every frame
     /** DK II lifts the victim on a torture wheel by 0x200 (1/8 tile) */
+    private static final Quaternion FACE_CARRIER = new Quaternion().fromAngles(0, FastMath.PI, 0);
     private static final float TORTURE_WHEEL_VICTIM_LIFT = 0.125f;
     /** The coals and water troughs under the wheels on the wall, and their effects (DK II 0x499300) */
     private static final short TORTURE_WHEEL_OBJECT_ID = 8;
@@ -822,10 +826,12 @@ public class PlayerEntityViewState extends AbstractAppState {
                 ObjectViewControl control;
                 if (object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_SPECIAL)) {
                     control = new SpecialObjectViewControl(e.getId(), entityData, object, objectViewState,
-                            assetManager, objectTextParser, mapData, uniqueCreatureBed, ticksPerSecond);
+                            assetManager, objectTextParser, mapData, uniqueCreatureBed, ticksPerSecond,
+                            new PresentedHauler(result, true));
                 } else {
                     control = new ObjectViewControl(e.getId(), entityData, object, objectViewState,
-                            assetManager, objectTextParser, mapData, uniqueCreatureBed, ticksPerSecond);
+                            assetManager, objectTextParser, mapData, uniqueCreatureBed, ticksPerSecond,
+                            new PresentedHauler(result, false));
                 }
                 result.addControl(control);
 
@@ -1500,6 +1506,43 @@ public class PlayerEntityViewState extends AbstractAppState {
         scratch.set(hauler.getWorldTranslation()); scratch.y = height;
         if (victim.getParent() != null) victim.getParent().worldToLocal(scratch, scratch);
         victim.setLocalTranslation(scratch);
+    }
+
+    /**
+     * A carried object goes along with its carrier as the carrier is drawn,
+     * between the game turns too. A special is held at the carrier's height,
+     * facing it.
+     */
+    private final class PresentedHauler implements HauledObjectPositionProvider {
+
+        private final HauledObjectPositionProvider authoritative = new EntityDataHauledObjectPositionProvider();
+        private final Spatial object;
+        private final boolean special;
+
+        PresentedHauler(Spatial object, boolean special) {
+            this.object = object;
+            this.special = special;
+        }
+
+        @Override
+        public boolean updateFollowPosition(EntityData entityData, EntityId haulerId, Position objectPosition, Vector3f store) {
+            MotionTrack track = motionTracks.get(haulerId);
+            if (track == null) {
+                return authoritative.updateFollowPosition(entityData, haulerId, objectPosition, store);
+            }
+            store.set(track.object.getLocalTranslation());
+            if (special) {
+                object.setLocalRotation(track.object.getLocalRotation().mult(FACE_CARRIER));
+            } else {
+                store.y = objectPosition.position.y;
+            }
+            return true;
+        }
+
+        @Override
+        public void release() {
+            authoritative.release();
+        }
     }
 
     /** World render ownership only; no ECS/physics position is modified. */

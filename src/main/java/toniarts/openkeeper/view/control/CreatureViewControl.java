@@ -510,6 +510,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 || (currentState != Creature.AnimationType.WALK
                 && currentState != Creature.AnimationType.RUN && currentState != Creature.AnimationType.STEALTH_WALK
                 && currentState != Creature.AnimationType.DRUNKED_WALK
+                && currentState != Creature.AnimationType.DRAG
                 && currentState != Creature.AnimationType.IN_HAND
                 && currentState != Creature.AnimationType.TORTURED_CHAIR_SKELETON
                 && (!isWorkAnimation() || isPlayedOut()) && !isAngryAgain());
@@ -576,10 +577,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         // Its animation clock wraps back to the start at the end of each cycle (0x4B3F67).
         LoopMode playbackMode = animation == Creature.AnimationType.TORTURED_CHAIR_SKELETON ? LoopMode.Loop : null;
         ArtResource resource = getAnimationData(animation);
-        boolean variantTextures = resource == getDataObject().getAnimation(getAvailableAnimation(animation))
+        boolean variantTextures = resource == getDataObject().getAnimationForState(getAvailableAnimation(animation))
                 && getDataObject().getFlags() != null && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE);
         if (AnimationLoader.playAnimation(getSpatial(), resource, (name, art) -> {
-                Spatial model = toniarts.openkeeper.utils.AssetUtils.loadModel(assetManager,name,art);
+                Spatial model = animation == Creature.AnimationType.DRAG
+                        ? AssetUtils.loadModelWithAuthoredTranslations(assetManager, name, art)
+                        : AssetUtils.loadModel(assetManager, name, art);
                 if (variantTextures)
                     CreatureVariantTextures.apply(model,assetManager);
 
@@ -1274,7 +1277,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (drawnAsChicken && state != Creature.AnimationType.DIE && state != Creature.AnimationType.DEATH_POSE) {
             return state == Creature.AnimationType.IN_HAND ? chickenObject.getInHandMeshResource() : chickenObject.getMeshResource();
         }
-        ArtResource animation = getDataObject().getAnimation(getAvailableAnimation(state));
+        ArtResource animation = getDataObject().getAnimationForState(getAvailableAnimation(state));
         if (animation == null && state == Creature.AnimationType.TORTURED_CHAIR_SKELETON) {
             return ELECTROCUTE_SKELETONS[ThreadLocalRandom.current().nextInt(ELECTROCUTE_SKELETONS.length)];
         }

@@ -170,7 +170,23 @@ public final class AssetUtils {
      */
     public static Spatial loadModel(final AssetManager assetManager, String modelName,
             ArtResource artResource, final boolean useCache, final boolean useWeakCache) {
+        return loadModel(assetManager, modelName, artResource, useCache, useWeakCache, false);
+    }
 
+    /**
+     * Load a model with its converted, authored node translations intact.
+     * Worker drag poses and specials share an entity position in DKII; their
+     * mesh origins must supply the relative placement rather than an offset
+     * invented by the hauling code. This variant is cached apart from the
+     * models with reset translations.
+     */
+    public static Spatial loadModelWithAuthoredTranslations(AssetManager assetManager,
+            String modelName, ArtResource artResource) {
+        return loadModel(assetManager, modelName, artResource, true, false, true);
+    }
+
+    private static Spatial loadModel(AssetManager assetManager, String modelName, ArtResource artResource,
+            boolean useCache, boolean useWeakCache, boolean authoredTranslations) {
         String filename = AssetsConverter.MODELS_FOLDER + File.separator + modelName + ".j3o";
         ModelKey assetKey = new ModelKey(getCanonicalAssetKey(filename));
 
@@ -183,9 +199,9 @@ public final class AssetUtils {
             Spatial result;
             if (useCache) {
                 AssetCache cache = useWeakCache ? context.weak : context.strong;
-                result = loadCachedTemplate(assetManager, assetKey, context, cache).clone();
+                result = loadCachedTemplate(assetManager, assetKey, context, cache, authoredTranslations).clone();
             } else {
-                result = loadModelTemplate(assetManager, assetKey);
+                result = loadModelTemplate(assetManager, assetKey, authoredTranslations);
                 context.animationData.prepare(result);
             }
             applyTextureAnimation(result, assetManager, artResource);
@@ -195,7 +211,9 @@ public final class AssetUtils {
         }
     }
 
-    private static Spatial loadCachedTemplate(AssetManager manager, ModelKey key, CacheContext context, AssetCache cache) {
+    private static Spatial loadCachedTemplate(AssetManager manager, ModelKey assetKey, CacheContext context, AssetCache cache,
+            boolean authoredTranslations) {
+        ModelKey key = authoredTranslations ? new ModelKey(assetKey.getName() + "#authored") : assetKey;
         Spatial ready = cache.getFromCache(key);
         if (ready != null) return ready;
         var reservation = new LoadingModel(Thread.currentThread(), new CompletableFuture<>());
@@ -230,7 +248,7 @@ public final class AssetUtils {
         try {
             ready = cache.getFromCache(key);
             if (ready == null) {
-                ready = loadModelTemplate(manager, key);
+                ready = loadModelTemplate(manager, assetKey, authoredTranslations);
                 context.animationData.prepare(ready);
                 cache.addToCache(key, ready);
             }
@@ -244,9 +262,11 @@ public final class AssetUtils {
         }
     }
 
-    private static Spatial loadModelTemplate(final AssetManager assetManager, ModelKey assetKey) {
+    private static Spatial loadModelTemplate(final AssetManager assetManager, ModelKey assetKey, boolean authoredTranslations) {
         Spatial model = assetManager.loadModel(assetKey);
-        resetSpatial(model);
+        if (!authoredTranslations) {
+            resetSpatial(model);
+        }
         if (assetKey.getName().matches(VertexTextureBackend.UNSMOOTHED)) {
             model.depthFirstTraversal(node -> node.setUserData(VertexTextureBackend.UNSMOOTHED, true));
         }
@@ -301,7 +321,7 @@ public final class AssetUtils {
         String filename = AssetsConverter.MODELS_FOLDER + File.separator + modelName + ".j3o";
         ModelKey assetKey = new ModelKey(getCanonicalAssetKey(filename));
 
-        Spatial result = loadModelTemplate(assetManager, assetKey);
+        Spatial result = loadModelTemplate(assetManager, assetKey, false);
         applyTextureAnimation(result, assetManager, artResource);
 
         return result;

@@ -25,6 +25,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.Set;
 import toniarts.openkeeper.game.component.Casino;
 import toniarts.openkeeper.game.component.CombatPitSpectator;
@@ -40,6 +41,7 @@ import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.IdleAnimation;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Mobile;
+import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
@@ -58,6 +60,7 @@ import toniarts.openkeeper.game.task.TaskType;
 import static toniarts.openkeeper.game.task.TaskType.TRAIN;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.WorkerAnimationType;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.GameTimeCounter;
 
@@ -88,7 +91,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
      */
     private static final float WALK_END_DISTANCE_SQUARED = 0x200 / 4096f;
     private static final Set<Creature.AnimationType> WALK_ANIMATIONS = EnumSet.of(Creature.AnimationType.WALK,
-            Creature.AnimationType.RUN, Creature.AnimationType.DRUNKED_WALK);
+            Creature.AnimationType.RUN, Creature.AnimationType.DRUNKED_WALK, Creature.AnimationType.DRAG);
     private static final Set<Creature.AnimationType> DRINK_ANIMATIONS = EnumSet.of(Creature.AnimationType.DRINKING,
             Creature.AnimationType.DRUNKED_IDLE, Creature.AnimationType.IDLE_1);
     /**
@@ -107,6 +110,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
     private boolean publishMotionAfterTick;
     private long motionSequence;
     private final java.util.Map<EntityId, Position> previousPositions = new java.util.HashMap<>();
+    private final EntitySet hauledEntities;
 
     // TODO: The creature shouldn't be able to access the world like this, needs breaking up to pieces
     private final SafeArrayList<EntityId> creatureEntities = new SafeArrayList<>(EntityId.class);
@@ -145,6 +149,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
         // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
         creatureViewEntities = entityData.getEntities(CreatureViewState.class);
         processAddedEntities(creatureViewEntities);
+        hauledEntities = entityData.getEntities(HauledBy.class);
     }
 
     @Override
@@ -156,6 +161,14 @@ public final class CreatureViewSystem extends GameTimeCounter {
         if (creatureViewEntities.applyChanges()) {
             processAddedEntities(creatureViewEntities.getAddedEntities());
             processDeletedEntities(creatureViewEntities.getRemovedEntities());
+        }
+
+        hauledEntities.applyChanges();
+        Set<EntityId> haulers = new HashSet<>();
+        for (Entity load : hauledEntities) {
+            if (entityData.getComponent(load.getId(), Position.class) != null) {
+                haulers.add(load.get(HauledBy.class).entityId);
+            }
         }
 
         // Process ticks
@@ -192,6 +205,8 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 targetState = Creature.AnimationType.DEATH_POSE;
             } else if (entityData.getComponent(entityId, Unconscious.class) != null) {
                 targetState = Creature.AnimationType.DIE;
+            } else if (haulers.contains(entityId) && hasDragAnimation(state.creatureId)) {
+                targetState = Creature.AnimationType.DRAG;
             } else if (entityData.getComponent(entityId, Navigation.class) != null) {
 
                 // A stale route never makes the dead or the knocked out walk. DK II shows the walk only while the
@@ -316,6 +331,16 @@ public final class CreatureViewSystem extends GameTimeCounter {
             }
         }
         return Creature.AnimationType.WALK;
+    }
+
+    private boolean hasDragAnimation(short creatureId) {
+        if (kwdFile == null) {
+            return false;
+        }
+        Creature creature = kwdFile.getCreature(creatureId);
+        ArtResource resource = creature == null ? null
+                : creature.getAnimation(WorkerAnimationType.DRAG);
+        return resource != null && resource.getType() != ArtResource.ArtResourceType.NONE;
     }
 
     /**
@@ -444,6 +469,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
         if (publishMotion) for (EntityId id : creatureEntities.getArray())
             entityData.removeComponent(id, toniarts.openkeeper.game.component.CreatureMotion.class);
         creatureViewEntities.release();
+        hauledEntities.release();
         creatureEntities.clear();
         previousPositions.clear();
     }
@@ -641,7 +667,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
      * 0x4B3C10)
      */
     private boolean isPlaying(CreatureViewState state, int plays) {
-        ArtResource animation = kwdFile.getCreature(state.creatureId).getAnimation(state.state);
+        ArtResource animation = kwdFile.getCreature(state.creatureId).getAnimationForState(state.state);
         if (animation == null) {
             return false;
         }
