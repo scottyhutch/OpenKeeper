@@ -277,7 +277,10 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameSettings, levelInfo, gameWorldController.getMapController(), gameEventService),
                 new ChickenSpawnSystem(entityData, gameWorldController.getObjectsController(),
                         playerControllers.values(), gameSettings, gameWorldController.getMapController()),
-                new ManaCalculatorLogic(playerControllers.values(), entityData),
+                // Like DK II (0x4C10E0), the mana regeneration option counts in multiplayer games only
+                new ManaCalculatorLogic(playerControllers.values(), entityData,
+                        players != null && players.stream().filter(player -> !player.isAi()).count() > 1
+                        ? Settings.getInstance().getInteger(Settings.Setting.MANA_REGENERATION) : 1),
                 new LowManaSystem(entityData, level, playerControllers.values(), gameSettings, gameWorldController.getRoomAttackMessages(),
                         gameEventService),
                 new MentorHintSystem(entityData, level, playerControllers.values(), gameWorldController.getRoomAttackMessages(),
