@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller;
 
+import com.badlogic.gdx.ai.fsm.StateMachine;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -32,6 +33,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.game.component.*;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -342,8 +344,13 @@ class PlayerCreaturePickedUpTriggerTest {
                     new Position(0,new Vector3f()),new CreatureAi(0,CreatureState.IDLE,(short)6),
                     new Interaction(true,false,true,false,false));return id;
         }
+        ICreaturesController creatures() {
+            StateMachine<?, ?> stateMachine = proxy(StateMachine.class, (name, args) -> null);
+            ICreatureController creature = proxy(ICreatureController.class, (name, args) -> name.equals("getStateMachine") ? stateMachine : null);
+            return proxy(ICreaturesController.class, (name, args) -> creature);
+        }
         boolean pick(EntityId id,short player) {
-            return GameWorldController.pickUpToHand(data,map,players,proxy(GameEventService.class,(name,args)->null),
+            return GameWorldController.pickUpToHand(data,map,creatures(),players,proxy(GameEventService.class,(name,args)->null),
                     pickingPlayer->{
                         EntityId held=hands.get(pickingPlayer).peek();
                         assertEquals(pickingPlayer.shortValue(),data.getComponent(held,InHand.class).playerId);
