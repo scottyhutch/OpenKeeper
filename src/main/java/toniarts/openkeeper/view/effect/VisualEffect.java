@@ -495,9 +495,11 @@ public class VisualEffect {
 
     private void applyParticleColor(ParticleEmitter emitter, EffectElement element) {
         ColorRGBA rgb = getElementColor(element);
-        emitter.setStartColor(rgb);
-        emitter.setEndColor(rgb);
-        if (isLit(element.getArtResource())) {
+        boolean lit = isLit(element.getArtResource());
+        ColorRGBA color = lit ? rgb : new ColorRGBA().setAsSrgb(rgb.r, rgb.g, rgb.b, rgb.a);
+        emitter.setStartColor(color);
+        emitter.setEndColor(color);
+        if (lit) {
             // Until the light around it is known, see lightElements()
             ((EffectParticleEmitter) emitter).setLight(ColorRGBA.White);
         }
@@ -508,7 +510,7 @@ public class VisualEffect {
         // DK II fades the colour channels to black at the end of the life
         // (0x4364dd..0x436566), and the alpha only by the fade percentage
         EffectParticleEmitter effectEmitter = (EffectParticleEmitter) emitter;
-        effectEmitter.setColorFade(new ParticleColorFade(rgb, true));
+        effectEmitter.setColorFade(new ParticleColorFade(rgb, true, !lit));
         effectEmitter.setAlphaFade(element.getFadePercentage());
     }
 
