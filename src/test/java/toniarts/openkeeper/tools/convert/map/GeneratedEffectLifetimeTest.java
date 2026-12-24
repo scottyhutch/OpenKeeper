@@ -73,6 +73,48 @@ class GeneratedEffectLifetimeTest {
         assertTrue(emittingTurns >= 4 && emittingTurns <= 18, emittingTurns + " turns");
     }
 
+    @Test
+    void anEffectMakesOtherEffectsOnEveryTurnOfItsLife() {
+        Effect generated = effect("Firework", Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS, 3, 1);
+        Effect generator = effect("Fireworks", Effect.EffectFlag.GENERATE_EFFECTS, 2, 10);
+        VisualEffect visualEffect = visualEffect(generator, generated);
+
+        visualEffect.generateThroughoutLifetime();
+
+        // The generated ones stay for the 40 turns of their elements
+        for (int turn = 1; turn <= 10; turn++) {
+            assertTrue(visualEffect.update(0.05f));
+            assertEquals(2 * turn, visualEffect.getEffectNode().getQuantity());
+        }
+        assertTrue(visualEffect.update(0.05f));
+        assertEquals(20, visualEffect.getEffectNode().getQuantity(), "Nothing more once its hp is used up");
+    }
+
+    @Test
+    void theCasinosFireworksSkipTurnsAndPickOneEffectAtATime() {
+        FastMath.rand.setSeed(320);
+        Effect generator = effect("Fireworks", Effect.EffectFlag.GENERATE_EFFECTS, 1, 150);
+        generator.setFlags(EnumSet.of(Effect.EffectFlag.GENERATE_EFFECTS, Effect.EffectFlag.RANDOM_DISTRIBUTION));
+        generator.setGenerateIds(List.of(1, 2, 3, 4));
+        generator.setGenerateRandomness(4);
+        VisualEffect visualEffect = visualEffect(generator, effect("Firework", Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS, 3, 1));
+
+        visualEffect.generateThroughoutLifetime();
+        int generated = 0;
+        int before = visualEffect.getEffectNode().getQuantity();
+        assertEquals(0, before);
+        for (int turn = 0; turn < 40; turn++) {
+            assertTrue(visualEffect.update(0.05f), "It goes on when a turn made nothing");
+            int now = visualEffect.getEffectNode().getQuantity();
+            assertTrue(now - before <= 1, "One at a time");
+            generated += now - before;
+            before = now;
+        }
+
+        // One turn in five, so about 8 of the 40
+        assertTrue(generated >= 3 && generated <= 15, generated + " fireworks");
+    }
+
     private static VisualEffect visualEffect(Effect generator, Effect generated) {
         EffectElement element = new EffectElement();
         element.setName("Carpet");
