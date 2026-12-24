@@ -213,6 +213,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private boolean unhappy;
     private boolean reactedToUnhappiness;
     private int unhappySound = SoundEngine.NO_HANDLE;
+    private boolean angry;
+    private boolean reactedToAnger;
+    private int angryMoodSound = SoundEngine.NO_HANDLE;
+    private int angryAnimationSound = SoundEngine.NO_HANDLE;
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
@@ -436,6 +440,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         clearEyeGlow();
         clearChargeUpEffect();
         stopUnhappySound();
+        stopAngryMoodSound();
         super.setSpatial(spatial);
         if (spatial != null && spatial.getControl(toniarts.openkeeper.view.animation.PreparedAnimationCache.class) == null) {
             int clips = Math.clamp(toniarts.openkeeper.Main.getUserSettings().getInteger(
@@ -461,6 +466,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             if (cache != null) cache.clear();
         }
         stopUnhappySound();
+        stopAngryMoodSound();
         stopActivitySounds();
         clearPortalGemEffect();
         if (speedBlurTrail != null) {
@@ -677,7 +683,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             nextInHandSound = 0;
         }
 
+        updateMood();
         updateUnhappySound();
+        updateAngryMoodSound();
         updateDigSound();
         playFootsteps();
     }
@@ -1050,7 +1058,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
     }
 
-    private void updateUnhappySound() {
+    private void updateMood() {
         CreatureMood mood = getEntity().get(CreatureMood.class);
         if (mood != lastMood) {
             lastMood = mood;
@@ -1059,8 +1067,42 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             if (!unhappy) {
                 reactedToUnhappiness = false;
             }
+            angry = mood != null && threshold > 0 && mood.getState(threshold) == 2;
+            if (!angry) {
+                reactedToAnger = false;
+            }
+        }
+    }
+
+    private void updateAngryMoodSound() {
+        Health health = getEntity().get(Health.class);
+        if (!angry || !isHeard()
+                || getOwnerId() <= Player.NEUTRAL_PLAYER_ID || health == null || health.health <= 0
+                || getEntity().get(Death.class) != null || getEntity().get(InHand.class) != null
+                || currentState == Creature.AnimationType.IN_HAND || isChicken()) {
+            stopAngryMoodSound();
+            return;
         }
 
+        // One reaction per angry period, even if the dominant complaint changes.
+        if (!reactedToAnger && SoundManager.isInitialized() && !SoundManager.getEngine().isPaused()) {
+            reactedToAnger = true;
+            if (currentState == Creature.AnimationType.ANGRY || SoundManager.isPlaying(angryAnimationSound)) {
+                return;
+            }
+            angryMoodSound = ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_ANGRY,
+                    spatial.getWorldTranslation());
+        }
+    }
+
+    private void stopAngryMoodSound() {
+        if (angryMoodSound != SoundEngine.NO_HANDLE) {
+            SoundManager.stopSound(angryMoodSound);
+            angryMoodSound = SoundEngine.NO_HANDLE;
+        }
+    }
+
+    private void updateUnhappySound() {
         Health health = getEntity().get(Health.class);
         if (!unhappy || !isHeard()
                 || getOwnerId() <= Player.NEUTRAL_PLAYER_ID || health == null || health.health <= 0
@@ -1276,10 +1318,18 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 return;
             }
             // Prisoners share the angry animation, but have their own reaction voice.
-            int handle = state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null
-                    ? ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
-                            spatial.getWorldTranslation())
-                    : ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
+            int handle;
+            if (state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null) {
+                handle = ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
+                        spatial.getWorldTranslation());
+            } else if (state == Creature.AnimationType.ANGRY && SoundManager.isPlaying(angryMoodSound)) {
+                handle = angryMoodSound;
+            } else {
+                handle = ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
+                if (state == Creature.AnimationType.ANGRY) {
+                    angryAnimationSound = handle;
+                }
+            }
             digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
             playResearchSound(state);
         }
