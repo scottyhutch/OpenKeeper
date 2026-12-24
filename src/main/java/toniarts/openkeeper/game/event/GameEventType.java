@@ -350,5 +350,8 @@ public enum GameEventType {
     PAY_DAY,
 
     /** A chicken finished moving and flapped; the subject is its object type. */
-    CHICKEN_FLAPPED
+    CHICKEN_FLAPPED,
+
+    REAPER_SUMMONED_FOR_PORTAL_GEM,
+    REAPER_PICKED_UP_PORTAL_GEM
 }

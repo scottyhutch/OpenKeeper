@@ -154,6 +154,9 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
                 if (entityData.getComponent(entityId, CreatureAi.class) != null) {
                     portalGemFetch.fetchPortalGem(entityId, summonedReaper.gem);
                     if (entityData.getComponent(entityId, PortalGem.class) != null) {
+                        if (!summonedReaper.complete && summonedReaper.gemTime == SummonedReaper.NOT_YET) {
+                            gameEventService.emit(GameEventType.REAPER_PICKED_UP_PORTAL_GEM, entityId);
+                        }
                         setGemTime(entityId, summonedReaper, gameTime, summonedReaper.complete);
                         continue;
                     }

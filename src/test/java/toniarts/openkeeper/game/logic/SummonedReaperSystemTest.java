@@ -57,6 +57,7 @@ class SummonedReaperSystemTest {
     private final List<Creature.AnimationType> playedAnimations = new ArrayList<>();
     private final List<EntityId> fetchedGems = new ArrayList<>();
     private final List<EntityId> gemsTaken = new ArrayList<>();
+    private final List<EntityId> emitters = new ArrayList<>();
     private boolean gemReached;
     private double now = 0;
 
@@ -306,11 +307,13 @@ class SummonedReaperSystemTest {
         tickAt(system, 10);
 
         assertNotNull(entityData.getComponent(reaper, PortalGem.class));
+        assertEquals(List.of(reaper), emitters);
         assertNull(entityData.getComponent(gem, Position.class));
         assertEquals(10, entityData.getComponent(reaper, SummonedReaper.class).gemTime);
         assertFalse(entityData.getComponent(reaper, SummonedReaper.class).complete);
 
         tickAt(system, 23);
+        assertEquals(List.of(reaper), emitters);
 
         assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
     }
@@ -339,6 +342,7 @@ class SummonedReaperSystemTest {
         assertFalse(entityData.getComponent(reaper, SummonedReaper.class).complete);
 
         tickAt(system, 100 + SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS);
+        assertTrue(emitters.isEmpty());
         assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
         assertEquals(SummonedReaper.NOT_YET, entityData.getComponent(reaper, SummonedReaper.class).gemTime);
     }
@@ -365,6 +369,7 @@ class SummonedReaperSystemTest {
         tickAt(system, SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS + 1);
 
         SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        assertTrue(emitters.isEmpty());
         assertEquals(SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS + 1, summonedReaper.gemTime);
         assertTrue(summonedReaper.complete);
     }
@@ -438,6 +443,10 @@ class SummonedReaperSystemTest {
     private GameEventService gameEventService() {
         return (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
                 new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("emit") && args[0] == GameEventType.REAPER_PICKED_UP_PORTAL_GEM) {
+                        emitters.add((EntityId) args[1]);
+                        return null;
+                    }
                     if (!method.getName().equals("emit") || args[0] != GameEventType.REAPER_GEM_TAKEN) {
                         throw new UnsupportedOperationException(method.getName());
                     }
