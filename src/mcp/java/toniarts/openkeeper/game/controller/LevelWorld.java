@@ -522,6 +522,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
             ticks++;
             attacks.poll();
             vigil.poll();
+            vigil.act();
             for (int f = 0; f < FLAGS; f++) {
                 int value = flag(f);
                 if (value != flags[f]) {

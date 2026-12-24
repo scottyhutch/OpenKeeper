@@ -149,6 +149,16 @@ final class JobRooms {
                 : "no " + furniture(w, room) + " fits in, so nothing gets done in this room: " + needs(w, room);
     }
 
+    /** Whether a type of creature likes to research */
+    static boolean likesResearch(Creature type) {
+        return type.getHappyJobs() != null && Arrays.stream(type.getHappyJobs()).anyMatch(job -> job.getJobType() == Creature.JobType.RESEARCH);
+    }
+
+    static boolean likesResearch(WorldSource w, EntityId id) {
+        Creature type = w.level().getCreature(w.entityData().getComponent(id, CreatureComponent.class).creatureId);
+        return type != null && likesResearch(type);
+    }
+
     /** How many creatures of the keeper are on their way to research or at it */
     static int researchers(WorldSource w) {
         return (int) w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id))

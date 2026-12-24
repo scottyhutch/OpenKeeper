@@ -571,6 +571,7 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
                 };
                 break;
             }
+            vigil.act();
             done = read(this::ticks) - start;
         }
         if (!reason.equals(Advanced.CONDITION) && read(until::getAsBoolean)) {

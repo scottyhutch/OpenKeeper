@@ -150,7 +150,8 @@ final class LevelTools {
         if (level == null || level.won() != null) {
             return;
         }
-        long ticks = Math.max(1, Math.round(seconds * level.ticksPerSecond()));
+        // The hand is still busy with what a push has just done: the player's own call waits for it
+        long ticks = Math.max(1, Math.round((seconds + level.vigil().push().busySeconds()) * level.ticksPerSecond()));
         for (long i = 0; i < ticks; i++) {
             if (recorder != null) {
                 recorder.observe();

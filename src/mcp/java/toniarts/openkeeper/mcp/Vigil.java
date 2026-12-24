@@ -135,6 +135,9 @@ public final class Vigil {
     private final Approach approach;
     private final Explored explored;
     private final ReaperWatch reaper;
+    private final Push push;
+    private final March march;
+    private final FloorPlan floor;
     /** Since when the gold is at the most the Treasuries hold, -1 while it is not */
     private double goldFull = -1;
     /** The game time of the last look at what does not change from tick to tick */
@@ -151,6 +154,9 @@ public final class Vigil {
         approach = new Approach(w, this);
         explored = new Explored(w, this);
         reaper = new ReaperWatch(w);
+        push = new Push(w, this);
+        march = new March(w, this);
+        floor = new FloorPlan(w, this);
     }
 
     static int distance(Point a, Point b) {
@@ -171,6 +177,8 @@ public final class Vigil {
                     approach.look();
                     explored.look();
                     reaper.look();
+                    march.look();
+                    floor.look();
                     gold();
                 }
             }
@@ -430,6 +438,29 @@ public final class Vigil {
     /** What the keeper has seen of the map so far */
     Explored explored() {
         return explored;
+    }
+
+    /** The standing attack of the keeper, see level_push */
+    Push push() {
+        return push;
+    }
+
+    /** The floor that the keeper has for rooms, and waits for */
+    FloorPlan floor() {
+        return floor;
+    }
+
+    /**
+     * Does what a standing order of the keeper has due, for the sources to call after {@link #poll} as time runs, where
+     * an action of a tool may be done. Never throws: an order must not break a game
+     */
+    public void act() {
+        try {
+            push.act();
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "The push failed", e);
+            push.end();
+        }
     }
 
     /** The home of the keeper and who comes near it */

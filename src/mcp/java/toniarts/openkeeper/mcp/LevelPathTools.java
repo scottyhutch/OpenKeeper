@@ -94,6 +94,14 @@ final class LevelPathTools {
         });
     }
 
+    /** The rectangles to tag for a way from the keeper's land to a tile, over what it sees; empty when there is none */
+    static Object tags(WorldSource w, Vigil vigil, Point to) {
+        DigPathPlanner.Ground ground = ground(w, vigil);
+        List<Point> from = LevelSummary.ownLand(w).stream().filter(p -> ground.at(p.x, p.y) == DigPathPlanner.Cell.OWN).toList();
+        Object tags = from.isEmpty() ? null : describe(DigPathPlanner.path(w.width(), w.height(), ground, from, false, to), ground, to).get("tag");
+        return tags == null ? List.of() : tags;
+    }
+
     /** The answer for a way the planner found, which may run through obstacles */
     static Map<String, Object> describe(List<Point> way, DigPathPlanner.Ground ground, Point to) {
         Map<String, Object> result = new LinkedHashMap<>();

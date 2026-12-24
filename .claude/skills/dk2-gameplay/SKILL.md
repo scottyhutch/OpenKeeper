@@ -65,7 +65,7 @@ Read every speech and message as it comes (`level_events`) and act on it before 
 **4. Placement.**
 - A dropped creature lies stunned for its type's stun time (Goblin 1 s, Warlock and Troll 2 s, Mistress and Salamander 3 s, Giant and Dark Angel 4 s, Bile Demon 5 s; Imp, Firefly, Dwarf and Fairy not at all), and each hit by a fighter while it lies there makes that longer. **[C]** So drop melee about 2 tiles from the attacker, not adjacent; ranged 3–4 tiles away with a free line of sight (`level_line_of_sight`). **[O]**
 - Or `level_call_to_arms` about 2 tiles from the enemy (needs the spell researched and mana; if refused, use drops). **[O]**
-- Drop the group on one area in one go (`level_drop_all`, `level_gather_fighters`), not one by one over a minute.
+- Drop the group on one area in one go (`level_drop_all`, `level_gather_fighters`), not one by one over a minute. `level_push` keeps doing it at the front until the enemy Heart falls.
 - **No fighters on the middle 3x3 of the Heart**; use the floor around it. **[O]**
 - **The hand is last in, first out:** only the last picked-up creature can be dropped, so most refused drops are the order, not the tile. `level_status.hand` shows it. A refusal names a tile that works. **[O]**
 - **Never drop a creature on the middle tile of your own Portal:** it leaves the dungeon for good (imps stay). **[C]** The middle of a Temple is just as final, see "Which room for what".
@@ -105,7 +105,7 @@ Prisoners in your Prison can be picked up and dropped in the Torture Chamber.
 Your claimed land is what keeps an army going far from home:
 
 - **Claim toward the fight.** Fighters can only be dropped, knocked-out ones only rescued and Thunderbolt only cast on your own land. Take a few imps along, keep dropping the army on the claimed tile nearest to the target, and it moves forward as they claim. **[C]** M6 was won like this **[O]**.
-- **Reinforce** by picking fighters up at home and dropping them on the front tile (`level_gather_fighters`, `level_drop_all`), or by Call to Arms once researched. New imps can be cast right there with Create Imp (house rule).
+- **Reinforce** by picking fighters up at home and dropping them on the front tile (`level_gather_fighters`, `level_drop_all`), or by Call to Arms once researched; `level_push` does it for you as one standing order. New imps can be cast right there with Create Imp (house rule).
 - **Food, beds, pay.** Creatures walk back to eat, sleep and get paid if there is a way (see "Satisfaction"). **[C]** For a long siege, build forward rooms on the claimed floor:
   - a **Hatchery**: a hungry creature walks to the nearest reachable chicken **[C]**;
   - a **Treasury**: gold that imps dig beyond a gap they can't walk back over needs it (house rule); fighters fetch their pay there while it holds gold **[C]**;

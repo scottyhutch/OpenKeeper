@@ -278,10 +278,13 @@ class MatchToolsTest {
 
         ok("setup_spawn", "creature", "Troll", "owner", 4, "x", 13, "y", 15);
         ok("setup_terrain", "x1", 11, "y1", 15, "x2", 13, "y2", 15, "to", "claimed");
-        for (int i = 0; i < 20 && !ok("level_summary").containsKey("attack"); i++) {
-            ok("level_step", "ticks", 4);
-        }
-        assertTrue(ok("level_summary").containsKey("attack"), "the home is attacked");
+        LevelWorld w = tools.level();
+        EntityId heart = Attacks.heartOf(w, LevelWorld.KEEPER);
+        toniarts.openkeeper.game.component.Health health = w.entityData().getComponent(heart, toniarts.openkeeper.game.component.Health.class);
+        w.entityData().setComponent(heart, new toniarts.openkeeper.game.component.Health(health.health - 100, health.maxHealth));
+        ok("level_step", "seconds", 1);
+        Vigil vigil = w.vigil();
+        assertTrue(vigil.current().stream().anyMatch(t -> t.what() == Vigil.What.HEART), "the Dungeon Heart is attacked");
         tools.level().entityData().setComponent(id, research);
         gathered = ok("level_gather_fighters", "x", 20, "y", 12);
         Map<String, List<Object>> leftOut = get(gathered, "leftOut");
@@ -392,8 +395,7 @@ class MatchToolsTest {
 
         // Its own, and no other one is seen
         ok("setup_room", "x1", tile.get(0), "y1", tile.get(1));
-        Map<String, Object> after = get(ok("level_summary"), "portalSearch");
-        assertEquals(1, after.get("yours"));
+        assertFalse(ok("level_summary").containsKey("portalSearch"), "one that is claimed and no other one seen: no search");
         assertTrue(todo().stream().noneMatch(line -> line.contains("Portal")), todo().toString());
     }
 
@@ -450,6 +452,208 @@ class MatchToolsTest {
             List<Integer> r = (List<Integer>) tunnel.get("tag");
             ok("level_tag_tiles", "x1", r.get(0), "y1", r.get(1), "x2", r.get(2), "y2", r.get(3), "tag", tag);
         }
+    }
+
+    private void goblins(int n, int x) {
+        for (int i = 0; i < n; i++) {
+            ok("setup_spawn", "creature", "Goblin", "x", x + i, "y", 15);
+        }
+        ok("level_step", "ticks", 2);
+    }
+
+    @Test
+    void aPushKeepsTheGroupAtTheFrontAndMovesOnWithTheLand() {
+        small();
+        corridor();
+        goblins(4, 16);
+        assertTrue(error("level_push").startsWith("you have seen no enemy Dungeon Heart yet"));
+        assertTrue(error("level_push", "stop", true).startsWith("no push is on"));
+        Map<String, Object> push = ok("level_push", "x", 44, "y", 15, "guard", 1, "imps", 0);
+        assertEquals(List.of(38, 15), push.get("front"));
+        assertEquals("no open way seen", push.get("stepsToTarget"));
+        assertEquals(List.of(List.of(39, 15, 44, 15)), push.get("way"));
+        assertEquals("3 of 3", push.get("fighters"));
+        assertTrue(((String) push.get("warning")).startsWith("only 3 of your fighters go"), push.toString());
+        ok("level_step", "seconds", 6);
+        push = get(ok("level_summary"), "push");
+        assertEquals(3, ((Number) push.get("atFront")).intValue(), push.toString());
+        // Nothing holds them there, so they go and are brought back
+        ok("level_step", "seconds", 60);
+        push = get(ok("level_summary"), "push");
+        assertTrue(((Number) push.get("regathers")).intValue() > 1, push.toString());
+        assertTrue(((Number) push.get("regathers")).intValue() <= 66 / Push.BETWEEN_SECONDS + 1, "no faster than a player: " + push);
+
+        ok("setup_terrain", "x1", 39, "y1", 15, "x2", 43, "y2", 15, "to", "claimed");
+        ok("level_step", "seconds", 20);
+        push = get(ok("level_summary"), "push");
+        assertEquals(List.of(43, 15), push.get("front"));
+        assertEquals(true, ok("level_push", "stop", true).get("stopped"));
+        assertFalse(ok("level_summary").containsKey("push"));
+        assertEquals(List.of(), ok("level_events", "kind", "push_ended").get("events"), "the player ended it");
+    }
+
+    @Test
+    void aPushTakesTheTimeOfThePlayersHand() {
+        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        small();
+        corridor();
+        goblins(3, 16);
+        ok("level_push", "x", 38, "y", 15, "guard", 0, "imps", 0);
+        LevelWorld w = tools.level();
+        for (int i = 0; i < 80 && w.vigil().push().busySeconds() < Push.ACTION_SECONDS; i++) {
+            ok("level_step", "ticks", 1, "_referee", true);
+        }
+        assertEquals(Push.ACTION_SECONDS, w.vigil().push().busySeconds(), 0.01, "it has just dropped them");
+        double before = w.time();
+        ok("level_summary");
+        assertTrue(w.time() - before >= Push.ACTION_SECONDS + 1 - 0.01, "a look waits for the hand: " + (w.time() - before));
+        before = w.time();
+        ok("level_summary", "_referee", true);
+        assertEquals(before, w.time(), "the referee's look is free");
+    }
+
+    @Test
+    void aPushEndsWhenTheHeartIsAttackedAndNobodyIsThere() {
+        small();
+        corridor();
+        goblins(3, 30);
+        ok("level_push", "x", 38, "y", 15, "guard", 0, "imps", 0);
+        ok("setup_spawn", "creature", "Troll", "owner", 4, "level", 10, "x", 13, "y", 15);
+        for (int i = 0; i < 40 && ok("level_summary").containsKey("push"); i++) {
+            ok("level_step", "ticks", 4);
+        }
+        List<Map<String, Object>> events = get(ok("level_events", "kind", "push_ended"), "events");
+        assertEquals(1, events.size(), events.toString());
+        assertTrue(((String) events.get(0).get("text")).contains("your Dungeon Heart is attacked"), events.toString());
+    }
+
+    @Test
+    void aRoomOrderWithoutAllItsFloorSaysSoAndIsToldWhenTheRestIsReady() {
+        small();
+        ok("setup_unlock");
+        ok("setup_terrain", "x1", 16, "y1", 10, "x2", 18, "y2", 12, "to", "claimed");
+        ok("setup_set", "gold", 20000);
+        Map<String, Object> built = ok("level_build_room", "type", "Lair", "x1", 16, "y1", 10, "x2", 19, "y2", 12);
+        String incomplete = get(built, "incomplete");
+        assertTrue(incomplete.startsWith("only 9 of 12 tiles are ordered, 3 are not your floor yet"), incomplete);
+        ok("level_step", "seconds", 4);
+        assertEquals(List.of(), ok("level_events", "kind", "floor_ready").get("events"));
+        ok("setup_terrain", "x1", 19, "y1", 10, "x2", 19, "y2", 12, "to", "claimed");
+        ok("level_step", "seconds", 2);
+        List<Map<String, Object>> events = get(ok("level_events", "kind", "floor_ready"), "events");
+        assertEquals(1, events.size(), events.toString());
+        assertTrue(((String) events.get(0).get("text")).startsWith("The 3 tiles that your Lair at [16, 10, 19, 12] still missed are claimed"), events.toString());
+        built = ok("level_build_room", "type", "Lair", "x1", 16, "y1", 10, "x2", 19, "y2", 12);
+        assertEquals(3, built.get("tilesOrdered"));
+        assertFalse(built.containsKey("incomplete"));
+    }
+
+    @Test
+    void aBlockForTheNextRoomIsNamedAndToldWhenItIsReady() {
+        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
+        small();
+        LevelWorld w = tools.level();
+        Point portal = w.map().getRoomControllers().stream().filter(room -> PortalAdvice.isEntrance(w, room.getRoom())).findFirst().orElseThrow()
+                .getRoomInstance().getCoordinates().get(0);
+        ok("setup_terrain", "x1", portal.x - 1, "y1", portal.y - 1, "x2", portal.x + 3, "y2", portal.y + 3, "to", "dug");
+        ok("setup_room", "x1", portal.x, "y1", portal.y);
+        ok("level_step", "seconds", LevelSummary.FLOOR_SECONDS);
+        String line = todo().stream().filter(l -> l.startsWith("No floor is free for the next room")).findFirst().orElse(null);
+        assertTrue(line != null, todo().toString());
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("x1=(\\d+) y1=(\\d+) x2=(\\d+) y2=(\\d+)").matcher(line);
+        assertTrue(m.find(), line);
+        int[] r = java.util.stream.IntStream.rangeClosed(1, 4).map(i -> Integer.parseInt(m.group(i))).toArray();
+        assertTrue(r[2] - r[0] >= 2 && r[3] - r[1] >= 2, line);
+        Point heart = w.tileOf(Attacks.heartOf(w, (short) 3));
+        assertTrue(Vigil.distance(heart, new Point(r[0], r[1])) <= 12, line);
+        ok("level_tag_tiles", "x1", r[0], "y1", r[1], "x2", r[2], "y2", r[3]);
+        assertTrue(todo().stream().noneMatch(l -> l.startsWith("No floor is free")), "it is ordered: " + todo());
+        ok("setup_terrain", "x1", r[0], "y1", r[1], "x2", r[2], "y2", r[3], "to", "claimed");
+        ok("level_step", "seconds", 2);
+        List<Map<String, Object>> events = get(ok("level_events", "kind", "floor_ready"), "events");
+        assertEquals(1, events.size(), events.toString());
+        assertEquals(java.util.Arrays.stream(r).boxed().toList(), events.get(0).get("rect"));
+    }
+
+    @Test
+    void anArmyOnItsWayIsToldEarly() {
+        small();
+        corridor();
+        LevelWorld w = tools.level();
+        List<EntityId> army = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            army.add(new EntityId(((Number) ok("setup_spawn", "creature", "Goblin", "owner", 4, "x", 38 - i, "y", 15).get("entity")).longValue()));
+        }
+        March march = new March(w, w.vigil());
+        place(w, army, 38);
+        march.look();
+        ok("level_step", "seconds", March.LOOK_SECONDS);
+        long before = w.lastEvent();
+        place(w, army, 38);
+        march.look();
+        assertEquals(List.of(), w.events(before, Set.of("army_coming")), "they stand");
+        ok("level_step", "seconds", March.LOOK_SECONDS);
+        before = w.lastEvent();
+        place(w, army, 30);
+        march.look();
+        List<LevelWorld.Event> events = w.events(before, Set.of("army_coming"));
+        assertEquals(1, events.size());
+        assertTrue(events.get(0).text().startsWith("4 enemies march on your Dungeon Heart: Goblin (p4) 4, the first at [27, 15]"), events.get(0).text());
+        assertTrue(events.get(0).text().contains("one tile wide on your land at ["), events.get(0).text());
+    }
+
+    private static void place(LevelWorld w, List<EntityId> creatures, int x) {
+        for (int i = 0; i < creatures.size(); i++) {
+            toniarts.openkeeper.game.component.Position at = w.entityData().getComponent(creatures.get(i), toniarts.openkeeper.game.component.Position.class);
+            w.entityData().setComponent(creatures.get(i), new toniarts.openkeeper.game.component.Position(at.rotation,
+                    toniarts.openkeeper.utils.WorldUtils.pointToVector3f(x - i, 15)));
+        }
+    }
+
+    @Test
+    void theFallenTheirRescueAndTheBannerAreTold() {
+        small();
+        corridor();
+        goblins(2, 30);
+        LevelWorld w = tools.level();
+        EntityId down = w.creatures().stream().filter(id -> w.ownerOf(id) == 3 && Vigil.fighter(w, id)).findFirst().orElseThrow();
+        w.entityData().setComponent(down, new toniarts.openkeeper.game.component.Unconscious(w.time()));
+        String line = todo().stream().filter(l -> l.startsWith("1 of your fighters lies knocked out")).findFirst().orElse(null);
+        assertTrue(line != null && line.contains("on your own land (1)") && line.contains("drop two imps beside them"), todo().toString());
+
+        Map<String, Object> banner = get(ok("level_available"), "callToArms");
+        assertEquals(false, banner.get("have"));
+        assertTrue(((Number) banner.get("before")).intValue() > 0 && ((Number) banner.get("researcherMinutes")).intValue() > 1, banner.toString());
+        ok("setup_unlock", "what", "spells");
+        banner = get(ok("level_available"), "callToArms");
+        assertEquals(true, banner.get("have"));
+    }
+
+    @Test
+    void theBestSpellForUnspentManaIsNamedWithItsPriceAndThenTheAttack() {
+        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
+        small();
+        LevelWorld w = tools.level();
+        corridor();
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 60000);
+        String line = LevelSummary.bestSpell(w, w.vigil(), 60000);
+        assertTrue(line.startsWith("Sight Of Evil (5000) at [35, 35]"), line);
+
+        // It is found: the imps are what brings the fighters there
+        w.vigil().revealed(List.of(new Point(35, 35)), true);
+        assertEquals(new Point(35, 35), LevelSummary.enemyHeart(w, w.vigil()));
+        w.vigil().revealed(List.of(new Point(35, 35)), false);
+        assertEquals(new Point(35, 35), LevelSummary.enemyHeart(w, w.vigil()), "a player remembers");
+        goblins(LevelSummary.ATTACKERS, 20);
+        line = LevelSummary.bestSpell(w, w.vigil(), 60000);
+        assertTrue(line.startsWith("Create Imp (") && line.contains("at your foremost tile ["), line);
+        assertTrue(todo().stream().anyMatch(l -> l.startsWith("You have 6 fit fighters and know the enemy Dungeon Heart at [35, 35], but no open way there: tag [")), todo().toString());
     }
 
     /** A corridor from the first land of keeper 3 to the east: x 13 to 38, y 15, dug out and seen */

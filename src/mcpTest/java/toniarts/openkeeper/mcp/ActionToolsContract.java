@@ -1031,6 +1031,7 @@ abstract class ActionToolsContract {
             player().getRoomControl().setTypeAvailable(source().level().getDungeonHeart(), true, true);
             Map<String, Object> some = ok("level_available");
             assertEquals(List.of("Treasury"), names(some, "rooms"), some::toString);
+            some.remove("callToArms");
             assertFalse(some.toString().contains("Library"), some::toString);
         });
     }

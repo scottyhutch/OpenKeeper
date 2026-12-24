@@ -130,6 +130,8 @@ class LevelCameraToolTest {
                     return data;
                 case "level":
                     return Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class}, (p, m, a) -> null);
+                case "time":
+                    return 0.0;
                 case "read":
                     return ((Supplier<?>) args[0]).get();
                 case "tagTiles":

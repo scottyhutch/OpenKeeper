@@ -148,17 +148,31 @@ final class LevelActionTools {
                 + "game refuses is tried at the nearest tile where it works, then where the creature was picked up, and no further round "
                 + "starts. Returns moved [{id, type, tile}], rounds, leftOut {reason: [ids]}, workers (how many imps), refused "
                 + "[{id, type, why, nowAt: [x, y] or 'hand'}] and stopped (why it stopped early, null if all fit fighters were handled). "
-                + "Creatures at research stay too (leftOut researching, researchers says how many) unless 'researchers' is true or your home is attacked, and those that are just "
+                + "Creatures at research stay too (leftOut researching, researchers says how many) unless 'researchers' is true or your Dungeon Heart or a room is attacked, and those that are just "
                 + "making their lair (claimingLair). The place is checked first: when no tile near it takes a drop, nobody is picked "
                 + "up. cutOff: set when they can't walk home from there. fightersAtHome: how many are near your rooms now, with a warning when none is. heart: set when an enemy Dungeon "
                 + "Heart the keeper has seen is near and none of the dropped creatures notices it, with how close they must be",
                 Map.of("x", x(), "y", y(),
-                        "researchers", Map.of("type", "boolean", "description", "true takes the creatures that are researching too, false leaves them; default true only while your home is attacked"),
+                        "researchers", Map.of("type", "boolean", "description", "true takes the creatures that are researching too, false leaves them; default true only while your Dungeon Heart or a room is attacked"),
                         "minHealth", Map.of("type", "integer", "minimum", 0, "maximum", 100,
                                 "description", "Fighters with this percent of their health or less stay, default " + DEFAULT_MIN_HEALTH),
                         "guard", Map.of("type", "integer", "minimum", 0,
                                 "description", "How many fit fighters nearest to the Dungeon Heart stay as a home guard, default 0")),
                 List.of("x", "y"), ToolRegistry.LEVEL, env -> env.actions()::gatherFighters);
+        r.tool("level_push", "One order for a whole attack: until it ends, whenever time runs, your fighters that have gone back to their jobs "
+                + "are picked up and dropped again on your foremost tile on the way to the target, all in one group, and that tile moves on as your imps claim. "
+                + "What a player does by hand, with the same hand: each regather takes " + (int) Push.ACTION_SECONDS + " game seconds in which your other calls wait. "
+                + "With x, y the target, without them the nearest enemy Dungeon Heart you have seen. Healthy fighters only; those asleep, "
+                + "at research and the 'guard' nearest to your Heart stay. While no enemy fighter is near the front, it keeps 'imps' imps "
+                + "at work there: new ones by Create Imp while more than " + Push.MANA_RESERVE + " mana is left after it, else some of yours. It ends when your Heart is attacked "
+                + "and the guard is not enough, when less than " + Push.BROKEN_PERCENT + " % of the group can still fight, or when the level is over: a push_ended event says why. "
+                + "'stop': true ends it. Call to Arms does the same better once you have it. Returns target, front, stepsToTarget (over open ground you see), "
+                + "fighters, atFront, regathers, warning (too small a group), and way (the rectangles to tag for level_tag_tiles) when no open way to the target is seen. level_summary shows it as push",
+                Map.of("x", x(), "y", y(),
+                        "guard", Map.of("type", "integer", "minimum", 0, "description", "How many fit fighters nearest to the Dungeon Heart stay at home, default 2"),
+                        "imps", Map.of("type", "integer", "minimum", 0, "maximum", 10, "description", "How many imps shall work at the front, default " + Push.DEFAULT_IMPS + ", 0 brings none"),
+                        "stop", Map.of("type", "boolean", "description", "true ends the push")),
+                List.of(), ToolRegistry.LEVEL, env -> env.actions()::push);
         r.tool("level_slap", "Slaps a creature of the keeper with the keeper's hand, through the game's own slap, as a click of the player "
                 + "does. Own creatures and prisoners the keeper holds only; not one in the hand, not one that is unconscious or still falling "
                 + "after a drop. The damage and the "
@@ -364,8 +378,26 @@ final class LevelActionTools {
             return tagTilesAsSeen(w, rectangle, tag);
         }
         int tagged = act(() -> w.tagTiles(a.x, a.y, b.x, b.y, tag));
+        awaitBlock(w, a, b, tag);
         lookAtRectangle(w, a, b);
         return Map.of("tagged", tagged, "rectangle", rectangle);
+    }
+
+    /** A block that is large enough for a room is told when it is dug and claimed */
+    private static void awaitBlock(WorldSource w, Point a, Point b, boolean tag) {
+        List<Integer> rect = List.of(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y));
+        List<Point> tiles = new ArrayList<>();
+        if (tag && rect.get(2) - rect.get(0) >= 2 && rect.get(3) - rect.get(1) >= 2) {
+            for (int y = rect.get(1); y <= rect.get(3); y++) {
+                for (int x = rect.get(0); x <= rect.get(2); x++) {
+                    tiles.add(new Point(x, y));
+                }
+            }
+        }
+        w.read(() -> {
+            Sight.vigil(w).floor().want(null, tiles, rect);
+            return null;
+        });
     }
 
     /**
@@ -389,6 +421,7 @@ final class LevelActionTools {
         long before = w.read(() -> seen.stream().filter(p -> w.map().getMapData().getTile(p).isSelected(LevelWorld.KEEPER)).count());
         long blindBefore = w.read(() -> blind.stream().filter(sight::taggedBlind).count());
         act(() -> w.tagTiles(r.get(0), r.get(1), r.get(2), r.get(3), tag));
+        awaitBlock(w, new Point(r.get(0), r.get(1)), new Point(r.get(2), r.get(3)), tag);
         long after = w.read(() -> {
             sight.vigil().tagBlind(blind, tag);
             return seen.stream().filter(p -> w.map().getMapData().getTile(p).isSelected(LevelWorld.KEEPER)).count();
@@ -471,8 +504,15 @@ final class LevelActionTools {
         // Why a tile takes no room is asked before the order changes the tiles
         Map<Point, String> why = w.read(() -> whyNoRoom(w, room, a, b));
         RoomPlacementValidator.Result placement = act(() -> w.buildRoom(room.getRoomId(), a.x, a.y, b.x, b.y));
+        List<Integer> rect = List.of(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y));
+        List<Point> later = placement.failure() == RoomPlacementValidator.Failure.NOT_ENOUGH_GOLD ? List.of() : why.entrySet().stream()
+                .filter(e -> List.of("notExplored", "notDug", "notClaimed").contains(e.getValue())).map(Map.Entry::getKey).toList();
+        w.read(() -> {
+            Sight.vigil(w).floor().want(room.getName(), later, rect);
+            return null;
+        });
         if (placement.failure() == RoomPlacementValidator.Failure.INVALID_TERRAIN) {
-            throw new ToolException(Rejections.noRoomTile(room, leftOut(why, Set.of())));
+            throw new ToolException(Rejections.noRoomTile(room, leftOut(why, Set.of())) + (later.isEmpty() ? "" : ". " + AGAIN));
         }
         Rejections.requireRoomPlacement(placement.failure(), room, goldBefore);
         lookAtRectangle(w, a, b);
@@ -485,6 +525,9 @@ final class LevelActionTools {
             result.put("tilesLeftOut", leftOut.values().stream().mapToInt(List::size).sum());
             result.put("leftOut", leftOut);
         }
+        if (!later.isEmpty()) {
+            result.put("incomplete", "only " + ordered + " of " + why.size() + " tiles are ordered, " + later.size() + " are not your floor yet and are NOT built later by themselves. " + AGAIN);
+        }
         result.put("cost", room.getCost() * ordered);
         result.put("gold", gold(w));
         String warning = w.read(() -> JobRooms.warning(w, room, placement.plots()));
@@ -495,6 +538,9 @@ final class LevelActionTools {
                 + "a tile that is blocked at its turn is skipped");
         return result;
     }
+
+    /** What to do about the tiles of a room order that were no floor yet */
+    private static final String AGAIN = "Tag what is not dug, a floor_ready event tells when the rest is claimed: give the same order again then";
 
     /**
      * Why each tile of a rectangle takes no room of the keeper, for the tiles that take none: notExplored (human mode),
@@ -542,33 +588,82 @@ final class LevelActionTools {
         return result;
     }
 
-    /** Whether the keeper has Call to Arms, the only thing that holds fighters at a place, and what it costs */
-    static String callToArmsHint(WorldSource w) {
+    /**
+     * How the keeper stands with Call to Arms: {@code have} with {@code mana} and {@code manaPerSecond}, or what it still
+     * needs: {@code before} (things researched first), {@code points} left in all, {@code researcherMinutes} (of one
+     * creature at work without a break) and {@code needs}; {@code null} when the level has none for the keeper to get
+     */
+    static Map<String, Object> callToArmsState(WorldSource w) {
         KeeperSpell spell = w.level().getKeeperSpellById(KeeperActions.CALL_TO_ARMS_SPELL_ID);
         if (spell == null) {
-            return "This level has no Call to Arms.";
+            return null;
         }
-        IPlayerController player = w.game().getPlayerController(LevelWorld.KEEPER);
-        if (player.getSpellControl().isAvailable(spell)) {
-            return "Only Call to Arms holds them at a place: " + KeeperActions.castCost(w, spell.getKeeperSpellId()) + " mana to raise, "
-                    + spell.getManaDrain() + " a second while it stands (level_call_to_arms).";
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (w.game().getPlayerController(LevelWorld.KEEPER).getSpellControl().isAvailable(spell)) {
+            result.put("have", true);
+            result.put("mana", KeeperActions.castCost(w, spell.getKeeperSpellId()));
+            result.put("manaPerSecond", spell.getManaDrain());
+            return result;
         }
+        Keeper keeper = keeper(w);
         int before = 0;
+        int points = 0;
+        boolean listed = false;
         for (Variable.ResearchOrder entry : w.level().getResearchOrder()) {
+            if (entry.getType() == null || researched(keeper, entry)) {
+                continue;
+            }
+            points += Math.max(0, entry.getResearchPoints() - progress(keeper, entry));
             if (entry.getType() == Variable.ResearchOrder.ResearchOrderType.SPELL && entry.getTypeId() == spell.getKeeperSpellId()) {
-                return "Only Call to Arms holds them at a place, and you do not have it yet: " + before
-                        + " things are researched before it (level_research).";
+                listed = true;
+                break;
             }
-            Keeper keeper = keeper(w);
-            if (entry.getType() != null && !researched(keeper, entry)) {
-                before++;
-            }
+            before++;
         }
-        return "Only Call to Arms holds them at a place, and you do not have it: it is not in the research order of this level.";
+        if (!listed) {
+            return null;
+        }
+        // Those of the keeper that like to research, the best of them: else one of level 1 as the level makes it
+        int perTick = w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id) && JobRooms.likesResearch(w, id))
+                .mapToInt(id -> w.entityData().getComponent(id, CreatureComponent.class).researchPerTick).max().orElse(0);
+        int ticks = Math.max(1, w.level().getGameLevel().getTicksPerSec());
+        int perSecond = perTick > 0 ? perTick * ticks : w.level().getCreatureList().stream().filter(JobRooms::likesResearch)
+                .mapToInt(type -> type.getAttributes().getResearchPerSecond()).max().orElse(0);
+        result.put("have", false);
+        result.put("before", before);
+        result.put("points", points);
+        if (perSecond > 0) {
+            result.put("researcherMinutes", (int) Math.ceil(points / 60.0 / perSecond));
+        }
+        result.put("researchers", JobRooms.researchers(w));
+        return result;
+    }
+
+    private static int progress(Keeper keeper, Variable.ResearchOrder entry) {
+        return available(keeper, entry).stream().filter(e -> e.getId() == entry.getTypeId()).mapToInt(e -> e.getResearch()).findFirst().orElse(0);
+    }
+
+    /** Whether the keeper has Call to Arms, the only thing that holds fighters at a place, and what it costs */
+    static String callToArmsHint(WorldSource w) {
+        Map<String, Object> state = callToArmsState(w);
+        if (state == null) {
+            return "This level has no Call to Arms for you: level_push does the regathering for you.";
+        }
+        if (Boolean.TRUE.equals(state.get("have"))) {
+            return "Only Call to Arms holds them at a place: " + state.get("mana") + " mana to raise, " + state.get("manaPerSecond")
+                    + " a second while it stands (level_call_to_arms).";
+        }
+        return "Only Call to Arms holds them at a place, and you do not have it yet: it needs a Library and " + (state.containsKey("researcherMinutes")
+                ? "about " + state.get("researcherMinutes") + " more minutes of one researcher (" + state.get("researchers") + " at work now)" : state.get("points") + " research points")
+                + ", " + state.get("before") + " other things are researched before it. Until then level_push does the regathering for you.";
     }
 
     private static boolean researched(Keeper keeper, Variable.ResearchOrder entry) {
-        List<? extends toniarts.openkeeper.game.data.ResearchableEntity> available = switch (entry.getType()) {
+        return available(keeper, entry).stream().anyMatch(e -> e.getId() == entry.getTypeId() && e.isDiscovered());
+    }
+
+    private static List<? extends toniarts.openkeeper.game.data.ResearchableEntity> available(Keeper keeper, Variable.ResearchOrder entry) {
+        return switch (entry.getType()) {
             case ROOM ->
                 keeper.getAvailableRooms();
             case DOOR ->
@@ -578,7 +673,6 @@ final class LevelActionTools {
             default ->
                 keeper.getAvailableSpells();
         };
-        return available.stream().anyMatch(e -> e.getId() == entry.getTypeId() && e.isDiscovered());
     }
 
     /** The room type of a name, spaces and case don't matter */
@@ -698,9 +792,9 @@ final class LevelActionTools {
         int guard = (int) args.integer("guard", 0, Integer.MAX_VALUE, 0);
         Map<String, List<Object>> leftOut = new LinkedHashMap<>();
         int[] workers = {0};
-        // An attack on the home is what the researchers are needed for, their work can wait
+        // An attack on the Heart or a room is what the researchers are needed for, one on an imp is not worth the research
         Vigil vigil = w.read(() -> Sight.vigil(w));
-        boolean homeAttacked = w.read(() -> vigil.current().stream().anyMatch(vigil::home));
+        boolean homeAttacked = w.read(() -> vigil.current().stream().anyMatch(t -> t.what() == Vigil.What.HEART || t.what() == Vigil.What.ROOM));
         boolean researchers = args.has("researchers") ? args.bool("researchers") : homeAttacked;
         List<EntityId> fit = new ArrayList<>(w.read(() -> fit(w, minHealth, researchers, leftOut, workers)));
         homeGuard(w, fit, guard, leftOut);
@@ -765,9 +859,9 @@ final class LevelActionTools {
         List<Object> atResearch = leftOut.get("researching");
         if (atResearch != null) {
             result.put("researchers", atResearch.size() + (atResearch.size() == 1 ? " fighter stays" : " fighters stay") + " at its research and "
-                    + "did not come: researchers=true takes them too. While your home is attacked they come without it");
+                    + "did not come: researchers=true takes them too. While your Dungeon Heart or a room is attacked they come without it");
         } else if (homeAttacked && !args.has("researchers")) {
-            result.put("researchers", "your home is attacked, so those at research came too. Drop them on the Library afterwards");
+            result.put("researchers", "your Dungeon Heart or a room is attacked, so those at research came too. Drop them on the Library afterwards");
         }
         result.put("workers", workers[0]);
         result.put("refused", refused);
@@ -795,6 +889,44 @@ final class LevelActionTools {
             }
         }
         return result;
+    }
+
+    /** level_push: begins, changes or ends the standing attack */
+    Object push(ToolArgs args) {
+        WorldSource w = acting();
+        Push push = w.read(() -> Sight.vigil(w)).push();
+        if (args.has("stop") && args.bool("stop")) {
+            if (!push.on()) {
+                throw new ToolException("no push is on");
+            }
+            Map<String, Object> last = w.read(push::describe);
+            push.end();
+            last.put("stopped", true);
+            return last;
+        }
+        if (args.has("x") != args.has("y")) {
+            throw new ToolException("give x and y both, or neither for the nearest enemy Dungeon Heart you have seen");
+        }
+        Point target = args.has("x") ? LevelReadTools.tile(w, args, "x", "y") : w.read(() -> LevelSummary.enemyHeart(w, Sight.vigil(w)));
+        if (target == null) {
+            throw new ToolException("you have seen no enemy Dungeon Heart yet: give x and y, or look for it first");
+        }
+        String refusal = w.read(() -> push.begin(target, (int) args.integer("guard", 0, Integer.MAX_VALUE, 2), (int) args.integer("imps", 0, 10, Push.DEFAULT_IMPS)));
+        if (refusal != null) {
+            throw new ToolException(refusal);
+        }
+        return w.read(() -> {
+            Map<String, Object> result = push.describe();
+            if (result.get("stepsToTarget") instanceof String) {
+                result.put("way", LevelPathTools.tags(w, Sight.vigil(w), target));
+            }
+            if (push.size() < LevelSummary.ATTACKERS) {
+                result.put("warning", "only " + push.size() + " of your fighters go: a small group runs or falls, and the enemy gains levels from it. Wait for "
+                        + LevelSummary.ATTACKERS + " that are trained, unless the enemy is as weak");
+            }
+            result.put("note", "it goes on by itself while time runs, wait 30 to 60 seconds at a time. " + callToArmsHint(w));
+            return result;
+        });
     }
 
     /**
@@ -905,7 +1037,7 @@ final class LevelActionTools {
                 default -> health.health * 100L <= (long) health.maxHealth * minHealth ? "injured" : null;
             };
             TaskComponent task = w.entityData().getComponent(id, TaskComponent.class);
-            if (why == null && !researchers && task != null && task.taskType == toniarts.openkeeper.game.task.TaskType.RESEARCH) {
+            if (why == null && !researchers && researching(w, id)) {
                 // Research takes many minutes of unbroken work; a gather that pulls the researchers out every time halves it
                 why = "researching";
             }
@@ -920,6 +1052,12 @@ final class LevelActionTools {
             }
         }
         return result;
+    }
+
+    /** Whether the creature is at its research or on the way to it */
+    static boolean researching(WorldSource w, EntityId id) {
+        TaskComponent task = w.entityData().getComponent(id, TaskComponent.class);
+        return task != null && task.taskType == toniarts.openkeeper.game.task.TaskType.RESEARCH;
     }
 
     /** Takes the {@code guard} fighters nearest to the Dungeon Heart out of {@code fit} */
@@ -943,7 +1081,7 @@ final class LevelActionTools {
     }
 
     /** Drops on the tile, or else on the nearest one that the refusal names; {@code null} if one of them worked */
-    private static String dropNear(WorldSource w, EntityId id, Point p) {
+    static String dropNear(WorldSource w, EntityId id, Point p) {
         String failure = act(() -> w.drop(id, p.x, p.y));
         int[] near = failure == null ? null : Rejections.nearestTile(failure);
         return near == null ? failure : act(() -> w.drop(id, near[0], near[1]));

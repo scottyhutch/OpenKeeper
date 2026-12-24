@@ -62,7 +62,7 @@ class HumanModeLeakTest {
     /** Rock west of keeper 4's Dungeon Heart that is made its land, and the rock in the middle that is dug out */
     private static final int[] LAND = {27, 33, 31, 36};
     private static final int[] HOLE = {22, 22, 24, 24};
-    private static final String EVERY_KIND = "message,mentor,speech,flag,end,widescreen,flash,attack,fighters_left,defeated,enemies_near,spell_ready,reaper_left,sound,sound_missing";
+    private static final String EVERY_KIND = "message,mentor,speech,flag,end,widescreen,flash,attack,fighters_left,defeated,enemies_near,spell_ready,reaper_left,push_ended,army_coming,floor_ready,sound,sound_missing";
 
     private final McpJsonMapper json = McpWorldServer.jsonMapper();
     private WorldTools tools;
@@ -200,7 +200,8 @@ class HumanModeLeakTest {
             assumeTrue(false, "SKIPPED, no Dungeon Keeper II data: " + e.getMessage());
         }
         System.setProperty(Sight.MODE_PROPERTY, "human");
-        tools = new WorldTools(json, () -> config);
+        System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        tools = new WorldTools(json, () -> config, true);
         answer("load_level", Map.of("level", "Small", "seed", 1, "players", List.of(3, 4), "computer", List.of(4)));
         for (int i = 0; i < 3; i++) {
             assertFalse(answer("level_step", Map.of("ticks", 400)).startsWith("ERROR"));
@@ -238,6 +239,30 @@ class HumanModeLeakTest {
             }
         }
         assertTrue(answer("level_tile", Map.of("x", 35, "y", 35)).contains("\"seen\":false"), "the Dungeon Heart of keeper 4");
+        assertFalse(answer("level_summary", Map.of()).contains("enemyHearts"), "its health is not told");
+        assertTrue(answer("level_push", Map.of()).contains("you have seen no enemy Dungeon Heart yet"));
+
+        // One imp that stands beside it sees it, as in the game: it is told as long as it is seen, the room by its seen tiles only
+        String spawned = answer("setup_spawn", Map.of("creature", "Imp", "x", 34, "y", 36));
+        assertFalse(spawned.startsWith("ERROR"), spawned);
+        assertFalse(answer("level_step", Map.of("ticks", 1)).startsWith("ERROR"));
+        assertTrue(vigil.sees(new Point(34, 36)));
+        status = json.readValue(answer("level_status", Map.of()), Map.class);
+        int seen = 0;
+        for (Map<String, Object> room : (List<Map<String, Object>>) status.get("rooms")) {
+            if (((Number) room.get("owner")).shortValue() != LevelWorld.KEEPER) {
+                List<Integer> b = (List<Integer>) room.get("bounds");
+                boolean inSight = false;
+                for (int x = b.get(0); x <= b.get(2); x++) {
+                    for (int y = b.get(1); y <= b.get(3); y++) {
+                        inSight |= vigil.sees(new Point(x, y));
+                    }
+                }
+                assertTrue(inSight, "no tile of it is seen: " + room);
+                seen++;
+            }
+        }
+        assertTrue(seen > 0, "the imp sees the Dungeon Heart");
     }
 
     /** The calls whose answers differ between the game with the hidden things and the one without, with both answers */
@@ -457,6 +482,8 @@ class HumanModeLeakTest {
             calls.add(ask("level_lock_door", "x", at[0], "y", at[1], "locked", true));
             calls.add(ask("level_drop_all", "x", at[0], "y", at[1]));
             calls.add(ask("level_gather_fighters", "x", at[0], "y", at[1]));
+            calls.add(ask("level_push", "x", at[0], "y", at[1], "guard", 0, "imps", 0));
+            calls.add(ask("level_push", "stop", true));
             calls.add(ask("level_build_room", "type", "Lair", "x1", at[0], "y1", at[1], "x2", at[0] + 1, "y2", at[1] + 1));
             calls.add(ask("level_camera", "x", at[0], "y", at[1]));
         }

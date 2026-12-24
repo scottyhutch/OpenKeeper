@@ -97,7 +97,7 @@ class WorldToolsTest {
         assertEquals(List.of("new_world", "reset", "step", "world_summary", "list_creatures", "creature_info", "tile_info",
                 "spawn_creature", "drop_creature", "build_room"), definitions.stream().map(McpSchema.Tool::name).limit(10).toList());
         assertEquals(List.of("load_level", "level_step", "level_run", "level_errors", "level_hash", "level_status", "level_summary", "level_creatures", "level_map", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_tag_tiles",
-                "level_build_room", "level_pick_up", "level_drop", "level_drop_all", "level_gather_fighters", "level_slap", "level_camera", "level_pause", "level_resume", "level_call_to_arms", "level_cancel_call_to_arms", "level_cast_spell", "level_place_door", "level_place_trap", "level_sell", "level_lock_door", "level_events"),
+                "level_build_room", "level_pick_up", "level_drop", "level_drop_all", "level_gather_fighters", "level_push", "level_slap", "level_camera", "level_pause", "level_resume", "level_call_to_arms", "level_cancel_call_to_arms", "level_cast_spell", "level_place_door", "level_place_trap", "level_sell", "level_lock_door", "level_events"),
                 definitions.stream().map(McpSchema.Tool::name).skip(10).toList());
         for (McpSchema.Tool tool : definitions) {
             assertEquals("object", tool.inputSchema().get("type"));

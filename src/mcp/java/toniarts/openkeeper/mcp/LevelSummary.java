@@ -80,10 +80,21 @@ final class LevelSummary {
     static final int HOARD = 20000;
     /** Cheaper spells than this do not use the mana up, such as Possession */
     private static final int WORTH_MANA = 1000;
+    /** With this many fit fighters todo advises an attack, with fewer not to open a way to the enemy */
+    static final int ATTACKERS = 6;
+    /** From this game time on todo advises the attack also against an army that looks stronger */
+    static final int LATE_SECONDS = 1080;
+    /** From this game time on todo tells of missing floor, and of research that nobody does */
+    static final int FLOOR_SECONDS = 60;
+    static final int CALL_TO_ARMS_SECONDS = 360;
+    /** What the Horned Reaper needs after his cast to stay long enough */
+    private static final int REAPER_MANA = 50000;
+    /** With more imps than this one more is of no use */
+    private static final int MANY_IMPS = 25;
     /** This many tiles of its land that an enemy took in this many game seconds are worth a line in todo */
     static final int TAKEN = 3;
     static final int TAKEN_SECONDS = 180;
-    private static final Set<String> TOLD = Set.of("message", "mentor", "speech", "attack", "end", "defeated", "spell_ready", "reaper_left");
+    private static final Set<String> TOLD = Set.of("message", "mentor", "speech", "attack", "end", "defeated", "spell_ready", "reaper_left", "push_ended", "army_coming", "floor_ready");
 
     private LevelSummary() {
     }
@@ -96,10 +107,10 @@ final class LevelSummary {
                 + "fighters {angry, unhappy, close: {n, and how many of them by reason: hunger, lair, work, pay, other, general}} "
                 + "(close: not unhappy yet, but a reason is at " + Satisfaction.CLOSE_PERCENT + "% of the unhappy threshold or over; "
                 + "angry ones leave or turn on you, see level_creatures), imps the same with "
-                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, prison (only when its door is closed), portal ('creatures/limit'), portalSearch {yours, seen: the unclaimed Portals you see {tile, distance}, and when you see none, or have none and see none near, tunnels: the next ones to dig, near your Heart first and laid so that no Portal can hide between them {tag: [x1, y1, x2, y2] for level_tag_tiles, tiles}, ordered: tagged tiles that search already, far: how many of those lead away from unsearched ground near your Heart, sightOfEvil: where to cast it, searched: true when your imps can dig to nothing more}, nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
+                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, prison (only when its door is closed), portal ('creatures/limit'), portalSearch {yours, seen: the unclaimed Portals you see {tile, distance}, and when you see none, or have none and see none near, tunnels: the next ones to dig, near your Heart first and laid so that no Portal can hide between them {tag: [x1, y1, x2, y2] for level_tag_tiles, tiles}, ordered: tagged tiles that search already, far: how many of those lead away from unsearched ground near your Heart, wayOrdered: the way to the nearest seen one is tagged or open already, sightOfEvil: where to cast it, searched: true when your imps can dig to nothing more}, nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
                 + "enemies {near: by type and owner on or within " + NEAR + " tiles of our land, elsewhere: the number of the others}, "
                 + "strength {ourFighters and knownEnemies: n, health (sum), meleeDamage (sum of one hit of each), levels (sum)}: sums "
-                + "only, no prediction, attack (what is attacked now, as level_wait tells it, home: false when it is all away from your rooms), approaching {count, types, tile and steps of the nearest, to: the Dungeon Heart or room it is near, fightersAtHome, home: are they stronger, unclear, weaker or noFighter} (enemy fighters that can walk to the Heart in " + Approach.HEART_STEPS + " steps or to a room in " + Approach.ROOM_STEPS + " over ground you see, also told by an enemies_near event), todo (at most " + MAX_TODO + " lines: what a player would see at a glance and act on, the most urgent first; only when there is something), events since the last "
+                + "only, no prediction, push (the level_push order that is on), attack (what is attacked now, as level_wait tells it, home: false when it is all away from your rooms), approaching {count, types, tile and steps of the nearest, to: the Dungeon Heart or room it is near, fightersAtHome, home: are they stronger, unclear, weaker or noFighter} (enemy fighters that can walk to the Heart in " + Approach.HEART_STEPS + " steps or to a room in " + Approach.ROOM_STEPS + " over ground you see, also told by an enemies_near event), todo (at most " + MAX_TODO + " lines: what a player would see at a glance and act on, the most urgent first; only when there is something), events since the last "
                 + "level_summary (at most " + MAX_EVENTS + ", more: how many older ones are left out), result {won} when the level is "
                 + "over. Enemies count only where the keeper sees them (explored tiles). What is empty or zero is left out",
                 Map.of(), List.of(), ToolRegistry.LEVEL_READ, env -> args -> summary(env.source().get()));
@@ -199,6 +210,9 @@ final class LevelSummary {
                 result.put("approaching", vigil.approach().describe(near));
             }
             events(w, vigil, result);
+            if (vigil.push().on()) {
+                result.put("push", vigil.push().describe());
+            }
             List<String> todo = todo(w, vigil, keeper, result, threats);
             if (!todo.isEmpty()) {
                 result.put("todo", todo);
@@ -210,6 +224,14 @@ final class LevelSummary {
             }
             return result;
         });
+    }
+
+    /** The nearest enemy Dungeon Heart that the keeper has seen, counted from its own, {@code null} if it knows none */
+    static Point enemyHeart(WorldSource w, Vigil vigil) {
+        EntityId own = Attacks.heartOf(w, LevelWorld.KEEPER);
+        Point home = own == null || w.tileOf(own) == null ? new Point(0, 0) : w.tileOf(own);
+        vigil.explored().look();
+        return vigil.explored().enemyHeart(home);
     }
 
     /** The Dungeon Hearts of the other keepers that the keeper sees, with their health or how decayed they look */
@@ -404,6 +426,10 @@ final class LevelSummary {
                     : fighters > guard.size() ? "Bring the others home now (level_gather_fighters)."
                     : "Gather all you have near the Heart now (level_gather_fighters), cast spells, and keep the Heart in reach."));
         }
+        String fallen = fallen(w);
+        if (fallen != null) {
+            todo.add(fallen);
+        }
         KeeperActions.Banner banner = KeeperActions.callToArms(w);
         if (banner != null && banner.tile() != null && enemiesWithin(w, vigil, banner.tile(), Vigil.PLACE_RADIUS).isEmpty()) {
             todo.add("Call to Arms stands at [" + banner.tile().x + ", " + banner.tile().y + "] with no enemy in sight of it and costs mana every"
@@ -435,6 +461,10 @@ final class LevelSummary {
         if (first) {
             todo.add(portal);
         }
+        String attack = defence != null ? null : attack(w, vigil);
+        if (attack != null) {
+            todo.add(attack);
+        }
         int gold = (Integer) result.get("gold");
         int capacity = (Integer) result.get("goldCapacity");
         List<Point> taken = vigil.explored().taken(TAKEN_SECONDS);
@@ -443,12 +473,22 @@ final class LevelSummary {
                     + "]: you can drop nobody there now. Imps take it back when nobody chases them, so drop two or three fighters and some imps on your own"
                     + " land beside it, at [" + beside.x + ", " + beside.y + "]. " + bannerThere(w));
         }
+        FloorPlan.Block block = first || w.time() < FLOOR_SECONDS ? null : vigil.floor().next();
+        if (block != null) {
+            List<Integer> r = block.rect();
+            todo.add("No floor is free for the next room" + (gold >= UNSPENT_GOLD ? ", though you have " + gold + " gold" : "") + ": dig " + r + " beside your land now (level_tag_tiles x1=" + r.get(0)
+                    + " y1=" + r.get(1) + " x2=" + r.get(2) + " y2=" + r.get(3) + "), " + block.dig() + " tiles to dig for a room of " + (r.get(2) - r.get(0) + 1) + " x " + (r.get(3) - r.get(1) + 1)
+                    + ". A floor_ready event tells when it can be built on.");
+        }
         int mana = keeper.getMana();
         boolean manaFull = keeper.getMaxMana() > 0 && mana >= keeper.getMaxMana();
         boolean goldFull = capacity > 0 && gold >= capacity;
         boolean hoard = goldFull || gold >= HOARD;
         if (hoard || manaFull || mana >= UNSPENT_MANA) {
-            todo.add(unspent(w, vigil, gold, goldFull, mana, manaFull));
+            String unspent = unspent(w, vigil, gold, goldFull, mana, manaFull);
+            if (!unspent.isEmpty()) {
+                todo.add(unspent);
+            }
         }
         int idle = 0;
         for (Object kind : ((Map<String, Object>) result.getOrDefault("imps", Map.of())).values()) {
@@ -464,6 +504,12 @@ final class LevelSummary {
         }
         if (portal != null && !first) {
             todo.add(portal);
+        }
+        Map<String, Object> call = w.time() < CALL_TO_ARMS_SECONDS ? null : LevelActionTools.callToArmsState(w);
+        if (call != null && Boolean.FALSE.equals(call.get("have")) && (Integer) call.get("researchers") == 0) {
+            todo.add("Nobody researches, so Call to Arms does not come, the spell that sends the whole army to the enemy Heart and keeps it there: "
+                    + (call.containsKey("researcherMinutes") ? "about " + call.get("researcherMinutes") + " minutes of one researcher are missing. " : "")
+                    + "Build a Library of 4 x 4 and drop a creature that likes to research on it (level_research says what blocks it).");
         }
         if (gold >= UNSPENT_GOLD && !hoard) {
             todo.add(gold + " gold lies unspent: gold in the Treasury does nothing." + purchases(w, gold));
@@ -496,7 +542,9 @@ final class LevelSummary {
                         + 9 * (int) w.game().getLevelVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PER_TREASURY_TILE) + " more" : ""));
             }
         }
-        return buy.isEmpty() ? " Spend it (level_available)." : " Spend it now: " + String.join(", ", buy) + ".";
+        List<Integer> floor = FloorPlan.free(w);
+        return buy.isEmpty() ? " Spend it (level_available)." : " Spend it now: " + String.join(", ", buy)
+                + (floor == null ? "." : ". Free floor for it: " + floor + ".");
     }
 
     /** What lies about unused, and what it would buy now */
@@ -510,13 +558,155 @@ final class LevelSummary {
             parts.add(gold + " gold lies unspent, it wins nothing in the Treasury." + purchases(w, gold));
         }
         if (manaFull || mana >= UNSPENT_MANA) {
-            List<String> buy = SpellWatch.own(w).stream().filter(s -> s.getKeeperSpellId() != KeeperActions.CALL_TO_ARMS_SPELL_ID)
-                    .map(s -> Map.entry(s, KeeperActions.castCost(w, s.getKeeperSpellId()))).filter(e -> e.getValue() >= WORTH_MANA && e.getValue() <= mana)
-                    .sorted(Map.Entry.comparingByValue()).limit(4).map(e -> e.getKey().getName() + " " + e.getValue()).toList();
-            parts.add((manaFull ? "Mana is at its maximum (" + mana + "), what comes in now is lost" : mana + " mana lies unspent")
-                    + (buy.isEmpty() ? "." : ": " + String.join(", ", buy) + ". More imps dig, claim and fortify faster."));
+            String best = bestSpell(w, vigil, mana);
+            if (best != null) {
+                parts.add((manaFull ? "Mana is at its maximum (" + mana + "), what comes in now is lost" : mana + " mana lies unspent") + ". Best use now: " + best);
+            }
         }
         return String.join(" ", parts);
+    }
+
+    /** A spell that the keeper has, can pay and may cast now with this much left after it, {@code null} if not */
+    private static KeeperSpell castable(WorldSource w, String name, int mana, int left) {
+        return SpellWatch.own(w).stream().filter(s -> s.getName().equalsIgnoreCase(name) && SpellWatch.rechargeLeft(w, s) <= 0
+                && KeeperActions.castCost(w, s.getKeeperSpellId()) + left <= mana).findFirst().orElse(null);
+    }
+
+    private static String priced(WorldSource w, KeeperSpell spell) {
+        return spell.getName() + " (" + KeeperActions.castCost(w, spell.getKeeperSpellId()) + ")";
+    }
+
+    /** What the mana does the most good for now, one spell with its price and place; {@code null} when nothing is worth it */
+    static String bestSpell(WorldSource w, Vigil vigil, int mana) {
+        EntityId own = Attacks.heartOf(w, LevelWorld.KEEPER);
+        Point home = own == null ? null : w.tileOf(own);
+        if (home == null) {
+            return null;
+        }
+        Point enemy = enemyHeart(w, vigil);
+        EntityId fighter = w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id) && Vigil.fighter(w, id)).findFirst().orElse(null);
+        Push.Front front = enemy == null || fighter == null ? null : vigil.push().front(enemy, fighter);
+        KeeperSpell banner = SpellWatch.own(w).stream().filter(s -> s.getKeeperSpellId() == KeeperActions.CALL_TO_ARMS_SPELL_ID
+                && KeeperActions.castCost(w, s.getKeeperSpellId()) + UNSPENT_MANA <= mana).findFirst().orElse(null);
+        if (banner != null && front != null && front.steps() >= 0 && KeeperActions.callToArms(w) == null && fit(w).size() >= ATTACKERS) {
+            return priced(w, banner) + " at the enemy Dungeon Heart [" + enemy.x + ", " + enemy.y + "] with level_call_to_arms: the whole army walks there and stays, "
+                    + banner.getManaDrain() + " mana a second.";
+        }
+        KeeperSpell bolt = castable(w, "Thunderbolt", mana, 0);
+        EntityId target = bolt == null ? null : w.creatures().stream().filter(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && vigil.sees(w.tileOf(id))
+                && Vigil.active(w, id) && Vigil.fighter(w, id) && w.map().getMapData().getTile(w.tileOf(id)).getOwnerId() == LevelWorld.KEEPER)
+                .max(Comparator.comparingInt(id -> w.entityData().getComponent(id, Health.class).health)).orElse(null);
+        if (target != null) {
+            Point at = w.tileOf(target);
+            return priced(w, bolt) + " on the enemies on your own land, the strongest is id " + target.getId() + " at [" + at.x + ", " + at.y + "].";
+        }
+        KeeperSpell sight = castable(w, "Sight Of Evil", mana, 0);
+        Point dark = enemy != null || sight == null ? null : guess(w, vigil, home);
+        if (dark != null) {
+            return priced(w, sight) + " at [" + dark.x + ", " + dark.y + "]: you do not know yet where the enemy Dungeon Heart is, and on a map that"
+                    + " is laid out alike for both it lies there.";
+        }
+        KeeperSpell reaper = castable(w, "Summon Horny", mana, REAPER_MANA);
+        if (reaper != null && front != null && front.steps() >= 0) {
+            return priced(w, reaper) + " at [" + front.tile().x + ", " + front.tile().y + "], " + front.steps() + " open steps from the enemy Dungeon Heart: "
+                    + ReaperWatch.stay(reaper, mana - KeeperActions.castCost(w, reaper.getKeeperSpellId()));
+        }
+        KeeperSpell imp = castable(w, "Create Imp", mana, WORTH_MANA);
+        int imps = w.game().getPlayerController(LevelWorld.KEEPER).getCreatureControl().getImpCount();
+        if (imp != null && imps < MANY_IMPS) {
+            return priced(w, imp) + (front == null ? ", near what is to be dug: you have " + imps + " imps and each one more digs, claims and carries."
+                    : vigil.push().on() ? ": the push makes them at its front by itself, or cast more at [" + front.tile().x + ", " + front.tile().y + "]."
+                    : " at your foremost tile [" + front.tile().x + ", " + front.tile().y + "]: they claim on towards the enemy Dungeon Heart, and fighters can only be dropped on claimed land.");
+        }
+        return null;
+    }
+
+    /**
+     * Where a player looks first for the enemy: opposite its own Heart, as most maps for several keepers are laid out
+     * alike for all. Only the size of the map and the own place go into it. {@code null} when it has all been seen
+     */
+    private static Point guess(WorldSource w, Vigil vigil, Point home) {
+        int x = w.width() - 1 - home.x;
+        int y = w.height() - 1 - home.y;
+        for (Point p : List.of(new Point(x, y), new Point(x, home.y), new Point(home.x, y))) {
+            if (Vigil.distance(p, home) > NEAR * 2 && !vigil.explored().seen(p.x, p.y)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    /** The keeper's fighters that are healthy enough for an attack */
+    private static List<EntityId> fit(WorldSource w) {
+        return w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id) && Vigil.fighter(w, id)
+                && w.entityData().getComponent(id, Health.class).health * 100L > (long) w.entityData().getComponent(id, Health.class).maxHealth
+                * LevelActionTools.DEFAULT_MIN_HEALTH).toList();
+    }
+
+    /** That it is time to attack, or too early to break through to the enemy, {@code null} for neither */
+    private static String attack(WorldSource w, Vigil vigil) {
+        if (vigil.push().on() || KeeperActions.callToArms(w) != null) {
+            return null;
+        }
+        List<EntityId> fit = fit(w);
+        if (fit.size() < ATTACKERS) {
+            Point through = breakThrough(w, vigil);
+            return through == null ? null : "Your tunnel is about to open to the enemy's land at [" + through.x + ", " + through.y + "] and you have " + fit.size()
+                    + " fit fighters: their whole army comes through it. Untag the last two tiles until you have " + ATTACKERS + " that are trained, then dig the last stretch three tiles wide.";
+        }
+        Point enemy = enemyHeart(w, vigil);
+        Push.Front front = enemy == null ? null : vigil.push().front(enemy, fit.get(0));
+        if (front == null) {
+            return null;
+        }
+        List<EntityId> seen = w.creatures().stream().filter(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && vigil.sees(w.tileOf(id))
+                && Vigil.active(w, id) && Vigil.fighter(w, id)).toList();
+        String verdict = seen.isEmpty() ? "" : LevelAdviceTools.verdict(vigil.approach().strength(fit), vigil.approach().strength(seen), true);
+        if (verdict.equals("weaker") && w.time() < LATE_SECONDS) {
+            return null;
+        }
+        return "You have " + fit.size() + " fit fighters and know the enemy Dungeon Heart at [" + enemy.x + ", " + enemy.y + "]"
+                + (front.steps() < 0 ? ", but no open way there: tag " + LevelPathTools.tags(w, vigil, enemy) + " (level_tag_tiles), then attack with level_push."
+                : ", " + front.steps() + " open steps from your land: attack it now with level_push (guard=2), one order that keeps the whole group at the front.");
+    }
+
+    /** A tagged tile next to the enemy's land */
+    private static Point breakThrough(WorldSource w, Vigil vigil) {
+        for (int y = 1; y < w.height() - 1; y++) {
+            for (int x = 1; x < w.width() - 1; x++) {
+                Point p = new Point(x, y);
+                if (!vigil.sees(p) || !Vigil.enemy(w.map().getMapData().getTile(p).getOwnerId()) || w.map().isSolid(p)) {
+                    continue;
+                }
+                for (int[] way : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                    for (int i = 1; i <= 2; i++) {
+                        Point q = new Point(x + way[0] * i, y + way[1] * i);
+                        if (q.x > 0 && q.y > 0 && q.x < w.width() && q.y < w.height()
+                                && (vigil.sees(q) ? w.map().isSolid(q) && w.map().getMapData().getTile(q).isSelected(LevelWorld.KEEPER) : vigil.taggedBlind(q))) {
+                            return q;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The keeper's fighters that lie knocked out, and how the imps save them, {@code null} when none does */
+    private static String fallen(WorldSource w) {
+        List<EntityId> down = w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && w.tileOf(id) != null
+                && w.entityData().getComponent(id, Unconscious.class) != null && w.entityData().getComponent(id, Death.class) == null
+                && w.entityData().getComponent(id, CreatureImprisoned.class) == null && Vigil.fighter(w, id)).toList();
+        if (down.isEmpty()) {
+            return null;
+        }
+        double most = w.game().getLevelVariable(Variable.MiscVariable.MiscType.CREATURE_DYING_STATE_DURATION_SECONDS);
+        long left = Math.round(Math.max(0, down.stream().mapToDouble(id -> most - (w.time() - w.entityData().getComponent(id, Unconscious.class).startTime)).min().orElse(0)));
+        List<EntityId> onLand = down.stream().filter(id -> w.map().getMapData().getTile(w.tileOf(id)).getOwnerId() == LevelWorld.KEEPER).toList();
+        Point at = w.tileOf((onLand.isEmpty() ? down : onLand).get(0));
+        return down.size() + (down.size() == 1 ? " of your fighters lies" : " of your fighters lie") + " knocked out, the first at [" + at.x + ", " + at.y + "]: it dies in "
+                + left + " seconds. The hand can't lift them. Imps carry those on your own land (" + onLand.size() + ") to their lairs"
+                + (onLand.isEmpty() ? ": the land under them must be claimed first, drop imps beside it once no enemy is there." : ": drop two imps beside them once no enemy is there.");
     }
 
     /**
@@ -552,6 +742,9 @@ final class LevelSummary {
         int yours = (Integer) search.get("yours");
         if (search.get("seen") instanceof List<?> seen) {
             Map<String, Object> nearest = (Map<String, Object>) seen.get(0);
+            if (search.containsKey("wayOrdered") && !search.containsKey("tunnels")) {
+                return null;
+            }
             return (yours == 0 ? "You have no Portal and no creature comes without one" : "One more Portal brings creatures faster and raises their limit")
                     + ": there is an unclaimed one at " + nearest.get("tile") + ", " + nearest.get("distance") + " tiles from your Heart. Tag a way to it"
                     + " (level_dig_path), your imps claim it." + (search.get("tunnels") instanceof List<?> tunnels && (Integer) search.getOrDefault("ordered", 0) < ENOUGH_ORDERS
@@ -648,7 +841,7 @@ final class LevelSummary {
         result.put(key, all);
     }
 
-    private static List<Point> ownLand(WorldSource w) {
+    static List<Point> ownLand(WorldSource w) {
         List<Point> result = new ArrayList<>();
         for (int y = 0; y < w.height(); y++) {
             for (int x = 0; x < w.width(); x++) {

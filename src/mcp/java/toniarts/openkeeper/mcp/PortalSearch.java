@@ -22,9 +22,11 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -52,8 +54,6 @@ final class PortalSearch {
     private static final int START = 5;
     /** A spot is worth 1/e of one that is this many tiles nearer. Tried on the 27 skirmish maps of the game, 4 needs the least digging */
     private static final double NEAR = 4;
-    /** With this many Portals of its own the keeper is told no more tunnels */
-    private static final int ENOUGH = 2;
     /** A keeper without a Portal also searches near its Heart when the nearest one that it sees is farther away than this */
     private static final int CLOSE = 10;
     /** Orders that lead this many tiles farther from the Heart than the tunnels here are called far */
@@ -98,7 +98,7 @@ final class PortalSearch {
     /**
      * @return {@code yours} and {@code seen [{tile, distance}]}, and while none is seen, or none near by a keeper that has none, {@code tunnels [{tag, tiles}]},
      * {@code ordered} (tagged tiles that search already), {@code far} (how many of them lead away from the unsearched ground
-     * near the Heart), {@code sightOfEvil} (where to cast it) and {@code searched} (imps can dig to no more). {@code null}
+     * near the Heart), {@code wayOrdered} (the way to the nearest seen one is tagged or open), {@code sightOfEvil} (where to cast it) and {@code searched} (imps can dig to no more). {@code null}
      * when there is nothing to look for
      */
     static Map<String, Object> of(WorldSource w, Vigil vigil) {
@@ -127,18 +127,47 @@ final class PortalSearch {
             }
         }
         seen.sort(Comparator.comparingInt((Map<String, Object> p) -> (Integer) p.get("distance")).thenComparing(p -> p.get("tile").toString()));
-        if (seen.isEmpty() && yours >= ENOUGH) {
+        if (seen.isEmpty() && yours > 0) {
+            // With one Portal the imps have better things to dig, a second one shows by the way
             return null;
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("yours", yours);
         if (!seen.isEmpty()) {
             result.put("seen", seen);
+            if (wayOrdered(w, vigil, (List<?>) seen.get(0).get("tile"))) {
+                result.put("wayOrdered", true);
+            }
         }
         if (seen.isEmpty() || yours == 0 && (Integer) seen.get(0).get("distance") > CLOSE) {
             new PortalSearch(w, vigil, heart).plan(result);
         }
         return result;
+    }
+
+    /** Whether the imps get to the Portal once they have dug what is tagged now */
+    private static boolean wayOrdered(WorldSource w, Vigil vigil, List<?> portal) {
+        Point to = new Point((Integer) portal.get(0), (Integer) portal.get(1));
+        Set<Point> been = new HashSet<>();
+        Deque<Point> open = new ArrayDeque<>(LevelSummary.ownLand(w).stream().filter(p -> !w.map().isSolid(p)).toList());
+        while (!open.isEmpty()) {
+            Point p = open.poll();
+            if (p.equals(to)) {
+                return true;
+            }
+            for (int[] way : WAYS) {
+                Point q = new Point(p.x + way[0], p.y + way[1]);
+                if (q.x < 0 || q.y < 0 || q.x >= w.width() || q.y >= w.height() || been.contains(q)) {
+                    continue;
+                }
+                boolean tagged = vigil.sees(q) ? w.map().getMapData().getTile(q).isSelected(LevelWorld.KEEPER) : vigil.taggedBlind(q);
+                if (tagged || vigil.explored().seen(q.x, q.y) && !vigil.explored().solid(q.x, q.y) && vigil.explored().passable(q.x, q.y)) {
+                    been.add(q);
+                    open.add(q);
+                }
+            }
+        }
+        return false;
     }
 
     private void plan(Map<String, Object> result) {

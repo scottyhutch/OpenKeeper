@@ -16,12 +16,14 @@
  */
 package toniarts.openkeeper.mcp;
 
+import com.simsilica.es.EntityId;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.tools.convert.map.Terrain;
@@ -52,6 +54,8 @@ final class Explored {
     /** What each tile was when it was seen last, 0 if it never was */
     private byte[] tiles = new byte[0];
     private final Map<Point, Portal> portals = new HashMap<>();
+    /** Where the keeper has seen an enemy Dungeon Heart that stands as far as it knows */
+    private final Set<Point> hearts = new HashSet<>();
     private final Set<Point> own = new HashSet<>();
     /** The tiles of the keeper's land that an enemy has claimed, with the game time it was seen */
     private final Map<Point, Double> taken = new HashMap<>();
@@ -73,6 +77,12 @@ final class Explored {
                     owner(p, w.map().getMapData().getTile(p).getOwnerId());
                     tiles[y * w.width() + x] = (byte) (SEEN | (w.map().isSolid(p) ? SOLID : 0) | (passable(p) ? 0 : BARRED));
                 }
+            }
+        }
+        hearts.removeIf(vigil::sees);
+        for (EntityId id : w.entityData().findEntities(null, ObjectComponent.class)) {
+            if (Attacks.isHeart(w, id) && Vigil.enemy(w.ownerOf(id)) && vigil.sees(w.tileOf(id))) {
+                hearts.add(w.tileOf(id));
             }
         }
         for (IRoomController room : w.map().getRoomControllers()) {
@@ -103,6 +113,11 @@ final class Explored {
         } else if (own.remove(p) && Vigil.enemy(owner)) {
             taken.put(p, w.time());
         }
+    }
+
+    /** The nearest enemy Dungeon Heart that the keeper has ever seen, {@code null} if it has seen none that still stands */
+    Point enemyHeart(Point from) {
+        return hearts.stream().min(Comparator.comparingInt((Point p) -> Vigil.distance(p, from)).thenComparingInt(p -> p.y).thenComparingInt(p -> p.x)).orElse(null);
     }
 
     /** The tiles that an enemy took from the keeper in the last game seconds and still holds, the latest first */

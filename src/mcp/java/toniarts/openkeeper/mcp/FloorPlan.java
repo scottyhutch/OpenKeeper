@@ -1,0 +1,212 @@
+/*
+ * Copyright (C) 2014-2026 OpenKeeper
+ *
+ * OpenKeeper is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * OpenKeeper is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package toniarts.openkeeper.mcp;
+
+import com.simsilica.es.EntityId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.TrapComponent;
+import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.utils.Point;
+
+/**
+ * Floor for rooms: which free block the keeper has, which one to dig for the next room, and a {@code floor_ready} event
+ * when a block that was ordered can be built on. A room that works needs a block of 3 x 3 at least, and players run out
+ * of floor long before they run out of gold. To be read inside {@link WorldSource#read}.
+ */
+final class FloorPlan {
+
+    /** The blocks that are looked for, the best first: a Training Room or Library works well from 4 x 4 on */
+    private static final int[][] SIZES = {{4, 4}, {4, 3}, {3, 4}, {3, 3}};
+    /** What a block costs more for each tile that it is smaller than the largest */
+    private static final double SMALLER = 0.9;
+    private static final double FAR = 0.6;
+    /** The cost of a tile that needs no order any more: it is dug, or tagged */
+    private static final double UNDER_WAY = 0.3;
+    private static final double EARTH = 1;
+    private static final double GOLD = 1.5;
+    private static final double DARK = 1.3;
+    private static final double NEVER = 10000;
+    /** A block that is not ready after this many game seconds is forgotten */
+    static final int FORGET_SECONDS = 600;
+
+    /**
+     * Floor that the keeper waits for
+     *
+     * @param room the room that was ordered there, {@code null} for ground that was only tagged
+     * @param tiles the tiles that were not ready
+     * @param rect the rectangle of the order
+     * @param since the game time of the order
+     */
+    private record Wanted(String room, List<Point> tiles, List<Integer> rect, double since) {
+    }
+
+    private final WorldSource w;
+    private final Vigil vigil;
+    private final List<Wanted> wanted = new ArrayList<>();
+
+    FloorPlan(WorldSource w, Vigil vigil) {
+        this.w = w;
+        this.vigil = vigil;
+    }
+
+    /** Whether a room can go on the tile: the keeper's claimed floor without a room, door or trap */
+    static boolean free(WorldSource w, Point p) {
+        return w.map().getMapData().getTile(p).getOwnerId() == LevelWorld.KEEPER && !w.map().isSolid(p)
+                && w.map().getRoomControllerByCoordinates(p) == null && w.game().getEntityLookupService().getEntitiesInLocation(p).stream()
+                .noneMatch(id -> w.entityData().getComponent(id, DoorComponent.class) != null || w.entityData().getComponent(id, TrapComponent.class) != null);
+    }
+
+    /** Notes the tiles of an order that could not be built on yet */
+    void want(String room, List<Point> tiles, List<Integer> rect) {
+        wanted.removeIf(old -> old.rect().equals(rect));
+        if (!tiles.isEmpty()) {
+            wanted.add(new Wanted(room, List.copyOf(tiles), rect, w.time()));
+        }
+    }
+
+    /** Logs the blocks that have become ready */
+    void look() {
+        for (Wanted block : List.copyOf(wanted)) {
+            if (w.time() - block.since() > FORGET_SECONDS || block.tiles().stream().anyMatch(p -> vigil.sees(p) && w.map().getRoomControllerByCoordinates(p) != null)) {
+                wanted.remove(block);
+            } else if (block.tiles().stream().allMatch(p -> free(w, p))) {
+                wanted.remove(block);
+                List<Integer> r = block.rect();
+                Map<String, Object> fields = new LinkedHashMap<>();
+                fields.put("tick", w.ticks());
+                fields.put("rect", r);
+                fields.put("room", block.room());
+                w.logEvent("floor_ready", block.room() == null
+                        ? "The block " + r + " is dug and claimed: " + (r.get(2) - r.get(0) + 1) + " x " + (r.get(3) - r.get(1) + 1) + " tiles for a room"
+                        : "The " + block.tiles().size() + " tiles that your " + block.room() + " at " + r + " still missed are claimed: order it again there (level_build_room)", fields);
+            }
+        }
+    }
+
+    /** The largest free block of the keeper that takes a working room, {@code null} if it has none of 3 x 3 */
+    static List<Integer> free(WorldSource w) {
+        boolean[] free = new boolean[w.width() * w.height()];
+        LevelSummary.ownLand(w).stream().filter(p -> free(w, p)).forEach(p -> free[p.y * w.width() + p.x] = true);
+        for (int[] size : new int[][]{{5, 5}, {5, 4}, {4, 5}, {4, 4}, {4, 3}, {3, 4}, {3, 3}}) {
+            for (int y = 0; y + size[1] <= w.height(); y++) {
+                for (int x = 0; x + size[0] <= w.width(); x++) {
+                    boolean all = true;
+                    for (int i = 0; all && i < size[0] * size[1]; i++) {
+                        all = free[(y + i / size[0]) * w.width() + x + i % size[0]];
+                    }
+                    if (all) {
+                        return List.of(x, y, x + size[0] - 1, y + size[1] - 1);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The block to dig for the next room
+     *
+     * @param rect the rectangle to tag
+     * @param dig how many of its tiles are to be dug
+     */
+    record Block(List<Integer> rect, int dig) {
+    }
+
+    /** The best block beside the keeper's land as far as it knows the ground, {@code null} when one is there or on its way already, or none fits */
+    Block next() {
+        EntityId object = Attacks.heartOf(w, LevelWorld.KEEPER);
+        Point heart = object == null ? null : w.tileOf(object);
+        if (heart == null) {
+            return null;
+        }
+        int width = w.width();
+        double[] costs = new double[width * w.height()];
+        for (int y = 0; y < w.height(); y++) {
+            for (int x = 0; x < width; x++) {
+                costs[y * width + x] = cost(new Point(x, y));
+            }
+        }
+        List<Integer> best = null;
+        double least = NEVER;
+        for (int[] size : SIZES) {
+            for (int y = 1; y + size[1] < w.height(); y++) {
+                for (int x = 1; x + size[0] < width; x++) {
+                    double sum = 0;
+                    double most = 0;
+                    boolean beside = false;
+                    for (int i = 0; i < size[0] * size[1] && sum < NEVER; i++) {
+                        int tx = x + i % size[0];
+                        int ty = y + i / size[0];
+                        sum += costs[ty * width + tx];
+                        most = Math.max(most, costs[ty * width + tx]);
+                        beside |= own(tx, ty) || own(tx - 1, ty) || own(tx + 1, ty) || own(tx, ty - 1) || own(tx, ty + 1);
+                    }
+                    if (!beside || sum >= NEVER) {
+                        continue;
+                    }
+                    if (most <= UNDER_WAY) {
+                        return null;
+                    }
+                    double value = sum + FAR * Math.hypot(x + size[0] / 2.0 - heart.x, y + size[1] / 2.0 - heart.y)
+                            + SMALLER * (SIZES[0][0] * SIZES[0][1] - size[0] * size[1]);
+                    if (value < least) {
+                        least = value;
+                        best = List.of(x, y, x + size[0] - 1, y + size[1] - 1);
+                    }
+                }
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        int dig = 0;
+        for (int y = best.get(1); y <= best.get(3); y++) {
+            for (int x = best.get(0); x <= best.get(2); x++) {
+                dig += costs[y * width + x] > UNDER_WAY ? 1 : 0;
+            }
+        }
+        return new Block(best, dig);
+    }
+
+    private boolean own(int x, int y) {
+        Point p = new Point(x, y);
+        return w.map().getMapData().getTile(p).getOwnerId() == LevelWorld.KEEPER && !w.map().isSolid(p);
+    }
+
+    private double cost(Point p) {
+        Explored explored = vigil.explored();
+        if (!explored.passable(p.x, p.y)) {
+            return NEVER;
+        }
+        if (explored.solid(p.x, p.y)) {
+            if (!vigil.sees(p)) {
+                return vigil.taggedBlind(p) ? UNDER_WAY : DARK;
+            }
+            IMapTileInformation tile = w.map().getMapData().getTile(p);
+            return tile.isSelected(LevelWorld.KEEPER) ? UNDER_WAY : tile.getGold() > 0 ? GOLD : EARTH;
+        }
+        if (!vigil.sees(p) || w.map().getRoomControllerByCoordinates(p) != null || Vigil.enemy(w.map().getMapData().getTile(p).getOwnerId())) {
+            return NEVER;
+        }
+        return free(w, p) ? 0 : own(p.x, p.y) ? NEVER : UNDER_WAY;
+    }
+}

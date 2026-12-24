@@ -62,6 +62,7 @@ The headless MCP server (`docs/mcp-world.md`) runs its own world, not the game o
 | build a room as soon as possible | `level_wait {"ticks":60,"timeoutSeconds":30,"untilBuildable":"lair","x1":…,"y1":…,"x2":…,"y2":…}` (repeat; `buildable.missing` says what lacks), then `level_build_room {"type":"lair", same rectangle}` |
 | dig a way to a place | `level_dig_path {"toX":…,"toY":…}`, then `level_tag_tiles {"x1":…,"y1":…,"x2":…,"y2":…}` for each rectangle of `tag` |
 | gather my fighters | `level_gather_fighters {"x":…,"y":…,"guard":2}` (`guard`: how many stay by the Heart) |
+| attack the enemy Heart and keep at it | `level_push {"guard":3}` (`"stop":true` ends it) |
 | be warned before the Heart is attacked | `level_wait {"ticks":60,"timeoutSeconds":30,"untilEnemyNearHeart":true,"heartDistance":12}` |
 | wait for a speech | `level_wait {"ticks":60,"timeoutSeconds":30,"untilEvent":"speech"}` |
 | read only new events | `level_events {"after":<lastShown of the last answer>}` |

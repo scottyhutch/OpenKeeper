@@ -63,7 +63,8 @@ final class LevelAvailable {
                 + "(paid when the blueprint is placed), affordable, stock (finished crates no blueprint waits for; with 0 your "
                 + "Workshop must make it first)}] (a trap can only be placed with a Workshop) and spells [{name, mana (of one "
                 + "cast), affordable, rechargeLeft (game seconds until it can be cast again, only while it recharges; a spell_ready event tells when it can), damage or damagePerTick or healing (only if it hurts or heals creatures, at your level "
-                + "of the spell), stays (Summon Horny only: how long the Reaper stays with your mana)}]. Changes nothing", Map.of(), List.of(), ToolRegistry.LEVEL_READ,
+                + "of the spell), stays (Summon Horny only: how long the Reaper stays with your mana)}], callToArms (the spell that sends an army somewhere and keeps it "
+                + "there: have, or what it still needs: before (things researched first), points, researcherMinutes, researchers at work now, text; left out when this level has none). Changes nothing", Map.of(), List.of(), ToolRegistry.LEVEL_READ,
                 env -> args -> new LevelAvailable(env.source()).answer());
     }
 
@@ -82,6 +83,11 @@ final class LevelAvailable {
             result.put("doors", doors(w, player));
             result.put("traps", traps(w, player));
             result.put("spells", spells(w, player, keeper));
+            Map<String, Object> banner = LevelActionTools.callToArmsState(w);
+            if (banner != null) {
+                banner.put("text", LevelActionTools.callToArmsHint(w));
+                result.put("callToArms", banner);
+            }
             return result;
         });
     }
