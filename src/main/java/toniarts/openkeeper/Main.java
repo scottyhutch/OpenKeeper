@@ -24,7 +24,7 @@ import com.jme3.app.state.AppState;
 import com.jme3.app.state.ScreenshotAppState;
 import com.jme3.app.state.VideoRecorderAppState;
 import com.jme3.asset.AssetManager;
-import com.jme3.asset.plugins.FileLocator;
+import com.jme3.asset.TextureKey;
 import com.jme3.light.AmbientLight;
 import com.jme3.math.ColorRGBA;
 import com.jme3.niftygui.NiftyJmeDisplay;
@@ -224,7 +224,7 @@ public final class Main extends SimpleApplication {
             AssetManager assetManager = JmeSystem.newAssetManager(
                     Thread.currentThread().getContextClassLoader()
                             .getResource("com/jme3/asset/Desktop.cfg")); // Get temporary asset manager instance since we not yet have one ourselves
-            assetManager.registerLocator(AssetsConverter.getAssetsFolder(), FileLocator.class);
+            AssetsConverter.registerAssetFolders(assetManager);
             DKConverter frame = new DKConverter(getDkIIFolder(), assetManager) {
                 @Override
                 protected void continueOk() {
@@ -513,7 +513,7 @@ public final class Main extends SimpleApplication {
         }
 
         // Distribution locator
-        getAssetManager().registerLocator(AssetsConverter.getAssetsFolder(), FileLocator.class);
+        AssetsConverter.registerAssetFolders(getAssetManager());
 
         textureFiltering = new WorldTextureFiltering(getUserSettings().getTextureFiltering(),
                 () -> renderer.getLimits().getOrDefault(Limits.TextureAnisotropy, 1));
