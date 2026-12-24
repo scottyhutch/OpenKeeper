@@ -310,6 +310,43 @@ class MatchToolsTest {
     }
 
     @Test
+    void aRefereesServerTakesItsArgumentWithEveryToolInEveryMode() {
+        for (String mode : List.of("open", "fog", "human")) {
+            System.setProperty(Sight.MODE_PROPERTY, mode);
+            System.clearProperty(Sight.REFEREE_PROPERTY);
+            try (WorldServer player = new WorldServer(json)) {
+                assertTrue(player.schemas().stream().noneMatch(p -> p.containsKey("_referee")), mode + ": a player's server does not list it");
+            }
+            System.setProperty(Sight.REFEREE_PROPERTY, "true");
+            try (WorldServer referee = new WorldServer(json)) {
+                assertTrue(referee.schemas().stream().allMatch(p -> p.containsKey("_referee")), mode + ": the schema of every tool has it");
+            }
+        }
+        System.setProperty(Sight.MODE_PROPERTY, "open");
+        small();
+        assertEquals(ok("level_status"), ok("level_status", "_referee", true));
+        assertEquals(1, ok("level_step", "ticks", 1, "_referee", true).get("ticks"), "a tool that costs nothing takes it too");
+        assertEquals(3, ok("setup_set", "gold", 10, "_referee", true).get("player"), "and a set-up tool");
+    }
+
+    /** A server without a game, for what it lists */
+    private record WorldServer(WorldTools tools) implements AutoCloseable {
+
+        WorldServer(McpJsonMapper json) {
+            this(new WorldTools(json, () -> new LevelConfig(null, null), true));
+        }
+
+        List<Map<String, Object>> schemas() {
+            return tools.definitions().stream().map(tool -> MatchToolsTest.<Map<String, Object>>get(tool.inputSchema(), "properties")).toList();
+        }
+
+        @Override
+        public void close() {
+            tools.close();
+        }
+    }
+
+    @Test
     void theHashIsOfTheWholeGameInEveryMode() {
         small();
         ok("level_step", "ticks", 20);
