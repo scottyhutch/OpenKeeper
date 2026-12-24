@@ -75,7 +75,9 @@ public final class GameEventSounds {
             return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL
                     || type == GameEventType.POSSESSED_DIG_BLOCKED
                     || type == GameEventType.CREATURE_FLED || type == GameEventType.WORKSHOP_FORGE
-                    || type == GameEventType.CREATURE_REACTED_TO_GAS;
+                    || type == GameEventType.CREATURE_REACTED_TO_GAS
+                    || type == GameEventType.BOULDER_ROLLED || type == GameEventType.BOULDER_IN_WATER
+                    || type == GameEventType.BOULDER_ON_LAVA;
         }
 
     /**
@@ -291,6 +293,20 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.ROOM_NO_MANA, null);
             case CHICKEN_KILLED, TRAP_DESTROYED, SHOT_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
+            case BOULDER_ROLLED ->
+                add(sounds, subject, ThingSounds.BOULDER_ROLL, event.position);
+            case BOULDER_TURNED ->
+                add(sounds, subject, ThingSounds.BOULDER_HIT_WALL, event.position);
+            case BOULDER_HIT_CREATURE ->
+                add(sounds, subject, ThingSounds.BOULDER_HIT_CREATURE, event.position);
+            case BOULDER_CRUSHED_CREATURE ->
+                add(sounds, subject, ThingSounds.BOULDER_CRUSH_CREATURE, event.position);
+            case BOULDER_HIT_DOOR ->
+                add(sounds, subject, ThingSounds.BOULDER_HIT_DOOR, event.position);
+            case BOULDER_IN_WATER ->
+                add(sounds, subject, ThingSounds.BOULDER_IN_WATER, event.position);
+            case BOULDER_ON_LAVA ->
+                add(sounds, subject, ThingSounds.BOULDER_ON_LAVA, event.position);
             case TERRAIN_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case TERRAIN_CONVERTED ->

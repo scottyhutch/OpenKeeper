@@ -316,7 +316,7 @@ public final class GameLoopManager implements IGameLoopManager {
                 new TrapSystem(entityData, level, gameController.getGameTimer(), positionSystem, playerControllers,
                         gameWorldController.getShotsController(), gameEventService),
                 new BoulderSystem(entityData, level, gameSettings, gameWorldController.getMapController(), positionSystem,
-                        gameWorldController.getCreaturesController(), playerControllers),
+                        gameWorldController.getCreaturesController(), playerControllers, gameEventService),
                 new FreezeSystem(entityData, gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new ShotSystem(entityData, level, gameEventService, gameWorldController.getShotsController(), positionSystem,
                         gameWorldController.getMapController(), playerControllers, gameController.getGameTimer()),
