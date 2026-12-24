@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.object.ObjectController;
 import toniarts.openkeeper.game.controller.player.PlayerManufactureControl;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
@@ -324,7 +325,7 @@ class FurnitureUseTest {
             default -> m.getReturnType() == List.class ? List.of() : defaultValue(p, m, a);
         });
         return new Research(null, null, new Point(4, 4), PLAYER, room, tasks,
-                new PlayerResearchControl(keeper, kwd), objects);
+                new PlayerResearchControl(keeper, kwd, new PlayerStatsControl(keeper)), objects);
     }
 
     private Manufacture manufacture() {
@@ -332,9 +333,9 @@ class FurnitureUseTest {
     }
 
     private Manufacture manufacture(ResearchableType type) {
-        PlayerManufactureControl manufacture = new PlayerManufactureControl();
+        PlayerManufactureControl manufacture = new PlayerManufactureControl(new Keeper(false, PLAYER));
         manufacture.setOrder(new ManufactureOrders.Order(type, (short) 1, Integer.MAX_VALUE, (short) 2));
-        return new Manufacture(null, null, new Point(4, 4), PLAYER, room, tasks, manufacture, objects, null);
+        return new Manufacture(null, null, new Point(4, 4), PLAYER, room, tasks, manufacture, objects, null, null, false);
     }
 
     private EntityId furniture(short type, int x, int y) {
