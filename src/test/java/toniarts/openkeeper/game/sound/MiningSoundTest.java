@@ -1,15 +1,12 @@
 package toniarts.openkeeper.game.sound;
 
-import com.jme3.anim.AnimClip;
-import com.jme3.anim.AnimComposer;
-import com.jme3.anim.TransformTrack;
 import com.jme3.asset.AssetManager;
-import com.jme3.math.Vector3f;
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.asset.ModelKey;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -21,11 +18,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import toniarts.openkeeper.animation.ConvertedModelFixtures;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.task.TaskType;
-import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.SoundFixtures;
@@ -67,23 +64,13 @@ class MiningSoundTest {
         });
         SoundManager.getEngine().setThrottleEnabled(false);
         data.setComponents(id, new CreatureAi(0, CreatureState.WORK, (short) 1), task(1, TARGET, true));
-        assets = (AssetManager) Proxy.newProxyInstance(AssetManager.class.getClassLoader(),
-                new Class<?>[]{AssetManager.class}, (proxy, method, args) -> {
-                    if (!method.getName().equals("loadModel")) {
-                        throw new UnsupportedOperationException(method.getName());
-                    }
-                    Node container = new Node("container");
-                    Node model = new Node("animation");
-                    model.setUserData(KmfModelLoader.FRAME_FACTOR_FUNCTION, "WRAP");
-                    AnimClip clip = new AnimClip(KmfModelLoader.DUMMY_ANIM_CLIP_NAME);
-                    clip.setTracks(new TransformTrack[]{new TransformTrack(model, new float[]{0, 1},
-                        new Vector3f[]{new Vector3f(), new Vector3f(0.25f, 0, 0)}, null, null)});
-                    AnimComposer composer = new AnimComposer();
-                    composer.addAnimClip(clip);
-                    model.addControl(composer);
-                    container.attachChild(model);
-                    return container;
-                });
+        assets = new DesktopAssetManager(true) {
+            @Override
+            public Spatial loadModel(ModelKey key) {
+                // The start animation of 20 frames lasts a second at 20 frames a second
+                return ConvertedModelFixtures.animated(this, 20);
+            }
+        };
         root.setLocalTranslation(2, 1, 3);
         createControl(TrapFiringFixtures.animation("synthetic-mining-work", 15, 20));
     }

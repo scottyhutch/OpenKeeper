@@ -81,6 +81,7 @@ class ManufactureTest {
                 trap.getManufCrateObjectId()));
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getOwnerId" -> (short) 1;
                     case "getManufacturePerTick" -> BILE_DEMON;
                     case "getEntityId" -> new EntityId(99);
                     case "hashCode" -> System.identityHashCode(proxy);
@@ -90,7 +91,13 @@ class ManufactureTest {
         IRoomObjectControl<?> workers = (IRoomObjectControl<?>) Proxy.newProxyInstance(
                 IRoomObjectControl.class.getClassLoader(), new Class<?>[]{IRoomObjectControl.class}, (proxy, method, args) -> null);
         IRoomController workshop = (IRoomController) Proxy.newProxyInstance(
-                IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> workers);
+                IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "isRemoved", "isDestroyed" -> false;
+                    case "getOwnerId" -> (short) 1;
+                    case "getFloorFurniture" -> Set.of();
+                    case "getObjectControl" -> workers;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
         Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null, false);
         task.assign(creature, false);
 
@@ -234,7 +241,7 @@ class ManufactureTest {
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         PlayerStatsControl stats = new PlayerStatsControl(new Keeper());
-        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, room[0], null, manufactureControl, objectsController, stats,
+        Manufacture task = new Manufacture(null, null, new Point(3, 4), keeper, room[0], null, manufactureControl, objectsController, stats,
                 events(new ArrayList<>()), false);
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);

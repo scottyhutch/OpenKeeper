@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.controller.player.PlayerManufactureControl;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
@@ -52,6 +53,7 @@ class FurnitureUseTest {
     private final Set<EntityId> furniture = new HashSet<>();
     private final Set<EntityId> wallFurniture = new HashSet<>();
     private short roomOwner = PLAYER;
+    private final IRoomObjectControl<?> workers = stub(IRoomObjectControl.class, FurnitureUseTest::defaultValue);
     private final IObjectsController objects = stub(IObjectsController.class, (p, m, a) -> {
         if (m.getName().equals("createController")) {
             EntityId id = (EntityId) a[0];
@@ -65,6 +67,7 @@ class FurnitureUseTest {
     private final IRoomController room = stub(IRoomController.class, (p, m, a) -> switch (m.getName()) {
         case "getFloorFurniture" -> furniture;
         case "getWallFurniture" -> wallFurniture;
+        case "getObjectControl" -> workers;
         case "getOwnerId" -> roomOwner;
         default -> defaultValue(p, m, a);
     });
