@@ -2167,7 +2167,7 @@ public final class CreatureController extends EntityController implements ICreat
             }
         }
         if (picked) {
-            entityData.setComponent(entityId, new AttackTarget(target, gameTimer.getGameTime(), getCreatureCoordinates(), chaseStartTime));
+            attack(entityId, new AttackTarget(target, gameTimer.getGameTime(), getCreatureCoordinates(), chaseStartTime));
         } else if (Double.compare(chaseStartTime, attackTarget.chaseStartTime) != 0) {
             entityData.setComponent(entityId, new AttackTarget(target, attackTarget.time, attackTarget.tile, chaseStartTime));
         }
@@ -2637,7 +2637,19 @@ public final class CreatureController extends EntityController implements ICreat
         if (entity == null) {
             entityData.removeComponent(entityId, AttackTarget.class);
         } else {
-            entityData.setComponent(entityId, new AttackTarget(entity, gameTimer.getGameTime(), getCreatureCoordinates(), Double.NaN));
+            attack(entityId, new AttackTarget(entity, gameTimer.getGameTime(), getCreatureCoordinates(), Double.NaN));
+        }
+    }
+
+    /**
+     * Sets the target of a creature. A victim it did not attack yet gets its
+     * attacked event, before any strike lands, like in DK II (0x45A550)
+     */
+    private void attack(EntityId attacker, AttackTarget attackTarget) {
+        AttackTarget previous = entityData.getComponent(attacker, AttackTarget.class);
+        entityData.setComponent(attacker, attackTarget);
+        if (previous == null || !attackTarget.entityId.equals(previous.entityId)) {
+            CreatureScriptEvent.publish(entityData, attackTarget.entityId, TargetType.CREATURE_ATTACKED);
         }
     }
 
@@ -2890,7 +2902,7 @@ public final class CreatureController extends EntityController implements ICreat
                 && entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", targetsTarget.entityId), AttackTarget.class).size() < 2)) {
             return;
         }
-        entityData.setComponent(target, new AttackTarget(entityId, gameTimer.getGameTime(),
+        attack(target, new AttackTarget(entityId, gameTimer.getGameTime(),
                 WorldUtils.vectorToPoint(getPosition(entityData, target)), Double.NaN));
     }
 
@@ -5537,12 +5549,12 @@ public final class CreatureController extends EntityController implements ICreat
             // The creature we have hypnotised attacks what we hit (0x514830)
             EntityId hypnotised = getHypnotised();
             if (hypnotised != null) {
-                entityData.setComponent(hypnotised, new AttackTarget(target));
+                attack(hypnotised, new AttackTarget(target));
             }
 
             // So do the creatures of our group, a follower takes its leader's target over its own (0x45CB00)
             for (EntityId follower : getPossessedFollowers()) {
-                entityData.setComponent(follower, new AttackTarget(target));
+                attack(follower, new AttackTarget(target));
             }
         } else if (isWorker() && digTileInFront(position)) {
             entityData.setComponent(entityId, new CreatureMeleeAttack(meleeAttack, gameTimer.getGameTime()));

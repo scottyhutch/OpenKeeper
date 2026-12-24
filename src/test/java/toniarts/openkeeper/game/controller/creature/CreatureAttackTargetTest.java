@@ -20,8 +20,13 @@ import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import com.simsilica.event.EventBus;
+import com.simsilica.event.EventListener;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -32,14 +37,18 @@ import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -107,6 +116,30 @@ class CreatureAttackTargetTest {
 
         controller.getStateMachine().changeState(CreatureState.SLEEPING);
         assertNull(entityData.getComponent(attacker, AttackTarget.class));
+    }
+
+    @Test
+    void aVictimGetsItsAttackedEventOnceForEveryAttacker() {
+        EntityId victim = createCreature((short) 3, 13.3f, 22);
+        entityData.setComponent(victim, new Trigger(1));
+        List<TargetType> fired = new ArrayList<>();
+        EventListener<CreatureScriptEvent> listener = (type, event) -> {
+            if (event.data() == entityData && event.entityId().equals(victim)) {
+                fired.add(event.type());
+            }
+        };
+        EventBus.addListener(ServerEvents.CREATURE_SCRIPT_EVENT, listener);
+        try {
+            for (int attackers = 1; attackers <= 2; attackers++) {
+                CreatureController attacker = createController(createCreature((short) 1, 13, 22), victim, true);
+                for (int i = 0; i < 3; i++) {
+                    attacker.getAttackTarget();
+                }
+                assertEquals(Collections.nCopies(attackers, TargetType.CREATURE_ATTACKED), fired);
+            }
+        } finally {
+            EventBus.removeListener(ServerEvents.CREATURE_SCRIPT_EVENT, listener);
+        }
     }
 
     private EntityId createCreature(short owner, float x, float y) {

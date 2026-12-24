@@ -71,7 +71,16 @@ public final class TriggerGeneric extends Trigger {
          * tick while the efficiency bonus remains active.
          */
         CREATURE_SLAPPED(5),
-        CREATURE_ATTACKED(6), // Event, This creature is
+        /**
+         * Event: an attacker picks this creature as its target. DK II notifies
+         * the victim when the target is set, before any strike lands. Fighting
+         * on with the same target, or losing health, doesn't fire it again;
+         * another attacker, or one that comes back, does.
+         * <p>
+         * Example: an enemy selects a scripted hero as its attack target, and the
+         * hero's warning or objective branch runs.
+         */
+        CREATURE_ATTACKED(6),
         CREATURE_IMPRISONED(7), // Event, This creature is
         CREATURE_TORTURED(8), // Event, This creature is
         /**
