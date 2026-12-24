@@ -156,7 +156,8 @@ public final class DoorsController implements IDoorsController {
 
     private EntityId loadDoor(int x, int y, short doorId, short ownerId, Integer triggerId, boolean locked, boolean blueprint) {
         EntityId entity = entityData.createEntity();
-        entityData.setComponent(entity, new DoorComponent(doorId, locked, blueprint, !blueprint && isSecret(kwdFile.getDoorById(doorId))));
+        boolean hidden = !blueprint && isSecret(kwdFile.getDoorById(doorId));
+        entityData.setComponent(entity, new DoorComponent(doorId, locked, blueprint, hidden));
         entityData.setComponent(entity, new Owner(ownerId, ownerId));
 
         // Move to the center of the tile
@@ -170,7 +171,6 @@ public final class DoorsController implements IDoorsController {
         entityData.setComponent(entity, new Position(rotation, pos));
 
         // Add additional components
-        Door door = kwdFile.getDoorById(doorId);
         if (door.getTrapTypeId() > 0) {
             entityData.setComponent(entity, new TrapComponent(door.getTrapTypeId()));
         }
@@ -189,7 +189,7 @@ public final class DoorsController implements IDoorsController {
         entityData.setComponent(entity, new Interaction(true, false, false, false, false));
 
         // The visual state
-        entityData.setComponent(entity, new DoorViewState(doorId, locked, blueprint, false));
+        entityData.setComponent(entity, new DoorViewState(doorId, locked, blueprint, false, hidden));
 
         return entity;
     }
@@ -229,11 +229,12 @@ public final class DoorsController implements IDoorsController {
         }
 
         Door door = kwdFile.getDoorById(doorComponent.doorId);
+        boolean hidden = isSecret(door);
         setBuilt(blueprint, door);
-        entityData.setComponent(blueprint, new DoorComponent(doorComponent.doorId, doorComponent.locked, false, isSecret(door)));
+        entityData.setComponent(blueprint, new DoorComponent(doorComponent.doorId, doorComponent.locked, false, hidden));
         DoorViewState viewState = entityData.getComponent(blueprint, DoorViewState.class);
         if (viewState != null) {
-            entityData.setComponent(blueprint, new DoorViewState(viewState.doorId, viewState.locked, false, viewState.open));
+            entityData.setComponent(blueprint, new DoorViewState(viewState.doorId, viewState.locked, false, viewState.open, hidden));
         }
     }
 

@@ -68,6 +68,12 @@ public final class DoorViewControl extends EntityViewControl<Door, DoorViewState
         }
     }
 
+    /** Refresh the existing client subscription so capture also affects fog-only updates immediately. */
+    public boolean isShownTo(short playerId) {
+        refreshEntity();
+        return currentState.isShownTo(getOwnerId(), playerId);
+    }
+
     @Override
     public String getTooltip(short playerId) {
         String tooltip;

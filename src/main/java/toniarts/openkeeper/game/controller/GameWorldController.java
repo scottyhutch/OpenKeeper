@@ -1350,19 +1350,19 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
 
-        pickUpToHand(entityData, mapController, playerControllers, gameEventService,
+        pickUpToHand(entityData, mapController, creaturesController, playerControllers, gameEventService,
                 onCreaturePickedUp, entity, playerId, gameTimer.getGameTime());
     }
 
     // The authoritative non-special pickup transition, isolated from world construction.
-    static boolean pickUpToHand(EntityData entityData, IMapController mapController,
+    static boolean pickUpToHand(EntityData entityData, IMapController mapController, ICreaturesController creaturesController,
             Map<Short, IPlayerController> playerControllers, GameEventService gameEventService,
             Consumer<Short> onCreaturePickedUp, EntityId entity, short playerId, double gameTime) {
         PlayerHandControl hand = playerControllers.get(playerId).getHandControl();
         if (hand.isFull() || !canPickUpEntity(entity, playerId, entityData, mapController)) {
             return false;
         }
-        putToKeeperHand(entityData, mapController, playerControllers, gameEventService,
+        putToKeeperHand(entityData, mapController, creaturesController, playerControllers, gameEventService,
                 hand, entity, playerId, gameTime);
         if (entityData.getComponent(entity, CreatureComponent.class) != null) {
             onCreaturePickedUp.accept(playerId);
@@ -1650,7 +1650,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         return new Vector2f(heartCenter.x + 2 * FastMath.sin(angle), heartCenter.y - 2 * FastMath.cos(angle));
     }
 
-    private static void putToKeeperHand(EntityData entityData, IMapController mapController,
+    private static void putToKeeperHand(EntityData entityData, IMapController mapController, ICreaturesController creaturesController,
             Map<Short, IPlayerController> playerControllers, GameEventService gameEventService,
             PlayerHandControl playerHandControl, EntityId entity, short playerId, double gameTime) {
         playerHandControl.push(entity, gameTime);
@@ -1782,10 +1782,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 return;
             }
 
-            entityData.setComponent(entity, new DoorComponent(doorComponent.doorId, !doorComponent.locked, doorComponent.blueprint, doorComponent.secret));
+            entityData.setComponent(entity, new DoorComponent(doorComponent.doorId, !doorComponent.locked, doorComponent.blueprint, doorComponent.hidden));
             DoorViewState doorViewState = entityData.getComponent(entity, DoorViewState.class);
             if (doorViewState != null) {
-                entityData.setComponent(entity, new DoorViewState(doorViewState.doorId, !doorComponent.locked, doorViewState.blueprint, !doorComponent.locked ? false : doorViewState.open));
+                entityData.setComponent(entity, new DoorViewState(doorViewState.doorId, !doorComponent.locked, doorViewState.blueprint, !doorComponent.locked ? false : doorViewState.open, doorViewState.hidden));
             }
 
             return;
@@ -2197,7 +2197,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             realAmount -= leftOverRequest;
             if (realAmount > 0) {
                 EntityId goldEntity = objectsController.addLooseGold(0, 0, realAmount, maxGold);
-                putToKeeperHand(entityData, mapController, playerControllers, gameEventService,
+                putToKeeperHand(entityData, mapController, creaturesController, playerControllers, gameEventService,
                         playerHandControl, goldEntity, playerId, gameTimer.getGameTime());
             }
         }

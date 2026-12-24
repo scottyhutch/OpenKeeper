@@ -1216,7 +1216,8 @@ public class PlayerEntityViewState extends AbstractAppState {
     private void updateDoorModelState(Spatial object, Entity e) {
         DoorViewState viewState = e.get(DoorViewState.class);
         object.getControl(DoorViewControl.class).setTargetState(viewState);
-        applyFogCullHint(object, WorldUtils.vectorToPoint(e.get(Position.class).position), true);
+        applyFogCullHint(object, WorldUtils.vectorToPoint(e.get(Position.class).position),
+                viewState.isShownTo(e.get(Owner.class).ownerId, playerId));
     }
 
     private void updateObjectModelState(Spatial object, Entity e) {
@@ -1471,7 +1472,8 @@ public class PlayerEntityViewState extends AbstractAppState {
                 continue;
             }
             boolean baseVisible = (!(control instanceof ObjectViewControl objectViewControl) || objectViewControl.getCurrentState().visible)
-                    && isTrapShown(control);
+                    && isTrapShown(control)
+                    && isDoorShown(control);
             applyFogCullHint(spatial, tile, baseVisible);
             VisualEffect flames = candleFlames.get(control.getEntityId());
             if (flames != null) {
@@ -1489,6 +1491,10 @@ public class PlayerEntityViewState extends AbstractAppState {
     private boolean isTrapShown(IEntityViewControl<?, ?> control) {
         return !(control instanceof TrapViewControl trapControl)
                 || trapControl.getCurrentState().isShownTo(trapControl.getOwnerId(), playerId);
+    }
+
+    private boolean isDoorShown(IEntityViewControl<?, ?> control) {
+        return !(control instanceof DoorViewControl doorControl) || doorControl.isShownTo(playerId);
     }
 
     private void acceptMotion(Entity entity) {
@@ -1821,7 +1827,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         private boolean stopped = false;
 
         public DoorModelContainer(EntityData ed) {
-            super(ed, Position.class, DoorViewState.class); // Stuff with position is on the map
+            super(ed, Position.class, DoorViewState.class, Owner.class); // Stuff with position is on the map
         }
 
         @Override

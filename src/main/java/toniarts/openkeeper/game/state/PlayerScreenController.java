@@ -2931,7 +2931,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
             @Override
             public void zoomTo(short creatureId, CreatureUIState uiState) {
-                playerScreenController.creatureButtonPressed(creatureId);
+                creatureButtonPressed(creatureId);
                 Entity entity = getNextCreature(creatureId, uiState);
                 if (entity != null) {
                     state.zoomToPosition(entity.get(Position.class).position, true);
@@ -2940,7 +2940,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
             @Override
             public void pickUp(short creatureId, CreatureUIState uiState) {
-                playerScreenController.creatureButtonPressed(creatureId);
+                creatureButtonPressed(creatureId);
                 Entity entity = getNextCreature(creatureId, uiState);
                 if (entity != null) {
                     pickUpEntity(entity.getId());
