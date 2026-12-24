@@ -156,6 +156,14 @@ final class JobRooms {
                 .filter(task -> task != null && task.taskType == TaskType.RESEARCH).count();
     }
 
+    /** How many of them have their place in this Library */
+    static int researchers(WorldSource w, IRoomController library) {
+        return (int) w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id))
+                .map(id -> w.entityData().getComponent(id, TaskComponent.class))
+                .filter(task -> task != null && task.taskType == TaskType.RESEARCH && task.targetLocation != null
+                && library.getRoomInstance().getCoordinates().contains(task.targetLocation)).count();
+    }
+
     /**
      * Why nothing is researched, {@code null} if somebody is at it
      *

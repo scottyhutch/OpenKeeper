@@ -148,12 +148,12 @@ final class LevelActionTools {
                 + "game refuses is tried at the nearest tile where it works, then where the creature was picked up, and no further round "
                 + "starts. Returns moved [{id, type, tile}], rounds, leftOut {reason: [ids]}, workers (how many imps), refused "
                 + "[{id, type, why, nowAt: [x, y] or 'hand'}] and stopped (why it stopped early, null if all fit fighters were handled). "
-                + "Creatures at research stay too (leftOut researching) unless 'researchers' is true, and those that are just "
+                + "Creatures at research stay too (leftOut researching, researchers says how many) unless 'researchers' is true or your home is attacked, and those that are just "
                 + "making their lair (claimingLair). The place is checked first: when no tile near it takes a drop, nobody is picked "
                 + "up. cutOff: set when they can't walk home from there. fightersAtHome: how many are near your rooms now, with a warning when none is. heart: set when an enemy Dungeon "
                 + "Heart the keeper has seen is near and none of the dropped creatures notices it, with how close they must be",
                 Map.of("x", x(), "y", y(),
-                        "researchers", Map.of("type", "boolean", "description", "true takes the creatures that are researching too, default false"),
+                        "researchers", Map.of("type", "boolean", "description", "true takes the creatures that are researching too, false leaves them; default true only while your home is attacked"),
                         "minHealth", Map.of("type", "integer", "minimum", 0, "maximum", 100,
                                 "description", "Fighters with this percent of their health or less stay, default " + DEFAULT_MIN_HEALTH),
                         "guard", Map.of("type", "integer", "minimum", 0,
@@ -186,7 +186,7 @@ final class LevelActionTools {
                 + "Thunderbolt, Heal, Chicken, Possession and the like. The game checks what it checks for a player: the spell must be researched, "
                 + "recharged, paid with mana, and the ground or creature must fit its cast and target rule (a spell for creatures needs 'id', "
                 + "one for land needs 'x' and 'y'). The effect comes with the next ticks, see level_wait. Some spells have no effect in "
-                + "OpenKeeper yet, see docs/mcp-world.md. Returns spell, cost (mana of the cast), mana (left), tile, target and note",
+                + "OpenKeeper yet, see docs/mcp-world.md. Returns spell, cost (mana of the cast), mana (left), tile, target, stays (Summon Horny only: how long the Reaper stays) and note",
                 Map.of("spell", Map.of("type", "string", "description", "The name of the spell, spaces and case don't matter, e.g. 'Create Imp' or 'thunderbolt'"),
                         "x", x(), "y", y(), "id", Map.of("type", "integer", "minimum", 0, "description", "The entity id of the creature to cast it on, instead of x and y")),
                 List.of("spell"), ToolRegistry.LEVEL, env -> env.actions()::castSpell);
@@ -698,7 +698,10 @@ final class LevelActionTools {
         int guard = (int) args.integer("guard", 0, Integer.MAX_VALUE, 0);
         Map<String, List<Object>> leftOut = new LinkedHashMap<>();
         int[] workers = {0};
-        boolean researchers = args.has("researchers") && args.bool("researchers");
+        // An attack on the home is what the researchers are needed for, their work can wait
+        Vigil vigil = w.read(() -> Sight.vigil(w));
+        boolean homeAttacked = w.read(() -> vigil.current().stream().anyMatch(vigil::home));
+        boolean researchers = args.has("researchers") ? args.bool("researchers") : homeAttacked;
         List<EntityId> fit = new ArrayList<>(w.read(() -> fit(w, minHealth, researchers, leftOut, workers)));
         homeGuard(w, fit, guard, leftOut);
         checkDropPlace(w, fit, p, leftOut);
@@ -759,6 +762,13 @@ final class LevelActionTools {
         result.put("moved", moved);
         result.put("rounds", rounds);
         result.put("leftOut", leftOut);
+        List<Object> atResearch = leftOut.get("researching");
+        if (atResearch != null) {
+            result.put("researchers", atResearch.size() + (atResearch.size() == 1 ? " fighter stays" : " fighters stay") + " at its research and "
+                    + "did not come: researchers=true takes them too. While your home is attacked they come without it");
+        } else if (homeAttacked && !args.has("researchers")) {
+            result.put("researchers", "your home is attacked, so those at research came too. Drop them on the Library afterwards");
+        }
         result.put("workers", workers[0]);
         result.put("refused", refused);
         result.put("stopped", stopped);
@@ -1025,6 +1035,9 @@ final class LevelActionTools {
         result.put("target", creature ? target.getId() : null);
         if (spell.getRechargeTime() > 0) {
             result.put("rechargeSeconds", Math.round(spell.getRechargeTime()));
+        }
+        if (ReaperWatch.summons(spell)) {
+            result.put("stays", ReaperWatch.stay(spell, (Integer) result.get("mana")));
         }
         result.put("note", "the effect comes when time runs, see level_wait. A spell_ready event tells when it can be cast again, if that takes a while");
         return result;

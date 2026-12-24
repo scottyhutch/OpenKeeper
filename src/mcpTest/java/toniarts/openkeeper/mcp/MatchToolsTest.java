@@ -153,8 +153,8 @@ class MatchToolsTest {
         assertEquals(16000, start.get("goldCapacity"));
         List<String> todo = get(start, "todo");
         assertEquals(2, todo.size(), todo.toString());
-        assertTrue(todo.get(0).startsWith("4 imps are idle and nothing is ordered"), todo.toString());
-        assertTrue(todo.get(1).startsWith("You have no Portal"), todo.toString());
+        assertTrue(todo.get(0).startsWith("You have no Portal"), todo.toString());
+        assertTrue(todo.get(1).startsWith("4 imps are idle and nothing is ordered"), todo.toString());
         assertFalse(start.containsKey("nextCreatureIn"), "no Portal yet");
 
         ok("setup_set", "gold", 16000, "mana", 9999999);
@@ -162,9 +162,13 @@ class MatchToolsTest {
         ok("level_step", "ticks", 8);
         todo = get(ok("level_summary"), "todo");
         assertEquals(LevelSummary.MAX_TODO, todo.size(), todo.toString());
-        assertTrue(todo.get(0).startsWith("Your Treasuries are full (16000/16000)"), todo.toString());
-        assertTrue(todo.get(1).startsWith("4 imps are idle and 4 of your orders can't be reached"), todo.toString());
-        assertTrue(todo.get(2).startsWith("You have no Portal"), todo.toString());
+        assertTrue(todo.get(0).startsWith("You have no Portal"), todo.toString());
+        assertTrue(todo.get(1).startsWith("Your Treasuries are full (16000 gold)"), todo.toString());
+        assertTrue(todo.get(1).contains("a Treasury of 3 x 3 costs ") && todo.get(1).contains(" and holds 27000 more"), todo.toString());
+        assertTrue(todo.get(1).contains("Mana is at its maximum (") && todo.get(1).contains("Create Imp "), todo.toString());
+        assertTrue(todo.get(2).startsWith("4 imps are idle and 4 of your orders can't be reached"), todo.toString());
+        ok("level_step", "seconds", 130);
+        assertTrue(todo().get(1).startsWith("Your Treasuries are full (16000 gold, for 2 minutes now)"), todo().toString());
 
         ok("setup_set", "gold", 6000, "mana", 0);
         ok("level_tag_tiles", "x1", 30, "y1", 20, "x2", 31, "y2", 21, "tag", false);
@@ -246,6 +250,72 @@ class MatchToolsTest {
     }
 
     @Test
+    void theResearchersAreCountedInTheirLibraryAndComeWhenTheHomeIsAttacked() {
+        small();
+        ok("setup_room", "type", "Library", "x1", 16, "y1", 10, "x2", 18, "y2", 12);
+        ok("setup_terrain", "x1", 19, "y1", 10, "x2", 20, "y2", 12, "to", "claimed");
+        Number reader = (Number) ok("setup_spawn", "creature", "Goblin", "x", 19, "y", 10).get("entity");
+        ok("level_step", "ticks", 2);
+        com.simsilica.es.EntityId id = new com.simsilica.es.EntityId(reader.longValue());
+        toniarts.openkeeper.game.component.TaskComponent research = new toniarts.openkeeper.game.component.TaskComponent(
+                1, null, new Point(16, 10), toniarts.openkeeper.game.task.TaskType.RESEARCH, 0, true);
+        tools.level().entityData().setComponent(id, research);
+        Map<String, String> use = get(ok("level_summary"), "roomUse");
+        assertTrue(use.get("Library researcher").startsWith("1/"), use.toString());
+
+        // Nobody else is there to go
+        Map<String, Object> gathered = ok("level_gather_fighters", "x", 20, "y", 12);
+        assertEquals(List.of(), gathered.get("moved"));
+        assertTrue(((String) gathered.get("researchers")).startsWith("1 fighter stays at its research"), gathered.toString());
+
+        ok("setup_spawn", "creature", "Troll", "owner", 4, "x", 13, "y", 15);
+        ok("setup_terrain", "x1", 11, "y1", 15, "x2", 13, "y2", 15, "to", "claimed");
+        for (int i = 0; i < 20 && !ok("level_summary").containsKey("attack"); i++) {
+            ok("level_step", "ticks", 4);
+        }
+        assertTrue(ok("level_summary").containsKey("attack"), "the home is attacked");
+        tools.level().entityData().setComponent(id, research);
+        gathered = ok("level_gather_fighters", "x", 20, "y", 12);
+        Map<String, List<Object>> leftOut = get(gathered, "leftOut");
+        assertNull(leftOut.get("researching"), gathered.toString());
+    }
+
+    @Test
+    void theHornedReaperSaysHowLongHeStaysAndWhenHeGoes() {
+        small();
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 110000);
+        ok("setup_terrain", "x1", 16, "y1", 10, "x2", 18, "y2", 12, "to", "claimed");
+        ok("level_step", "ticks", 2);
+        Map<String, Object> cast = ok("level_cast_spell", "spell", "Summon Horny", "x", 17, "y", 11);
+        String stays = get(cast, "stays");
+        assertTrue(stays.startsWith("the first 50 game seconds are free, then he costs 2000 mana a second"), stays);
+        // No enemy that he can get to
+        assertTrue(stays.contains("at once"), stays);
+        ok("level_step", "seconds", 30);
+        List<Map<String, Object>> events = get(ok("level_events", "kind", "reaper_left"), "events");
+        assertEquals(1, events.size(), events.toString());
+        assertTrue(((String) events.get(0).get("text")).startsWith("Your Horned Reaper goes back: "), events.toString());
+    }
+
+    @Test
+    void landThatTheEnemyTookIsTold() {
+        small();
+        ok("setup_terrain", "x1", 15, "y1", 12, "x2", 26, "y2", 12, "to", "claimed");
+        ok("level_step", "seconds", 2);
+        assertTrue(todo().stream().noneMatch(line -> line.contains("has claimed")), todo().toString());
+        for (int x = 23; x <= 26; x++) {
+            tools.level().map().getMapData().getTile(x, 12).setOwnerId((short) 4);
+        }
+        ok("level_step", "seconds", 2);
+        String line = todo().stream().filter(l -> l.startsWith("The enemy has claimed 4 tiles of your land")).findFirst().orElse(null);
+        assertTrue(line != null && line.contains("at [22, 12]") && line.contains("Untag"), todo().toString());
+        ok("setup_unlock", "what", "spells");
+        ok("level_step", "seconds", 2);
+        assertTrue(todo().stream().anyMatch(l -> l.contains("level_call_to_arms, the banner stands on any land")), todo().toString());
+    }
+
+    @Test
     void aGatherBehindTheWallOfAnEnemyHeartSaysThatTheHeartIsNotInSight() {
         small();
         ok("setup_terrain", "x1", 27, "y1", 33, "x2", 31, "y2", 36, "to", "claimed");
@@ -307,7 +377,7 @@ class MatchToolsTest {
         Map<String, Object> summary = ok("level_summary");
         search = get(summary, "portalSearch");
         List<Map<String, Object>> seen = get(search, "seen");
-        assertFalse(search.containsKey("tunnels"), search.toString());
+        assertTrue(((Number) seen.get(0).get("distance")).intValue() > 10 && search.containsKey("tunnels"), "a far one is no reason to stop searching: " + search);
         List<Integer> tile = get(seen.get(0), "tile");
         assertTrue(PortalAdvice.isEntrance(w, w.map().getRoomControllerByCoordinates(new Point(tile.get(0), tile.get(1))).getRoom()), seen.toString());
         assertTrue(todo().stream().anyMatch(line -> line.contains("there is an unclaimed one at " + tile)), todo().toString());

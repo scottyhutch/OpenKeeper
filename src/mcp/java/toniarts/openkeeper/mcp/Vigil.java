@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -133,6 +134,9 @@ public final class Vigil {
     private final SpellWatch spells;
     private final Approach approach;
     private final Explored explored;
+    private final ReaperWatch reaper;
+    /** Since when the gold is at the most the Treasuries hold, -1 while it is not */
+    private double goldFull = -1;
     /** The game time of the last look at what does not change from tick to tick */
     private double looked = -1;
     /** Where level_gather_fighters dropped fighters last and who they were, {@code null} once told that they left */
@@ -146,6 +150,7 @@ public final class Vigil {
         spells = new SpellWatch(w);
         approach = new Approach(w, this);
         explored = new Explored(w, this);
+        reaper = new ReaperWatch(w);
     }
 
     static int distance(Point a, Point b) {
@@ -165,6 +170,8 @@ public final class Vigil {
                     spells.look();
                     approach.look();
                     explored.look();
+                    reaper.look();
+                    gold();
                 }
             }
         } catch (RuntimeException e) {
@@ -407,6 +414,17 @@ public final class Vigil {
                 found.add(new Threat(What.DOOR, "trap", target, tile, e.getValue(), now));
             }
         }
+    }
+
+    private void gold() {
+        IPlayerController keeper = w.game().getPlayerController(LevelWorld.KEEPER);
+        boolean full = keeper != null && keeper.getGoldControl().getGoldMax() > 0 && w.gold(LevelWorld.KEEPER) >= keeper.getGoldControl().getGoldMax();
+        goldFull = !full ? -1 : goldFull < 0 ? w.time() : goldFull;
+    }
+
+    /** For how many game seconds the gold has been at the most the Treasuries hold */
+    int goldFullFor() {
+        return goldFull < 0 ? 0 : (int) (w.time() - goldFull);
     }
 
     /** What the keeper has seen of the map so far */

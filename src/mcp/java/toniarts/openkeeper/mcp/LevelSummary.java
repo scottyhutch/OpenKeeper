@@ -74,7 +74,12 @@ final class LevelSummary {
     static final int UNSPENT_GOLD = 5000;
     /** With this many tagged tiles in the ground that is searched for a Portal the imps have enough to do */
     static final int ENOUGH_ORDERS = 24;
-    private static final Set<String> TOLD = Set.of("message", "mentor", "speech", "attack", "end", "defeated", "spell_ready");
+    /** Mana from which on todo calls it unspent: two Thunderbolts and some more */
+    static final int UNSPENT_MANA = 20000;
+    /** This many tiles of its land that an enemy took in this many game seconds are worth a line in todo */
+    static final int TAKEN = 3;
+    static final int TAKEN_SECONDS = 180;
+    private static final Set<String> TOLD = Set.of("message", "mentor", "speech", "attack", "end", "defeated", "spell_ready", "reaper_left");
 
     private LevelSummary() {
     }
@@ -87,7 +92,7 @@ final class LevelSummary {
                 + "fighters {angry, unhappy, close: {n, and how many of them by reason: hunger, lair, work, pay, other, general}} "
                 + "(close: not unhappy yet, but a reason is at " + Satisfaction.CLOSE_PERCENT + "% of the unhappy threshold or over; "
                 + "angry ones leave or turn on you, see level_creatures), imps the same with "
-                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, prison (only when its door is closed), portal ('creatures/limit'), portalSearch {yours, seen: the unclaimed Portals you see {tile, distance}, and when you see none tunnels: the next ones to dig, near your Heart first and laid so that no Portal can hide between them {tag: [x1, y1, x2, y2] for level_tag_tiles, tiles}, ordered: tagged tiles that search already, far: how many of those lead away from unsearched ground near your Heart, sightOfEvil: where to cast it, searched: true when your imps can dig to nothing more}, nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
+                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, prison (only when its door is closed), portal ('creatures/limit'), portalSearch {yours, seen: the unclaimed Portals you see {tile, distance}, and when you see none, or have none and see none near, tunnels: the next ones to dig, near your Heart first and laid so that no Portal can hide between them {tag: [x1, y1, x2, y2] for level_tag_tiles, tiles}, ordered: tagged tiles that search already, far: how many of those lead away from unsearched ground near your Heart, sightOfEvil: where to cast it, searched: true when your imps can dig to nothing more}, nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
                 + "enemies {near: by type and owner on or within " + NEAR + " tiles of our land, elsewhere: the number of the others}, "
                 + "strength {ourFighters and knownEnemies: n, health (sum), meleeDamage (sum of one hit of each), levels (sum)}: sums "
                 + "only, no prediction, attack (what is attacked now, as level_wait tells it, home: false when it is all away from your rooms), approaching {count, types, tile and steps of the nearest, to: the Dungeon Heart or room it is near, fightersAtHome, home: are they stronger, unclear, weaker or noFighter} (enemy fighters that can walk to the Heart in " + Approach.HEART_STEPS + " steps or to a room in " + Approach.ROOM_STEPS + " over ground you see, also told by an enemies_near event), todo (at most " + MAX_TODO + " lines: what a player would see at a glance and act on, the most urgent first; only when there is something), events since the last "
@@ -371,8 +376,8 @@ final class LevelSummary {
 
     /**
      * What a player would see at a glance and act on, the most urgent first and no more than {@value #MAX_TODO}: an
-     * attack nobody answers, a banner that calls for nothing, angry creatures, a room without furniture, full Treasuries, idle imps, mana at its
-     * maximum, gold that lies unspent. Only what is true is said, read from the summary that is told with it
+     * attack nobody answers, a banner that calls for nothing, angry creatures, a room without furniture, no Portal, land that an enemy took, full Treasuries and unspent
+     * mana with what they buy, idle imps, gold that lies unspent. Only what is true is said, read from the summary that is told with it
      *
      * @param result the summary so far
      * @param threats what is attacked now
@@ -420,11 +425,25 @@ final class LevelSummary {
         if (!empty.isEmpty()) {
             todo.add(empty.get(0));
         }
+        Map<String, Object> search = (Map<String, Object>) result.get("portalSearch");
+        String portal = search == null ? null : portal(search);
+        boolean first = portal != null && (Integer) search.get("yours") == 0;
+        if (first) {
+            todo.add(portal);
+        }
         int gold = (Integer) result.get("gold");
         int capacity = (Integer) result.get("goldCapacity");
-        if (capacity > 0 && gold >= capacity) {
-            todo.add("Your Treasuries are full (" + gold + "/" + capacity + "): gold that is dug now stays on the floor and the imps stand idle"
-                    + " with it. Spend gold or build more Treasury.");
+        List<Point> taken = vigil.explored().taken(TAKEN_SECONDS);
+        if (taken.size() >= TAKEN && vigil.explored().nearestOwn(taken.get(0)) instanceof Point beside) {
+            todo.add("The enemy has claimed " + taken.size() + " tiles of your land, the last at [" + taken.get(0).x + ", " + taken.get(0).y
+                    + "]: you can drop nobody there now. Imps take it back when nobody chases them, so drop two or three fighters and some imps on your own"
+                    + " land beside it, at [" + beside.x + ", " + beside.y + "]. " + bannerThere(w));
+        }
+        int mana = keeper.getMana();
+        boolean manaFull = keeper.getMaxMana() > 0 && mana >= keeper.getMaxMana();
+        boolean goldFull = capacity > 0 && gold >= capacity;
+        if (goldFull || manaFull || mana >= UNSPENT_MANA) {
+            todo.add(unspent(w, vigil, gold, goldFull, mana, manaFull));
         }
         int idle = 0;
         for (Object kind : ((Map<String, Object>) result.getOrDefault("imps", Map.of())).values()) {
@@ -438,12 +457,8 @@ final class LevelSummary {
                 .noneMatch(task -> task.getTaskLocation() == null || sight.tile(task.getTaskLocation()))) {
             todo.add(idle + " imps are idle and nothing is ordered: tag gold or new ground (level_tag_tiles), or build a room.");
         }
-        String portal = result.get("portalSearch") instanceof Map<?, ?> search ? portal((Map<String, Object>) search) : null;
-        if (portal != null) {
+        if (portal != null && !first) {
             todo.add(portal);
-        }
-        if (keeper.getMaxMana() > 0 && keeper.getMana() >= keeper.getMaxMana()) {
-            todo.add("Mana is at its maximum (" + keeper.getMana() + "): what comes in now is lost. Spend it (Create Imp, a spell).");
         }
         if (gold >= UNSPENT_GOLD && (capacity == 0 || gold < capacity)) {
             todo.add(gold + " gold lies unspent: gold in the Treasury does nothing, build rooms with it (level_available).");
@@ -457,6 +472,41 @@ final class LevelSummary {
                     + " the tiles there so that the imps stay away. Imps do not fight.");
         }
         return todo.subList(0, Math.min(MAX_TODO, todo.size()));
+    }
+
+    private static String bannerThere(WorldSource w) {
+        KeeperSpell banner = SpellWatch.own(w).stream().filter(s -> s.getKeeperSpellId() == KeeperActions.CALL_TO_ARMS_SPELL_ID).findFirst().orElse(null);
+        return banner == null ? "Untag what lies behind it until it is yours again." : "Or call the army there with level_call_to_arms, the banner stands on any land.";
+    }
+
+    /** What lies about unused, and what it would buy now */
+    private static String unspent(WorldSource w, Vigil vigil, int gold, boolean goldFull, int mana, boolean manaFull) {
+        List<String> parts = new ArrayList<>();
+        if (goldFull) {
+            int minutes = vigil.goldFullFor() / 60;
+            StringBuilder text = new StringBuilder("Your Treasuries are full (" + gold + " gold" + (minutes > 0 ? ", for " + minutes + " minutes now" : "")
+                    + "): what is dug now stays on the floor and the imps stand idle with it.");
+            Map<String, Integer> costs = new LinkedHashMap<>();
+            KeeperActions.availableRooms(w).forEach(room -> costs.put(room.getName(), room.getCost()));
+            List<String> buy = new ArrayList<>();
+            // The rooms that gold makes stronger, whatever stands already: nine tiles have furniture
+            for (String room : List.of("Treasury", "Training Room", "Library", "Lair")) {
+                int cost = costs.getOrDefault(room, 0) * 9;
+                if (cost > 0 && cost <= gold) {
+                    buy.add("a " + room + " of 3 x 3 costs " + cost + (room.equals("Treasury") ? " and holds "
+                            + 9 * (int) w.game().getLevelVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PER_TREASURY_TILE) + " more" : ""));
+                }
+            }
+            parts.add(text + (buy.isEmpty() ? " Spend it (level_available)." : " Spend it now: " + String.join(", ", buy) + "."));
+        }
+        if (manaFull || mana >= UNSPENT_MANA) {
+            List<String> buy = SpellWatch.own(w).stream().filter(s -> s.getKeeperSpellId() != KeeperActions.CALL_TO_ARMS_SPELL_ID)
+                    .map(s -> Map.entry(s, KeeperActions.castCost(w, s.getKeeperSpellId()))).filter(e -> e.getValue() > 0 && e.getValue() <= mana)
+                    .sorted(Map.Entry.comparingByValue()).limit(4).map(e -> e.getKey().getName() + " " + e.getValue()).toList();
+            parts.add((manaFull ? "Mana is at its maximum (" + mana + "), what comes in now is lost" : mana + " mana lies unspent")
+                    + (buy.isEmpty() ? "." : ": " + String.join(", ", buy) + ". More imps dig, claim and fortify faster."));
+        }
+        return String.join(" ", parts);
     }
 
     /**
@@ -494,7 +544,8 @@ final class LevelSummary {
             Map<String, Object> nearest = (Map<String, Object>) seen.get(0);
             return (yours == 0 ? "You have no Portal and no creature comes without one" : "One more Portal brings creatures faster and raises their limit")
                     + ": there is an unclaimed one at " + nearest.get("tile") + ", " + nearest.get("distance") + " tiles from your Heart. Tag a way to it"
-                    + " (level_dig_path), your imps claim it.";
+                    + " (level_dig_path), your imps claim it." + (search.get("tunnels") instanceof List<?> tunnels && (Integer) search.getOrDefault("ordered", 0) < ENOUGH_ORDERS
+                    ? " It is far and others may be faster: search near your Heart too, tag " + tags(tunnels) + "." : "");
         }
         if (yours > 0) {
             return null;
@@ -511,9 +562,12 @@ final class LevelSummary {
             // The imps are at it
             return sight.isEmpty() ? null : none + "." + sight;
         }
-        String tags = String.join(", ", tunnels.stream().map(t -> ((Map<String, Object>) t).get("tag").toString()).toList());
         return none + (far > 0 ? ": " + far + " of your dig orders lead far away while ground near your Heart is not searched. Untag them, and tag " : ": search the ground near your Heart, tag ")
-                + tags + " (level_tag_tiles), and the next ones named here until a Portal shows: these leave no place for one between them." + sight;
+                + tags(tunnels) + " (level_tag_tiles), and the next ones named here until a Portal shows: these leave no place for one between them." + sight;
+    }
+
+    private static String tags(List<?> tunnels) {
+        return String.join(", ", tunnels.stream().map(t -> ((Map<?, ?>) t).get("tag").toString()).toList());
     }
 
     /** {@code Your Imp is attacked at [20, 14]} */
@@ -608,7 +662,9 @@ final class LevelSummary {
                 for (AbstractRoomController.ObjectType type : AbstractRoomController.ObjectType.values()) {
                     if (room.hasObjectControl(type) && room.getObjectControl(type).getMaxCapacity() > 0) {
                         int[] sum = use.computeIfAbsent(room.getRoom().getName() + " " + type.name().toLowerCase(), k -> new int[2]);
-                        sum[0] += room.getObjectControl(type).getCurrentCapacity();
+                        // The game's Library does not count who researches in it
+                        sum[0] += type == AbstractRoomController.ObjectType.RESEARCHER ? JobRooms.researchers(w, room)
+                                : room.getObjectControl(type).getCurrentCapacity();
                         sum[1] += room.getObjectControl(type).getMaxCapacity();
                     }
                 }

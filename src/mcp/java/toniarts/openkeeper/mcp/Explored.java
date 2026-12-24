@@ -16,8 +16,10 @@
  */
 package toniarts.openkeeper.mcp;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.game.controller.LevelWorld;
@@ -50,6 +52,9 @@ final class Explored {
     /** What each tile was when it was seen last, 0 if it never was */
     private byte[] tiles = new byte[0];
     private final Map<Point, Portal> portals = new HashMap<>();
+    private final Set<Point> own = new HashSet<>();
+    /** The tiles of the keeper's land that an enemy has claimed, with the game time it was seen */
+    private final Map<Point, Double> taken = new HashMap<>();
 
     Explored(WorldSource w, Vigil vigil) {
         this.w = w;
@@ -65,6 +70,7 @@ final class Explored {
             for (int x = 0; x < w.width(); x++) {
                 Point p = new Point(x, y);
                 if (vigil.sees(p)) {
+                    owner(p, w.map().getMapData().getTile(p).getOwnerId());
                     tiles[y * w.width() + x] = (byte) (SEEN | (w.map().isSolid(p) ? SOLID : 0) | (passable(p) ? 0 : BARRED));
                 }
             }
@@ -88,6 +94,28 @@ final class Explored {
             }
             portals.put(key, new Portal(seen, room.getRoomInstance().getOwnerId()));
         }
+    }
+
+    private void owner(Point p, short owner) {
+        if (owner == LevelWorld.KEEPER) {
+            own.add(p);
+            taken.remove(p);
+        } else if (own.remove(p) && Vigil.enemy(owner)) {
+            taken.put(p, w.time());
+        }
+    }
+
+    /** The tiles that an enemy took from the keeper in the last game seconds and still holds, the latest first */
+    List<Point> taken(double seconds) {
+        return taken.entrySet().stream().filter(e -> w.time() - e.getValue() <= seconds)
+                .sorted(Map.Entry.<Point, Double>comparingByValue().reversed().thenComparing(e -> e.getKey().y).thenComparing(e -> e.getKey().x))
+                .map(Map.Entry::getKey).toList();
+    }
+
+    /** The nearest tile of the keeper's land */
+    Point nearestOwn(Point to) {
+        return own.stream().filter(p -> !w.map().isSolid(p)).min(Comparator.comparingInt((Point p) -> Vigil.distance(p, to)).thenComparingInt(p -> p.y)
+                .thenComparingInt(p -> p.x)).orElse(null);
     }
 
     /** Whether the keeper has ever seen the tile */

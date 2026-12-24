@@ -54,6 +54,8 @@ final class PortalSearch {
     private static final double NEAR = 4;
     /** With this many Portals of its own the keeper is told no more tunnels */
     private static final int ENOUGH = 2;
+    /** A keeper without a Portal also searches near its Heart when the nearest one that it sees is farther away than this */
+    private static final int CLOSE = 10;
     /** Orders that lead this many tiles farther from the Heart than the tunnels here are called far */
     private static final int FAR = 8;
     /** How much of what Sight of Evil shows is counted, in tiles from the middle */
@@ -94,7 +96,7 @@ final class PortalSearch {
     }
 
     /**
-     * @return {@code yours} and {@code seen [{tile, distance}]}, or while none is seen {@code tunnels [{tag, tiles}]},
+     * @return {@code yours} and {@code seen [{tile, distance}]}, and while none is seen, or none near by a keeper that has none, {@code tunnels [{tag, tiles}]},
      * {@code ordered} (tagged tiles that search already), {@code far} (how many of them lead away from the unsearched ground
      * near the Heart), {@code sightOfEvil} (where to cast it) and {@code searched} (imps can dig to no more). {@code null}
      * when there is nothing to look for
@@ -130,10 +132,11 @@ final class PortalSearch {
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("yours", yours);
-        if (seen.isEmpty()) {
-            new PortalSearch(w, vigil, heart).plan(result);
-        } else {
+        if (!seen.isEmpty()) {
             result.put("seen", seen);
+        }
+        if (seen.isEmpty() || yours == 0 && (Integer) seen.get(0).get("distance") > CLOSE) {
+            new PortalSearch(w, vigil, heart).plan(result);
         }
         return result;
     }

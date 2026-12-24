@@ -62,7 +62,7 @@ class HumanModeLeakTest {
     /** Rock west of keeper 4's Dungeon Heart that is made its land, and the rock in the middle that is dug out */
     private static final int[] LAND = {27, 33, 31, 36};
     private static final int[] HOLE = {22, 22, 24, 24};
-    private static final String EVERY_KIND = "message,mentor,speech,flag,end,widescreen,flash,attack,fighters_left,defeated,enemies_near,spell_ready,sound,sound_missing";
+    private static final String EVERY_KIND = "message,mentor,speech,flag,end,widescreen,flash,attack,fighters_left,defeated,enemies_near,spell_ready,reaper_left,sound,sound_missing";
 
     private final McpJsonMapper json = McpWorldServer.jsonMapper();
     private WorldTools tools;
