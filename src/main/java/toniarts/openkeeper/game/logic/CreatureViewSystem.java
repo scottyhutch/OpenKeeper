@@ -82,6 +82,13 @@ public final class CreatureViewSystem extends GameTimeCounter {
     public static final int GAMBLE_PLAYS = 4;
     private static final Set<Creature.AnimationType> GAMBLE_ANIMATIONS = EnumSet.of(Creature.AnimationType.RESEARCHING,
             Creature.AnimationType.HAPPY, Creature.AnimationType.ANGRY, Creature.AnimationType.IDLE_1);
+    /**
+     * How near the end of its way a creature stops repeating its walk, squared
+     * (0x470C80)
+     */
+    private static final float WALK_END_DISTANCE_SQUARED = 0x200 / 4096f;
+    private static final Set<Creature.AnimationType> WALK_ANIMATIONS = EnumSet.of(Creature.AnimationType.WALK,
+            Creature.AnimationType.RUN, Creature.AnimationType.DRUNKED_WALK);
     private static final Set<Creature.AnimationType> DRINK_ANIMATIONS = EnumSet.of(Creature.AnimationType.DRINKING,
             Creature.AnimationType.DRUNKED_IDLE, Creature.AnimationType.IDLE_1);
     /**
@@ -187,10 +194,12 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 targetState = Creature.AnimationType.DIE;
             } else if (entityData.getComponent(entityId, Navigation.class) != null) {
 
-                // A stale route never makes the dead or the knocked out walk
+                // A stale route never makes the dead or the knocked out walk. DK II shows the walk only while the
+                // creature gets on, it stands while it turns on the spot and from the turn it stops (0x48BE50)
                 Navigation navigation = entityData.getComponent(entityId, Navigation.class);
                 Creature.AnimationType walk = getWalkAnimation(entityId);
-                targetState = navigation.pursuingAttackTarget ? Creature.AnimationType.RUN
+                targetState = !moving ? Creature.AnimationType.STAND_STILL
+                        : navigation.pursuingAttackTarget ? Creature.AnimationType.RUN
                         : walk == Creature.AnimationType.WALK ? getMovementAnimation(entityId, state) : walk;
             } else if (entityData.getComponent(entityId, Teleport.class) != null) {
                 targetState = Creature.AnimationType.SPECIAL_1; // The Imp's jump
@@ -201,6 +210,10 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 // A Horned Reaper that leaves roars once as it starts to leave (DK II 0x474CC0), then stands
                 targetState = currentState == Creature.AnimationType.ROAR && isPlaying(state, 1)
                         ? Creature.AnimationType.ROAR : Creature.AnimationType.STAND_STILL;
+            } else if (!moving && WALK_ANIMATIONS.contains(currentState) && !isStateNew(entityId)) {
+
+                // The walk ended in this turn, the creature starts what it came for in its next one
+                targetState = Creature.AnimationType.STAND_STILL;
             } else {
                 TaskComponent taskComponent = entityData.getComponent(entityId, TaskComponent.class);
                 if (taskComponent != null && taskComponent.taskType == TaskType.GAMBLE) {
@@ -274,11 +287,23 @@ public final class CreatureViewSystem extends GameTimeCounter {
 
             // Change!
             if (currentState != targetState || restart) {
-                state = state.next(timeElapsed, targetState);
+
+                // The turn's step is drawn from the end of the last turn to the end of this one, and the walk with it
+                boolean step = WALK_ANIMATIONS.contains(targetState)
+                        || WALK_ANIMATIONS.contains(currentState) && targetState == Creature.AnimationType.STAND_STILL;
+                state = state.next(step ? Math.max(0, timeElapsed - tpf) : timeElapsed, targetState);
                 entityData.setComponent(entityId, state);
             }
             if (!publishMotionAfterTick) publishMotion(entityId, position, state, tpf);
         }
+    }
+
+    /**
+     * Has the creature's AI state begun in this turn
+     */
+    private boolean isStateNew(EntityId entityId) {
+        CreatureAi aiState = entityData.getComponent(entityId, CreatureAi.class);
+        return aiState == null || aiState.stateStartTime >= timeElapsed;
     }
 
     private Creature.AnimationType getMovementAnimation(EntityId entityId, CreatureViewState state) {
@@ -340,7 +365,24 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 timeElapsed, tpf, motionSequence, position, state,
                 hauled != null || state.state == Creature.AnimationType.TORTURED_WHEEL);
         snapshot.hauler = hauled == null ? null : hauled.entityId;
+        snapshot.walkEnding = isWalkEnding(entityId, position);
         entityData.setComponent(entityId, snapshot);
+    }
+
+    /**
+     * Near the end of its way DK II lets a walking creature finish the cycle
+     * and play the end part of its walk (0x470C80). A prisoner in its cage and
+     * a creature after its enemy walk in other states and never do.
+     */
+    private boolean isWalkEnding(EntityId entityId, Position position) {
+        Navigation navigation = entityData.getComponent(entityId, Navigation.class);
+        if (navigation == null || navigation.pursuingAttackTarget || navigation.navigationPath == null
+                || navigation.navigationPath.isEmpty()) {
+            return false;
+        }
+        CreatureAi aiState = entityData.getComponent(entityId, CreatureAi.class);
+        return (aiState == null || aiState.getCreatureState() != CreatureState.IMPRISONED)
+                && navigation.navigationPath.getLast().dst2(position.position.x, position.position.z) < WALK_END_DISTANCE_SQUARED;
     }
 
     /**

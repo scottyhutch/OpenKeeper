@@ -38,10 +38,10 @@ class CreatureLocomotionTest {
         }
     }
     @Test void staleNavigationOnDeathCannotForceWalking() {
-        // my-build keeps a creature with a route walking, also while it turns or waits on it
         var data = new DefaultEntityData(); var id = data.createEntity();
         data.setComponents(id,new Position(0,new Vector3f()),new Navigation(),new CreatureViewState((short)1,0,Creature.AnimationType.WALK));
-        var system = new CreatureViewSystem(data,null); system.processTick(.25f);
+        var system = new CreatureViewSystem(data,null);
+        data.setComponent(id,new Position(0,new Vector3f(1,0,0))); system.processTick(.25f);
         assertEquals(Creature.AnimationType.WALK,data.getComponent(id,CreatureViewState.class).state);
         data.setComponent(id,new Death()); system.processTick(.25f);
         assertEquals(Creature.AnimationType.DEATH_POSE,data.getComponent(id,CreatureViewState.class).state);

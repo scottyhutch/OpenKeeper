@@ -99,7 +99,7 @@ class CreatureViewSystemTest {
     @Test
     void idleCreatureShowsTheIdleAnimationItStandsThrough() {
         EntityId creature = entityData.createEntity();
-        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.STAND_STILL),
                 new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.IDLE, (short) 1),
                 new IdleAnimation(Creature.AnimationType.IDLE_2, 2, 0));
         CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
@@ -188,7 +188,7 @@ class CreatureViewSystemTest {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> "getCreature".equals(method.getName()) ? creature : null);
         EntityId sulker = entityData.createEntity();
-        entityData.setComponents(sulker, new CreatureViewState((short) 4, 0, Creature.AnimationType.WALK),
+        entityData.setComponents(sulker, new CreatureViewState((short) 4, 0, Creature.AnimationType.STAND_STILL),
                 new Position(0, new Vector3f()),
                 new CreatureAi(0, CreatureState.WORK, (short) 4),
                 new TaskComponent(1, null, null, TaskType.SULK, 0, true));
@@ -210,7 +210,7 @@ class CreatureViewSystemTest {
     @Test
     void heroWreckingARoomTileSwingsItsMeleeAttack() {
         EntityId hero = entityData.createEntity();
-        entityData.setComponents(hero, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+        entityData.setComponents(hero, new CreatureViewState((short) 1, 0, Creature.AnimationType.STAND_STILL),
                 new Position(0, new Vector3f()),
                 new CreatureAi(0, CreatureState.WORK, (short) 1),
                 new TaskComponent(1, null, null, TaskType.DESTROY_ROOM_TILE, 0, true));
@@ -253,6 +253,7 @@ class CreatureViewSystemTest {
                 new Position(0, new Vector3f(5, 0, 5)),
                 new Navigation(new Point(5, 5), null, null));
         CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
+        entityData.setComponent(reaper, new Position(0, new Vector3f(5, 0, 5.5f)));
         system.processTick(0.25f);
         assertEquals(Creature.AnimationType.WALK, entityData.getComponent(reaper, CreatureViewState.class).state);
 

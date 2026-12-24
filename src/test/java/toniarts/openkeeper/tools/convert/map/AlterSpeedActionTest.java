@@ -118,10 +118,12 @@ class AlterSpeedActionTest {
         CreatureViewSystem views = new CreatureViewSystem(f.data, kwd);
         try {
             f.action(1, true);
+            f.data.setComponent(f.actor, new Position(0, new Vector3f(0, 0, 1)));
             views.processTick(0.25f);
             assertEquals(hasRun ? Creature.AnimationType.RUN : Creature.AnimationType.WALK,
                     f.data.getComponent(f.actor, CreatureViewState.class).state);
             f.action(0, true);
+            f.data.setComponent(f.actor, new Position(0, new Vector3f(0, 0, 2)));
             views.processTick(0.25f);
             assertEquals(Creature.AnimationType.WALK,
                     f.data.getComponent(f.actor, CreatureViewState.class).state);

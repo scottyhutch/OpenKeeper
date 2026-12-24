@@ -238,6 +238,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private boolean drawnAsChicken;
     private float gameSpeed = 1;
     private int playsDone;
+    private boolean walkEnding;
+    private boolean walkEnded;
     private double playedStateStartTime;
 
     public void setGameTime(java.util.function.DoubleSupplier gameTime) {
@@ -496,7 +498,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     public boolean isStopAnimation() {
-        return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK
+        return super.isStopAnimation()
+                || walkEnding && (currentState == Creature.AnimationType.WALK || currentState == Creature.AnimationType.RUN)
+                || (currentState != Creature.AnimationType.WALK
                 && currentState != Creature.AnimationType.RUN && currentState != Creature.AnimationType.STEALTH_WALK
                 && currentState != Creature.AnimationType.DRUNKED_WALK
                 && currentState != Creature.AnimationType.IN_HAND
@@ -507,6 +511,26 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public void onAnimationCycleDone() {
         playsDone++;
+        walkEnded |= walkEnding;
+    }
+
+    /**
+     * Tells whether the creature is about to arrive. Its walk then goes on to
+     * the end of the cycle and to its end part
+     *
+     * @param walkEnding whether the walk isn't repeated any more
+     * @return true if the creature walks on after all and has to start the
+     * walk again
+     */
+    public boolean setWalkEnding(boolean walkEnding) {
+        this.walkEnding = walkEnding;
+        if (walkEnding || !walkEnded) {
+            return false;
+        }
+        walkEnded = false;
+        lastAttempt = null;
+        activeRequest = null;
+        return true;
     }
 
     /**
@@ -572,6 +596,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         previousMarkerAge = Double.NaN;
         previousStepTime = -1;
         playsDone = 0;
+        walkEnded = false;
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
         playedStateStartTime = creatureAi != null ? creatureAi.stateStartTime : 0;
         return true;

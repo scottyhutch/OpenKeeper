@@ -11,6 +11,8 @@ public final class CreatureMotion implements EntityComponent {
     public CreatureViewState request;
     public com.simsilica.es.EntityId hauler;
     public boolean immediate;
+    /** The walk isn't repeated any more, the creature is about to arrive */
+    public boolean walkEnding;
 
     public CreatureMotion() { }
     public CreatureMotion(double time, double interval, long sequence, Position position,

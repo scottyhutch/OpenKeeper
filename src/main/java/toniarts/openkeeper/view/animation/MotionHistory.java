@@ -14,6 +14,7 @@ public final class MotionHistory {
     private CreatureMotion pending;
     private double sampledTime = Double.NaN;
     private CreatureViewState sampledRequest;
+    private boolean sampledWalkEnding;
 
     public MotionHistory(int capacity) {
         if (capacity < 2 || capacity > 64) throw new IllegalArgumentException("History capacity must be 2..64");
@@ -40,6 +41,7 @@ public final class MotionHistory {
         owned.time = next.time; owned.interval = next.interval; owned.epoch = next.epoch; owned.sequence = next.sequence;
         owned.x = next.x; owned.y = next.y; owned.z = next.z; owned.yaw = next.yaw; owned.immediate = next.immediate;
         owned.hauler = next.hauler;
+        owned.walkEnding = next.walkEnding;
         owned.request = new CreatureViewState(next.request.creatureId, next.request.stateStartTime, next.request.state, next.request.sequence);
         lastSequence = next.sequence;
         lastTime = next.time;
@@ -92,12 +94,15 @@ public final class MotionHistory {
         double delta = Math.IEEEremainder((double)b.yaw - a.yaw, Math.PI * 2);
         store.getRotation().fromAngles(0, (float)(a.yaw + delta * weight), 0);
         sampledTime = time;
-        sampledRequest = time >= b.time ? b.request : a.request;
+        // A walk starts and ends with the step it shows, a turn before it was published
+        sampledRequest = time >= Math.min(b.time, b.request.stateStartTime) ? b.request : a.request;
+        sampledWalkEnding = time >= b.time ? b.walkEnding : a.walkEnding;
         return true;
     }
 
     public double getSampledTime() { return sampledTime; }
     public CreatureViewState getSampledRequest() { return sampledRequest; }
+    public boolean isSampledWalkEnding() { return sampledWalkEnding; }
     private void clearSamples() { java.util.Arrays.fill(samples, null); count = first = 0; sampledRequest = null; }
     public void clear() {
         clearSamples(); pending = null; sampledTime = Double.NaN;

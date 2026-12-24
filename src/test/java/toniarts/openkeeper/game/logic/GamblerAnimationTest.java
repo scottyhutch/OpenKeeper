@@ -153,10 +153,10 @@ class GamblerAnimationTest {
         creature(AnimationType.WALK, AnimationType.DRUNKED_WALK);
         entityData.setComponents(creatureId, new Navigation(), new Drunk(2));
 
-        system.processTick(TICK);
+        walk(1);
         assertEquals(AnimationType.DRUNKED_WALK, entityData.getComponent(creatureId, CreatureViewState.class).state);
 
-        tick(2 / TICK);
+        walk((int) (2 / TICK));
         assertEquals(AnimationType.WALK, entityData.getComponent(creatureId, CreatureViewState.class).state);
         assertNull(entityData.getComponent(creatureId, Drunk.class));
         assertTrue(entityData.getComponent(creatureId, Navigation.class) != null);
@@ -203,12 +203,20 @@ class GamblerAnimationTest {
         entityData.setComponent(creatureId, new CreatureAi(0, CreatureState.CELEBRATING, CREATURE_ID));
     }
 
+    private void walk(int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            Vector3f position = entityData.getComponent(creatureId, Position.class).position;
+            entityData.setComponent(creatureId, new Position(0, position.add(1, 0, 0)));
+            system.processTick(TICK);
+        }
+    }
+
     private void creature(AnimationType... animations) {
         Creature creature = CasinoVariableFixtures.creatureWithAnimations(CREATURE_ID, animations);
         kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> "getCreature".equals(method.getName()) ? creature : null);
         creatureId = entityData.createEntity();
-        entityData.setComponents(creatureId, new CreatureViewState(CREATURE_ID, 0, AnimationType.WALK),
+        entityData.setComponents(creatureId, new CreatureViewState(CREATURE_ID, 0, AnimationType.STAND_STILL),
                 new Position(0, new Vector3f()));
         IRoomController casino = (IRoomController) Proxy.newProxyInstance(IRoomController.class.getClassLoader(),
                 new Class<?>[]{IRoomController.class}, (proxy, method, args) -> "getCasinoPayOut".equals(method.getName()) ? payOut : null);

@@ -78,7 +78,7 @@ class CreatureRisingTest {
         EntityData entityData = new DefaultEntityData();
         EntityId vampire = entityData.createEntity();
         entityData.setComponents(vampire, new CreatureAi(0, CreatureState.RISING, vampireId), new Position(0, new Vector3f()),
-                new CreatureViewState(vampireId, 0, Creature.AnimationType.WALK));
+                new CreatureViewState(vampireId, 0, Creature.AnimationType.STAND_STILL));
 
         new CreatureViewSystem(entityData, null).processTick(0.25f);
         assertEquals(Creature.AnimationType.IDLE_1, entityData.getComponent(vampire, CreatureViewState.class).state);

@@ -51,6 +51,7 @@ import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.GameSpeed;
+import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.LightningStruck;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
@@ -97,6 +98,7 @@ import toniarts.openkeeper.view.control.IUnitFlowerControl;
 import toniarts.openkeeper.view.control.ObjectViewControl;
 import toniarts.openkeeper.view.control.SpecialObjectViewControl;
 import toniarts.openkeeper.view.control.ShotFlightControl;
+import toniarts.openkeeper.view.control.SmoothMoveControl;
 import toniarts.openkeeper.view.control.TortureWheelSpinControl;
 import toniarts.openkeeper.view.control.TrapFlowerControl;
 import toniarts.openkeeper.view.control.TrapViewControl;
@@ -1490,6 +1492,8 @@ public class PlayerEntityViewState extends AbstractAppState {
                 object.setLocalRotation(object.getLocalRotation().fromAngles(0, latestPosition.rotation, 0));
             }
             if (request.state == Creature.AnimationType.TORTURED_WHEEL) object.move(0, TORTURE_WHEEL_VICTIM_LIFT, 0);
+            CreatureViewControl walker = object.getControl(CreatureViewControl.class);
+            if (walker != null && walker.setWalkEnding(sampling && history.isSampledWalkEnding())) appliedState = null;
             if (appliedState == null || appliedState.creatureId != request.creatureId || appliedState.state != request.state
                     || appliedState.sequence != request.sequence || appliedState.stateStartTime != request.stateStartTime) {
                 updateCreatureModelAnimation(object, id, request, latestPosition);
@@ -1515,6 +1519,26 @@ public class PlayerEntityViewState extends AbstractAppState {
         Position position = e.get(Position.class);
         object.setLocalTranslation(position.position);
         object.setLocalRotation(object.getLocalRotation().fromAngles(0, position.rotation, 0));
+    }
+
+    /**
+     * The objects that move are drawn between the game turns. The creatures
+     * have their motion history, and an object that is hauled follows its
+     * hauler
+     */
+    private void moveModel(Spatial object, Entity e) {
+        SmoothMoveControl control = object.getControl(SmoothMoveControl.class);
+        if (motionSnapshots == null || entityData.getComponent(e.getId(), HauledBy.class) != null) {
+            object.removeControl(control);
+            updateModelPosition(object, e);
+            return;
+        }
+        if (control == null) {
+            control = new SmoothMoveControl();
+            object.addControl(control);
+        }
+        Position position = e.get(Position.class);
+        control.moveTo(position.position, position.rotation, 1f / (kwdFile.getGameLevel().getTicksPerSec() * gameSpeed));
     }
 
     private void removeModel(Spatial spatial, Entity e) {
@@ -1573,7 +1597,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         @Override
         protected void updateObject(Spatial object, Entity e) {
             logger.log(Level.TRACE, "ObjectModelContainer.updateObject({0})", e);
-            updateModelPosition(object, e);
+            moveModel(object, e);
             updateObjectModelState(object, e);
         }
 

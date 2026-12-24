@@ -30,6 +30,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMotion;
 import toniarts.openkeeper.game.component.CreatureViewState;
@@ -38,6 +39,7 @@ import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SeparationPush;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -506,8 +508,8 @@ class MovementSystemTest {
 
             // In the order of the logic loop
             for (int tick = 0; tick < 4; tick++) {
-                creatureViewSystem.processTick(1 / 4f);
                 movementSystem.processTick(1 / 4f);
+                creatureViewSystem.processTick(1 / 4f);
                 motionPublication.processTick(1 / 4f);
                 CreatureMotion motion = entityData.getComponent(creature, CreatureMotion.class);
                 assertNotNull(motion, "no motion published for the view");
@@ -527,6 +529,53 @@ class MovementSystemTest {
         assertTrue(history.sample((before.time + after.time) / 2, shown));
         float x = shown.getTranslation().x;
         assertTrue(x > before.x && x < after.x, "shown at " + x + ", not between the ticks at " + before.x + " and " + after.x);
+    }
+
+    /**
+     * DK II chooses the walk at the end of the turn by whether the creature
+     * got on (0x48BE50). The walk is seen for as long as the creature is seen
+     * moving, it doesn't freeze in its stride when it stops.
+     */
+    @Test
+    void theWalkIsShownWhileTheCreatureMovesAndNoLonger() {
+        EntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new Position(0, new Vector3f(15, 1, 23)), new Mobile(false, false, false, 1),
+                new CreatureViewState((short) 1, 0, Creature.AnimationType.STAND_STILL),
+                new CreatureAi(0, CreatureState.IMPRISONED, (short) 1));
+        MovementSystem movementSystem = new MovementSystem(entityData, map(false, false));
+        CreatureViewSystem creatureViewSystem = new CreatureViewSystem(entityData, null, null, true);
+        IGameLogicUpdatable motionPublication = creatureViewSystem.getMotionPublication();
+        MotionHistory history = new MotionHistory(64);
+        try {
+            for (int tick = 0; tick < 24; tick++) {
+                if (tick == 2) {
+                    entityData.setComponent(creature, new Navigation(new Point(16, 23), null,
+                            List.of(new Vector2(15, 23), new Vector2(16, 23))));
+                }
+                movementSystem.processTick(1 / 4f);
+                creatureViewSystem.processTick(1 / 4f);
+                motionPublication.processTick(1 / 4f);
+                history.add(entityData.getComponent(creature, CreatureMotion.class));
+            }
+        } finally {
+            creatureViewSystem.stop();
+            movementSystem.stop();
+        }
+        assertNull(entityData.getComponent(creature, Navigation.class));
+
+        Transform shown = new Transform();
+        int moves = 0;
+        for (int tick = 1; tick < 24; tick++) {
+            history.sample(tick / 4f + 0.1f, shown);
+            float x = shown.getTranslation().x;
+            history.sample(tick / 4f + 0.2f, shown);
+            boolean moving = shown.getTranslation().x - x > 1e-4f;
+            moves += moving ? 1 : 0;
+            assertEquals(moving ? Creature.AnimationType.WALK : Creature.AnimationType.STAND_STILL,
+                    history.getSampledRequest().state, "tick " + tick + " at " + x);
+        }
+        assertTrue(moves > 2, "didn't walk");
     }
 
     /**

@@ -309,7 +309,6 @@ public final class GameLoopManager implements IGameLoopManager {
                 // when it is seen being hit
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
-                creatureViewSystem,
                 new DoorSystem(entityData, gameWorldController.getMapController(), levelInfo),
                 new DoorPushSystem(entityData, positionSystem, gameWorldController.getMapController(), levelInfo.getLevelData()),
                 new DoorViewSystem(entityData, positionSystem, levelInfo),
@@ -323,6 +322,8 @@ public final class GameLoopManager implements IGameLoopManager {
                 new SpinSystem(entityData, gameController.getGameTimer()),
                 new LooseObjectSystem(entityData, gameWorldController.getMapController(), playerControllers, positionSystem),
                 new HaulingSystem(entityData, gameWorldController.getMapController(), gameWorldController.getCreaturesController()),
+                // Chooses the walk by the step the creature took in this turn
+                creatureViewSystem,
                 creatureViewSystem.getMotionPublication(),
                 new SpecialIdleEffectSystem(entityData, gameController.getGameTimer(),
                         level.getGameLevel().getTicksPerSec(), gameWorldController.getMapController(), gameEventService),

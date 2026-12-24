@@ -168,6 +168,27 @@ class CreatureViewControlTest {
     }
 
     @Test
+    void theWalkGoesOnToItsEndPartWhenTheCreatureIsAboutToArrive() {
+        CreatureViewControl control = mistress(Creature.AnimationType.WALK, 573);
+        control.currentState = Creature.AnimationType.WALK;
+        control.setTargetState(Creature.AnimationType.WALK);
+        assertFalse(control.isStopAnimation());
+
+        assertFalse(control.setWalkEnding(true));
+        assertTrue(control.isStopAnimation());
+
+        // It walks on before the cycle was over, the walk just goes on
+        assertFalse(control.setWalkEnding(false));
+        assertFalse(control.isStopAnimation());
+
+        // After the end of the cycle it has to start again
+        control.setWalkEnding(true);
+        control.onAnimationCycleDone();
+        assertTrue(control.setWalkEnding(false));
+        assertFalse(control.setWalkEnding(false));
+    }
+
+    @Test
     void swingAtTheTrainingDummyPlaysOnce() {
         assertTrue(worker(TaskType.TRAIN, Creature.AnimationType.MELEE_ATTACK).isStopAnimation());
 

@@ -1758,13 +1758,10 @@ class CreatureControllerTest {
             f.tasks.put(-1L, proxy(Task.class, (method, args) -> switch (method) {
                 case "getTarget" -> new Vector2f(3, 5);
                 case "getWorkPosition" -> new Vector2f(3.3f, 4);
-                case "isFaceTarget" -> false;
                 default -> throw new UnsupportedOperationException(method);
             }));
 
-            f.controller.navigateToAssignedTask();
-
-            assertNull(f.data.getComponent(f.entity, Navigation.class));
+            assertTrue(f.controller.isAtAssignedTaskTarget());
         }
     }
 
@@ -2144,6 +2141,7 @@ class CreatureControllerTest {
             });
             INavigationService navigation = proxy(INavigationService.class, (method, args) -> switch (method) {
                 case "findPath" -> walkable.test((Point) args[1]) ? new DefaultGraphPath<>() : null;
+                case "smoothPath" -> args[0];
                 case "isReachable" -> walkable.test((Point) args[1]);
                 case "findRandomAccessibleTile" -> null;
                 default -> throw new UnsupportedOperationException(method);
