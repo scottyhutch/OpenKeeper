@@ -378,18 +378,6 @@ jacocoTestReport {
     }
 }
 
-// Test coverage: "gradlew test" also writes build/reports/jacoco/test/jacocoTestReport.xml, which the CI sends to DeepSource
-test {
-    finalizedBy jacocoTestReport
-}
-
-jacocoTestReport {
-    reports {
-        xml.required = true
-        html.required = true
-    }
-}
-
 // Tests read OpenKeeper's System.Logger output through java.util.logging handlers, so keep it on JUL there
 configurations.testRuntimeClasspath {
     exclude group: 'org.apache.logging.log4j', module: 'log4j-jpl'
@@ -409,6 +397,14 @@ tasks.register("ceilingIncrementalRenderBenchmark", JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     mainClass = "toniarts.openkeeper.view.map.CeilingIncrementalRenderBenchmark"
+}
+
+tasks.register("fogDoorLookupBenchmark", JavaExec) {
+    group = "verification"
+    description = "Measures line-of-sight door lookup alternatives."
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = "toniarts.openkeeper.view.fogofwar.FogDoorLookupBenchmark"
 }
 
 java {
