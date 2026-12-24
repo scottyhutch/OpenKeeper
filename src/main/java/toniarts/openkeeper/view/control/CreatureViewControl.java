@@ -47,8 +47,10 @@ import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureTortured;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.SpeedBlur;
 import toniarts.openkeeper.game.component.OnFire;
@@ -207,6 +209,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private boolean markersRendered;
     private boolean unfinishedExtras;
 
+    private CreatureMood lastMood;
+    private boolean unhappy;
+    private boolean reactedToUnhappiness;
+    private int unhappySound = SoundEngine.NO_HANDLE;
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
@@ -387,6 +393,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     protected Collection<Class<? extends EntityComponent>> getWatchedComponents() {
         Collection<Class<? extends EntityComponent>> components = super.getWatchedComponents();
         components.add(CreatureAi.class);
+        components.add(CreatureMood.class);
+        components.add(InHand.class);
         components.add(CreatureImprisoned.class);
         components.add(SpeedBlur.class);
         components.add(Health.class);
@@ -427,6 +435,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         clearFieryFeet();
         clearEyeGlow();
         clearChargeUpEffect();
+        stopUnhappySound();
         super.setSpatial(spatial);
         if (spatial != null && spatial.getControl(toniarts.openkeeper.view.animation.PreparedAnimationCache.class) == null) {
             int clips = Math.clamp(toniarts.openkeeper.Main.getUserSettings().getInteger(
@@ -451,6 +460,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             var cache = spatial.getControl(toniarts.openkeeper.view.animation.PreparedAnimationCache.class);
             if (cache != null) cache.clear();
         }
+        stopUnhappySound();
         stopActivitySounds();
         clearPortalGemEffect();
         if (speedBlurTrail != null) {
@@ -667,6 +677,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             nextInHandSound = 0;
         }
 
+        updateUnhappySound();
         updateDigSound();
         playFootsteps();
     }
@@ -1036,6 +1047,41 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (portalGemNode != null) {
             portalGemNode.removeFromParent();
             portalGemNode = null;
+        }
+    }
+
+    private void updateUnhappySound() {
+        CreatureMood mood = getEntity().get(CreatureMood.class);
+        if (mood != lastMood) {
+            lastMood = mood;
+            int threshold = CreatureMood.toRuntimeThreshold(getDataObject().getAttributes().getUnhappyThreshold());
+            unhappy = mood != null && threshold > 0 && mood.getState(threshold) == 1;
+            if (!unhappy) {
+                reactedToUnhappiness = false;
+            }
+        }
+
+        Health health = getEntity().get(Health.class);
+        if (!unhappy || !isHeard()
+                || getOwnerId() <= Player.NEUTRAL_PLAYER_ID || health == null || health.health <= 0
+                || getEntity().get(Death.class) != null || getEntity().get(InHand.class) != null
+                || currentState == Creature.AnimationType.IN_HAND || isChicken()) {
+            stopUnhappySound();
+            return;
+        }
+
+        // One reaction per unhappy period, even if the dominant complaint changes.
+        if (!reactedToUnhappiness && SoundManager.isInitialized() && !SoundManager.getEngine().isPaused()) {
+            reactedToUnhappiness = true;
+            unhappySound = ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_UNHAPPY,
+                    spatial.getWorldTranslation());
+        }
+    }
+
+    private void stopUnhappySound() {
+        if (unhappySound != SoundEngine.NO_HANDLE) {
+            SoundManager.stopSound(unhappySound);
+            unhappySound = SoundEngine.NO_HANDLE;
         }
     }
 
