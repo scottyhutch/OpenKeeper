@@ -35,6 +35,7 @@ import toniarts.openkeeper.view.lighting.LightSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Effects that set off one another like those of the dungeon heart's start: a
@@ -126,6 +127,7 @@ class EffectChainTest {
     void theLightOfAnEffectFadesInOverItsFadeDuration() {
         LightSource light = lightRules.getThingLight(effect);
         assertEquals(0, light.getRed());
+        assertTrue(light.isEffectLight());
 
         // 20 effect ticks, twenty a second
         lightRules.update(0.51f, null);
