@@ -148,6 +148,7 @@ public final class ThingSounds {
     // Objects, rooms, terrain
     public static final int OBJECT_CREATE = 0xF1;
     public static final int OBJECT_LOOP = 0xF2;
+    public static final int CHICKEN_FLAP = GlobalType.OBJECT_CHICKEN_FLAP_1.getId();
     public static final int OBJECT_SLAPPED = 0x111; // chicken squawk
     public static final int CHICKEN_EATEN = 0x111; // same chicken reaction when consumed
     public static final int TORTURE_WHEEL = 0xFB;

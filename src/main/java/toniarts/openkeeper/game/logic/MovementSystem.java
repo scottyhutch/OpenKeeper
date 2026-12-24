@@ -37,11 +37,15 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SeparationPush;
 import toniarts.openkeeper.game.component.StandingVelocity;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.ObjectsController;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.steering.FurnitureCollision;
@@ -125,6 +129,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
     private final FurnitureCollision furnitureCollision;
     private final IEntityPositionLookup positionLookup;
     private final ICreaturesController creaturesController;
+    private final GameEventService gameEventService;
+    private boolean playNextChickenFlap;
     private final CreatureMovementCollision movementCollision = new CreatureMovementCollision();
 
     public MovementSystem(EntityData entityData, IMapInformation mapInformation) {
@@ -137,11 +143,17 @@ public final class MovementSystem implements IGameLogicUpdatable {
 
     public MovementSystem(EntityData entityData, IMapInformation mapInformation, IKwdFile level,
             IEntityPositionLookup positionLookup, ICreaturesController creaturesController) {
+        this(entityData, mapInformation, level, positionLookup, creaturesController, null);
+    }
+
+    public MovementSystem(EntityData entityData, IMapInformation mapInformation, IKwdFile level,
+            IEntityPositionLookup positionLookup, ICreaturesController creaturesController, GameEventService gameEventService) {
         this.entityData = entityData;
         this.mapInformation = mapInformation;
         this.positionLookup = positionLookup;
         this.creaturesController = creaturesController;
         this.level = level;
+        this.gameEventService = gameEventService;
         furnitureCollision = level == null ? null : new FurnitureCollision(entityData, level);
         movableEntities = entityData.getEntities(Position.class, Mobile.class, Navigation.class);
         creatures = entityData.getEntities(CreatureComponent.class, Position.class);
@@ -671,8 +683,25 @@ public final class MovementSystem implements IGameLogicUpdatable {
                     steerableEntity.getPosition().x, oldPosition.position.y, steerableEntity.getPosition().y));
         }
         if (arrived && aligned) {
-            removeNavigation(entityId, movableEntities.getEntity(entityId).get(Navigation.class));
+            Navigation navigation = movableEntities.getEntity(entityId).get(Navigation.class);
+            removeNavigation(entityId, navigation);
+            if (navigation != null && navigation.navigationPath != null && navigation.navigationPath.size() > 1) {
+                chickenArrived(entityId);
+            }
         }
+    }
+
+    private void chickenArrived(EntityId entityId) {
+        ObjectComponent object = entityData.getComponent(entityId, ObjectComponent.class);
+        if (gameEventService == null || object == null || object.objectId != ObjectsController.OBJECT_CHICKEN_ID) {
+            return;
+        }
+
+        // DK II skips the first arrival and sounds every second arrival across all chickens.
+        if (playNextChickenFlap) {
+            gameEventService.emit(GameEventType.CHICKEN_FLAPPED, entityId);
+        }
+        playNextChickenFlap = !playNextChickenFlap;
     }
 
     /**

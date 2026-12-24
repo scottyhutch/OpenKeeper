@@ -319,7 +319,7 @@ public final class GameLoopManager implements IGameLoopManager {
                 // Authoritative movement/contact belongs to the logic tick.
                 // The former steering thread required cross-thread entity access.
                 new MovementSystem(entityData, gameWorldController.getMapController(), levelInfo.getLevelData(),
-                        positionSystem, gameWorldController.getCreaturesController()),
+                        positionSystem, gameWorldController.getCreaturesController(), gameEventService),
                 new PossessedMovementSystem(entityData, gameWorldController.getMapController(),
                         positionSystem, gameWorldController.getCreaturesController()),
                 new BattleSystem(entityData, gameController.getGameTimer()),

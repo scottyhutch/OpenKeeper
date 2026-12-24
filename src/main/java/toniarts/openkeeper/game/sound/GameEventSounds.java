@@ -77,7 +77,8 @@ public final class GameEventSounds {
                     || type == GameEventType.CREATURE_FLED || type == GameEventType.WORKSHOP_FORGE
                     || type == GameEventType.CREATURE_REACTED_TO_GAS
                     || type == GameEventType.BOULDER_ROLLED || type == GameEventType.BOULDER_IN_WATER
-                    || type == GameEventType.BOULDER_ON_LAVA;
+                    || type == GameEventType.BOULDER_ON_LAVA
+                    || type == GameEventType.CHICKEN_FLAPPED;
         }
 
     /**
@@ -293,6 +294,8 @@ public final class GameEventSounds {
             }
             case NO_MANA ->
                 add(sounds, subject, ThingSounds.ROOM_NO_MANA, null);
+            case CHICKEN_FLAPPED ->
+                add(sounds, subject, ThingSounds.CHICKEN_FLAP, event.position);
             case CHICKEN_KILLED, TRAP_DESTROYED, SHOT_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case BOULDER_ROLLED ->
