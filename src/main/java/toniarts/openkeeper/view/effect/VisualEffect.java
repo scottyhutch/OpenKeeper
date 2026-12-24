@@ -693,7 +693,14 @@ public class VisualEffect {
      */
     public void generateThroughoutLifetime() {
         generatingThroughoutLifetime = true;
-        effects.forEach(VisualEffect::generateThroughoutLifetime);
+        if (isEffectGenerator()) {
+            // Its effects come over the turns, only the next one of the chain is there from the start
+            effects.forEach(VisualEffect::removeEffect);
+            effects.clear();
+            addEffect(effect.getNextEffectId(), null);
+        } else {
+            effects.forEach(VisualEffect::generateThroughoutLifetime);
+        }
         generationStepsRemaining = FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp());
         generationStepRemainder = 0;
         for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
@@ -703,6 +710,38 @@ public class VisualEffect {
                 emitter.setParticlesPerSec(0);
             }
         }
+    }
+
+    /**
+     * An effect that makes other effects on every turn of its life, like the
+     * fireworks of the Casino. One of a single turn has made them all already.
+     */
+    private boolean isEffectGenerator() {
+        return effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS)
+                && effect.getGenerationType() == Effect.GenerationType.CUBE_GEN && effect.getMinHp() > 1;
+    }
+
+    /**
+     * One turn of the generator of an effect that makes other effects. Every
+     * one comes elementsPerTurn times, with a random distribution it is that
+     * many in total and each is picked at random (0x4386F0).
+     */
+    private void emitEffects() {
+        List<Integer> ids = effect.getGenerateIds();
+        if (ids.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < effect.getElementsPerTurn(); i++) {
+            if (effect.getFlags().contains(Effect.EffectFlag.RANDOM_DISTRIBUTION)) {
+                addEffect(ids.get(FastMath.nextRandomInt(0, ids.size() - 1)), randomGenerationOffset());
+            } else {
+                ids.forEach(id -> addEffect(id, randomGenerationOffset()));
+            }
+        }
+    }
+
+    private boolean isTurnSkipped() {
+        return FastMath.nextRandomInt(0, effect.getGenerateRandomness()) != 0;
     }
 
     /**
@@ -721,12 +760,14 @@ public class VisualEffect {
                 // Native CBridge advances life by elapsed 50 ms steps, but CUBE_GEN
                 // emits one packet per update call, including when that call catches up.
                 // It skips calls at random, only one in generateRandomness + 1 emits (0x4386F0).
-                boolean emits = effect.getGenerationType() != Effect.GenerationType.CUBE_GEN
-                        || FastMath.nextRandomInt(0, effect.getGenerateRandomness()) == 0;
+                boolean emits = effect.getGenerationType() != Effect.GenerationType.CUBE_GEN || !isTurnSkipped();
                 for (Spatial element : effectElements.keySet()) {
                     if (emits && element instanceof ParticleEmitter emitter) {
                         emitter.emitParticles(effect.getElementsPerTurn());
                     }
+                }
+                if (emits && isEffectGenerator()) {
+                    emitEffects();
                 }
                 generationStepsRemaining -= steps;
             }
@@ -862,7 +903,7 @@ public class VisualEffect {
      * @return true if the effect is still valid, false if it has died
      */
     private boolean handleEffectCompletion() {
-        if (effectElements.isEmpty() && effects.isEmpty() && effectNode.getQuantity() == 0) {
+        if (generationStepsRemaining <= 0 && effectElements.isEmpty() && effects.isEmpty() && effectNode.getQuantity() == 0) {
             LightRules lightRules = getLightRules();
             // If infitine, just restart
             if (infinite) {
