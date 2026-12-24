@@ -16,6 +16,8 @@
  */
 package toniarts.openkeeper.view.control;
 
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.asset.ModelKey;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.base.DefaultEntityData;
@@ -32,6 +34,7 @@ import toniarts.openkeeper.game.sound.SoundEventGroup;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.SoundSample;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 
@@ -47,8 +50,16 @@ class PossessedCreatureSoundTest {
 
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final Node model = new Node("Creature");
+    private final Creature jack = SoundFixtures.jack();
     private final CreatureViewControl control = new CreatureViewControl(entityData.createEntity(), entityData,
-            SoundFixtures.jack(), null, null, null, null);
+            jack, null, null, new DesktopAssetManager(true) {
+        @Override
+        public Spatial loadModel(ModelKey key) {
+            Node root = new Node();
+            root.attachChild(new Node("static"));
+            return root;
+        }
+    }, null);
     private Map<String, SoundCategory> categories;
 
     @BeforeEach
@@ -67,6 +78,9 @@ class PossessedCreatureSoundTest {
         SoundManager.init(spec -> null);
         SoundManager.getEngine().setThrottleEnabled(false);
 
+        for (Creature.AnimationType animation : List.of(Creature.AnimationType.MELEE_ATTACK, Creature.AnimationType.DIG)) {
+            jack.getAnimations().put(animation, new ArtResource("possessed-" + animation, ArtResource.ArtResourceType.MESH));
+        }
         model.addControl(control);
         model.setCullHint(Spatial.CullHint.Always);
     }

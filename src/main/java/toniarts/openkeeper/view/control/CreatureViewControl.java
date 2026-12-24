@@ -390,12 +390,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(PortalGem.class);
         components.add(Death.class);
         components.add(TaskComponent.class);
-        components.add(PortalGem.class);
         components.add(OnFire.class);
         components.add(AttackTarget.class);
         components.add(CastShot.class);
-        components.add(Death.class);
-        components.add(Health.class);
         return components;
     }
 
