@@ -76,6 +76,10 @@ final class LevelSummary {
     static final int ENOUGH_ORDERS = 24;
     /** Mana from which on todo calls it unspent: two Thunderbolts and some more */
     static final int UNSPENT_MANA = 20000;
+    /** Gold from which on todo tells it with the full Treasuries and the mana */
+    static final int HOARD = 20000;
+    /** Cheaper spells than this do not use the mana up, such as Possession */
+    private static final int WORTH_MANA = 1000;
     /** This many tiles of its land that an enemy took in this many game seconds are worth a line in todo */
     static final int TAKEN = 3;
     static final int TAKEN_SECONDS = 180;
@@ -442,7 +446,8 @@ final class LevelSummary {
         int mana = keeper.getMana();
         boolean manaFull = keeper.getMaxMana() > 0 && mana >= keeper.getMaxMana();
         boolean goldFull = capacity > 0 && gold >= capacity;
-        if (goldFull || manaFull || mana >= UNSPENT_MANA) {
+        boolean hoard = goldFull || gold >= HOARD;
+        if (hoard || manaFull || mana >= UNSPENT_MANA) {
             todo.add(unspent(w, vigil, gold, goldFull, mana, manaFull));
         }
         int idle = 0;
@@ -460,8 +465,8 @@ final class LevelSummary {
         if (portal != null && !first) {
             todo.add(portal);
         }
-        if (gold >= UNSPENT_GOLD && (capacity == 0 || gold < capacity)) {
-            todo.add(gold + " gold lies unspent: gold in the Treasury does nothing, build rooms with it (level_available).");
+        if (gold >= UNSPENT_GOLD && !hoard) {
+            todo.add(gold + " gold lies unspent: gold in the Treasury does nothing." + purchases(w, gold));
         }
         if (guard.isEmpty() && fighters >= 3) {
             todo.add("None of your " + fighters + " fighters is at home: leave two or more near the Heart when you attack (guard in level_gather_fighters).");
@@ -479,29 +484,34 @@ final class LevelSummary {
         return banner == null ? "Untag what lies behind it until it is yours again." : "Or call the army there with level_call_to_arms, the banner stands on any land.";
     }
 
+    /** What the gold would buy now that makes the keeper stronger, whatever stands already: nine tiles have furniture */
+    private static String purchases(WorldSource w, int gold) {
+        Map<String, Integer> costs = new LinkedHashMap<>();
+        KeeperActions.availableRooms(w).forEach(room -> costs.put(room.getName(), room.getCost()));
+        List<String> buy = new ArrayList<>();
+        for (String room : List.of("Treasury", "Training Room", "Library", "Lair")) {
+            int cost = costs.getOrDefault(room, 0) * 9;
+            if (cost > 0 && cost <= gold) {
+                buy.add("a " + room + " of 3 x 3 costs " + cost + (room.equals("Treasury") ? " and holds "
+                        + 9 * (int) w.game().getLevelVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PER_TREASURY_TILE) + " more" : ""));
+            }
+        }
+        return buy.isEmpty() ? " Spend it (level_available)." : " Spend it now: " + String.join(", ", buy) + ".";
+    }
+
     /** What lies about unused, and what it would buy now */
     private static String unspent(WorldSource w, Vigil vigil, int gold, boolean goldFull, int mana, boolean manaFull) {
         List<String> parts = new ArrayList<>();
         if (goldFull) {
             int minutes = vigil.goldFullFor() / 60;
-            StringBuilder text = new StringBuilder("Your Treasuries are full (" + gold + " gold" + (minutes > 0 ? ", for " + minutes + " minutes now" : "")
-                    + "): what is dug now stays on the floor and the imps stand idle with it.");
-            Map<String, Integer> costs = new LinkedHashMap<>();
-            KeeperActions.availableRooms(w).forEach(room -> costs.put(room.getName(), room.getCost()));
-            List<String> buy = new ArrayList<>();
-            // The rooms that gold makes stronger, whatever stands already: nine tiles have furniture
-            for (String room : List.of("Treasury", "Training Room", "Library", "Lair")) {
-                int cost = costs.getOrDefault(room, 0) * 9;
-                if (cost > 0 && cost <= gold) {
-                    buy.add("a " + room + " of 3 x 3 costs " + cost + (room.equals("Treasury") ? " and holds "
-                            + 9 * (int) w.game().getLevelVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PER_TREASURY_TILE) + " more" : ""));
-                }
-            }
-            parts.add(text + (buy.isEmpty() ? " Spend it (level_available)." : " Spend it now: " + String.join(", ", buy) + "."));
+            parts.add("Your Treasuries are full (" + gold + " gold" + (minutes > 0 ? ", for " + minutes + " minutes now" : "")
+                    + "): what is dug now stays on the floor and the imps stand idle with it." + purchases(w, gold));
+        } else if (gold >= HOARD) {
+            parts.add(gold + " gold lies unspent, it wins nothing in the Treasury." + purchases(w, gold));
         }
         if (manaFull || mana >= UNSPENT_MANA) {
             List<String> buy = SpellWatch.own(w).stream().filter(s -> s.getKeeperSpellId() != KeeperActions.CALL_TO_ARMS_SPELL_ID)
-                    .map(s -> Map.entry(s, KeeperActions.castCost(w, s.getKeeperSpellId()))).filter(e -> e.getValue() > 0 && e.getValue() <= mana)
+                    .map(s -> Map.entry(s, KeeperActions.castCost(w, s.getKeeperSpellId()))).filter(e -> e.getValue() >= WORTH_MANA && e.getValue() <= mana)
                     .sorted(Map.Entry.comparingByValue()).limit(4).map(e -> e.getKey().getName() + " " + e.getValue()).toList();
             parts.add((manaFull ? "Mana is at its maximum (" + mana + "), what comes in now is lost" : mana + " mana lies unspent")
                     + (buy.isEmpty() ? "." : ": " + String.join(", ", buy) + ". More imps dig, claim and fortify faster."));

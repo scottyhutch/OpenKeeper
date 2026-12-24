@@ -177,6 +177,14 @@ class MatchToolsTest {
         todo = get(ok("level_summary"), "todo");
         assertEquals(2, todo.size(), todo.toString());
         assertTrue(todo.get(1).startsWith("6000 gold lies unspent"), todo.toString());
+        assertTrue(todo.get(1).contains("Spend it now: a Treasury of 3 x 3 costs "), todo.toString());
+
+        ok("setup_room", "type", "Treasury", "x1", 16, "y1", 10, "x2", 18, "y2", 12);
+        ok("setup_set", "gold", 25000);
+        ok("level_step", "ticks", 4);
+        todo = get(ok("level_summary"), "todo");
+        assertTrue(todo.stream().anyMatch(l -> l.startsWith("25000 gold lies unspent, it wins nothing in the Treasury. Spend it now: ")), todo.toString());
+        assertEquals(1, todo.stream().filter(l -> l.contains("gold lies unspent")).count(), "told once: " + todo);
     }
 
     @Test
