@@ -19,7 +19,8 @@ package toniarts.openkeeper.game.controller;
 import com.jme3.math.Vector2f;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.utils.Point;
 
@@ -36,7 +37,7 @@ class RoomCostFigureTest {
 
     @Test
     void theWholeCostShowsOnceAtTheStartWhenTheLastTileIsLaid() {
-        giveGold();
+        giveGold(10_000);
         world.build(new Vector2f(4, 3), new Vector2f(2, 2), WorldHarness.KEEPER, WorldHarness.TREASURY_ROOM);
 
         for (int wave = 0; wave < 3; wave++) {
@@ -51,15 +52,14 @@ class RoomCostFigureTest {
 
     @Test
     void aPlacementThatLaysNothingShowsNothing() {
+        giveGold(0);
         harness.build(4, 3, 2, 2, WorldHarness.KEEPER, WorldHarness.TREASURY_ROOM);
 
         assertEquals(List.of(), figures());
     }
 
-    private void giveGold() {
-        PlayerGoldControl gold = harness.playerControllers.get(WorldHarness.KEEPER).getGoldControl();
-        gold.setGoldMax(10_000);
-        gold.addGold(10_000);
+    private void giveGold(int gold) {
+        harness.entityData.setComponents(harness.entityData.createEntity(), new KeeperComponent(WorldHarness.KEEPER), new Gold(gold, 10_000));
     }
 
     private List<List<Object>> figures() {
