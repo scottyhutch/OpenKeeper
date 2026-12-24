@@ -88,7 +88,7 @@ final class LevelSummary {
                 + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, prison (only when its door is closed), portal ('creatures/limit'), nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
                 + "enemies {near: by type and owner on or within " + NEAR + " tiles of our land, elsewhere: the number of the others}, "
                 + "strength {ourFighters and knownEnemies: n, health (sum), meleeDamage (sum of one hit of each), levels (sum)}: sums "
-                + "only, no prediction, attack (what is attacked at home now, as level_wait tells it), todo (at most " + MAX_TODO + " lines: what a player would see at a glance and act on, the most urgent first; only when there is something), events since the last "
+                + "only, no prediction, attack (what is attacked now, as level_wait tells it, home: false when it is all away from your rooms), approaching {count, types, tile and steps of the nearest, to: the Dungeon Heart or room it is near, fightersAtHome, home: are they stronger, unclear, weaker or noFighter} (enemy fighters that can walk to the Heart in " + Approach.HEART_STEPS + " steps or to a room in " + Approach.ROOM_STEPS + " over ground you see, also told by an enemies_near event), todo (at most " + MAX_TODO + " lines: what a player would see at a glance and act on, the most urgent first; only when there is something), events since the last "
                 + "level_summary (at most " + MAX_EVENTS + ", more: how many older ones are left out), result {won} when the level is "
                 + "over. Enemies count only where the keeper sees them (explored tiles). What is empty or zero is left out",
                 Map.of(), List.of(), ToolRegistry.LEVEL_READ, env -> args -> summary(env.source().get()));
@@ -179,8 +179,12 @@ final class LevelSummary {
                 // Shown here, so it wakes no level_wait any more
                 vigil.acknowledge(threats);
             }
+            Approach.Near near = vigil.approach().now();
+            if (near != null) {
+                result.put("approaching", vigil.approach().describe(near));
+            }
             events(w, vigil, result);
-            List<String> todo = todo(w, vigil, keeper, result, !threats.isEmpty());
+            List<String> todo = todo(w, vigil, keeper, result, threats);
             if (!todo.isEmpty()) {
                 result.put("todo", todo);
             }
@@ -365,22 +369,24 @@ final class LevelSummary {
      * maximum, gold that lies unspent. Only what is true is said, read from the summary that is told with it
      *
      * @param result the summary so far
-     * @param attacked whether something of the keeper is attacked at home
+     * @param threats what is attacked now
      * @return the lines, empty when there is nothing to do
      */
     @SuppressWarnings("unchecked")
-    static List<String> todo(WorldSource w, Vigil vigil, Keeper keeper, Map<String, Object> result, boolean attacked) {
+    static List<String> todo(WorldSource w, Vigil vigil, Keeper keeper, Map<String, Object> result, List<Vigil.Threat> threats) {
         List<String> todo = new ArrayList<>();
         Sight sight = Sight.of(w);
-        int fighting = 0;
         int fighters = 0;
         for (Object kind : ((Map<String, Object>) result.getOrDefault("creatures", Map.of())).values()) {
-            fighting += (Integer) ((Map<String, Object>) kind).getOrDefault("fighting", 0);
             fighters += (Integer) ((Map<String, Object>) kind).get("n");
         }
-        if (attacked && fighting == 0) {
-            todo.add("You are attacked at home (see attack) and none of your " + fighters + " fighters fights: drop fighters on the attackers"
-                    + " (level_gather_fighters) or cast a spell on them.");
+        List<EntityId> guard = vigil.approach().fightersAtHome();
+        String defence = defence(w, vigil, fighters, guard, threats);
+        if (defence != null) {
+            todo.add(defence);
+        } else if (result.get("approaching") instanceof Map<?, ?> near && !"stronger".equals(near.get("home"))) {
+            todo.add(Approach.text((Map<String, Object>) near) + ". " + (fighters > guard.size() ? "Bring the others home now (level_gather_fighters)."
+                    : "Gather all you have near the Heart now (level_gather_fighters), cast spells, and keep the Heart in reach."));
         }
         KeeperActions.Banner banner = KeeperActions.callToArms(w);
         if (banner != null && banner.tile() != null && enemiesWithin(w, vigil, banner.tile(), Vigil.PLACE_RADIUS).isEmpty()) {
@@ -431,7 +437,47 @@ final class LevelSummary {
         if (gold >= UNSPENT_GOLD && (capacity == 0 || gold < capacity)) {
             todo.add(gold + " gold lies unspent: gold in the Treasury does nothing, build rooms with it (level_available).");
         }
+        if (guard.isEmpty() && fighters >= 3) {
+            todo.add("None of your " + fighters + " fighters is at home: leave two or more near the Heart when you attack (guard in level_gather_fighters).");
+        }
+        Vigil.Threat away = defence != null ? null : threats.stream().filter(t -> t.what() != Vigil.What.LAND && !vigil.home(t)).findFirst().orElse(null);
+        if (away != null) {
+            todo.add(attacked(away) + ", away from your rooms: send fighters, or untag"
+                    + " the tiles there so that the imps stay away. Imps do not fight.");
+        }
         return todo.subList(0, Math.min(MAX_TODO, todo.size()));
+    }
+
+    /**
+     * What to do about an attack at home: nothing when the fighters that fight there are a match for the attackers.
+     * Fighters that fight elsewhere, at the enemy's Heart, say, do not count
+     */
+    private static String defence(WorldSource w, Vigil vigil, int fighters, List<EntityId> guard, List<Vigil.Threat> threats) {
+        List<Vigil.Threat> home = threats.stream().filter(vigil::home).toList();
+        List<EntityId> attackers = home.stream().flatMap(t -> t.attackers().stream()).distinct().filter(id -> vigil.sees(w.tileOf(id))).toList();
+        if (home.isEmpty()) {
+            return null;
+        }
+        List<EntityId> fighting = guard.stream().filter(id -> doing(w, id).equals("fighting")).toList();
+        String verdict = LevelAdviceTools.verdict(vigil.approach().strength(fighting), vigil.approach().strength(attackers), true);
+        if (!fighting.isEmpty() && !verdict.equals("weaker")) {
+            return null;
+        }
+        Vigil.Threat first = home.get(0);
+        String who = String.join(", ", vigil.approach().types(attackers).entrySet().stream().map(e -> e.getKey() + " " + e.getValue()).toList());
+        return attacked(first) + (who.isEmpty() ? "" : " by " + who) + ", and " + (guard.isEmpty() ? "none of your " + fighters + " fighters is at home"
+                : fighting.isEmpty() ? "none of your " + guard.size() + " fighters at home fights"
+                : "the " + fighting.size() + " that fight there are weaker") + ": drop all you have on the attackers (level_gather_fighters with that tile)"
+                + " or cast a spell on them.";
+    }
+
+    /** {@code Your Imp is attacked at [20, 14]} */
+    private static String attacked(Vigil.Threat t) {
+        return (switch (t.what()) {
+            case HEART -> "Your Dungeon Heart is attacked";
+            case LAND -> "Enemies stand on your land";
+            default -> "Your " + t.name().replaceFirst("^(creature|room) ", "") + " is attacked";
+        }) + " at [" + t.tile().x + ", " + t.tile().y + "]";
     }
 
     /** Counts a fighter that is not content, by its state and by each reason that put it there */

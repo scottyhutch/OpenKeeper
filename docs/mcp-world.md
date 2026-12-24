@@ -540,7 +540,8 @@ that are empty or zero are left out, apart from `gold`, `mana` and `heart`.
 | `portal` | `creatures/limit` |
 | `enemies` | `near`: enemies on or within 6 tiles of our land, by type and owner; `elsewhere`: how many others are in sight |
 | `strength` | `ourFighters` and `knownEnemies`: `n`, `health` (sum), `meleeDamage` (sum of one hit of each), `levels` (sum). Plain sums, no prediction. Fighters are all but the imps |
-| `attack` | What is attacked at home now, as `level_wait` tells it. What the summary showed wakes no wait |
+| `approaching` | Enemy fighters that come near home: `count`, `types` (`{"Goblin (p4)": 3}`), `tile` of the nearest, its `steps` `to` the `Dungeon Heart` or a room, `fightersAtHome`, and `home`: whether those are `stronger`, `unclear`, `weaker` or `noFighter`. See the `enemies_near` events |
+| `attack` | What is attacked now, as `level_wait` tells it. `home` is `false` when all of it goes on away from the keeper's rooms. What the summary showed wakes no wait |
 | `events` | The newest 5 messages, speeches, attacks and end since the last summary, `more`: how many older ones are left out |
 | `result` | `{won}` once the level is over |
 
@@ -551,7 +552,7 @@ with its fog, so it can show what this summary does not count.
 
 **Numbers a player reads off the screen.** `goldCapacity` is what the Treasuries and the Dungeon Heart hold; gold over it stays on the floor. `roomUse` is `{"Lair lair": "3/9", "Treasury gold": "3000/16000"}`: used and capacity of each kind of room, summed over the keeper's rooms. `prison` is only there while the Prison door is closed (it then takes no prisoners; `level_status` and `level_tile` say `open` for a Prison of the keeper). `nextCreatureIn` is the game seconds until each of the keeper's Portals lets its next creature in, the soonest first: the wait is the level's pause plus the square of the creatures that Portal has brought. It is left out when the creature limit is reached, and a creature only comes if one of the pool has what it needs (`level_portal_creatures`).
 
-**`todo`.** At most three lines, only when true, the most urgent first: an attack at home that no fighter answers; a Call to Arms banner with no enemy in sight of it; angry or unhappy creatures with the reasons; a Library, Training Room or Workshop too small for its furniture, where nobody can work; full Treasuries; two or more idle imps with orders they can't reach, or with nothing ordered; mana at its maximum; 5000 gold or more unspent. It is what a player would see at a glance. It only reads what the summary already tells, so it gives no knowledge the rest of the answer does not have.
+**`todo`.** At most three lines, only when true, the most urgent first: an attack at home that nobody answers, or that the fighters there are too weak for (fighters that fight elsewhere do not count); enemies on their way that the fighters at home are not stronger than; a Call to Arms banner with no enemy in sight of it; angry or unhappy creatures with the reasons; a Library, Training Room or Workshop too small for its furniture, where nobody can work; full Treasuries; two or more idle imps with orders they can't reach, or with nothing ordered; mana at its maximum; 5000 gold or more unspent; three or more fighters and none of them at home; something attacked away from home. It is what a player would see at a glance. It only reads what the summary already tells, so it gives no knowledge the rest of the answer does not have.
 
 ### level_creatures
 
@@ -953,7 +954,7 @@ Workers are only counted. The place is checked before anybody is picked up: when
 drop, the call is refused and nobody was disturbed. `cutOff` is set when no way on foot leads from there to the keeper's
 Heart (in human mode: none that the keeper has seen). A drop the game refuses is tried at the nearest tile where it works, as `level_drop_all` does,
 then where the creature was picked up; it is listed in `refused` with `nowAt` (`"hand"` if it is still held: use
-`level_drop`), and `stopped` says so.
+`level_drop`), and `stopped` says so. `fightersAtHome` is how many fighters are near the keeper's rooms now, with a `warning` when none is left.
 
 **Holding them there.** The tool is the hand: pick up and drop. A dropped creature fights what is in its reach and walks back to its job when nothing is, in Dungeon Keeper II as here. The answer says so in `hold`, with whether the keeper has Call to Arms (the only thing that holds fighters at a place) and what it costs, or how many things are researched before it. When fewer than half of the fighters of the last gather are still within 3 tiles of the place, the log gets one `fighters_left` event `{tile, stayed, gathered}`.
 
@@ -1215,6 +1216,10 @@ The headless world looks at the attacks after every tick; the running game looks
 `level_wait` sees them tick by tick, but between two calls the time stamp is the time of the next read.
 
 To watch for an attack on the Dungeon Heart use the `attack` events or `level_attacks`.
+
+#### The enemies_near events
+
+`enemies_near` is logged when enemy fighters come near home, before they strike: they can walk (or fly) over ground the keeper sees to the Dungeon Heart in at most 24 steps, or to another room but a bridge in at most 10. An enemy behind rock is not near, however close it is, and one on its own keeper's land only within 10 steps of the Heart. The fields are those of `level_summary.approaching`, and `serious`: `false` for a single enemy that the fighters at home are stronger than. An enemy is told once, and again only after it was away for 60 game seconds; two events are at least 30 seconds apart unless three or more new enemies come. **Home** is the Heart and the keeper's rooms but the bridges, with 4 tiles round them: an imp at the end of a tunnel is not at home.
 
 #### The spell_ready events
 

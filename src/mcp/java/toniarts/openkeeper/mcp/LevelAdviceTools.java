@@ -609,7 +609,7 @@ final class LevelAdviceTools {
         return null;
     }
 
-    private static String verdict(LevelSummary.Strength ours, LevelSummary.Strength theirs, boolean explored) {
+    static String verdict(LevelSummary.Strength ours, LevelSummary.Strength theirs, boolean explored) {
         if (ours.n == 0) {
             return "noFighter";
         }

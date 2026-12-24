@@ -150,7 +150,7 @@ final class LevelActionTools {
                 + "[{id, type, why, nowAt: [x, y] or 'hand'}] and stopped (why it stopped early, null if all fit fighters were handled). "
                 + "Creatures at research stay too (leftOut researching) unless 'researchers' is true, and those that are just "
                 + "making their lair (claimingLair). The place is checked first: when no tile near it takes a drop, nobody is picked "
-                + "up. cutOff: set when they can't walk home from there. heart: set when an enemy Dungeon "
+                + "up. cutOff: set when they can't walk home from there. fightersAtHome: how many are near your rooms now, with a warning when none is. heart: set when an enemy Dungeon "
                 + "Heart the keeper has seen is near and none of the dropped creatures notices it, with how close they must be",
                 Map.of("x", x(), "y", y(),
                         "researchers", Map.of("type", "boolean", "description", "true takes the creatures that are researching too, default false"),
@@ -769,6 +769,12 @@ final class LevelActionTools {
                 return "A dropped creature fights what is in its reach and walks back to its job when nothing is: drop them next to"
                         + " what they shall attack. A fighters_left event tells when fewer than half are still there. " + callToArmsHint(w);
             }));
+            Approach approach = Sight.vigil(w).approach();
+            int atHome = w.read(() -> approach.fightersAtHome().size());
+            result.put("fightersAtHome", atHome);
+            if (atHome == 0) {
+                result.put("warning", "nobody is left to defend your home: leave two or more near the Heart with 'guard'");
+            }
             String cutOff = w.read(() -> cutOff(w, ids));
             if (cutOff != null) {
                 result.put("cutOff", cutOff);

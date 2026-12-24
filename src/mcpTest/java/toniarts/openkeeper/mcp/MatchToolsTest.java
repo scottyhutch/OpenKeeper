@@ -253,6 +253,124 @@ class MatchToolsTest {
         assertTrue(heart.startsWith("they do not notice the enemy Dungeon Heart at [35, 35] from here (7 tiles"), heart);
     }
 
+    /** A corridor from the first land of keeper 3 to the east: x 13 to 38, y 15, dug out and seen */
+    private void corridor() {
+        ok("setup_terrain", "x1", 13, "y1", 15, "x2", 38, "y2", 15, "to", "claimed");
+        ok("level_step", "ticks", 2);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> todo() {
+        return (List<String>) ok("level_summary").getOrDefault("todo", List.of());
+    }
+
+    private List<Map<String, Object>> near() {
+        return get(ok("level_events", "kind", "enemies_near"), "events");
+    }
+
+    @Test
+    void enemiesOnTheirWayAreToldBeforeTheyArrive() {
+        small();
+        corridor();
+        Point heart = tools.level().tileOf(Attacks.heartOf(tools.level(), (short) 3));
+        // Behind rock a creature is no danger, however close it is
+        ok("setup_terrain", "x1", heart.x, "y1", heart.y + 8, "x2", heart.x, "y2", heart.y + 8, "to", "claimed");
+        ok("setup_spawn", "creature", "Goblin", "owner", 4, "x", heart.x, "y", heart.y + 8);
+        // Too far away yet
+        long far = ((Number) ok("setup_spawn", "creature", "Troll", "owner", 4, "x", heart.x + 27, "y", 15).get("entity")).longValue();
+        ok("level_step", "ticks", 4);
+        assertFalse(ok("level_summary").containsKey("approaching"), ok("level_summary").toString());
+        assertEquals(List.of(), near());
+
+        for (int i = 0; i < 3; i++) {
+            ok("setup_spawn", "creature", "Goblin", "owner", 4, "level", 3, "x", heart.x + 18 + i, "y", 15);
+        }
+        ok("level_step", "ticks", 5);
+        List<Map<String, Object>> events = near();
+        assertEquals(1, events.size(), events.toString());
+        Map<String, Object> event = events.get(0);
+        assertTrue(((Number) event.get("count")).intValue() >= 3, event.toString());
+        assertEquals("Dungeon Heart", event.get("to"));
+        assertTrue(((Number) event.get("steps")).intValue() <= Approach.HEART_STEPS, event.toString());
+        assertEquals(0, event.get("fightersAtHome"));
+        assertEquals(true, event.get("serious"));
+        assertTrue(((String) event.get("text")).contains(" near your home: Goblin (p4) "), event.toString());
+        Map<String, Object> summary = ok("level_summary");
+        Map<String, Object> approaching = get(summary, "approaching");
+        assertEquals("noFighter", approaching.get("home"));
+        List<String> todo = get(summary, "todo");
+        assertTrue(todo.get(0).contains("near your home") || todo.get(0).contains("attacked") || todo.get(0).startsWith("Enemies stand on your land"), todo.toString());
+        ok("level_step", "ticks", 12);
+        assertEquals(1, near().size(), "the same ones are told once");
+        assertTrue(far > 0);
+    }
+
+    @Test
+    void aLoneScoutThatMeetsAGuardIsNotSerious() {
+        small();
+        corridor();
+        Point heart = tools.level().tileOf(Attacks.heartOf(tools.level(), (short) 3));
+        for (int i = 0; i < 4; i++) {
+            ok("setup_spawn", "creature", "Goblin", "level", 5, "x", heart.x + 4, "y", 15);
+        }
+        ok("setup_spawn", "creature", "Goblin", "owner", 4, "x", heart.x + 19, "y", 15);
+        ok("level_step", "ticks", 5);
+        List<Map<String, Object>> events = near();
+        assertEquals(1, events.size(), events.toString());
+        assertEquals(4, events.get(0).get("fightersAtHome"));
+        assertEquals("stronger", events.get(0).get("home"));
+        assertEquals(false, events.get(0).get("serious"));
+        assertTrue(todo().stream().noneMatch(line -> line.contains("near your home")), todo().toString());
+    }
+
+    @Test
+    void onlyAnAttackOnTheRoomsIsAnAttackAtHome() {
+        small();
+        corridor();
+        LevelWorld w = tools.level();
+        List<Map<String, Object>> imps = get(ok("level_creatures", "owner", 3, "type", "Imp"), "creatures");
+        EntityId imp = new EntityId(((Number) imps.get(0).get("id")).longValue());
+        EntityId enemy = new EntityId(((Number) ok("setup_spawn", "creature", "Goblin", "owner", 4, "x", 36, "y", 15).get("entity")).longValue());
+        ok("setup_spawn", "creature", "Goblin", "x", 12, "y", 15);
+
+        // At the end of the tunnel: not at home, so no alarm, but it is said
+        ok("level_pick_up", "id", imp.getId());
+        ok("level_drop", "id", imp.getId(), "x", 35, "y", 15);
+        w.entityData().setComponent(enemy, new toniarts.openkeeper.game.component.AttackTarget(imp));
+        Map<String, Object> summary = ok("level_summary");
+        assertEquals(false, get(get(summary, "attack"), "home"), summary.toString());
+        List<String> todo = get(summary, "todo");
+        assertTrue(todo.stream().anyMatch(line -> line.startsWith("Your Imp is attacked at [35, 15], away from your rooms")), todo.toString());
+        assertTrue(todo.stream().noneMatch(line -> line.contains("fighters at home fights")), todo.toString());
+
+        // The same at the Heart is one, whatever the fighters elsewhere do
+        EntityId heart = Attacks.heartOf(w, (short) 3);
+        w.entityData().setComponent(enemy, new toniarts.openkeeper.game.component.AttackTarget(heart));
+        summary = ok("level_summary");
+        assertEquals(true, get(get(summary, "attack"), "home"), summary.toString());
+        todo = get(summary, "todo");
+        assertTrue(todo.get(0).startsWith("Your Dungeon Heart is attacked at [") && todo.get(0).contains("by Goblin (p4) 1, and none of your 1 fighters at home fights"),
+                todo.toString());
+    }
+
+    @Test
+    void aGatherThatLeavesNobodyAtHomeSaysSo() {
+        small();
+        corridor();
+        for (int i = 0; i < 3; i++) {
+            ok("setup_spawn", "creature", "Goblin", "x", 12, "y", 15);
+        }
+        ok("level_step", "ticks", 8);
+        Map<String, Object> gathered = ok("level_gather_fighters", "x", 34, "y", 15);
+        assertEquals(0, gathered.get("fightersAtHome"));
+        assertTrue(((String) gathered.get("warning")).contains("'guard'"), gathered.toString());
+        assertTrue(todo().stream().anyMatch(line -> line.startsWith("None of your 3 fighters is at home")), todo().toString());
+
+        gathered = ok("level_gather_fighters", "x", 12, "y", 15);
+        assertEquals(3, gathered.get("fightersAtHome"));
+        assertFalse(gathered.containsKey("warning"));
+    }
+
     @Test
     void theLogTellsWhenASpellCanBeCastAgain() {
         small();

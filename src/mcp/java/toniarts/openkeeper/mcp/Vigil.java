@@ -131,6 +131,7 @@ public final class Vigil {
     private boolean quietSeen;
     private long polled = -1;
     private final SpellWatch spells;
+    private final Approach approach;
     /** The game time of the last look at what does not change from tick to tick */
     private double looked = -1;
     /** Where level_gather_fighters dropped fighters last and who they were, {@code null} once told that they left */
@@ -142,6 +143,7 @@ public final class Vigil {
     public Vigil(WorldSource w) {
         this.w = w;
         spells = new SpellWatch(w);
+        approach = new Approach(w, this);
     }
 
     static int distance(Point a, Point b) {
@@ -159,6 +161,7 @@ public final class Vigil {
                 if (looked < 0 || w.time() - looked >= 1) {
                     looked = w.time();
                     spells.look();
+                    approach.look();
                 }
             }
         } catch (RuntimeException e) {
@@ -403,6 +406,19 @@ public final class Vigil {
         }
     }
 
+    /** The home of the keeper and who comes near it */
+    Approach approach() {
+        return approach;
+    }
+
+    /**
+     * Whether an attack is one on the keeper's home and not on somebody or something far out, such as an imp that digs
+     * at the end of a tunnel
+     */
+    boolean home(Threat t) {
+        return t.what() == What.HEART || approach.home(t.tile());
+    }
+
     /** Whether the tile is not another keeper's land */
     private boolean atHome(Point tile) {
         return !enemy(w.map().getMapData().getTile(tile).getOwnerId());
@@ -563,11 +579,15 @@ public final class Vigil {
 
     /**
      * The essentials of the attacks: {@code where}, {@code attacked [{what, count, tile}]}, {@code attackers
-     * [{type, owner, count}]} of the ones the keeper sees, {@code unseen} for the others, {@code heart}
+     * [{type, owner, count}]} of the ones the keeper sees, {@code unseen} for the others, {@code heart}. {@code home} is
+     * false when all of it goes on away from the keeper's rooms, else {@code where} is a place at home
      */
     Map<String, Object> describe(List<Threat> now) {
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("where", List.of(now.get(0).tile().x, now.get(0).tile().y));
+        Threat first = now.stream().filter(this::home).findFirst().orElse(null);
+        result.put("home", first != null);
+        first = first == null ? now.get(0) : first;
+        result.put("where", List.of(first.tile().x, first.tile().y));
         Map<String, List<Threat>> byName = new LinkedHashMap<>();
         now.forEach(t -> byName.computeIfAbsent(t.name(), n -> new ArrayList<>()).add(t));
         result.put("attacked", byName.entrySet().stream().limit(5).map(e -> {
