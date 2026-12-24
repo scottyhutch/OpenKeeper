@@ -280,7 +280,11 @@ abstract class CallToArmsContract {
 
         ok("level_call_to_arms", "x", target.x, "y", target.y);
         double before = distance(tileOf(id), target);
-        run(30 * level().getGameLevel().getTicksPerSec() > 0 ? (int) (30 * level().getGameLevel().getTicksPerSec()) : 120);
+        // Once there it mills about the banner, so any look later can find it a tile farther off
+        int most = 30 * level().getGameLevel().getTicksPerSec() > 0 ? (int) (30 * level().getGameLevel().getTicksPerSec()) : 120;
+        for (int tick = 0; tick < most && distance(tileOf(id), target) > 3; tick++) {
+            run(1);
+        }
 
         Point now = tileOf(id);
         assertNotNull(now);
