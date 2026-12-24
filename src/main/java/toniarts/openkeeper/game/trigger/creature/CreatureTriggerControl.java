@@ -94,7 +94,6 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
         eventStates.put(TriggerGeneric.TargetType.CREATURE_CLAIMED, ICreatureController::isClaimed);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_STUNNED, ICreatureController::isStunned);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_DYING, ICreatureController::isUnconscious);
-        eventStates.put(TriggerGeneric.TargetType.CREATURE_HUNGER_SATED, creature -> !creature.isHungry());
         eventStates.put(TriggerGeneric.TargetType.CREATURE_PICKS_UP_PORTAL_GEM, ICreatureController::isPortalGemInPosession);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_PICKED_UP, ICreatureController::isPickedUp);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_STEALS, ICreatureController::hasStolen);

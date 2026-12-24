@@ -264,7 +264,13 @@ public final class TriggerGeneric extends Trigger {
          * is not implemented by this event dispatcher.
          */
         GUI_BUTTON_PRESSED(53),
-        CREATURE_HUNGER_SATED(54), // Event, This creature is
+        /**
+         * Fires when the last required chicken brings hunger to zero. A creature
+         * needing three chickens fires on the third meal. Feeding it again while
+         * full leaves the script alone. DK II checks hunger before calling its
+         * reducer (0x463A1C), and ordinary script polling always returns false.
+         */
+        CREATURE_HUNGER_SATED(54),
         CREATURE_PICKS_UP_PORTAL_GEM(55), // Event, This creature is
         /**
          * Fires for the wall's owner when another player's tile work destroys

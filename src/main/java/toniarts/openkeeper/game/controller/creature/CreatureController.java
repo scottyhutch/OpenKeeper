@@ -5204,15 +5204,20 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public void sate() {
 
-        // Like in DK II, a creature that isn't hungry gets nothing from a chicken
-        if (!isHungry()) {
+        // DK II's chicken handler (0x463A10) skips both hunger reduction and
+        // healing when already full. The reducer itself (0x477AD0) lacks this guard.
+        isHungry(); // Accrue missed meals before reading the current counter.
+        CreatureHunger hunger = entityData.getComponent(entityId, CreatureHunger.class);
+        if (hunger == null) {
             return;
         }
-        CreatureHunger creatureHunger = entityData.getComponent(entityId, CreatureHunger.class);
-        if (creatureHunger.amountNeeded > 0) {
-
-            // Every chicken starts the hunger clock again
-            entityData.setComponent(entityId, new CreatureHunger(gameTimer.getGameTime(), creatureHunger.amountNeeded - 1));
+        if (hunger.amountNeeded > 0) {
+            int remaining = hunger.amountNeeded - 1;
+            entityData.setComponent(entityId, new CreatureHunger(gameTimer.getGameTime(), remaining));
+            if (remaining == 0) {
+                CreatureScriptEvent.publish(entityData, entityId, TargetType.CREATURE_HUNGER_SATED);
+            }
+            setDamage(-creature.getAttributes().getHpFromChicken());
         }
 
         // Every chicken eaten clears the no-food anger
@@ -5220,9 +5225,6 @@ public final class CreatureController extends EntityController implements ICreat
         if (mood != null && mood.noFood != 0) {
             entityData.setComponent(entityId, mood.clear(CreatureMood.REASON_NO_FOOD));
         }
-
-        // Increase health
-        setDamage(-creature.getAttributes().getHpFromChicken());
     }
 
     @Override
