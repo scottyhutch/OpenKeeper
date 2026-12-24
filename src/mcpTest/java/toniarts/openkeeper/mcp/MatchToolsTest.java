@@ -493,6 +493,60 @@ class MatchToolsTest {
     }
 
     @Test
+    void aPushLeadsThemWithTheBannerOnceItCan() {
+        small();
+        ok("setup_terrain", "x1", 13, "y1", 15, "x2", 32, "y2", 15, "to", "claimed");
+        ok("setup_terrain", "x1", 33, "y1", 15, "x2", 44, "y2", 15, "to", "dug");
+        tools.level().vigil().revealed(java.util.stream.IntStream.rangeClosed(33, 44).mapToObj(x -> new Point(x, 15)).toList(), true);
+        goblins(4, 28);
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 190000);
+        Map<String, Object> push = ok("level_push", "x", 44, "y", 15, "guard", 0, "imps", 0);
+        assertEquals(12, push.get("stepsToTarget"));
+        Set<Object> banners = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < 60; i++) {
+            ok("level_step", "seconds", 1);
+            push = get(ok("level_summary"), "push");
+            banners.add(push.get("banner"));
+        }
+        assertTrue(banners.contains(List.of(37, 15)), "five steps beyond the front: " + banners);
+        assertTrue(banners.contains(List.of(43, 15)), "and on, up to the target: " + banners);
+        assertTrue(todo().stream().noneMatch(line -> line.startsWith("Call to Arms stands")), "the push knows: " + todo());
+        ok("level_push", "stop", true);
+        ok("level_step", "seconds", 6);
+        assertFalse(ok("level_status").containsKey("callToArms") && ok("level_status").get("callToArms") != null, "the push takes its banner down");
+    }
+
+    @Test
+    void tooFewBedsAreToldBeforeThePortalStops() {
+        small();
+        assertNull(LevelSummary.beds(tools.level()), "no Portal, nobody comes");
+        LevelWorld w = tools.level();
+        Point portal = w.map().getRoomControllers().stream().filter(room -> PortalAdvice.isEntrance(w, room.getRoom())).findFirst().orElseThrow()
+                .getRoomInstance().getCoordinates().get(0);
+        ok("setup_terrain", "x1", portal.x - 1, "y1", portal.y - 1, "x2", portal.x + 3, "y2", portal.y + 3, "to", "dug");
+        ok("setup_room", "x1", portal.x, "y1", portal.y);
+        ok("setup_terrain", "x1", 16, "y1", 10, "x2", 24, "y2", 12, "to", "claimed");
+        ok("setup_room", "type", "Lair", "x1", 16, "y1", 10, "x2", 18, "y2", 12);
+        for (int i = 0; i < 400 && (Integer) LevelReadTools.portal(w).get("attracted") == 0; i++) {
+            ok("level_step", "ticks", 4);
+        }
+        assertTrue((Integer) LevelReadTools.portal(w).get("attracted") > 0, "one has come");
+        assertNull(LevelSummary.beds(w), "eight beds are free");
+        for (int i = 0; i < 6; i++) {
+            ok("setup_spawn", "creature", "Goblin", "x", 20 + i % 3, "y", 10 + i / 3);
+        }
+        String line = LevelSummary.beds(w);
+        assertTrue(line.startsWith("Only 2 beds are free") && line.contains("build more Lair now"), line);
+        for (int i = 0; i < 4; i++) {
+            ok("setup_spawn", "creature", "Goblin", "x", 20 + i % 3, "y", 12);
+        }
+        line = LevelSummary.beds(w);
+        assertTrue(line.startsWith("2 of your creatures have no bed, and nobody comes through the Portal"), line);
+        assertTrue(todo().stream().anyMatch(l -> l.contains("have no bed")) , todo().toString());
+    }
+
+    @Test
     void aPushTakesTheTimeOfThePlayersHand() {
         System.setProperty(Sight.MODE_PROPERTY, "human");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");

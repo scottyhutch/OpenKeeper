@@ -104,9 +104,14 @@ final class FloorPlan {
 
     /** The largest free block of the keeper that takes a working room, {@code null} if it has none of 3 x 3 */
     static List<Integer> free(WorldSource w) {
+        return free(w, new int[][]{{5, 5}, {5, 4}, {4, 5}, {4, 4}, {4, 3}, {3, 4}, {3, 3}});
+    }
+
+    /** The first free block of the keeper of one of these sizes, {@code null} if it has none */
+    static List<Integer> free(WorldSource w, int[][] sizes) {
         boolean[] free = new boolean[w.width() * w.height()];
         LevelSummary.ownLand(w).stream().filter(p -> free(w, p)).forEach(p -> free[p.y * w.width() + p.x] = true);
-        for (int[] size : new int[][]{{5, 5}, {5, 4}, {4, 5}, {4, 4}, {4, 3}, {3, 4}, {3, 3}}) {
+        for (int[] size : sizes) {
             for (int y = 0; y + size[1] <= w.height(); y++) {
                 for (int x = 0; x + size[0] <= w.width(); x++) {
                     boolean all = true;

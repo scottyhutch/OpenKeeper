@@ -166,8 +166,9 @@ final class LevelActionTools {
                 + "at research and the 'guard' nearest to your Heart stay. While no enemy fighter is near the front, it keeps 'imps' imps "
                 + "at work there: new ones by Create Imp while more than " + Push.MANA_RESERVE + " mana is left after it, else some of yours. It ends when your Heart is attacked "
                 + "and the guard is not enough, when less than " + Push.BROKEN_PERCENT + " % of the group can still fight, or when the level is over: a push_ended event says why. "
-                + "'stop': true ends it. Call to Arms does the same better once you have it. Returns target, front, stepsToTarget (over open ground you see), "
-                + "fighters, atFront, regathers, warning (too small a group), and way (the rectangles to tag for level_tag_tiles) when no open way to the target is seen. level_summary shows it as push",
+                + "'stop': true ends it. Once you have Call to Arms, the mana (" + Push.MANA_RESERVE + " more than it costs) and an open way, it leads them with the banner, "
+                + Push.BANNER_STEPS + " steps on whenever most have caught up and no enemy is beside it (the banner calls the guard too), and takes it down at the end. Returns target, front, stepsToTarget (over open ground you see), "
+                + "fighters, atFront, regathers, banner, warning (too small a group), and way (the rectangles to tag for level_tag_tiles) when no open way to the target is seen. level_summary shows it as push",
                 Map.of("x", x(), "y", y(),
                         "guard", Map.of("type", "integer", "minimum", 0, "description", "How many fit fighters nearest to the Dungeon Heart stay at home, default 2"),
                         "imps", Map.of("type", "integer", "minimum", 0, "maximum", 10, "description", "How many imps shall work at the front, default " + Push.DEFAULT_IMPS + ", 0 brings none"),

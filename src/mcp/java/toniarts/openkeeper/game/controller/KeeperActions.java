@@ -331,6 +331,19 @@ public final class KeeperActions {
         return castCost(source, CALL_TO_ARMS_SPELL_ID);
     }
 
+    /**
+     * Why the banner can't be set on a tile now, {@code null} if it can. To be read inside {@link WorldSource#read}
+     *
+     * @param source the game
+     * @param tile the tile
+     * @return the reason
+     */
+    public static String callToArmsRefusal(WorldSource source, Point tile) {
+        return castRefusal(source, CALL_TO_ARMS_SPELL_ID, "Call to Arms", tile,
+                spell -> "it needs walkable ground (cast rule " + spell.getCastRule()
+                + "), and not the inside of a Portal, Dungeon Heart, Prison, Temple or Combat Pit");
+    }
+
     /** The mana a cast of a spell costs the keeper, 0 if the level has no such spell. To be read inside {@link WorldSource#read} */
     public static int castCost(WorldSource source, short spellId) {
         KeeperSpell spell = source.level().getKeeperSpellById(spellId);
@@ -405,9 +418,7 @@ public final class KeeperActions {
         Point tile = new Point(x, y);
         Double[] lastCast = new Double[1];
         String refusal = source.read(() -> {
-            String castRefusal = castRefusal(source, CALL_TO_ARMS_SPELL_ID, "Call to Arms", tile,
-                    spell -> "it needs walkable ground (cast rule " + spell.getCastRule()
-                    + "), and not the inside of a Portal, Dungeon Heart, Prison, Temple or Combat Pit");
+            String castRefusal = callToArmsRefusal(source, tile);
             if (castRefusal != null) {
                 return castRefusal;
             }

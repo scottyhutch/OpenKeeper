@@ -37,7 +37,7 @@ import toniarts.openkeeper.utils.Point;
  * target, with some imps that claim on from there when no enemy is near, and it moves on as the land grows. It uses
  * the same hand, drops and spells as the player and nothing else, and it costs the same game time: a regather keeps the
  * hand busy for {@value #ACTION_SECONDS} game seconds, and a call that the player makes meanwhile waits for them (see
- * {@link #busySeconds()}). It ends by itself when it is won, lost, or needed at home, with a {@code push_ended} event.
+ * {@link #busySeconds()}). Once the keeper has Call to Arms the banner leads them on, a few steps at a time. It ends by itself when it is won, lost, or needed at home, with a {@code push_ended} event.
  */
 final class Push {
 
@@ -55,6 +55,10 @@ final class Push {
     static final int MANA_RESERVE = 10000;
     /** It ends when so little of the group that began is left that can fight, in percent */
     static final int BROKEN_PERCENT = 40;
+    /** How many steps the Call to Arms banner goes on at a time */
+    static final int BANNER_STEPS = 5;
+    /** With the banner up only fighters farther from it and from the front than this are carried */
+    static final int FAR_BEHIND = 12;
 
     private final WorldSource w;
     private final Vigil vigil;
@@ -70,6 +74,8 @@ final class Push {
     private Point front;
     private int steps;
     private int firstSteps;
+    /** Whether the push has put a Call to Arms banner up, which it takes down when it ends */
+    private boolean raised;
 
     /**
      * The foremost tile of the keeper
@@ -192,6 +198,10 @@ final class Push {
      */
     void act() {
         if (!on()) {
+            // A banner that still rises can't be taken down, so it is tried again
+            if (raised && (w.cancelCallToArms() == null || w.read(() -> KeeperActions.callToArms(w) == null))) {
+                raised = false;
+            }
             return;
         }
         List<EntityId> lift = new ArrayList<>();
@@ -201,6 +211,15 @@ final class Push {
             plan(lift, at, spell);
             return null;
         });
+        if (spell[0] == KeeperActions.CALL_TO_ARMS_SPELL_ID) {
+            boolean own = raised || w.read(() -> KeeperActions.callToArms(w) == null);
+            if (w.callToArms(at[0].x, at[0].y) == null) {
+                raised = own;
+                busyUntil = w.time() + ACTION_SECONDS;
+            }
+            acted = w.time();
+            return;
+        }
         if (!on() || at[0] == null) {
             return;
         }
@@ -244,8 +263,21 @@ final class Push {
         }
         List<EntityId> away = group.stream().filter(id -> Vigil.distance(w.tileOf(id), front) > AT_FRONT && free(id)).toList();
         long there = group.stream().filter(id -> Vigil.distance(w.tileOf(id), front) <= AT_FRONT).count();
+        KeeperActions.Banner banner = KeeperActions.callToArms(w);
+        Point next = banner == null ? there * 2 >= group.size() ? ahead(front) : null : raised && caughtUp(group, banner.tile()) ? ahead(banner.tile()) : null;
+        if (next != null) {
+            at[0] = next;
+            spell[0] = KeeperActions.CALL_TO_ARMS_SPELL_ID;
+            return;
+        }
+        if (banner != null) {
+            // They walk to the banner and stay there: only who is far behind is carried, since every drop stuns
+            away = away.stream().filter(id -> Vigil.distance(w.tileOf(id), front) > FAR_BEHIND
+                    && (banner.tile() == null || Vigil.distance(w.tileOf(id), banner.tile()) > FAR_BEHIND)).toList();
+            there = 0;
+        }
         // In one group: a single one that lags behind comes with the next drop
-        if (!away.isEmpty() && (there * 2 < group.size() || away.size() >= 3)) {
+        if (!away.isEmpty() && (banner == null && there * 2 < group.size() || away.size() >= 3)) {
             lift.addAll(away);
             at[0] = front;
             regathers++;
@@ -274,6 +306,40 @@ final class Push {
         if (lift.isEmpty()) {
             at[0] = null;
         }
+    }
+
+    /** Whether the banner has done its work where it stands: most of the group are there and no enemy fighter is in sight of it */
+    private boolean caughtUp(List<EntityId> group, Point banner) {
+        return banner != null && group.stream().filter(id -> Vigil.distance(w.tileOf(id), banner) <= IMP_PEACE).count() * 10 >= group.size() * 6
+                && w.creatures().stream().noneMatch(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && Vigil.distance(w.tileOf(id), banner) <= IMP_PEACE
+                && vigil.sees(w.tileOf(id)) && Vigil.active(w, id) && Vigil.fighter(w, id));
+    }
+
+    /**
+     * Where the Call to Arms banner goes next: some steps on along the open way to the target
+     *
+     * @return {@code null} without the spell, the mana or an open way, or when it is there
+     */
+    private Point ahead(Point from) {
+        KeeperSpell call = SpellWatch.own(w).stream().filter(s -> s.getKeeperSpellId() == KeeperActions.CALL_TO_ARMS_SPELL_ID).findFirst().orElse(null);
+        if (from == null || call == null || w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana() < KeeperActions.callToArmsCost(w) + MANA_RESERVE) {
+            return null;
+        }
+        Steps ways = Steps.from(w, vigil::sees, target, Steps.WALKER, Integer.MAX_VALUE);
+        if (!ways.reaches(from)) {
+            return null;
+        }
+        Point best = null;
+        Point p = from;
+        for (int i = 0; i < BANNER_STEPS && ways.to(p) > 1; i++) {
+            Point q = p;
+            p = List.of(new Point(q.x + 1, q.y), new Point(q.x - 1, q.y), new Point(q.x, q.y + 1), new Point(q.x, q.y - 1)).stream()
+                    .filter(n -> n.x >= 0 && n.y >= 0 && n.x < w.width() && n.y < w.height() && ways.to(n) == ways.to(q) - 1).findFirst().orElseThrow();
+            if (KeeperActions.callToArmsRefusal(w, p) == null) {
+                best = p;
+            }
+        }
+        return best;
     }
 
     /** Why the push is over, {@code null} if it goes on */
@@ -333,6 +399,9 @@ final class Push {
         result.put("regathers", regathers);
         if (made > 0) {
             result.put("impsMade", made);
+        }
+        if (raised && KeeperActions.callToArms(w) instanceof KeeperActions.Banner banner && banner.tile() != null) {
+            result.put("banner", List.of(banner.tile().x, banner.tile().y));
         }
         result.put("seconds", Math.round(w.time() - began));
         return result;

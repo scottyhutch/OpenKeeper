@@ -47,10 +47,12 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.logic.CreatureSpawnSystem;
+import toniarts.openkeeper.game.logic.PortalCreatureChoice;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
 
 /**
@@ -82,6 +84,9 @@ final class LevelSummary {
     private static final int WORTH_MANA = 1000;
     /** With this many fit fighters todo advises an attack, with fewer not to open a way to the enemy */
     static final int ATTACKERS = 6;
+    /** Fewer free beds than this are too few, creatures come faster than a Lair is dug and built */
+    static final int FREE_BEDS = 3;
+    private static final int[][] LAIR_SIZES = {{4, 4}, {4, 3}, {3, 4}, {3, 3}, {3, 2}, {2, 3}};
     /** From this game time on todo advises the attack also against an army that looks stronger */
     static final int LATE_SECONDS = 1080;
     /** From this game time on todo tells of missing floor, and of research that nobody does */
@@ -402,7 +407,7 @@ final class LevelSummary {
 
     /**
      * What a player would see at a glance and act on, the most urgent first and no more than {@value #MAX_TODO}: an
-     * attack nobody answers, a banner that calls for nothing, angry creatures, a room without furniture, no Portal, land that an enemy took, full Treasuries and unspent
+     * attack nobody answers, a banner that calls for nothing, angry creatures, a room without furniture, too few beds, no Portal, land that an enemy took, full Treasuries and unspent
      * mana with what they buy, idle imps, gold that lies unspent. Only what is true is said, read from the summary that is told with it
      *
      * @param result the summary so far
@@ -431,7 +436,7 @@ final class LevelSummary {
             todo.add(fallen);
         }
         KeeperActions.Banner banner = KeeperActions.callToArms(w);
-        if (banner != null && banner.tile() != null && enemiesWithin(w, vigil, banner.tile(), Vigil.PLACE_RADIUS).isEmpty()) {
+        if (banner != null && !vigil.push().on() && banner.tile() != null && enemiesWithin(w, vigil, banner.tile(), Vigil.PLACE_RADIUS).isEmpty()) {
             todo.add("Call to Arms stands at [" + banner.tile().x + ", " + banner.tile().y + "] with no enemy in sight of it and costs mana every"
                     + " second: move it to the enemy or take it down (level_cancel_call_to_arms).");
         }
@@ -454,6 +459,10 @@ final class LevelSummary {
         List<String> empty = JobRooms.empty(w);
         if (!empty.isEmpty()) {
             todo.add(empty.get(0));
+        }
+        String beds = beds(w);
+        if (beds != null) {
+            todo.add(beds);
         }
         Map<String, Object> search = (Map<String, Object>) result.get("portalSearch");
         String portal = search == null ? null : portal(search);
@@ -528,6 +537,26 @@ final class LevelSummary {
     private static String bannerThere(WorldSource w) {
         KeeperSpell banner = SpellWatch.own(w).stream().filter(s -> s.getKeeperSpellId() == KeeperActions.CALL_TO_ARMS_SPELL_ID).findFirst().orElse(null);
         return banner == null ? "Untag what lies behind it until it is yours again." : "Or call the army there with level_call_to_arms, the banner stands on any land.";
+    }
+
+    /**
+     * That the Lair is too small for the creatures that still come: the Portal lets nobody in while one has no bed
+     *
+     * @return {@code null} when there are beds enough, the keeper has no Portal or its Portals bring no more
+     */
+    static String beds(WorldSource w) {
+        Room lair = KeeperActions.availableRooms(w).stream().filter(room -> room.getName().equals("Lair")).findFirst().orElse(null);
+        Map<String, Object> portal = LevelReadTools.portal(w);
+        int come = (Integer) portal.get("capacity") - (Integer) portal.get("attracted");
+        int free = PortalCreatureChoice.getFreeLairSpace(w.game().getPlayerController(LevelWorld.KEEPER), w.game().getGameWorldController().getCreaturesController());
+        if (lair == null || (Integer) portal.get("attracted") == 0 || come <= 0 || free >= Math.min(FREE_BEDS, come)) {
+            return null;
+        }
+        List<Integer> floor = FloorPlan.free(w, LAIR_SIZES);
+        return (free < 0 ? -free + " of your creatures " + (free == -1 ? "has" : "have") + " no bed, and nobody comes through the Portal while that is so"
+                : (free == 0 ? "No bed is" : "Only " + free + (free == 1 ? " bed is" : " beds are")) + " free, and the Portal stops when one creature has none")
+                + " (" + come + " more can come): build more Lair now, 2 x 3 tiles or more, " + lair.getCost() + " gold a tile"
+                + (floor == null ? ". Dig room for it first, it can lie anywhere." : ", at " + floor + ".");
     }
 
     /** What the gold would buy now that makes the keeper stronger, whatever stands already: nine tiles have furniture */
