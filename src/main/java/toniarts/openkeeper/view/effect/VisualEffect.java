@@ -326,8 +326,13 @@ public class VisualEffect {
                 addEffectElement(id, cubeGen ? null : randomGenerationOffset());
             }
         } else if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS)) {
+            float floorHeight = WorldUtils.FLOOR_HEIGHT - effectNode.getWorldTranslation().y;
             for (Integer id : effect.getGenerateIds()) {
-                addEffect(id, randomGenerationOffset());
+                Vector3f offset = randomGenerationOffset();
+                if (id != 0) {
+                    offset.y = EffectControl.getStartHeight(offset.y, floorHeight, kwdFile.getEffect(id).getElasticity());
+                }
+                addEffect(id, offset);
             }
         }
     }
@@ -434,6 +439,7 @@ public class VisualEffect {
             // height band instead of jME3's default emission point
             emitter.setShape(new EmitterCubeGenShape(effect));
         }
+        emitter.setDieWhenHitSolid(element.getFlags().contains(EffectElement.EffectElementFlag.DIE_WHEN_HIT_SOLID));
         configureParticleEmissionRate(emitter, element);
 
         Material material = AssetUtils.createParticleMaterial(resource, assetManager);
