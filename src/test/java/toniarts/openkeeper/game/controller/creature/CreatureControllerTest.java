@@ -20,6 +20,7 @@ import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import com.badlogic.gdx.math.Vector2;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
+import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
@@ -36,6 +37,7 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CallToArms;
+import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
@@ -56,6 +58,7 @@ import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.IdleAnimation;
+import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.PathRetry;
@@ -99,6 +102,7 @@ import toniarts.openkeeper.game.logic.HealthSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
@@ -127,6 +131,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureControllerTest {
@@ -1373,6 +1378,66 @@ class CreatureControllerTest {
         }
     }
 
+    @Test
+    void runsFromATremorWhateverItIsDoing() {
+        for (CreatureState state : List.of(CreatureState.IDLE, CreatureState.WORK, CreatureState.EATING, CreatureState.FIGHT)) {
+            try (Fixture f = new Fixture(9)) {
+                f.floorOwner = 3;
+                f.data.setComponent(f.entity, new CreatureAi(0, state, (short) 6));
+                f.controller.getStateMachine().setInitialState(state);
+                f.controller.runFromTremor(new Point(1, 4), 3);
+
+                // To its keeper's floor 5 tiles from the centre, on its far side. Being fearless doesn't help
+                assertEquals(CreatureState.FLEE, f.state(), state.name());
+                Point target = f.data.getComponent(f.entity, Navigation.class).target;
+                assertTrue(target.x >= 4 && target.x <= 8 && target.y >= 2 && target.y <= 6, target.toString());
+
+                // On its way it doesn't mind the next shake
+                Navigation navigation = f.data.getComponent(f.entity, Navigation.class);
+                f.controller.runFromTremor(new Point(1, 4), 3);
+                assertSame(navigation, f.data.getComponent(f.entity, Navigation.class));
+            }
+        }
+    }
+
+    @Test
+    void doesNotRunFromATremorWhenItIsNotInControlOfItself() {
+        for (CreatureState state : List.of(CreatureState.IMPRISONED, CreatureState.TORTURED, CreatureState.STUNNED,
+                CreatureState.FALLEN, CreatureState.GETTING_UP, CreatureState.COMBAT_PIT, CreatureState.SLEEPING,
+                CreatureState.RECUPERATING, CreatureState.JACK_IN_THE_BOX)) {
+            try (Fixture f = new Fixture(9)) {
+                f.controller.getStateMachine().setInitialState(state);
+                assertStaysInATremor(f);
+            }
+        }
+        for (EntityComponent component : List.of(new Unconscious(0), new CombatPitFighter(null), new Invisible(10))) {
+            try (Fixture f = new Fixture(9)) {
+                f.data.setComponent(f.entity, component);
+                assertStaysInATremor(f);
+            }
+        }
+
+        // In the hand or possessed
+        try (Fixture f = new Fixture(9)) {
+            f.data.removeComponent(f.entity, CreatureAi.class);
+            assertStaysInATremor(f);
+        }
+
+        // Nowhere to run
+        try (Fixture f = new Fixture(9)) {
+            f.walkable = tile -> false;
+            assertStaysInATremor(f);
+        }
+    }
+
+    private static void assertStaysInATremor(Fixture f) {
+        CreatureState state = f.state();
+        f.floorOwner = 3;
+        f.controller.runFromTremor(new Point(1, 4), 3);
+        assertEquals(state, f.state());
+        assertNull(f.data.getComponent(f.entity, Navigation.class));
+    }
+
     /**
      * Scares the fixture's worker with an enemy next to it that is after it,
      * away from any heart
@@ -2150,6 +2215,7 @@ class CreatureControllerTest {
         EntityId door; // Blocks the doorTile
         Point doorTile;
         List<IRoomController> rooms = List.of();
+        short floorOwner = Player.NEUTRAL_PLAYER_ID;
         final Creature definition;
         final Keeper keeper = new Keeper(false, (short) 3);
         IRoomController roomHere;
@@ -2220,13 +2286,18 @@ class CreatureControllerTest {
             });
             IMapDataInformation<?> mapData = proxy(IMapDataInformation.class, (method, args) -> switch (method) {
                 case "getWidth", "getHeight" -> 32;
-                case "getTile" -> null; // No tile by the heart to walk to
+                // No tile by the heart to walk to, unless the test gives the floor an owner
+                case "getTile" -> floorOwner == Player.NEUTRAL_PLAYER_ID ? null : proxy(IMapTileController.class, (method2, args2) -> switch (method2) {
+                    case "getOwnerId" -> floorOwner;
+                    default -> throw new UnsupportedOperationException(method2);
+                });
                 default -> throw new UnsupportedOperationException(method);
             });
             IMapController map = proxy(IMapController.class, (method, args) -> switch (method) {
                 case "getRoomControllerByCoordinates" -> roomHere;
                 case "getRoomControllers" -> rooms;
                 case "getMapData" -> mapData;
+                case "isSolid" -> false;
                 default -> throw new UnsupportedOperationException(method);
             });
             ITaskManager taskManager = proxy(ITaskManager.class, (method, args) -> switch (method) {
