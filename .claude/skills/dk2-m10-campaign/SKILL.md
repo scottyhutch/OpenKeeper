@@ -27,7 +27,7 @@ Coordinates [x, y], map 58x100, times in game seconds (4 ticks each). **[C]** re
 Everything between x 14 and x 40, y 66 and y 90 is diggable rock: room for all rooms. The outer sides are impenetrable.
 
 ## What you have
-All of it from the start, nothing to research first **[C]**: Create Imp, Thunderbolt, Heal, Possession, Sight of Evil, **Call to Arms (10000 mana)**. Not on this level: Tremor and the other spells. Rooms: Lair, Hatchery, Library, Training Room, Treasury, Work Shop, Casino, Guard Room, Prison, Torture Chamber, both bridges. Doors: Wooden, Braced, Barricade. Traps: Gas, Sentry, Alarm, Fear, Spike, Guard Post. Creatures: Bile Demon, Mistress, Warlock, Dark Elf, Troll.
+All of it from the start, nothing to research first **[C]**: Create Imp, Thunderbolt, Heal, Possession, Sight of Evil, **Call to Arms (10000 mana)**. Tremor comes with research **[O]**; the other spells never. Rooms: Lair, Hatchery, Library, Training Room, Treasury, Work Shop, Casino, Guard Room, Prison, Torture Chamber, both bridges. Doors: Wooden, Braced, Barricade. Traps: Gas, Sentry, Alarm, Fear, Spike, Guard Post. Creatures: Bile Demon, Mistress, Warlock, Dark Elf, Troll.
 
 Asmodeus may build no room, door or trap **[C]**: he keeps what he has at the start (2 Goblins, 1 Warlock, 3 Dark Elves, all level 2 to 3, 4 imps) and gets few more. **The heroes are the danger, not he.**
 
@@ -46,9 +46,9 @@ They come from the four outer 2x2 Hero Gates. "Rooms" and "creatures" is what yo
 | 1400 | B | Archer, 2 Giants, Thief (1 to 3) | - | B |
 | 1400 | C | 2 Giants, Wizard, Archer, 2 Guards (2 to 4) | - | C |
 
-After 1400 s no gate sends anything. The Dwarves dig their way in: aim points of the parties are (14,71) for A, (12,81) for C, (40,85) for D, (41,73) then (32,75) for B, all then your Heart.
+After 1400 s no gate sends anything. In game 1 every party came to the second at these times. **[O]** They need time on the way: C and D 1 minute, A and B, who dig, 5 to 10 minutes **[O]**; at home 20 fighters and a few bolts beat each of them without a loss. The Dwarves dig their way in: aim points of the parties are (14,71) for A, (12,81) for C, (40,85) for D, (41,73) then (32,75) for B, all then your Heart.
 
-**Shutting a gate:** own all 12 tiles of the ring round it. The gate then collapses and its raids stop for good. **[C]**
+**Shutting a gate:** own all 12 tiles of the ring round it. The gate then collapses and its raids stop for good. **[C]** The ruin stays on the map and in `level_status.rooms`; **that it now belongs to you is the sign that it has collapsed** (a standing gate can't be taken). In game 1 C was shut at 1065 s and its party of 1400 s, the strongest of all, did not come. **[O]** Shut C first: it has the most to send. D after 1040 s, A after 790 s and B after 1400 s are not worth it any more.
 
 | Gate | Ring (4x4 without the gate) | Way in | Guards |
 |---|---|---|---|
@@ -64,6 +64,7 @@ Two castles stand beside the lake and wait. West (10..13,41..47): 23 heroes, lev
 
 - **The east castle marches on YOUR Heart** (and the west one on Asmodeus) as soon as **one creature of yours, an imp is enough,** steps into (25..29,25..30) or (20..34,7..25), that is Asmodeus's front door or his dungeon; or four of yours stand in one castle, (9..18,37..51) or (38..47,37..51); or at 2700 s.
 - A creature of yours in (22..32,24..27) or (11..43,11..21) wakes 11 heroes of the west castle; they go for **Asmodeus**. That helps you, but he must not fall by their hand.
+- **A patrol walks the hero bridge** along y 44 between x 16 and x 40 all the time: 3 Giants, 2 Wizards, a Guard (level 2 to 3) and a level 7 Dwarf. **[C]** Your bridge over the lake crosses its way: they come down it to your Heart. In game 1 all fighters at the narrow place (29,58) with bolts beat them. **[O]**
 - The archers on the lake (eleven posts, level 2) come for you when one of them is hit.
 
 So the first step into his dungeon starts a race: his Heart against yours. It is also why a base that everybody has left falls within about 90 s.
@@ -82,4 +83,6 @@ So the first step into his dungeon starts a race: his Heart against yours. It is
 No tool opens one; it takes a click on your own land. Make Safe (31,96), Mana Boost (25,62) and (49,91), Increase Level (9,79) and (48,56), Heal All (46,79) and (8,57), Make Happy (7,92), secret level (11,30). **[C]**
 
 ## Seen so far
+- Game 1 (30 fighters at 28 minutes, own Heart never hit): not finished. All raids beaten, gates C and D shut, bridge along x 29 to y 45 and x 31 to y 31, only the wall (27,30) left before the front Guard Room. The 500 calls were used up on single bolts, imps carried by hand and looks at the map. **So keep calls for the end: bolts only when fighters fall, no imp by hand, and begin the race at minute 20 to 22.** The bridge north can start at minute 15. **[O]**
+- Fighters who were gathered for minutes went hungry and unpaid (13 unpaid, 8 hungry): let them go home between fights. **[O]**
 - One loss in another playtest: the whole army went to Asmodeus with Call to Arms, few doors and traps at home, and heroes destroyed the base within about 90 s. **[O]**
