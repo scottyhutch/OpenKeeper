@@ -71,6 +71,7 @@ class SacrificeControllerTest {
     private final List<Object[]> loadedObjects = new ArrayList<>();
     private final List<List<Object>> events = new ArrayList<>();
     private SacrificeController sacrificeController;
+    private int droppedGold;
 
     @BeforeEach
     void setUp() {
@@ -168,6 +169,16 @@ class SacrificeControllerTest {
         sacrificeController.sacrificeCreature(temple, creature);
 
         assertNull(entityData.getComponent(creature, CreatureComponent.class));
+    }
+
+    @Test
+    void theGoldTheSacrificedCreatureCarriesGoesWithIt() {
+        EntityId creature = creature(TROLL, 1);
+        entityData.setComponent(creature, new Gold(500, 1000));
+
+        sacrificeController.sacrificeCreature(temple, creature);
+
+        assertEquals(0, droppedGold);
     }
 
     @Test
@@ -295,6 +306,10 @@ class SacrificeControllerTest {
                 new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEntityId" -> entityId;
                     case "remove" -> {
+
+                        // Like the real one, it drops the gold the creature carries
+                        Gold gold = entityData.getComponent(entityId, Gold.class);
+                        droppedGold += gold != null ? gold.gold : 0;
                         entityData.removeEntity(entityId);
                         yield null;
                     }
