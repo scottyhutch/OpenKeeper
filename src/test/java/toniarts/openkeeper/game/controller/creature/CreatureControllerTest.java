@@ -1410,7 +1410,7 @@ class CreatureControllerTest {
                 assertStaysInATremor(f);
             }
         }
-        for (EntityComponent component : List.of(new Unconscious(0), new CombatPitFighter(null), new Invisible(10))) {
+        for (EntityComponent component : List.of(new Unconscious(0), new CombatPitFighter(), new Invisible(10))) {
             try (Fixture f = new Fixture(9)) {
                 f.data.setComponent(f.entity, component);
                 assertStaysInATremor(f);

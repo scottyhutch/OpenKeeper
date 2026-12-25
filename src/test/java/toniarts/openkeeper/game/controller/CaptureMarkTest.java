@@ -32,6 +32,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -158,9 +159,9 @@ class CaptureMarkTest {
                 "getRoomById", prison, "getCreature", CreatureGoldFixtures.goldCreature((short) 1, 0, (short) 0)));
         return new GameWorldController(proxy(IGameController.class, Map.of()),
                 proxy(ILevelInfo.class, Map.of("getLevelData", kwdFile, "getPlayers", Map.of())), entityData, Map.of(),
-                Map.of(KEEPER_ID, proxy(IPlayerController.class, Map.of("getRoomControl", rooms)),
+                Map.of(KEEPER_ID, proxy(IPlayerController.class, Map.of("getRoomControl", rooms, "getStatsControl", new PlayerStatsControl(new Keeper(false, KEEPER_ID)))),
                         ENEMY_ID, proxy(IPlayerController.class, Map.of("getRoomControl", enemyRooms))),
-                () -> 0.0, proxy(GameEventService.class, Map.of()));
+                () -> 0.0, proxy(GameEventService.class, Map.of()), null);
     }
 
     private static <T> T proxy(Class<T> type, Map<String, Object> results) {
