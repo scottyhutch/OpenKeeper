@@ -248,6 +248,7 @@ class PossessedSystemTest {
     void goingIntoAnotherCreatureEndsTheFirstPossessionFirst() {
         EntityId first = possessed(false, Double.NaN);
         PossessedSystem system = system(() -> { });
+        system.start();
 
         entityData.removeComponent(first, Possessed.class);
         EntityId second = possessed(false, Double.NaN);

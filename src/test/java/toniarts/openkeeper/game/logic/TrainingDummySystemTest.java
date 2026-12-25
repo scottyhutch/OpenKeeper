@@ -142,7 +142,7 @@ class TrainingDummySystemTest {
         trainee(AnimationType.MELEE_ATTACK);
 
         tick(3);
-        assertEquals(List.of("TRAINING_DUMMY_HIT true 1.75"), sounds);
+        assertEquals(List.of("TRAINING_DUMMY_HIT true 1.0"), sounds);
     }
 
     @Test

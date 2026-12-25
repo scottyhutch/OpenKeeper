@@ -190,6 +190,7 @@ class GameControllerPortalGemTest {
                 new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getKeeper" -> keeper;
                     case "getStatsControl" -> new PlayerStatsControl(keeper);
+                    case "getManaControl" -> null;
                     case "getRoomControl" -> new PlayerRoomControl(keeper, List.of());
                     case "getCreatureControl" -> new PlayerCreatureControl(keeper, null, List.of());
                     default -> throw new UnsupportedOperationException(method.getName());

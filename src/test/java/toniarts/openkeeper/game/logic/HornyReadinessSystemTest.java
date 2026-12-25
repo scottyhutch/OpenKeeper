@@ -29,6 +29,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.controller.player.PlayerSpellControl;
 import toniarts.openkeeper.game.data.Keeper;
@@ -232,10 +233,12 @@ class HornyReadinessSystemTest {
         return new HornyReadinessSystem(level, List.of(players), events);
     }
 
-    private static IPlayerController player(Keeper keeper, PlayerSpellControl spells) {
+    private IPlayerController player(Keeper keeper, PlayerSpellControl spells) {
+        PlayerManaControl mana = PlayerManaFixtures.manaControl(entityData, keeper, 500);
         return proxy(IPlayerController.class, (method, args) -> switch (method) {
             case "getKeeper" -> keeper;
             case "getSpellControl" -> spells;
+            case "getManaControl" -> mana;
             default -> null;
         });
     }
