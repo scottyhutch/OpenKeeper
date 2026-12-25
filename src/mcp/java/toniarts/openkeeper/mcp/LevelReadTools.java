@@ -142,7 +142,7 @@ final class LevelReadTools {
                 + "the state of each entry (researched, upgraded, progress, points; type room, door, trap or spell). The order is the game's "
                 + "own: the library researches the first entry that is not researched, then upgrades the spells in the same order. A keeper "
                 + "can't choose or change it (in DK II neither), so there is no tool to set it. Returns current (an entry or null), "
-                + "researchedCount, shelves ('books/room for books' of the keeper's Libraries), researchers (how many creatures are at it), blocked (why nothing is researched, only then: no Library, no Book Case because no block of 3 x 3 Library tiles, shelves full, nobody at it, nothing left) and order [{type, name, researched, upgraded, progress, points, current}]",
+                + "researchedCount, shelves ('books/room for books' of the keeper's Libraries), researchers (how many creatures are at it at this moment), researchersAway (how many more like to and sleep, eat, fight or walk now), blocked (why nothing is researched, only then: no Library, no Book Case because no block of 3 x 3 Library tiles, shelves full, nobody at it, nothing left) and order [{type, name, researched, upgraded, progress, points, current}]",
                 Map.of(), List.of(), ToolRegistry.LEVEL_READ, env -> args -> env.reads().research());
     }
 
@@ -165,7 +165,7 @@ final class LevelReadTools {
                 Map.of("after", Map.of("type", "integer", "minimum", 0, "description", "Only the events after this number, default all"),
                         "kind", Map.of("type", "string", "description", "Only events of these types, comma separated: message, mentor (the mentor's own warnings and advice), speech, flag, end, "
                                 + "widescreen, flash (tiles), flash_button (running game only), attack (something of the keeper is attacked, or destroyed while it was; at most one per target per 5 game seconds), fighters_left (see level_gather_fighters), enemies_near (enemy fighters come near your Heart or a room, told before they are there), defeated, spell_ready (a spell that was cast can be cast again after a while, or is new to you), reaper_left (the Horned Reaper you summoned goes back, and why), push_ended (your level_push is over, and why), army_coming (four or more enemy fighters march on your Heart, with a narrow place of yours on their way), "
-                                + "floor_ready (a block you tagged, or the rest of a room order, can be built on now), sound, sound_missing. Default all but sound and sound_missing"),
+                                + "floor_ready (a block you tagged, or the rest of a room order, can be built on now), room_built (a room that you ordered with dig=true stands), room_incomplete (part of its ground can't take it), sound, sound_missing. Default all but sound and sound_missing"),
                         "fromTick", Map.of("type", "integer", "minimum", 0, "description", "Only sound entries from this tick on"),
                         "toTick", Map.of("type", "integer", "minimum", 0, "description", "Only sound entries up to this tick"),
                         "limit", Map.of("type", "integer", "minimum", 1, "description", "At most this many of the newest, default " + DEFAULT_EVENTS)),
@@ -657,7 +657,12 @@ final class LevelReadTools {
                 }
             }
             result.put("shelves", books + "/" + shelves);
-            result.put("researchers", JobRooms.researchers(w));
+            int researchers = JobRooms.researchers(w);
+            result.put("researchers", researchers);
+            int away = (int) w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id) && JobRooms.likesResearch(w, id)).count() - researchers;
+            if (away > 0) {
+                result.put("researchersAway", away);
+            }
             String blocked = JobRooms.researchBlocked(w, current != null, books, shelves);
             if (blocked != null) {
                 result.put("blocked", blocked);

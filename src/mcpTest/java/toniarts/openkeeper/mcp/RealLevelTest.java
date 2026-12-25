@@ -220,7 +220,7 @@ class RealLevelTest {
         Map<String, Object> tagged = ok("level_tag_tiles", "x1", 14, "y1", 24, "x2", 14, "y2", 24);
         assertEquals(1, ((Number) tagged.get("tagged")).intValue());
         assertEquals(true, ok("level_tile", "x", 14, "y", 24).get("tagged"));
-        assertEquals(0, ((Number) ok("level_tag_tiles", "x1", 14, "y1", 24, "x2", 14, "y2", 24, "tag", false).get("tagged")).intValue());
+        assertEquals(1, ((Number) ok("level_tag_tiles", "x1", 14, "y1", 24, "x2", 14, "y2", 24, "tag", false).get("untagged")).intValue());
 
         // The hand: pick an imp up and put it back on its tile
         Map<String, Object> imp = creatures("owner", KEEPER).stream().filter(c -> c.get("type").equals("Imp")).findFirst().orElseThrow();

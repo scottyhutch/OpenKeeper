@@ -19,10 +19,12 @@ package toniarts.openkeeper.mcp;
 import com.simsilica.es.EntityId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.controller.LevelWorld;
@@ -52,6 +54,10 @@ final class Push {
     static final int IMP_PEACE = 6;
     /** How many imps shall work at the front when the player does not say */
     static final int DEFAULT_IMPS = 3;
+    /** How many creatures that like to research stay at it when the player does not say: all of them left the army without its Warlocks */
+    static final int DEFAULT_RESEARCHERS = 2;
+    /** When the front has not moved for so many game seconds more imps go there: a room of the enemy takes them long to claim */
+    private static final double STILL_SECONDS = 40;
     /** New imps are only made for the front while one costs no more than this ... */
     static final int IMP_PRICE = 10000;
     /** ... or no more than this part of the mana: each one makes the next dearer */
@@ -70,11 +76,16 @@ final class Push {
     private static final int BANNER_NEAR = 24;
     /** With the banner up only fighters farther from it and from the front than this are carried */
     static final int FAR_BEHIND = 12;
+    /** What the player leaves in the hand for so many game seconds the push puts down: with a full hand it can do nothing */
+    static final double HAND_SECONDS = 10;
+    /** Who the banner calls and who has not moved for so many game seconds is wedged in a crowd, and is carried */
+    static final double WEDGED_SECONDS = 20;
 
     private final WorldSource w;
     private final Vigil vigil;
     private Point target;
     private int guard;
+    private int researchers;
     private int imps;
     private int most;
     private double began;
@@ -85,11 +96,21 @@ final class Push {
     private int impMana;
     private double brought;
     private Point front;
+    private double moved;
     private Point aim;
     private int steps;
     private int firstSteps;
     /** Whether the push leads a Call to Arms banner, its own or one of the player that it has taken over. It takes it down when it ends */
     private boolean raised;
+    /** Since when something is in the hand that the push has not lifted, negative for no time */
+    private double held;
+    /** How often it has put down what was left in the hand */
+    private int putDown;
+    private final Map<EntityId, Stand> stands = new HashMap<>();
+
+    /** Where a fighter stands, and since when */
+    private record Stand(Point tile, double since) {
+    }
 
     /**
      * The foremost tile of the keeper
@@ -153,10 +174,17 @@ final class Push {
         return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
     }
 
+    /** Those that stay at the research, the ones that are at it now first */
+    private List<EntityId> atBooks() {
+        return w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id) && Vigil.fighter(w, id) && JobRooms.researcher(w, id))
+                .sorted(Comparator.comparing((EntityId id) -> !LevelActionTools.researching(w, id)).thenComparingLong(EntityId::getId)).limit(researchers).toList();
+    }
+
     /** The fighters of the keeper that can go, but for the guard: the ones nearest to the Heart stay */
     private List<EntityId> group() {
+        List<EntityId> stay = atBooks();
         List<EntityId> fit = w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && w.tileOf(id) != null
-                && Vigil.active(w, id) && Vigil.fighter(w, id) && healthy(id) && !LevelActionTools.researching(w, id)).toList();
+                && Vigil.active(w, id) && Vigil.fighter(w, id) && healthy(id) && !stay.contains(id)).toList();
         EntityId heart = Attacks.heartOf(w, LevelWorld.KEEPER);
         Point home = heart == null ? null : w.tileOf(heart);
         if (home == null || guard == 0) {
@@ -184,8 +212,9 @@ final class Push {
      *
      * @return why it can't, {@code null} if it has begun
      */
-    String begin(Point to, int guard, int imps) {
+    String begin(Point to, int guard, int researchers, int imps) {
         this.guard = guard;
+        this.researchers = researchers;
         this.imps = imps;
         List<EntityId> group = group();
         if (group.isEmpty()) {
@@ -200,11 +229,14 @@ final class Push {
         aim = at.aim();
         steps = firstSteps = at.steps();
         most = group.size();
-        began = w.time();
+        began = moved = w.time();
         acted = busyUntil = brought = Double.NEGATIVE_INFINITY;
         regathers = 0;
         made = 0;
         impMana = 0;
+        held = -1;
+        putDown = 0;
+        stands.clear();
         vigil.gather(front, List.of());
         return null;
     }
@@ -238,10 +270,19 @@ final class Push {
         List<EntityId> lift = new ArrayList<>();
         Point[] at = {null};
         short[] spell = {0};
+        EntityId[] left = {null};
         w.read(() -> {
-            plan(lift, at, spell);
+            plan(lift, at, spell, left);
             return null;
         });
+        if (left[0] != null) {
+            if (LevelActionTools.dropNear(w, left[0], at[0]) == null) {
+                putDown++;
+            }
+            acted = w.time();
+            busyUntil = acted + ACTION_SECONDS;
+            return;
+        }
         if (spell[0] == KeeperActions.CALL_TO_ARMS_SPELL_ID) {
             if (w.callToArms(at[0].x, at[0].y) == null) {
                 raised = true;
@@ -266,7 +307,7 @@ final class Push {
         busyUntil = acted + ACTION_SECONDS;
     }
 
-    private void plan(List<EntityId> lift, Point[] at, short[] spell) {
+    private void plan(List<EntityId> lift, Point[] at, short[] spell, EntityId[] left) {
         String over = over();
         if (over != null) {
             end(over);
@@ -286,14 +327,23 @@ final class Push {
             end("you have no land left to drop them on");
             return;
         }
+        if (!now.tile().equals(front)) {
+            moved = w.time();
+        }
         front = now.tile();
         steps = now.steps();
         aim = now.aim();
         PlayerHandControl hand = w.game().getPlayerController(LevelWorld.KEEPER).getHandControl();
         if (hand.getCount() > 0) {
-            // The player has something in the hand, it is not the push's to drop
+            // It is the player's to drop, but when it is forgotten there the whole push stands still
+            held = held < 0 ? w.time() : held;
+            if (w.time() - held >= HAND_SECONDS && w.entityData().getComponent(hand.peek(), CreatureComponent.class) != null) {
+                at[0] = Vigil.fighter(w, hand.peek()) ? front : home(hand.peek());
+                left[0] = at[0] == null ? null : hand.peek();
+            }
             return;
         }
+        held = -1;
         List<EntityId> away = group.stream().filter(id -> Vigil.distance(w.tileOf(id), front) > AT_FRONT && free(id)).toList();
         long there = group.stream().filter(id -> Vigil.distance(w.tileOf(id), front) <= AT_FRONT).count();
         KeeperActions.Banner banner = KeeperActions.callToArms(w);
@@ -304,14 +354,15 @@ final class Push {
             return;
         }
         if (banner != null) {
-            // They walk to the banner and stay there: only who is far behind is carried, since every drop stuns
+            // They walk to the banner and stay there: only who is far behind or wedged is carried, since every drop stuns
             away = away.stream().filter(id -> Vigil.distance(w.tileOf(id), front) > FAR_BEHIND
-                    && (banner.tile() == null || Vigil.distance(w.tileOf(id), banner.tile()) > FAR_BEHIND)).toList();
+                    && (banner.tile() == null || Vigil.distance(w.tileOf(id), banner.tile()) > FAR_BEHIND) || wedged(id, banner.tile())).toList();
             there = 0;
         }
         // In one group: a single one that lags behind comes with the next drop
         if (!away.isEmpty() && (banner == null && there * 2 < group.size() || away.size() >= 3)) {
             lift.addAll(away);
+            away.forEach(stands::remove);
             at[0] = front;
             regathers++;
             return;
@@ -321,8 +372,9 @@ final class Push {
         }
         List<EntityId> workers = w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && w.tileOf(id) != null
                 && Vigil.active(w, id) && !Vigil.fighter(w, id)).toList();
+        int wanted = w.time() - moved > STILL_SECONDS ? imps * 2 : imps;
         long working = workers.stream().filter(id -> Vigil.distance(w.tileOf(id), front) <= AT_FRONT + 2).count();
-        if (working >= imps) {
+        if (working >= wanted) {
             return;
         }
         KeeperSpell create = SpellWatch.own(w).stream().filter(s -> s.getName().equalsIgnoreCase("Create Imp")).findFirst().orElse(null);
@@ -334,12 +386,32 @@ final class Push {
             spell[0] = create.getKeeperSpellId();
             return;
         }
-        // When new ones are too dear some of the others come, but never more than half of them
-        workers.stream().filter(id -> Vigil.distance(w.tileOf(id), front) > AT_FRONT + 2 && free(id))
-                .limit(Math.min(imps - working, Math.max(0, workers.size() / 2 - working))).forEach(lift::add);
+        // When new ones are too dear some of the others come, the idle ones first, but no more than half of those that work
+        List<EntityId> others = workers.stream().filter(id -> Vigil.distance(w.tileOf(id), front) > AT_FRONT + 2 && free(id)).toList();
+        others.stream().filter(id -> LevelSummary.doing(w, id).equals("idle")).limit(wanted - working).forEach(lift::add);
+        others.stream().filter(id -> !lift.contains(id)).limit(Math.min(wanted - working - lift.size(), Math.max(0, workers.size() / 2 - working - lift.size()))).forEach(lift::add);
         if (lift.isEmpty()) {
             at[0] = null;
         }
+    }
+
+    /** Whether the banner calls the fighter and it has long stood still away from it */
+    private boolean wedged(EntityId id, Point banner) {
+        Point tile = w.tileOf(id);
+        Stand stand = stands.get(id);
+        if (stand == null || Vigil.distance(stand.tile(), tile) > 1) {
+            stands.put(id, new Stand(tile, w.time()));
+            return false;
+        }
+        return banner != null && Vigil.distance(tile, banner) > IMP_PEACE && w.time() - stand.since() >= WEDGED_SECONDS;
+    }
+
+    /** The own tile beside the Heart that takes the creature, its middle is left out: it swallows an imp */
+    private Point home(EntityId id) {
+        EntityId object = Attacks.heartOf(w, LevelWorld.KEEPER);
+        Point heart = object == null ? null : w.tileOf(object);
+        return heart == null ? null : LevelSummary.ownLand(w).stream().filter(p -> !w.map().isSolid(p) && Vigil.distance(p, heart) > 2 && KeeperActions.dropSpot(w, id, p).refusal() == null)
+                .min(Comparator.comparingInt((Point p) -> Vigil.distance(p, heart)).thenComparingInt(p -> p.y).thenComparingInt(p -> p.x)).orElse(null);
     }
 
     /** Whether the banner has done its work where it stands: most of the group are there and no enemy fighter is in sight of it */
@@ -441,9 +513,19 @@ final class Push {
             result.put("way", LevelPathTools.tags(w, vigil, target));
         }
         List<EntityId> group = group();
-        result.put("fighters", group.size() + " of " + most);
+        result.put("fighters", group.size());
+        if (most > group.size()) {
+            result.put("began", most);
+        }
+        result.put("stay", Map.of("guard", guard, "researchers", atBooks().size()));
         result.put("atFront", group.stream().filter(id -> Vigil.distance(w.tileOf(id), front) <= AT_FRONT).count());
         result.put("regathers", regathers);
+        if (held >= 0) {
+            result.put("waits", "your hand is not empty, so nobody is carried: drop what it holds (level_drop_all), or it is put down in a moment");
+        }
+        if (putDown > 0) {
+            result.put("putDown", putDown);
+        }
         if (made > 0) {
             result.put("impsMade", made);
             result.put("impMana", impMana);

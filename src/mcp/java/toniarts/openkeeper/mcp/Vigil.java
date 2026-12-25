@@ -138,6 +138,7 @@ public final class Vigil {
     private final Push push;
     private final March march;
     private final FloorPlan floor;
+    private final RoomOrders rooms;
     /** Since when the gold is at the most the Treasuries hold, -1 while it is not */
     private double goldFull = -1;
     /** The game time of the last look at what does not change from tick to tick */
@@ -157,6 +158,7 @@ public final class Vigil {
         push = new Push(w, this);
         march = new March(w, this);
         floor = new FloorPlan(w, this);
+        rooms = new RoomOrders(w, this);
     }
 
     static int distance(Point a, Point b) {
@@ -450,6 +452,16 @@ public final class Vigil {
         return floor;
     }
 
+    /** The rooms that are ordered on ground that is still to be dug, see level_build_room */
+    RoomOrders rooms() {
+        return rooms;
+    }
+
+    /** For how many game seconds the hand is still busy with what a standing order has just done */
+    double busySeconds() {
+        return Math.max(push.busySeconds(), rooms.busySeconds());
+    }
+
     /**
      * Does what a standing order of the keeper has due, for the sources to call after {@link #poll} as time runs, where
      * an action of a tool may be done. Never throws: an order must not break a game
@@ -460,6 +472,11 @@ public final class Vigil {
         } catch (RuntimeException e) {
             LOGGER.log(Level.WARNING, "The push failed", e);
             push.end();
+        }
+        try {
+            rooms.act();
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "A room order failed", e);
         }
     }
 

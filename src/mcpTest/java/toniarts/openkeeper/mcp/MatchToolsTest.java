@@ -146,15 +146,17 @@ class MatchToolsTest {
     }
 
     @Test
-    void theSummarySaysWhatToDoNextInNoMoreThanThreeLines() {
+    void theSummarySaysWhatToDoNextInAFewLines() {
         small();
         ok("level_step", "ticks", 40);
         Map<String, Object> start = ok("level_summary");
         assertEquals(16000, start.get("goldCapacity"));
         List<String> todo = get(start, "todo");
-        assertEquals(2, todo.size(), todo.toString());
+        assertEquals(4, todo.size(), todo.toString());
         assertTrue(todo.get(0).startsWith("You have no Portal"), todo.toString());
-        assertTrue(todo.get(1).startsWith("4 imps are idle and nothing is ordered"), todo.toString());
+        assertTrue(todo.get(1).startsWith("Order the next room now, ahead of the gold: level_build_room type=\"Lair\" x1="), todo.toString());
+        assertTrue(todo.get(2).startsWith("No gold is tagged, so none comes in: tag ["), todo.toString());
+        assertTrue(todo.get(3).startsWith("4 imps are idle and nothing is ordered"), todo.toString());
         assertFalse(start.containsKey("nextCreatureIn"), "no Portal yet");
 
         ok("setup_set", "gold", 16000, "mana", 9999999);
@@ -163,27 +165,23 @@ class MatchToolsTest {
         todo = get(ok("level_summary"), "todo");
         assertEquals(LevelSummary.MAX_TODO, todo.size(), todo.toString());
         assertTrue(todo.get(0).startsWith("You have no Portal"), todo.toString());
-        assertTrue(todo.get(1).startsWith("Your Treasuries are full (16000 gold)"), todo.toString());
-        assertTrue(todo.get(1).contains("a Treasury of 3 x 3 costs ") && todo.get(1).contains(" and holds 27000 more"), todo.toString());
-        assertTrue(todo.get(1).contains("Mana is at its maximum (") && todo.get(1).contains("Create Imp "), todo.toString());
-        assertTrue(todo.get(2).startsWith("4 imps are idle and 4 of your orders can't be reached"), todo.toString());
+        assertTrue(todo.get(1).startsWith("16000 gold lies unspent. Order the next room now"), todo.toString());
+        assertTrue(todo.get(3).startsWith("Your Treasuries are full (16000 gold)"), todo.toString());
+        assertTrue(todo.get(3).contains("Mana is at its maximum (") && todo.get(3).contains("Create Imp "), todo.toString());
         ok("level_step", "seconds", 130);
-        assertTrue(todo().get(1).startsWith("Your Treasuries are full (16000 gold, for 2 minutes now)"), todo().toString());
+        assertTrue(todo().get(3).startsWith("Your Treasuries are full (16000 gold, for 2 minutes now)"), todo().toString());
 
         ok("setup_set", "gold", 6000, "mana", 0);
         ok("level_tag_tiles", "x1", 30, "y1", 20, "x2", 31, "y2", 21, "tag", false);
         ok("level_tag_tiles", "x1", 15, "y1", 12, "x2", 15, "y2", 12);
         ok("level_step", "ticks", 4);
         todo = get(ok("level_summary"), "todo");
-        assertEquals(2, todo.size(), todo.toString());
-        assertTrue(todo.get(1).startsWith("6000 gold lies unspent"), todo.toString());
-        assertTrue(todo.get(1).contains("Spend it now: a Treasury of 3 x 3 costs "), todo.toString());
+        assertTrue(todo.get(1).startsWith("6000 gold lies unspent. Order the next room now"), todo.toString());
 
         ok("setup_room", "type", "Treasury", "x1", 16, "y1", 10, "x2", 18, "y2", 12);
         ok("setup_set", "gold", 25000);
         ok("level_step", "ticks", 4);
         todo = get(ok("level_summary"), "todo");
-        assertTrue(todo.stream().anyMatch(l -> l.startsWith("25000 gold lies unspent, it wins nothing in the Treasury. Spend it now: ")), todo.toString());
         assertEquals(1, todo.stream().filter(l -> l.contains("gold lies unspent")).count(), "told once: " + todo);
     }
 
@@ -468,8 +466,20 @@ class MatchToolsTest {
 
         // Its own, and no other one is seen
         ok("setup_room", "x1", tile.get(0), "y1", tile.get(1));
-        assertFalse(ok("level_summary").containsKey("portalSearch"), "one that is claimed and no other one seen: no search");
-        assertTrue(todo().stream().noneMatch(line -> line.contains("Portal")), todo().toString());
+        search = get(ok("level_summary"), "portalSearch");
+        assertEquals(1, search.get("yours"));
+        assertFalse(search.containsKey("seen") || search.containsKey("tunnels"), search.toString());
+        // The map is laid out alike on both sides, so a second one lies where the mirror image of the first is
+        List<Map<String, Object>> mirrored = get(search, "mirrored");
+        for (Map<String, Object> place : mirrored) {
+            List<Integer> at = get(place, "tile");
+            assertTrue(portals.stream().anyMatch(p -> Vigil.distance(p, new Point(at.get(0), at.get(1))) <= 2), "a Portal lies there: " + place + ", " + portals);
+        }
+        assertTrue(todo().stream().anyMatch(line -> line.startsWith("One Portal is too few for an army") && line.contains("one may lie at " + mirrored.get(0).get("tile"))), todo().toString());
+        for (Map<String, Object> place : mirrored) {
+            tag(((List<?>) place.get("tag")).stream().map(r -> Map.<String, Object>of("tag", r)).toList(), true);
+        }
+        assertTrue(todo().stream().noneMatch(line -> line.contains("Portal is too few")), "it is on its way: " + todo());
     }
 
     /** The way of the todo lines: whoever digs what portalSearch names finds a Portal, on Small the one behind the corner of the Heart */
@@ -545,7 +555,9 @@ class MatchToolsTest {
         assertEquals(List.of(38, 15), push.get("front"));
         assertEquals("no open way seen", push.get("stepsToTarget"));
         assertEquals(List.of(List.of(39, 15, 44, 15)), push.get("way"));
-        assertEquals("3 of 3", push.get("fighters"));
+        assertEquals(3, push.get("fighters"));
+        assertFalse(push.containsKey("began"), push.toString());
+        assertEquals(Map.of("guard", 1, "researchers", 0), push.get("stay"));
         assertTrue(((String) push.get("warning")).startsWith("only 3 of your fighters go"), push.toString());
         ok("level_step", "seconds", 6);
         push = get(ok("level_summary"), "push");
@@ -563,6 +575,26 @@ class MatchToolsTest {
         assertEquals(true, ok("level_push", "stop", true).get("stopped"));
         assertFalse(ok("level_summary").containsKey("push"));
         assertEquals(List.of(), ok("level_events", "kind", "push_ended").get("events"), "the player ended it");
+    }
+
+    @Test
+    void aPushPutsDownWhatIsForgottenInTheHand() {
+        small();
+        corridor();
+        goblins(4, 16);
+        ok("setup_spawn", "creature", "Imp", "x", 16, "y", 15);
+        ok("level_step", "ticks", 2);
+        Object imp = ((List<Map<String, Object>>) ok("level_creatures", "owner", 3).get("creatures")).stream().filter(c -> "Imp".equals(c.get("type"))).findFirst().orElseThrow().get("id");
+        ok("level_pick_up", "id", imp);
+        ok("level_push", "x", 44, "y", 15, "guard", 1, "imps", 0);
+        ok("level_step", "seconds", 5);
+        Map<String, Object> push = get(ok("level_summary"), "push");
+        assertTrue(push.containsKey("waits") && !push.containsKey("putDown"), "the player's to drop at first: " + push);
+        ok("level_step", "seconds", 20);
+        push = get(ok("level_summary"), "push");
+        assertFalse(push.containsKey("waits"), push.toString());
+        assertEquals(1, push.get("putDown"));
+        assertTrue(((Number) push.get("regathers")).intValue() > 0, "and it goes on: " + push);
     }
 
     @Test
@@ -664,7 +696,7 @@ class MatchToolsTest {
             ok("setup_spawn", "creature", "Goblin", "x", 20 + i % 3, "y", 10 + i / 3);
         }
         String line = LevelSummary.beds(w, w.vigil());
-        assertTrue(line.startsWith("Only 2 beds are free") && line.contains("build more Lair now"), line);
+        assertTrue(line.startsWith("Only 2 beds are free") && line.contains("build more Lair now") && line.contains("level_build_room type=Lair x1="), line);
         for (int i = 0; i < 4; i++) {
             ok("setup_spawn", "creature", "Goblin", "x", 20 + i % 3, "y", 12);
         }
@@ -720,6 +752,7 @@ class MatchToolsTest {
         assertTrue(incomplete.startsWith("only 9 of 12 tiles are ordered, 3 are not your floor yet"), incomplete);
         ok("level_step", "seconds", 4);
         assertEquals(List.of(), ok("level_events", "kind", "floor_ready").get("events"));
+        ok("level_tag_tiles", "x1", 17, "y1", 10, "x2", 19, "y2", 12);
         ok("setup_terrain", "x1", 19, "y1", 10, "x2", 19, "y2", 12, "to", "claimed");
         ok("level_step", "seconds", 2);
         List<Map<String, Object>> events = get(ok("level_events", "kind", "floor_ready"), "events");
@@ -731,7 +764,7 @@ class MatchToolsTest {
     }
 
     @Test
-    void aBlockForTheNextRoomIsNamedAndToldWhenItIsReady() {
+    void theNextRoomIsNamedAndBuiltByItselfWhenItsGroundIsReady() {
         System.setProperty(Sight.MODE_PROPERTY, "human");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
@@ -741,22 +774,60 @@ class MatchToolsTest {
                 .getRoomInstance().getCoordinates().get(0);
         ok("setup_terrain", "x1", portal.x - 1, "y1", portal.y - 1, "x2", portal.x + 3, "y2", portal.y + 3, "to", "dug");
         ok("setup_room", "x1", portal.x, "y1", portal.y);
-        ok("level_step", "seconds", LevelSummary.FLOOR_SECONDS);
-        String line = todo().stream().filter(l -> l.startsWith("No floor is free for the next room")).findFirst().orElse(null);
-        assertTrue(line != null, todo().toString());
+        ok("setup_set", "gold", 3000);
+        String line = todo().stream().filter(l -> l.startsWith("Order the next room now")).findFirst().orElse(null);
+        assertTrue(line != null && line.contains("type=\"Lair\"") && line.contains("dig=true (2700 gold, 9 tiles to dig)"), todo().toString());
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("x1=(\\d+) y1=(\\d+) x2=(\\d+) y2=(\\d+)").matcher(line);
         assertTrue(m.find(), line);
         int[] r = java.util.stream.IntStream.rangeClosed(1, 4).map(i -> Integer.parseInt(m.group(i))).toArray();
-        assertTrue(r[2] - r[0] >= 2 && r[3] - r[1] >= 2, line);
+        assertTrue(r[2] - r[0] == 2 && r[3] - r[1] == 2, line);
         Point heart = w.tileOf(Attacks.heartOf(w, (short) 3));
         assertTrue(Vigil.distance(heart, new Point(r[0], r[1])) <= 12, line);
-        ok("level_tag_tiles", "x1", r[0], "y1", r[1], "x2", r[2], "y2", r[3]);
-        assertTrue(todo().stream().noneMatch(l -> l.startsWith("No floor is free")), "it is ordered: " + todo());
+        Map<String, Object> order = ok("level_build_room", "type", "Lair", "x1", r[0], "y1", r[1], "x2", r[2], "y2", r[3], "dig", true);
+        assertEquals("imps", order.get("waitsFor"));
+        assertEquals(9, order.get("toDig"));
+        assertEquals(3000, order.get("gold"), "nothing is paid yet");
+        assertTrue(todo().stream().noneMatch(l -> l.contains("type=\"Lair\"")), "it is ordered: " + todo());
+        List<Map<String, Object>> orders = get(ok("level_summary"), "roomOrders");
+        assertEquals("Lair", orders.get(0).get("room"));
         ok("setup_terrain", "x1", r[0], "y1", r[1], "x2", r[2], "y2", r[3], "to", "claimed");
-        ok("level_step", "seconds", 2);
-        List<Map<String, Object>> events = get(ok("level_events", "kind", "floor_ready"), "events");
+        ok("level_step", "seconds", 20);
+        List<Map<String, Object>> events = get(ok("level_events", "kind", "room_built"), "events");
         assertEquals(1, events.size(), events.toString());
         assertEquals(java.util.Arrays.stream(r).boxed().toList(), events.get(0).get("rect"));
+        assertEquals(List.of(9), get(get(ok("level_summary"), "rooms"), "Lair"));
+        assertFalse(ok("level_summary").containsKey("roomOrders"));
+        assertEquals(List.of(), ok("level_events", "kind", "floor_ready").get("events"), "nothing is left to do for the player");
+    }
+
+    @Test
+    void aRoomDearerThanTheTreasuriesHoldIsBuiltRowByRow() {
+        small();
+        ok("setup_unlock");
+        ok("setup_terrain", "x1", 16, "y1", 8, "x2", 20, "y2", 12, "to", "claimed");
+        ok("setup_set", "gold", 16000);
+        String refused = error("level_build_room", "type", "Combat Pit", "x1", 16, "y1", 8, "x2", 20, "y2", 12);
+        assertTrue(refused.contains("25 tiles of Combat Pit cost 18750 and your Treasuries hold only 16000") && refused.contains("Treasury"), refused);
+        assertTrue(((String) ok("level_build_room", "type", "Combat Pit", "x1", 16, "y1", 8, "x2", 20, "y2", 12, "dig", true).get("note")).contains("row by row"));
+        ok("level_step", "seconds", 10);
+        assertEquals(List.of(20), get(get(ok("level_summary"), "rooms"), "Combat Pit"), "what the gold was for");
+        ok("setup_set", "gold", 5000);
+        ok("level_step", "seconds", 20);
+        assertEquals(List.of(25), get(get(ok("level_summary"), "rooms"), "Combat Pit"));
+    }
+
+    @Test
+    void anUntaggedRoomOrderIsOffAndABetterOneTakesItsPlace() {
+        small();
+        ok("setup_unlock");
+        ok("level_build_room", "type", "Lair", "x1", 16, "y1", 8, "x2", 18, "y2", 10, "dig", true);
+        ok("level_build_room", "type", "Hatchery", "x1", 17, "y1", 8, "x2", 19, "y2", 10, "dig", true);
+        List<Map<String, Object>> orders = get(ok("level_summary"), "roomOrders");
+        assertEquals(List.of("Hatchery"), orders.stream().map(o -> o.get("room")).toList());
+        Map<String, Object> untagged = ok("level_tag_tiles", "x1", 16, "y1", 8, "x2", 19, "y2", 10, "tag", false);
+        assertEquals(1, ((List<?>) untagged.get("roomOrdersCancelled")).size(), untagged.toString());
+        assertFalse(ok("level_summary").containsKey("roomOrders"));
+        assertTrue(error("level_build_room", "type", "Lair", "x1", 10, "y1", 10, "x2", 11, "y2", 11, "dig", true).startsWith("no tile of "), "the Heart is there");
     }
 
     @Test

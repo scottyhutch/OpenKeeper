@@ -149,6 +149,18 @@ final class JobRooms {
                 : "no " + furniture(w, room) + " fits in, so nothing gets done in this room: " + needs(w, room);
     }
 
+    /** What to do for the research when nobody is at it */
+    static String researchHint(WorldSource w) {
+        List<IRoomController> libraries = own(w, ObjectType.RESEARCHER);
+        long able = w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id) && likesResearch(w, id)).count();
+        if (libraries.isEmpty()) {
+            return "Build a Library of 4 x 4" + (able == 0 ? ", the Portal then brings Warlocks for it." : " and drop a creature that likes to research on it, you have " + able + ".");
+        }
+        Point at = libraries.get(0).getRoomInstance().getCoordinates().get(0);
+        return able == 0 ? "You have a Library and no creature that likes to research: a larger Library draws Warlocks, and free beds let them in."
+                : "Your " + able + " creatures that like to research are elsewhere now (asleep, eating, fighting): drop one that is awake on the Library at [" + at.x + ", " + at.y + "].";
+    }
+
     /** Whether a type of creature likes to research */
     static boolean likesResearch(Creature type) {
         return type.getHappyJobs() != null && Arrays.stream(type.getHappyJobs()).anyMatch(job -> job.getJobType() == Creature.JobType.RESEARCH);
@@ -157,6 +169,12 @@ final class JobRooms {
     static boolean likesResearch(WorldSource w, EntityId id) {
         Creature type = w.level().getCreature(w.entityData().getComponent(id, CreatureComponent.class).creatureId);
         return type != null && likesResearch(type);
+    }
+
+    /** Whether the creature belongs to the keeper's research: it is at it, or likes to and only sleeps, eats or walks now */
+    static boolean researcher(WorldSource w, EntityId id) {
+        return LevelActionTools.researching(w, id) || likesResearch(w, id) && !own(w, ObjectType.RESEARCHER).isEmpty()
+                && w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getCurrentResearch() != null;
     }
 
     /** How many creatures of the keeper are on their way to research or at it */

@@ -143,7 +143,10 @@ abstract class ActionToolsContract {
         assertEquals(List.of(SEAM_X, SEAM_Y, SEAM_X, SEAM_Y), tagged.get("rectangle"));
         assertEquals(true, ok("level_tile", "x", SEAM_X, "y", SEAM_Y).get("tagged"));
         Map<String, Object> untagged = ok("level_tag_tiles", "x1", SEAM_X, "y1", SEAM_Y, "x2", SEAM_X, "y2", SEAM_Y, "tag", false);
-        assertEquals(0, ((Number) untagged.get("tagged")).intValue());
+        assertEquals(1, ((Number) untagged.get("untagged")).intValue(), "how many tags were taken off");
+        assertFalse(untagged.containsKey("tagged"));
+        String nothing = get(ok("level_tag_tiles", "x1", SEAM_X, "y1", SEAM_Y, "x2", SEAM_X, "y2", SEAM_Y, "tag", false), "note");
+        assertTrue(nothing.startsWith("no tile of this rectangle was tagged"), nothing);
         assertEquals(false, ok("level_tile", "x", SEAM_X, "y", SEAM_Y).get("tagged"));
 
         // The corners may come in any order

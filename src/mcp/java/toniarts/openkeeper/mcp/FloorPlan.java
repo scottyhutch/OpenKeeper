@@ -34,10 +34,6 @@ import toniarts.openkeeper.utils.Point;
  */
 final class FloorPlan {
 
-    /** The blocks that are looked for, the best first: a Training Room or Library works well from 4 x 4 on */
-    private static final int[][] SIZES = {{4, 4}, {4, 3}, {3, 4}, {3, 3}};
-    /** What a block costs more for each tile that it is smaller than the largest */
-    private static final double SMALLER = 0.9;
     private static final double FAR = 0.6;
     /** The cost of a tile that needs no order any more: it is dug, or tagged */
     private static final double UNDER_WAY = 0.3;
@@ -82,10 +78,15 @@ final class FloorPlan {
 
     /** Notes the tiles of an order that could not be built on yet */
     void want(String room, List<Point> tiles, List<Integer> rect) {
-        wanted.removeIf(old -> old.rect().equals(rect));
+        // Ground that is ordered again is told once: a room on it takes the place of the tag, a larger block that of the smaller
+        wanted.removeIf(old -> old.rect().equals(rect) || old.room() == null && (room == null ? inside(old.rect(), rect) : RoomOrders.overlap(old.rect(), rect)));
         if (!tiles.isEmpty()) {
             wanted.add(new Wanted(room, List.copyOf(tiles), rect, w.time()));
         }
+    }
+
+    static boolean inside(List<Integer> a, List<Integer> b) {
+        return a.get(0) >= b.get(0) && a.get(1) >= b.get(1) && a.get(2) <= b.get(2) && a.get(3) <= b.get(3);
     }
 
     /** Logs the blocks that have become ready */
@@ -94,8 +95,8 @@ final class FloorPlan {
             if (w.time() - block.since() > FORGET_SECONDS || block.tiles().stream().anyMatch(p -> vigil.sees(p) && w.map().getRoomControllerByCoordinates(p) != null)) {
                 wanted.remove(block);
             } else if (block.tiles().stream().allMatch(p -> free(w, p))) {
-                wanted.remove(block);
                 List<Integer> r = block.rect();
+                wanted.removeIf(other -> other.equals(block) || other.room() == null && inside(other.rect(), r));
                 Map<String, Object> fields = new LinkedHashMap<>();
                 fields.put("tick", w.ticks());
                 fields.put("rect", r);
@@ -113,14 +114,14 @@ final class FloorPlan {
     }
 
     /** Where a room is not to be built now: the enemy fighters that the keeper sees, and what is attacked */
-    private static List<Point> danger(WorldSource w, Vigil vigil) {
+    static List<Point> danger(WorldSource w, Vigil vigil) {
         List<Point> result = new ArrayList<>(vigil.current().stream().map(Vigil.Threat::tile).toList());
         w.creatures().stream().filter(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && vigil.sees(w.tileOf(id)) && Vigil.active(w, id) && Vigil.fighter(w, id))
                 .map(w::tileOf).forEach(result::add);
         return result;
     }
 
-    private static boolean safe(List<Point> danger, Point p) {
+    static boolean safe(List<Point> danger, Point p) {
         return danger.stream().noneMatch(q -> Vigil.distance(p, q) <= DANGER);
     }
 
@@ -128,7 +129,7 @@ final class FloorPlan {
     static List<Integer> free(WorldSource w, Vigil vigil, int[][] sizes) {
         boolean[] free = new boolean[w.width() * w.height()];
         List<Point> danger = danger(w, vigil);
-        LevelSummary.ownLand(w).stream().filter(p -> free(w, p) && safe(danger, p)).forEach(p -> free[p.y * w.width() + p.x] = true);
+        LevelSummary.ownLand(w).stream().filter(p -> free(w, p) && safe(danger, p) && !vigil.rooms().has(p)).forEach(p -> free[p.y * w.width() + p.x] = true);
         for (int[] size : sizes) {
             for (int y = 0; y + size[1] <= w.height(); y++) {
                 for (int x = 0; x + size[0] <= w.width(); x++) {
@@ -154,8 +155,12 @@ final class FloorPlan {
     record Block(List<Integer> rect, int dig) {
     }
 
-    /** The best block beside the keeper's land as far as it knows the ground, {@code null} when one is there or on its way already, or none fits */
-    Block next() {
+    /**
+     * The best block for a room of a size beside the keeper's land, as far as it knows the ground: near the Heart, with little to dig
+     *
+     * @return {@code null} when none fits
+     */
+    Block place(int sizeX, int sizeY) {
         EntityId object = Attacks.heartOf(w, LevelWorld.KEEPER);
         Point heart = object == null ? null : w.tileOf(object);
         if (heart == null) {
@@ -186,27 +191,21 @@ final class FloorPlan {
         }
         List<Integer> best = null;
         double least = NEVER;
-        for (int[] size : SIZES) {
+        for (int[] size : new int[][]{{sizeX, sizeY}, {sizeY, sizeX}}) {
             for (int y = 1; y + size[1] < w.height(); y++) {
                 for (int x = 1; x + size[0] < width; x++) {
                     double sum = 0;
-                    double most = 0;
                     boolean beside = false;
                     for (int i = 0; i < size[0] * size[1] && sum < NEVER; i++) {
                         int tx = x + i % size[0];
                         int ty = y + i / size[0];
                         sum += costs[ty * width + tx];
-                        most = Math.max(most, costs[ty * width + tx]);
                         beside |= own(tx, ty) || own(tx - 1, ty) || own(tx + 1, ty) || own(tx, ty - 1) || own(tx, ty + 1);
                     }
                     if (!beside || sum >= NEVER) {
                         continue;
                     }
-                    if (most <= UNDER_WAY) {
-                        return null;
-                    }
-                    double value = sum + FAR * Math.hypot(x + size[0] / 2.0 - heart.x, y + size[1] / 2.0 - heart.y)
-                            + SMALLER * (SIZES[0][0] * SIZES[0][1] - size[0] * size[1]);
+                    double value = sum + FAR * Math.hypot(x + size[0] / 2.0 - heart.x, y + size[1] / 2.0 - heart.y);
                     if (value < least) {
                         least = value;
                         best = List.of(x, y, x + size[0] - 1, y + size[1] - 1);
@@ -233,7 +232,7 @@ final class FloorPlan {
 
     private double cost(Point p) {
         Explored explored = vigil.explored();
-        if (!explored.passable(p.x, p.y)) {
+        if (!explored.passable(p.x, p.y) || vigil.rooms().has(p)) {
             return NEVER;
         }
         if (explored.solid(p.x, p.y)) {

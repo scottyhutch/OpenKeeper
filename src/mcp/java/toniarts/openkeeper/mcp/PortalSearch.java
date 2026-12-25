@@ -58,6 +58,15 @@ final class PortalSearch {
     private static final int CLOSE = 10;
     /** Orders that lead this many tiles farther from the Heart than the tunnels here are called far */
     private static final int FAR = 8;
+    /**
+     * So many Portals are looked for. Each has its own clock, 25 seconds and the square of the creatures that it has brought:
+     * one alone has brought ten creatures after nine minutes, whatever else the keeper builds, two bring twenty
+     */
+    static final int ENOUGH = 3;
+    /** How far from the mirror image of a Portal its twin may lie, few maps are exact */
+    private static final int INEXACT = 2;
+    /** A mirror image farther from the Heart than this is not worth the tunnel */
+    private static final int MIRROR_FAR = 40;
     /** How much of what Sight of Evil shows is counted, in tiles from the middle */
     private static final int SIGHT = 5;
     private static final String SIGHT_OF_EVIL = "Sight Of Evil";
@@ -96,7 +105,8 @@ final class PortalSearch {
     }
 
     /**
-     * @return {@code yours} and {@code seen [{tile, distance}]}, and while none is seen, or none near by a keeper that has none, {@code tunnels [{tag, tiles}]},
+     * @return {@code yours} and {@code seen [{tile, distance}]}, {@code mirrored [{tile, distance, tag}]} (where the next one may lie, for a
+     * keeper with one or two and none nearer in sight), and while none is seen, or none near by a keeper that has none, {@code tunnels [{tag, tiles}]},
      * {@code ordered} (tagged tiles that search already), {@code far} (how many of them lead away from the unsearched ground
      * near the Heart), {@code wayOrdered} (the way to the nearest seen one is tagged or open), {@code sightOfEvil} (where to cast it) and {@code searched} (imps can dig to no more). {@code null}
      * when there is nothing to look for
@@ -108,11 +118,11 @@ final class PortalSearch {
             return null;
         }
         vigil.explored().look();
-        int yours = 0;
+        List<Point> own = new ArrayList<>();
         for (IRoomController room : w.map().getRoomControllers()) {
             if (PortalAdvice.isEntrance(w, room.getRoom()) && !room.getRoomInstance().isDestroyed()
                     && room.getRoomInstance().getOwnerId() == LevelWorld.KEEPER) {
-                yours++;
+                own.add(centre(room));
             }
         }
         List<Map<String, Object>> seen = new ArrayList<>();
@@ -127,8 +137,11 @@ final class PortalSearch {
             }
         }
         seen.sort(Comparator.comparingInt((Map<String, Object> p) -> (Integer) p.get("distance")).thenComparing(p -> p.get("tile").toString()));
-        if (seen.isEmpty() && yours > 0) {
-            // With one Portal the imps have better things to dig, a second one shows by the way
+        int yours = own.size();
+        int nearest = seen.isEmpty() ? MIRROR_FAR + 1 : (Integer) seen.get(0).get("distance");
+        List<Map<String, Object>> mirrored = yours > 0 && yours < ENOUGH ? new PortalSearch(w, vigil, heart).mirrored(own, nearest) : List.of();
+        if (seen.isEmpty() && yours > 0 && mirrored.isEmpty()) {
+            // Whoever has one Portal and no hint where another lies has better things to dig
             return null;
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -139,10 +152,66 @@ final class PortalSearch {
                 result.put("wayOrdered", true);
             }
         }
-        if (seen.isEmpty() || yours == 0 && (Integer) seen.get(0).get("distance") > CLOSE) {
+        if (!mirrored.isEmpty()) {
+            result.put("mirrored", mirrored);
+        }
+        if (yours == 0 && (seen.isEmpty() || (Integer) seen.get(0).get("distance") > CLOSE)) {
             new PortalSearch(w, vigil, heart).plan(result);
         }
         return result;
+    }
+
+    private static Point centre(IRoomController room) {
+        List<Point> tiles = room.getRoomInstance().getCoordinates();
+        return new Point((int) Math.round(tiles.stream().mapToInt(p -> p.x).average().orElseThrow()),
+                (int) Math.round(tiles.stream().mapToInt(p -> p.y).average().orElseThrow()));
+    }
+
+    /**
+     * Where another Portal lies on a map that is laid out alike on both sides, as many of the maps for several keepers are:
+     * at the mirror images of the keeper's own ones. Only the size of the map and what the keeper has go into it. Those on
+     * the enemy's side are left out, and those that have been seen or that a tagged tunnel leads to already
+     *
+     * @param nearest only those that are nearer to the Heart than this, a level may show a far one from the start
+     * @return {@code [{tile, distance, tag}]}, the nearest first, {@code tag} is the way there for level_tag_tiles
+     */
+    private List<Map<String, Object>> mirrored(List<Point> own, int nearest) {
+        Point known = vigil.explored().enemyHeart(heart);
+        Point enemy = known == null ? new Point(width - 1 - heart.x, height - 1 - heart.y) : known;
+        reach();
+        spots();
+        List<Point> places = new ArrayList<>();
+        for (Point p : own) {
+            for (Point q : List.of(new Point(width - 1 - p.x, p.y), new Point(p.x, height - 1 - p.y), new Point(width - 1 - p.x, height - 1 - p.y))) {
+                int distance = Vigil.distance(q, heart);
+                if (distance <= MIRROR_FAR && distance < nearest && distance <= Vigil.distance(q, enemy) + START && own.stream().allMatch(o -> Vigil.distance(o, q) > INEXACT * 2)
+                        && !places.contains(q) && hidden(q) != null) {
+                    places.add(q);
+                }
+            }
+        }
+        places.sort(Comparator.comparingInt((Point p) -> Vigil.distance(p, heart)).thenComparingInt(p -> p.y).thenComparingInt(p -> p.x));
+        return places.stream().map(p -> {
+            Map<String, Object> place = new LinkedHashMap<>();
+            place.put("tile", List.of(p.x, p.y));
+            place.put("distance", Vigil.distance(p, heart));
+            place.put("tag", LevelPathTools.tags(w, vigil, hidden(p)));
+            return place;
+        }).filter(place -> !((List<?>) place.get("tag")).isEmpty()).toList();
+    }
+
+    /** The place, or the nearest one a little beside it, where a Portal can lie since nobody has looked and no order leads there, {@code null} for none */
+    private Point hidden(Point p) {
+        Point best = null;
+        for (int y = Math.max(0, p.y - INEXACT); y <= Math.min(height - 1, p.y + INEXACT); y++) {
+            for (int x = Math.max(0, p.x - INEXACT); x <= Math.min(width - 1, p.x + INEXACT); x++) {
+                Point q = new Point(x, y);
+                if (spots[index(x, y)] > 0 && (best == null || Vigil.distance(q, p) < Vigil.distance(best, p))) {
+                    best = q;
+                }
+            }
+        }
+        return best;
     }
 
     /** Whether the imps get to the Portal once they have dug what is tagged now */

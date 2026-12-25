@@ -19,14 +19,14 @@ Playtest procedure and modes: see [SKILL.md](SKILL.md) in this folder.
 | `level_can_dig` | `x1 y1 [x2 y2]` |
 | `level_dig_path` | `toX toY [x y]` |
 | `level_line_of_sight` | `x y [id \| toX toY]` |
-| `level_tag_tiles` | `x1 y1 x2 y2 [tag]` (`tag:false` untags); `warning` when it opens a way to the enemy with fewer than 8 fighters |
-| `level_build_room` | `type x1 y1 x2 y2` |
+| `level_tag_tiles` | `x1 y1 x2 y2 [tag]` (`tag:false` untags, and takes a room order with `dig` back); `warning` when it opens a way to the enemy with fewer than 8 fighters |
+| `level_build_room` | `type x1 y1 x2 y2 [dig]`: with `dig:true` on ground that is still rock, it tags it and builds by itself when it is claimed and paid |
 | `level_sell` | `x1 y1 [x2 y2]` |
 | `level_pick_up`, `level_slap` | `id` |
 | `level_drop` | `id x y` |
 | `level_drop_all` | `x y [fighters]` |
 | `level_gather_fighters` | `x y [guard] [minHealth] [researchers]` |
-| `level_push` | `[x y] [guard] [imps]` or `stop`: keeps the attack going by itself |
+| `level_push` | `[x y] [guard] [researchers] [imps]` or `stop`: keeps the attack going by itself |
 | `level_cast_spell` | `spell` + `id` or `x y`: **every spell but Call to Arms**, also Create Imp and Heal |
 | `level_call_to_arms` | `x y` |
 | `level_cancel_call_to_arms` | none |
@@ -53,9 +53,9 @@ The reference for the tools is `docs/mcp-world.md` (from the repo root). Look th
 - Fighters to one place: `level_gather_fighters` `{"x":..,"y":..}` (optional `minHealth` percent, `guard` = how many stay by the Heart) picks up and drops all fit ones; `leftOut` and `refused` say who did not go, `nobodyMoved` why nobody did. Researchers stay (all but the best one come while a room or the Heart is attacked). With `fightersAtHome: 0` nobody guards the Heart; `heart` says that they do not notice the enemy Heart from there, `cutOff` that they can't walk home.
 - The attack: `level_push` `{"guard":3}` drops the group at your foremost own tile towards the enemy Heart you have seen, again and again, and moves on as the imps claim; `level_summary.push` shows it, the event `push_ended` says why it stopped. No open way: it goes to the end of what is seen (`leadsTo`), there tag its `way` (`level_tag_tiles`). With Call to Arms (`level_available.callToArms`) the banner does it better, one that you put up yourself too. `imps:0` makes no imps.
 - Enemies on their way: `level_summary.approaching` and the event `enemies_near` (`level_events`, `level_wait` `untilEvent=enemies_near`) name them before they hit anything; `home` says whether the fighters at home can take them. `attack.home` tells an attack on the rooms from one on imps far out.
-- A Portal to claim: `level_summary.portalSearch` has the ones you have `seen`, and while there are none the `tunnels` to dig next (`tag` goes into `level_tag_tiles` as it is), near your Heart first.
+- A Portal to claim: `level_summary.portalSearch` has the ones you have `seen`, and while there are none the `tunnels` to dig next (`tag` goes into `level_tag_tiles` as it is), near your Heart first. With one or two Portals `mirrored` names where the next may lie, `tag` is the way there.
 - A spell that recharges: `level_summary.recharging`, and the event `spell_ready` when it can be cast again. The Horned Reaper: `stays` in the answer of the cast says for how long, the event `reaper_left` that he goes.
-- More events: `army_coming` (four or more enemies march on your Heart; `narrow` is the place for a door or trap), `floor_ready` (a block you tagged, or the rest of a room order, can be built on now).
+- More events: `army_coming` (four or more enemies march on your Heart; `narrow` is the place for a door or trap), `floor_ready` (a block you tagged, or the rest of a room order, can be built on now), `room_built` and `room_incomplete` (a room ordered with `dig:true`).
 - Ranged fighters: `level_line_of_sight` `{"x":..,"y":..,"id":..}` (or `toX`,`toY`) says whether the line from a drop tile is free.
 
 - Room: `level_wait` `{"ticks":60,"untilBuildable":"lair","x1":..,"y1":..,"x2":..,"y2":..}` waits until every tile can take the room and the gold is there (`waitForGold:false` for the tiles only), then `level_build_room`. `buildable.missing` says what is still missing; `reason: "impossible"` or a tool error: pick other tiles. `level_build_room` answers `tilesOrdered` (queued, not yet built).
