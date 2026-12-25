@@ -9,7 +9,7 @@ One win **[O]** at game time 4691 s (about tick 18760); it continued from a save
 **[C]** read in the code or shown by a tool's own description, **[O]** seen in the run, **[G]** guess.
 
 ## Goal
-Defeat the five Guardian Wizards, then Lord Titus **[O]**. Knocking them out was enough; no Hero Gate was destroyed (this build can't do that; see "Hero Gates" in dk2-gameplay).
+Defeat the five Guardian Wizards, then Lord Titus **[O]**. Knocking them out was enough; no Hero Gate was destroyed in that run (a gate falls when the script collapses it, see "Hero Gates" in dk2-gameplay).
 
 ## Map
 - Heart (32..36,41..45). Lava around the start, water in the west and north.
