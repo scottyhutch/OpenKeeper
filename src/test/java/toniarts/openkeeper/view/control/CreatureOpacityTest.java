@@ -101,6 +101,14 @@ class CreatureOpacityTest {
     }
 
     @Test
+    void creatureThatFadesInAlreadyIsNotShownOpaqueFirst() {
+        data.setComponent(id, new Opacity(51));
+        control.controlUpdate(TICK / 2);
+
+        assertEquals(0.1f, opacity(), 1e-4f);
+    }
+
+    @Test
     void creatureFadesOut() {
         data.setComponent(id, new Opacity(51));
         control.controlUpdate(TICK);
