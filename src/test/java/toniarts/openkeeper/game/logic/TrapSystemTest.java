@@ -187,10 +187,10 @@ class TrapSystemTest {
     void onlySuccessfulShotsAdvanceTheVisualSequence() {
         EntityId sentry = addTrap(SENTRY, TRAP_TILE);
         addCreature(IMP, ENEMY, 13, 10);
-        keeper.setMana(0);
+        setMana(0);
         tick();
         assertEquals(0, entityData.getComponent(sentry, TrapViewState.class).fireSequence);
-        keeper.setMana(1000);
+        setMana(1000);
         gameTime = 0.25;
         tick();
         assertEquals(1, entityData.getComponent(sentry, TrapViewState.class).fireSequence);
