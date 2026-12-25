@@ -27,7 +27,9 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.FoodHunt;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.IdleAnimation;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -111,6 +113,39 @@ class CreatureViewSystemTest {
 
         system.processTick(1);
         assertEquals(Creature.AnimationType.IDLE_1, entityData.getComponent(creature, CreatureViewState.class).state);
+    }
+
+    @Test
+    void creatureThatIsKnockedDownFallsAtOnce() {
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.MELEE_ATTACK),
+                new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.MELEE_ATTACK, (short) 1), new Health(100, 100));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
+        system.processTick(0.25f);
+
+        // Creatures are drawn a turn late, so the fall starts a turn earlier
+        entityData.setComponents(creature, new CreatureAi(0.5, CreatureState.FALLEN, (short) 1), new Damage(50));
+        system.processTick(0.25f);
+        CreatureViewState state = entityData.getComponent(creature, CreatureViewState.class);
+        assertEquals(Creature.AnimationType.FALLBACK, state.state);
+        assertEquals(0.25, state.stateStartTime, 0.001);
+    }
+
+    @Test
+    void creatureThatIsKnockedDownWithItsLastHealthFallsOnce() {
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()), new CreatureAi(0.25, CreatureState.FALLEN, (short) 1), new Health(10, 100),
+                new Damage(100));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
+        system.processTick(0.25f);
+        CreatureViewState state = entityData.getComponent(creature, CreatureViewState.class);
+        assertEquals(Creature.AnimationType.DIE, state.state);
+
+        // The health is taken off in the next turn
+        entityData.setComponent(creature, new Unconscious());
+        system.processTick(0.25f);
+        assertEquals(state.sequence, entityData.getComponent(creature, CreatureViewState.class).sequence);
     }
 
     @Test

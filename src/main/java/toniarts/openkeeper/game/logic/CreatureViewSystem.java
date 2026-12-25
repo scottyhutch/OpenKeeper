@@ -35,10 +35,12 @@ import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Drunk;
 import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.Frozen;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.IdleAnimation;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Mobile;
@@ -192,6 +194,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
             float dz = previous == null || position == null ? 0 : position.position.z - previous.position.z;
             boolean moving = dx * dx + dz * dz > 1e-8f;
             boolean restart = false;
+            boolean knockedDown = false;
             CreatureFall creatureFall = entityData.getComponent(entityId, CreatureFall.class);
             if (creatureFall != null) {
 
@@ -286,6 +289,13 @@ public final class CreatureViewSystem extends GameTimeCounter {
                     } else if (aiState != null) {
                         targetState = getAnimation(aiState.getCreatureState());
 
+                        // What knocks it down can also take its last health. That is taken off only in the next turn, but
+                        // it falls once
+                        knockedDown = aiState.getCreatureState() == CreatureState.FALLEN;
+                        if (knockedDown && isLosingItsLastHealth(entityId)) {
+                            targetState = Creature.AnimationType.DIE;
+                        }
+
                         // The idle animation the creature chose to stand through
                         IdleAnimation idle = aiState.getCreatureState() == CreatureState.IDLE
                                 ? entityData.getComponent(entityId, IdleAnimation.class) : null;
@@ -319,11 +329,19 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 // The turn's step is drawn from the end of the last turn to the end of this one, and the walk with it
                 boolean step = WALK_ANIMATIONS.contains(targetState)
                         || WALK_ANIMATIONS.contains(currentState) && targetState == Creature.AnimationType.STAND_STILL;
-                state = state.next(step ? Math.max(0, timeElapsed - tpf) : timeElapsed, targetState);
+
+                // What knocks a creature down isn't drawn a turn late like the creature, so the fall starts at once
+                state = state.next(step || knockedDown ? Math.max(0, timeElapsed - tpf) : timeElapsed, targetState);
                 entityData.setComponent(entityId, state);
             }
             if (!publishMotionAfterTick) publishMotion(entityId, position, state, tpf);
         }
+    }
+
+    private boolean isLosingItsLastHealth(EntityId entityId) {
+        Damage damage = entityData.getComponent(entityId, Damage.class);
+        Health health = entityData.getComponent(entityId, Health.class);
+        return damage != null && health != null && damage.damage >= health.health;
     }
 
     /**

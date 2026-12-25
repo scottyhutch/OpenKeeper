@@ -338,6 +338,9 @@ public final class GameLoopManager implements IGameLoopManager {
                 new SpinSystem(entityData, gameController.getGameTimer()),
                 new LooseObjectSystem(entityData, gameWorldController.getMapController(), playerControllers, positionSystem),
                 new HaulingSystem(entityData, gameWorldController.getMapController(), gameWorldController.getCreaturesController()),
+                // Before the animations are chosen, a creature falls in the turn the boulder hits it
+                new BoulderSystem(entityData, level, gameSettings, gameWorldController.getMapController(), positionSystem,
+                        gameWorldController.getCreaturesController(), playerControllers, gameEventService),
                 // Chooses the walk by the step the creature took in this turn
                 creatureViewSystem,
                 creatureViewSystem.getMotionPublication(),
@@ -345,8 +348,6 @@ public final class GameLoopManager implements IGameLoopManager {
                         level.getGameLevel().getTicksPerSec(), gameWorldController.getMapController(), gameEventService),
                 new TrapSystem(entityData, level, gameController.getGameTimer(), positionSystem, playerControllers,
                         gameWorldController.getShotsController(), gameEventService),
-                new BoulderSystem(entityData, level, gameSettings, gameWorldController.getMapController(), positionSystem,
-                        gameWorldController.getCreaturesController(), playerControllers, gameEventService),
                 new BlueprintWarningSystem(entityData, level, playerControllers),
                 new FreezeSystem(entityData, gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new ShotSystem(entityData, level, gameEventService, gameWorldController.getShotsController(), positionSystem,
