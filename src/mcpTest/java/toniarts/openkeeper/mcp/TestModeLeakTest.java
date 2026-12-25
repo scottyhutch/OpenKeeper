@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
@@ -180,7 +181,7 @@ class TestModeLeakTest {
             tools.add(call.substring(0, call.indexOf(' ')));
         }
         for (String tool : List.of("level_status", "level_creatures", "level_map", "level_tile", "level_attacks", "level_tasks",
-                "level_dig_path", "level_pick_up", "level_slap", "level_drop", "level_cast_spell", "level_call_to_arms", "level_lock_door",
+                "level_dig_path", "level_pick_up", "level_slap", "level_drop", "level_cast_spell", "level_call_to_arms", "level_lock_door", "level_open_box",
                 "level_tag_tiles", "level_summary", "level_events")) {
             assertTrue(tools.contains(tool), tool + " does not tell the hidden things in open mode, so the test proves nothing for it: " + tools);
         }
@@ -379,7 +380,8 @@ class TestModeLeakTest {
         long hero = spawn("Goblin", (short) 1, HOLE[0] + 1, HOLE[1] + 1);
         w.entityData().setComponent(new EntityId(goblin), new AttackTarget(new EntityId(second)));
         assertTrue(Attacks.current(w).stream().anyMatch(pair -> pair.attacker().getId() == goblin), "the attack of the Goblin");
-        planted.addAll(List.of(goblin, second, hero, trap.getId(), door.getId(), gold.getId()));
+        EntityId box = w.world().getObjectsController().loadObject(ObjectsController.OBJECT_SPECIAL_HEAL_ALL_ID, (short) 0, HOLE[0] + 1, HOLE[1] + 1);
+        planted.addAll(List.of(goblin, second, hero, trap.getId(), door.getId(), gold.getId(), box.getId()));
     }
 
     private long spawn(String creature, short owner, int x, int y) {
@@ -480,6 +482,7 @@ class TestModeLeakTest {
             calls.add(ask("level_place_trap", "trap", "Sentry Trap", "x", at[0], "y", at[1]));
             calls.add(ask("level_sell", "x1", at[0], "y1", at[1]));
             calls.add(ask("level_lock_door", "x", at[0], "y", at[1], "locked", true));
+            calls.add(ask("level_open_box", "x", at[0], "y", at[1]));
             calls.add(ask("level_drop_all", "x", at[0], "y", at[1]));
             calls.add(ask("level_gather_fighters", "x", at[0], "y", at[1]));
             calls.add(ask("level_push", "x", at[0], "y", at[1], "guard", 0, "imps", 0));

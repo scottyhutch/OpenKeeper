@@ -242,13 +242,13 @@ Your claimed land is what keeps an army going far from home:
 Boxes lie on the map from the start, often walled in or off the direct way. Each holds one effect, used once.
 
 **How to use one**
-- **What is in it:** hovering a box in the game shows its effect in a tooltip (Transfer Creature has none). The MCP has no tool that lists boxes. **[C]**
+- **What is in it:** hovering a box in the game shows its effect in a tooltip (Transfer Creature has none). With the MCP: `boxes` in `level_status`, a line each in `level_summary`. **[C]**
 - **Its tile must be your own claimed land.** Dig or bridge to it and let imps claim the tile. Water and lava can't be claimed: put a bridge under the box **[G]**. **[C]**
 - **Then click it** (the normal pick-up click, left hand). It works at once and the box is gone. On land that isn't yours the click does not set it off. **[C]**
 - **Two kinds go into the hand** and are dropped on a creature: Kill Creatures and Transfer Creature. A drop on the wrong creature wastes them. **[C]**
 - Computer keepers use boxes too, so take those near them early. **[C]**
 - All boxes look alike. **[C]**
-- With the MCP: no tool opens a box, and `level_pick_up` takes creatures only. It needs the click in the UI (play mode `hybrid`, see `openkeeper-playtest`). **[C]**
+- With the MCP: `level_open_box x y`, the same click. Kill Creatures and Transfer Creature have no tool. **[C]**
 - Transfer Creature: the creature leaves the level, and this build does not bring it back in the next one. Don't use it. **[C]**
 
 **What they do [C]**

@@ -33,6 +33,7 @@ Playtest procedure and modes: see [SKILL.md](SKILL.md) in this folder.
 | `level_place_door` | `door x y` |
 | `level_place_trap` | `trap x y` |
 | `level_lock_door` | `x y locked` |
+| `level_open_box` | `x y`: opens the special box there, on your own land |
 | `level_wait` | `ticks` or `seconds`, `[untilEvent] [untilGold] [untilUntagged] [untilBuildable] [waitForGold] [untilEnemyNearHeart] [heartDistance] [x1 y1 x2 y2] [wakeOnAttack] [timeoutSeconds]` |
 | `level_pause`, `level_resume` | none |
 | `level_camera` | `[x y] [dx dy] [zoom] [height] [view] [follow] [auto]` |
@@ -80,7 +81,7 @@ The tools are declared once in `ToolRegistry` (`level_status`, `level_summary`, 
 - `level_map {}`: overview, one character per tile with a legend (rectangle with `x1`..`y2`). At level start for room planning.
 - Filters (all must hold): `terrain`, `has` (`gold`, `gems`, `trap`, `door`, `room`), `room`, `owner` (`me`, `enemy`, `neutral`), `tagged`, `flashed`, `damaged`, `diggable`, `buildable`, `claimable`, `near` [x, y] with `radius`, `limit`, `countOnly`. Hits are groups with `rects` for `level_tag_tiles` / `level_build_room`. Gold: `{"has":"gold","near":[x,y]}`.
 - Something fails: `{"x1":..,"y1":..,"x2":..,"y2":..,"details":true}` (at most 100 tiles).
-- Mystery boxes: no tool lists or opens them (see `dk2-gameplay`, "Mystery boxes").
+- Mystery boxes: `boxes` in `level_status` lists the ones you see with what they do, `level_open_box` opens one on your land (see `dk2-gameplay`, "Mystery boxes").
 - `level_tile` is only for one single tile, never in a loop. A scan you still did goes into the final report (see `SKILL.md`).
 ## Client
 Run on Linux or WSL, from the repo root: `python3 .claude/skills/openkeeper-playtest/mcp.py level_status '{}' level_creatures '{"owner":3}'` (several calls, one connection; `MCP_PORT` changes the port; exit code 1 on a tool error, which prints `[isError]`, 2 if no game listens).

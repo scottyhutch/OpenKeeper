@@ -36,6 +36,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.RoomPlacementValidator;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -923,6 +924,59 @@ abstract class ActionToolsContract {
         assertTrue(refused.contains("has no lock"), refused);
         assertFalse(isLocked(door));
         assertEquals(false, ok("level_lock_door", "x", spot.x, "y", spot.y, "locked", false).get("changed"));
+    }
+
+    // ------------------------------------------------------------ level_open_box
+    private EntityId box(short type, List<Integer> at) {
+        EntityId box = ((toniarts.openkeeper.game.controller.GameWorldController) source().game().getGameWorldController()).getObjectsController()
+                .loadObject(type, (short) 0, at.get(0), at.get(1));
+        run(1);
+        return box;
+    }
+
+    private Map<String, Object> boxAt(List<Integer> at) {
+        List<Map<String, Object>> boxes = get(ok("level_status"), "boxes");
+        return boxes.stream().filter(b -> at.equals(b.get("tile"))).findFirst().orElse(null);
+    }
+
+    @Test
+    void aBoxOnTheKeepersLandIsOpenedOnce() {
+        List<Integer> floor = ownFloor();
+        box(ObjectsController.OBJECT_SPECIAL_MANA_BOOST_ID, floor);
+        Map<String, Object> listed = boxAt(floor);
+        assertEquals("Mana Boost", listed.get("special"));
+        assertEquals(true, listed.get("canOpen"), listed::toString);
+        assertTrue(ok("level_summary").get("boxes").toString().contains("level_open_box"));
+        source().game().getLevelInfo().getPlayer((short) KEEPER).setMana(100);
+
+        Map<String, Object> opened = ok("level_open_box", "x", floor.get(0), "y", floor.get(1));
+        assertEquals("Mana Boost", opened.get("opened"));
+        assertTrue(mana() > 1000, () -> "the boost came: " + mana());
+        assertNull(boxAt(floor), "it is used up");
+        assertTrue(((List<?>) get(ok("level_status"), "hand")).isEmpty(), "it did not go to the hand");
+        assertTrue(error("level_open_box", "x", floor.get(0), "y", floor.get(1)).contains("no special box"));
+    }
+
+    @Test
+    void aBoxOnOtherLandStaysShut() {
+        List<Integer> floor = ownFloor();
+        box(ObjectsController.OBJECT_SPECIAL_MANA_BOOST_ID, floor);
+        mapTile(floor.get(0), floor.get(1)).setOwnerId((short) 0);
+        assertEquals(false, boxAt(floor).get("canOpen"));
+        int before = mana();
+        String refused = error("level_open_box", "x", floor.get(0), "y", floor.get(1));
+        assertTrue(refused.contains("Mana Boost") && refused.contains("your own claimed land"), refused);
+        assertEquals("Mana Boost", boxAt(floor).get("special"));
+        assertTrue(mana() < before + 1000);
+    }
+
+    @Test
+    void aBoxThatIsUsedOnACreatureIsNotOpened() {
+        List<Integer> floor = ownFloor();
+        box(ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID, floor);
+        String refused = error("level_open_box", "x", floor.get(0), "y", floor.get(1));
+        assertTrue(refused.contains("drops it on a creature"), refused);
+        assertTrue(((List<?>) get(ok("level_status"), "hand")).isEmpty());
     }
 
     /** Whether the path an own imp would take from one tile to another goes over a tile */

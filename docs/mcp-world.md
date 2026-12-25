@@ -153,6 +153,7 @@ the three servers, their order, the tests that go through every tool and this ta
 | `level_place_trap` | headless, game | `trap`, `x`, `y` |
 | `level_sell` | headless, game | `x1`, `x2`, `y1`, `y2` |
 | `level_lock_door` | headless, game | `locked`, `x`, `y` |
+| `level_open_box` | headless, game | `x`, `y` |
 | `level_wait` | game | `heartDistance`, `seconds`, `ticks`, `timeoutSeconds`, `untilBuildable`, `untilEnemyNearHeart`, `untilEvent`, `untilGold`, `untilUntagged`, `waitForGold`, `wakeOnAttack`, `x1`, `x2`, `y1`, `y2` |
 | `level_events` | headless, game, read only | `after`, `fromTick`, `kind`, `limit`, `toTick` |
 <!-- tools:end -->
@@ -1071,6 +1072,18 @@ no door on the tile, a door that is not the keeper's, a
 blueprint that is not built yet, and a change to a barricade: it has no lock. The
 answer is `door`, `tile`, `locked`, `changed` and a note; `level_tile` shows `locked` for every door.
 
+### level_open_box
+
+`level_open_box` (`x`, `y`) opens the special (mystery) box on a tile with the click that picks things up (`pickUp`): on the
+keeper's own land the game uses a box up instead of taking it into the hand, and it works at once. One box a call. It
+follows the rules of a player's click: the tile under the box has to be the keeper's own claimed land, the hand must have
+room, and in test mode the tile must be seen. Kill Creatures and Transfer Creature go into the hand and are dropped on a
+creature, which no tool does, so they are refused. The answer is `opened` (what was in it), `does` and `tile`.
+
+The boxes are listed in `boxes` of `level_status`: `special`, `does` (what the tooltip tells a player), `tile`, `canOpen` and,
+if it can't, `why`. In test mode only the ones on seen tiles. `level_summary` names the seen ones in a line each, and
+`level_tile` has `special` for a box.
+
 ### level_pause, level_resume
 
 Pause and resume the running game without menu clicks, for the time the agent thinks or waits for the user: the game
@@ -1412,6 +1425,7 @@ arguments and answers, the sections above explain them. In short:
 | `level_place_door`, `level_place_trap` | Places a door or a trap blueprint of the keeper on its own floor |
 | `level_sell` | Sells a trap, a door or room tiles of the keeper |
 | `level_lock_door` | Locks or unlocks a built door of the keeper |
+| `level_open_box` | Opens a special box on the keeper's own land |
 | `level_slap` | Slaps a creature of the keeper with the hand, through the game's own slap |
 | `level_camera` | Moves, follows, zooms, switches the view or reads the camera (the running game only) |
 | `level_pause`, `level_resume` | Pause and resume the game, as the pause menu (the running game only) |

@@ -88,7 +88,7 @@ So the first step into his dungeon starts a race: his Heart against yours. In ga
 `level_push` drops the army at the foremost own tile and lets imps claim on: use it for step 6, not before, because its imps start the race. **[C]**
 
 ## Boxes
-No tool opens one; it takes a click on your own land. Make Safe (31,96), Mana Boost (25,62) and (49,91), Increase Level (9,79) and (48,56), Heal All (46,79) and (8,57), Make Happy (7,92), secret level (11,30). **[C]**
+`level_open_box`, once the tile is your own. Make Safe (31,96), Mana Boost (25,62) and (49,91), Increase Level (9,79) and (48,56), Heal All (46,79) and (8,57), Make Happy (7,92), secret level (11,30). **[C]**
 
 ## Seen so far
 - Game 3: lost at 1390 s, the closest: bridge 660 to 900 s, cave claimed at 1016 s, wall open at 1190 s, his Heart down to 71715 when ours fell. 15 fighters of level 1 to 6, two doors, three guards; gates C and D left open. His Heart began to fall only when the banner was taken down and the last fighters were free. **[O]**

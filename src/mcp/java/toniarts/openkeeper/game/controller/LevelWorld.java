@@ -732,6 +732,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     }
 
     @Override
+    public String openBox(EntityId box) {
+        return actions.openBox(box);
+    }
+
+    @Override
     public String drop(EntityId creature, int x, int y) {
         return actions.drop(creature, x, y);
     }

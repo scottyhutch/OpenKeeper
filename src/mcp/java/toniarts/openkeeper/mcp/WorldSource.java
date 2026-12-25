@@ -241,6 +241,13 @@ public interface WorldSource {
     String pickUp(EntityId creature);
 
     /**
+     * Opens a special box on the keeper's land, see {@link KeeperActions#openBox}
+     *
+     * @return why it can't be opened, {@code null} if it was
+     */
+    String openBox(EntityId box);
+
+    /**
      * Drops a creature from the hand, see {@link KeeperActions#drop}
      *
      * @return why it can't be dropped, {@code null} if it was

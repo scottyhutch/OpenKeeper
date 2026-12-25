@@ -215,7 +215,7 @@ final class LevelActionTools {
                 List.of("spell"), ToolRegistry.LEVEL, env -> env.actions()::castSpell);
     }
 
-    /** Defines level_place_door, level_place_trap, level_sell and level_lock_door */
+    /** Defines level_place_door, level_place_trap, level_sell, level_lock_door and level_open_box */
     private static void placing(ToolRegistry r) {
         r.tool("level_place_door", "Places a door of the keeper on a tile, as the keeper does with the door in the hand: it pays "
                 + "the gold of the door and puts a blueprint down, which the keeper's Workshop makes into the door and the imps put up when "
@@ -242,6 +242,10 @@ final class LevelActionTools {
                 + "Returns door, tile, locked, changed and a note",
                 Map.of("x", x(), "y", y(), "locked", Map.of("type", "boolean", "description", "true locks the door, false unlocks it")),
                 List.of("x", "y", "locked"), ToolRegistry.LEVEL, env -> env.actions()::lockDoor);
+        r.tool("level_open_box", "Opens the special (mystery) box on a tile, as a click of the player on it does: the box is used up and does what it does at once. "
+                + "Only on your own claimed land, one box a call. boxes in level_status lists the ones you see and what each does. Some are better kept for the right moment "
+                + "(Heal All in a fight). Returns opened (what was in it), does and tile",
+                Map.of("x", x(), "y", y()), List.of("x", "y"), ToolRegistry.LEVEL, env -> env.actions()::openBox);
     }
 
     /** Defines level_camera. The headless world has no camera: the tool is there, and says so */
@@ -1401,6 +1405,26 @@ final class LevelActionTools {
         result.put("changed", lock.changed());
         result.put("note", lock.changed() ? (locked ? "locked: nobody walks through, enemies have to break it" : "unlocked")
                 : "nothing changed, the door was " + (locked ? "locked" : "unlocked") + " already");
+        return result;
+    }
+
+    private Object openBox(ToolArgs args) {
+        WorldSource w = acting();
+        Point p = seenTile(w, args, "x", "y");
+        EntityId box = w.read(() -> SpecialBoxes.at(w, p));
+        if (box == null) {
+            throw new ToolException("there is no special box on [" + p.x + ", " + p.y + "], see boxes in level_status");
+        }
+        Map<String, Object> described = w.read(() -> SpecialBoxes.describe(w, box));
+        String failure = act(() -> w.openBox(box));
+        if (failure != null) {
+            throw new ToolException("can't open the box " + described.get("special") + ": " + failure);
+        }
+        lookAt(w, p);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("opened", described.get("special"));
+        result.put("does", described.get("does"));
+        result.put("tile", described.get("tile"));
         return result;
     }
 

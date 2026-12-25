@@ -100,7 +100,7 @@ final class LevelReadTools {
         r.tool("level_status", "The game time, each player's gold, mana and creature count, the result of the level (ended, won), "
                 + "the flags of the level that are set (not 0), and the rooms with id, type, owner, tiles and bounds [x1, y1, x2, y2], "
                 + "and the tiles the level lets flash for the keeper right now (the tutorial hints, such as 'dig here'). "
-                + "Returns level, time, ticks, paused (the running game is paused, see level_pause), players[id, gold, mana, manaIncome, manaExpense (both per game second), creatures], callToArms (the keeper's banner {tile, calls}, null if none is up, see level_call_to_arms), portal ({attracted, capacity, full}: the creatures the portals attracted, how many they support, full = no new creature comes), hand (everything the keeper's hand holds, read from the game, the top first: the one the next level_drop releases; [] when empty. A creature has the fields of level_creatures plus kind 'creature', anything else has kind, type, owner, health and for gold also gold and amount), heartHealth and heartMaxHealth (of the keeper's Dungeon Heart object, the thing creatures attack, null if there is none: destroyed; this is not the 10000 health of a heart tile in level_tile), result{ended, won}, flags, rooms (collapsed: true marks the ruin of a Hero Gate: it is shut for good. Your imps can claim a ruin, and only a ruin, so a Hero Gate you own is a shut one too), flashedTiles [[x, y], ...] "
+                + "Returns level, time, ticks, paused (the running game is paused, see level_pause), players[id, gold, mana, manaIncome, manaExpense (both per game second), creatures], callToArms (the keeper's banner {tile, calls}, null if none is up, see level_call_to_arms), portal ({attracted, capacity, full}: the creatures the portals attracted, how many they support, full = no new creature comes), hand (everything the keeper's hand holds, read from the game, the top first: the one the next level_drop releases; [] when empty. A creature has the fields of level_creatures plus kind 'creature', anything else has kind, type, owner, health and for gold also gold and amount), heartHealth and heartMaxHealth (of the keeper's Dungeon Heart object, the thing creatures attack, null if there is none: destroyed; this is not the 10000 health of a heart tile in level_tile), result{ended, won}, flags, rooms (collapsed: true marks the ruin of a Hero Gate: it is shut for good. Your imps can claim a ruin, and only a ruin, so a Hero Gate you own is a shut one too), boxes (the special boxes on the map: [{special, does, tile, canOpen, why not}], see level_open_box), flashedTiles [[x, y], ...] "
                 + "(row by row, at most " + MAX_FLASHED + ", empty when nothing flashes), flashedCount and errors (if any)", Map.of(), List.of(), ToolRegistry.LEVEL_READ, env -> args -> env.reads().status());
     }
 
@@ -196,6 +196,7 @@ final class LevelReadTools {
             // The flags are the scripts' own and the errors the game's: a player sees neither
             result.put("flags", sight.limited() ? Map.of() : w.flags());
             result.put("rooms", rooms(w, sight));
+            result.put("boxes", SpecialBoxes.describe(w, sight));
             result.putAll(flashedTiles(w));
             if (!w.errors().isEmpty() && !sight.limited()) {
                 result.put("errors", w.errors());
@@ -565,6 +566,10 @@ final class LevelReadTools {
         } else if (object != null) {
             result.put("kind", "object");
             result.put("type", object.objectType == null ? String.valueOf(object.objectId) : object.objectType.name().toLowerCase());
+            String special = SpecialBoxes.name(w, entity);
+            if (special != null) {
+                result.put("special", special);
+            }
             Gold gold = data.getComponent(entity, Gold.class);
             if (gold != null) {
                 result.put("gold", gold.gold);

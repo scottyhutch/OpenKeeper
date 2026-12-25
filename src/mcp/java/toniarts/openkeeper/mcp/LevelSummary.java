@@ -120,7 +120,7 @@ final class LevelSummary {
                 + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, prison (only when its door is closed), portal ('creatures/limit'), portalSearch {yours, seen: the unclaimed Portals you see {tile, distance}, mirrored: with one or two Portals and none near in sight, where the next may lie when the map is laid out alike on both sides [{tile, distance, tag: the way there for level_tag_tiles}], and when you see none, or have none and see none near, tunnels: the next ones to dig, near your Heart first and laid so that no Portal can hide between them {tag: [x1, y1, x2, y2] for level_tag_tiles, tiles}, ordered: tagged tiles that search already, far: how many of those lead away from unsearched ground near your Heart, wayOrdered: the way to the nearest seen one is tagged or open already, sightOfEvil: where to cast it, searched: true when your imps can dig to nothing more}, nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
                 + "enemies {near: by type and owner on or within " + NEAR + " tiles of our land, elsewhere: the number of the others}, "
                 + "strength {ourFighters and knownEnemies: n, health (sum), meleeDamage (sum of one hit of each), levels (sum)}: sums "
-                + "only, no prediction, push (the level_push order that is on), roomOrders (the rooms ordered with level_build_room dig=true that are not done: {room, rect, toDig, toClaim, built, costs, waitsFor: imps or gold}), attack (what is attacked now, as level_wait tells it, home: false when it is all away from your rooms), approaching {count, types, tile and steps of the nearest, to: the Dungeon Heart or room it is near, fightersAtHome, home: are they stronger, unclear, weaker or noFighter} (enemy fighters that can walk to the Heart in " + Approach.HEART_STEPS + " steps or to a room in " + Approach.ROOM_STEPS + " over ground you see, also told by an enemies_near event), todo (at most " + MAX_TODO + " lines: what a player would see at a glance and act on, the most urgent first; only when there is something), events since the last "
+                + "only, no prediction, push (the level_push order that is on), roomOrders (the rooms ordered with level_build_room dig=true that are not done: {room, rect, toDig, toClaim, built, costs, waitsFor: imps or gold}), boxes (the special boxes you see), attack (what is attacked now, as level_wait tells it, home: false when it is all away from your rooms), approaching {count, types, tile and steps of the nearest, to: the Dungeon Heart or room it is near, fightersAtHome, home: are they stronger, unclear, weaker or noFighter} (enemy fighters that can walk to the Heart in " + Approach.HEART_STEPS + " steps or to a room in " + Approach.ROOM_STEPS + " over ground you see, also told by an enemies_near event), todo (at most " + MAX_TODO + " lines: what a player would see at a glance and act on, the most urgent first; only when there is something), events since the last "
                 + "level_summary (at most " + MAX_EVENTS + ", more: how many older ones are left out), result {won} when the level is "
                 + "over. Enemies count only where the keeper sees them (explored tiles). What is empty or zero is left out",
                 Map.of(), List.of(), ToolRegistry.LEVEL_READ, env -> args -> summary(env.source().get()));
@@ -218,6 +218,10 @@ final class LevelSummary {
             Approach.Near near = vigil.approach().now();
             if (near != null) {
                 result.put("approaching", vigil.approach().describe(near));
+            }
+            List<String> boxes = SpecialBoxes.seen(w, vigil);
+            if (!boxes.isEmpty()) {
+                result.put("boxes", boxes);
             }
             events(w, vigil, result);
             if (vigil.push().on()) {

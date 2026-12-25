@@ -28,11 +28,13 @@ import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.mcp.Rejections;
 import toniarts.openkeeper.tools.convert.map.Door;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.Room;
 import java.util.List;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Slapped;
@@ -305,6 +307,59 @@ public final class KeeperActions {
             }
         }
         return best;
+    }
+
+    // ---------------------------------------------------------------- special boxes
+    /** The type of a special (mystery) box that lies on the map, {@code null} if the entity is none. To be read inside {@link WorldSource#read} */
+    public static GameObject specialBox(WorldSource source, EntityId id) {
+        ObjectComponent object = source.entityData().getComponent(id, ObjectComponent.class);
+        GameObject type = object == null ? null : source.level().getObject(object.objectId);
+        return type != null && type.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_SPECIAL) ? type : null;
+    }
+
+    /**
+     * Why the hand can't open a special box now, by the rules of a player's click: a box is only clicked with room in
+     * the hand, when it can be picked up where it is ({@link EntityPickupValidator}: on the keeper's own land). To be
+     * read inside {@link WorldSource#read}
+     *
+     * @return the reason, {@code null} if a click opens it
+     */
+    public static String boxRefusal(WorldSource source, EntityId box) {
+        EntityData data = source.entityData();
+        if (specialBox(source, box) == null) {
+            return "this is no special box";
+        }
+        ObjectComponent object = data.getComponent(box, ObjectComponent.class);
+        if (object.objectId == ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID || object.objectId == ObjectsController.OBJECT_SPECIAL_TRANSFER_CREATURE_ID) {
+            return "this one is not opened: the hand carries it and drops it on a creature, which no tool does";
+        }
+        if (!EntityPickupValidator.isValidLocation(object, data.getComponent(box, Owner.class), data.getComponent(box, Position.class), LevelWorld.KEEPER, source.map().getMapData())) {
+            return "a box is only opened on your own claimed land: let the imps claim the floor under it first";
+        }
+        Interaction interaction = data.getComponent(box, Interaction.class);
+        if (source.inHand(box) || interaction == null || !interaction.pickUppable) {
+            return "the hand can't take this box";
+        }
+        if (source.game().getPlayerController(LevelWorld.KEEPER).getHandControl().isFull()) {
+            return "the hand is full: drop something first (level_drop)";
+        }
+        return null;
+    }
+
+    /**
+     * Opens a special box with the click that picks things up: on the keeper's own land the game uses the box up
+     * instead of taking it into the hand
+     *
+     * @return why it can't be opened, {@code null} if it was
+     */
+    public String openBox(EntityId box) {
+        String refusal = source.read(() -> boxRefusal(source, box));
+        if (refusal != null) {
+            return refusal;
+        }
+        clicks.pickUp(box);
+        settle.run();
+        return source.read(() -> specialBox(source, box) == null ? null : "the game did not open the box");
     }
 
     // ---------------------------------------------------------------- Call to Arms
