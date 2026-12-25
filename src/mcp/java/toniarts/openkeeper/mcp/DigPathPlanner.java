@@ -30,7 +30,8 @@ import toniarts.openkeeper.utils.Point;
  * counts a little more), then few steps, then few turns, so that the way falls into long straight rectangles.
  * <p>
  * Every cell can be crossed, but an obstacle costs more than any way without one. A way with an obstacle therefore
- * is no way, and its obstacles tell what is in the way. Water and lava are the cheaper obstacles: if they alone block
+ * is no way, and its obstacles tell what is in the way. The unexplored is the cheapest obstacle, a long way round
+ * through the dark is still a way while rock is none. Water and lava come next: if they alone block
  * the way, the answer goes through them. Pure grid code, it knows nothing of the game.
  */
 final class DigPathPlanner {
@@ -76,8 +77,9 @@ final class DigPathPlanner {
     private static final long STEP = 10;
     private static final long TURN = 1;
     private static final long DIG = 10_000;
-    private static final long LIQUID = 1_000_000_000L;
-    private static final long SOLID = 1_000_000_000_000L;
+    private static final long DARK = 100_000_000L;
+    private static final long LIQUID = 1_000_000_000_000L;
+    private static final long SOLID = 1_000_000_000_000_000L;
     private static final int[][] MOVES = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
 
     private DigPathPlanner() {
@@ -88,6 +90,7 @@ final class DigPathPlanner {
         return switch (cell) {
             case OWN, FLOOR, CLAIM -> STEP;
             case DIG -> DIG + Math.min(ground.health(x, y) / 100, 999) * STEP;
+            case UNSEEN -> DARK;
             case WATER, LAVA -> LIQUID;
             default -> SOLID;
         };

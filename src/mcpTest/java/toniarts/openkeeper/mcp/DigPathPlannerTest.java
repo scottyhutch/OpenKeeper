@@ -125,6 +125,19 @@ class DigPathPlannerTest {
     }
 
     @Test
+    void aLongWayRoundThroughTheDarkIsTakenBeforeRockAndWater() {
+        for (String wall : List.of("X", "~")) {
+            Map<String, Object> answer = to(2, 0,
+                    "o" + wall + ".",
+                    "?" + wall + "?",
+                    "???");
+
+            assertEquals("unknown", answer.get("reachable"), answer::toString);
+            assertEquals(List.of(List.of(0, 1, 0, 2), List.of(1, 2, 2, 2), List.of(2, 1, 2, 1)), answer.get("tag"), answer::toString);
+        }
+    }
+
+    @Test
     void aWayThroughUnexploredGroundIsUnknownAndItsBlindStepsAreTagged() {
         Map<String, Object> answer = to(2, 0, "o?.");
 
