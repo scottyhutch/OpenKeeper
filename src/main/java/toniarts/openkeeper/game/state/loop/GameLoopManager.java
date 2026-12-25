@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.logic.CallToArmsSystem;
 import toniarts.openkeeper.game.logic.CasinoSystem;
 import toniarts.openkeeper.game.logic.ChickenAiSystem;
 import toniarts.openkeeper.game.logic.ChickenSpawnSystem;
+import toniarts.openkeeper.game.logic.CombatPitBodySystem;
 import toniarts.openkeeper.game.logic.CombatPitVictorySystem;
 import toniarts.openkeeper.game.logic.CreatureAiSystem;
 import toniarts.openkeeper.game.logic.CreatureDisturbanceSystem;
@@ -244,6 +245,8 @@ public final class GameLoopManager implements IGameLoopManager {
                 new HealthSystem(entityData, positionSystem, gameSettings, gameWorldController.getCreaturesController(),
                         gameWorldController.getRoomAttackMessages(),
                         levelInfo, playerControllers.values(), gameWorldController.getMapController(),
+                        gameController.getGameTimer(), gameEventService),
+                new CombatPitBodySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
                 // Right after the knock-outs, before the winner picks its next opponent
                 Settings.getInstance().getBoolean(Settings.Setting.UNFINISHED_EXTRAS)

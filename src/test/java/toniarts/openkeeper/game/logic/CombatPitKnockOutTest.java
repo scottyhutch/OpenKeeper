@@ -24,9 +24,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CombatPitBody;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Damage;
+import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -92,6 +94,30 @@ class CombatPitKnockOutTest {
         entityData.setComponent(third, new Damage(20));
         healthSystem.processTick(1f);
         assertEquals(List.of(List.of(354, Player.KEEPER1_ID)), messages);
+    }
+
+    /**
+     * DKII.EXE 0x4599D0 doesn't count the dying time down while the body sinks
+     * into the pit and rises again
+     */
+    @Test
+    void theCountdownToDeathWaitsWhileTheBodySinks() {
+        EntityData entityData = new DefaultEntityData();
+        EntityId fighter = addFighter(entityData, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID), entityData.createEntity(), 20);
+        HealthSystem healthSystem = createHealthSystem(entityData, null);
+        healthSystem.processTick(1f);
+
+        entityData.setComponent(fighter, new CombatPitBody(false));
+        for (int i = 0; i < 100; i++) {
+            healthSystem.processTick(1f);
+        }
+        assertNotNull(entityData.getComponent(fighter, Unconscious.class));
+
+        entityData.removeComponent(fighter, CombatPitBody.class);
+        for (int i = 0; i < 61; i++) {
+            healthSystem.processTick(1f);
+        }
+        assertNotNull(entityData.getComponent(fighter, Death.class));
     }
 
     private static EntityId knockOutFighter(EntityData entityData, Owner owner) {
