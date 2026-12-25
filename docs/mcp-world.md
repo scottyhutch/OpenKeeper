@@ -341,17 +341,17 @@ The tools of a loaded level all start with `level_` (except `load_level`). They 
 loaded, call load_level first` before the first `load_level`. Tiles are `[x, y]`, creatures are identified by their
 entity id, as in the synthetic world.
 
-### What the tools tell: open, fog and human mode
+### What the tools tell: open, fog and test mode
 
-A server is started in one of three modes, with `-DmcpWorld.mode=open|fog|human`. No call can change the mode.
+A server is started in one of three modes, with `-DmcpWorld.mode=open|fog|test`. No call can change the mode.
 
 | Mode | What the keeper is told |
 |---|---|
 | `open` (default) | Everything, as before: the whole map, every creature, every player's gold and mana. |
 | `fog` | As `open`, but `level_map`, `level_dig_path` and the Portal advice leave out what the keeper has not explored. The older switch `-DmcpWorld.fog=true` is the same. |
-| `human` | No tool tells more than a player sees on the screen. For matches between agents, or against the computer player. |
+| `test` | No tool tells more than a player sees on the screen. For matches between agents, or against the computer player. |
 
-A tile counts as seen by the game's own fog of war rules for player 3 (the same code the game's screen uses): once explored it shows what is on it; Sight of Evil and the level's script reveals count for as long as they last. In human mode:
+A tile counts as seen by the game's own fog of war rules for player 3 (the same code the game's screen uses): once explored it shows what is on it; Sight of Evil and the level's script reveals count for as long as they last. In test mode:
 
 - `level_status`: of another player only `id` and `creaturesSeen`; only the rooms that are the keeper's or have a seen tile (of another player's room the seen tiles, `partly: true` when that is not all, and never `use`); `flags` is empty and `errors` is left out.
 - `level_creatures`: the keeper's own, and others only on a seen tile, without `gold`, `task`, `satisfaction` and `anger`.
@@ -365,11 +365,11 @@ A tile counts as seen by the game's own fog of war rules for player 3 (the same 
 - `level_step` leaves `errors` and `problems` out.
 - `level_run`, `level_errors`, `level_hash` and the set-up tools are not served at all: they look behind the game. A referee's server gets them back with `-DmcpWorld.referee=true`. The switch only adds those tools, the answers of the others stay as a player's. A match script that hands the server to a player must not pass those tools on.
 
-**A call costs game time.** In human mode the headless level runs on before a call is carried out: 1 game second before a read (`level_status`, `level_map`, ...), 2 before an action of the keeper (`level_tag_tiles`, `level_build_room`, ...). A player has no pause to think in either. The same calls still give the same game. `load_level`, `level_step`, `level_run` and the referee's tools cost nothing. `-DmcpWorld.callCost=look,action` sets other numbers in any mode (`0` for none; the default outside human mode). The files of `level_run` are kept up while a call is paid for. `load_level`, `level_status` and `level_summary` answer `mode: "human"`. `level_hash` is of the whole game in every mode. With `-DmcpWorld.referee=true` every tool has the argument `_referee` in its schema, in every mode, and a call with `_referee: true` costs nothing: it is for the looks of a harness (the events after a wait, say), which must not pass that argument on from a player.
+**A call costs game time.** In test mode the headless level runs on before a call is carried out: 1 game second before a read (`level_status`, `level_map`, ...), 2 before an action of the keeper (`level_tag_tiles`, `level_build_room`, ...). A player has no pause to think in either. The same calls still give the same game. `load_level`, `level_step`, `level_run` and the referee's tools cost nothing. `-DmcpWorld.callCost=look,action` sets other numbers in any mode (`0` for none; the default outside test mode). The files of `level_run` are kept up while a call is paid for. `load_level`, `level_status` and `level_summary` answer `mode: "test"`. `level_hash` is of the whole game in every mode. With `-DmcpWorld.referee=true` every tool has the argument `_referee` in its schema, in every mode, and a call with `_referee: true` costs nothing: it is for the looks of a harness (the events after a wait, say), which must not pass that argument on from a player.
 
-Two things human mode does not hide: the entity ids are the game's own, so a new id of the keeper's tells roughly how many things the whole game has made; and `reachableBy` of the keeper's own tasks is the game's own path finding, which knows the real map.
+Two things test mode does not hide: the entity ids are the game's own, so a new id of the keeper's tells roughly how many things the whole game has made; and `reachableBy` of the keeper's own tasks is the game's own path finding, which knows the real map.
 
-`HumanModeLeakTest` proves it: two games of the skirmish map Small are run the same way, in one of them things are put where keeper 3 does not see (creatures, a room, land, gold, mana, a trap, a door, loose gold, tags, an attack, dug out rock), and every tool of the headless server is called in both. Every answer must be the same. The same calls in open mode do differ, which shows that the test can tell. A tool that is added must be put into that test (or on the referee's list), a check fails otherwise.
+`TestModeLeakTest` proves it: two games of the skirmish map Small are run the same way, in one of them things are put where keeper 3 does not see (creatures, a room, land, gold, mana, a trap, a door, loose gold, tags, an attack, dug out rock), and every tool of the headless server is called in both. Every answer must be the same. The same calls in open mode do differ, which shows that the test can tell. A tool that is added must be put into that test (or on the referee's list), a check fails otherwise.
 
 ### load_level
 
@@ -530,7 +530,7 @@ that are empty or zero are left out, apart from `gold`, `mana` and `heart`.
 | --- | --- |
 | `time`, `paused` | Game seconds; `paused` only when it is |
 | `gold`, `mana`, `heart` | `heart` is `health/max` or `destroyed` |
-| `enemyHearts` | The Dungeon Hearts of other keepers that the keeper has seen: `owner`, `tile` and `health` (`health/max`), in human mode `looks` instead |
+| `enemyHearts` | The Dungeon Hearts of other keepers that the keeper has seen: `owner`, `tile` and `health` (`health/max`), in test mode `looks` instead |
 | `manaPerSecond` | `income` and `expense`: what the game adds and takes each game second (the two figures of the HUD: the heart and the keeper's tiles and rooms against upkeep). A part that is 0 is left out. A cast is not in it, and at the mana maximum the income is lost |
 | `recharging` | The keeper's spells that recharge, with the game seconds until they can be cast again. Of the original spells only Inferno, Turncoat and Chicken have a recharge time |
 | `payDay` | `in` (game seconds, left out before the clock starts) and `cost` |
@@ -755,7 +755,7 @@ Water, lava, rock, gems, another keeper's walls, locked doors and doors that are
 `reachable: false` with `reason` and `blocked` `[{why, rect}]` (at most 8), the obstacles of the way that has fewest of them;
 if water or lava alone block it, the reason says so (bridges are not planned).
 
-With the fog on (`fog` and `human` mode) nobody knows what the unexplored tiles are. A way that only they block has
+With the fog on (`fog` and `test` mode) nobody knows what the unexplored tiles are. A way that only they block has
 `reachable: "unknown"`: `path` has a `{"blind": [x1, y1, x2, y2]}` step for each stretch through the dark, and `tag` holds
 those rectangles too. Tagging them is what a player does: the imps dig what can be dug and the keeper sees what they find.
 
@@ -897,7 +897,7 @@ The answer says how many tiles of the rectangle are tagged afterwards. The imps 
 With `tag: false` it says `untagged`, how many tags were taken off, `roomOrdersCancelled` when a room was ordered there with `dig`,
 and a `note` when there was nothing to take off. `ownWalls` counts tagged tiles that are the keeper's own Reinforced Wall: the imps dig
 them, but slowly, and what lies behind waits for it.
-In human mode the answer is what a player sees after the click: `tagged` (tiles in sight that newly carry the mark),
+In test mode the answer is what a player sees after the click: `tagged` (tiles in sight that newly carry the mark),
 `blind` (tiles of the rectangle the keeper has not explored: marked whatever is there), `alreadyTagged` (tiles that
 carried the mark before, blind ones too), `cannotDig` (tiles in sight that take no mark) and `digOrders`
 `{open, imps}` (all tiles the keeper sees marked, and its imps). A `note` says when nothing new was tagged and when
@@ -913,7 +913,7 @@ and with or without spaces (`training room`). The room is checked through the ga
 sent to the game's own `build`. Tiles that can't take the room are left out. The order is queued: the game builds it
 tile by tile while time runs, takes the gold as it does, and skips a tile that is blocked at its turn. The answer is
 `room`, `tilesOrdered` (queued, not yet built), `tilesLeftOut` with `leftOut` (only if not 0: the tiles by reason, `{notClaimed: [[x, y]]}`;
-the reasons are `notDug`, `notClaimed`, `alreadyThisRoom`, `otherRoom`, `blocked`, and `notExplored` in human mode),
+the reasons are `notDug`, `notClaimed`, `alreadyThisRoom`, `otherRoom`, `blocked`, and `notExplored` in test mode),
 `warning` (only when a Library, Training Room or Workshop has no place for its furniture, so that nothing would get done in it: that takes a block of 3 x 3 tiles or, but for the Library, a straight reinforced wall or impenetrable rock along 3 tiles), `cost` (of the ordered tiles), `gold`
 and a `note`. When tiles were left out that can still become your floor, `incomplete` says so: they are not built by themselves, the
 same order has to come again when they are claimed (it only takes what is missing), and a `floor_ready` event tells when. Gold the keeper does not have is a tool error. So is a rectangle of which no tile takes the room: the error counts the
@@ -974,7 +974,7 @@ diagonal counting 2. A way round a corner will do, a wall between does not.
 hand), `homeGuard`, `researching`, `claimingLair` (it is just making its lair; while the Heart is attacked it comes), `noPlaceThere` (it can't stand there), `notPickedUp` `[{id, why}]` (the game did not let the hand take it) and `notTried` (after a stop).
 When nobody was moved, `nobodyMoved` says why in words. Workers are only counted. The place is checked before anybody is picked up: when neither the tile nor one near it takes a
 drop, the call is refused and nobody was disturbed. `cutOff` is set when no way on foot leads from there to the keeper's
-Heart (in human mode: none that the keeper has seen). A drop the game refuses is tried at the nearest tile where it works, as `level_drop_all` does,
+Heart (in test mode: none that the keeper has seen). A drop the game refuses is tried at the nearest tile where it works, as `level_drop_all` does,
 then where the creature was picked up; it is listed in `refused` with `nowAt` (`"hand"` if it is still held: use
 `level_drop`), and `stopped` says so. `fightersAtHome` is how many fighters are near the keeper's rooms now, with a `warning` when none is left.
 
@@ -1253,7 +1253,7 @@ Once the keeper has Call to Arms and 10000 mana more than it costs, the push lea
 on whenever most of the group have caught up and no enemy fighter is within 6 tiles of it. Then only those far behind are carried, and those that the banner calls but that have not moved for 20 seconds, wedged in a crowd. The banner calls every free creature,
 the guard too. A banner that the player has put up it leads on in the same way. It takes the banner down when it ends. `banner` is where it stands, `atBanner` how many of the group are there, `stepsFromBanner` how far it is from there to the target.
 
-It is the player's own hand and mana: every regather takes 2 game seconds, at least 4 pass between two, and in human mode the next call of the player waits
+It is the player's own hand and mana: every regather takes 2 game seconds, at least 4 pass between two, and in test mode the next call of the player waits
 until the hand is free. With something in the hand it can carry nobody: `waits` says so, and what still lies there after 10 seconds it puts down, a fighter at the front, an imp near the Heart (`putDown` counts them). It digs nothing: when the seen way ends before the target, `way` has the rectangles for `level_tag_tiles`.
 
 ```json

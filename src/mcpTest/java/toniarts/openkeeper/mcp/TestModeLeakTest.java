@@ -44,7 +44,7 @@ import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
 
 /**
- * Human mode tells the keeper no more than a player sees: what another keeper does where the keeper has not looked
+ * Test mode tells the keeper no more than a player sees: what another keeper does where the keeper has not looked
  * changes no answer of any tool. Two games of the skirmish map Small are run the same way; in one of them things are
  * put where keeper 3 does not see (creatures, a room, gold, mana, a trap, a door, loose gold, tagged tiles, an attack,
  * dug out rock), then every tool of the headless server is called in both with the same arguments and the answers
@@ -53,7 +53,7 @@ import toniarts.openkeeper.utils.Point;
  * and who is served the referee's tools, is checked without.
  */
 @ExtendWith(Dk2SettingGuard.class)
-class HumanModeLeakTest {
+class TestModeLeakTest {
 
     /** The synthetic world is another world than the level: it has nothing of a game to tell */
     private static final Set<String> SYNTHETIC = Set.of("new_world", "reset", "step", "world_summary", "list_creatures",
@@ -90,27 +90,27 @@ class HumanModeLeakTest {
         assertEquals(Sight.Mode.FOG, Sight.mode(null, ""), "-PmcpFog has an empty value");
         assertEquals(Sight.Mode.OPEN, Sight.mode(null, "false"));
         assertEquals(Sight.Mode.FOG, Sight.mode("fog", null));
-        assertEquals(Sight.Mode.HUMAN, Sight.mode(" Human ", "false"));
+        assertEquals(Sight.Mode.TEST, Sight.mode(" Test ", "false"));
         assertEquals(Sight.Mode.OPEN, Sight.mode());
         assertFalse(Sight.fog());
-        System.setProperty(Sight.MODE_PROPERTY, "human");
-        assertTrue(Sight.human());
-        assertTrue(Sight.fog(), "human mode has the fog of the map tools too");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
+        assertTrue(Sight.testMode());
+        assertTrue(Sight.fog(), "test mode has the fog of the map tools too");
     }
 
     @Test
-    void theRefereesToolsAreOnlyServedToARefereeInHumanMode() {
+    void theRefereesToolsAreOnlyServedToARefereeInTestMode() {
         tools = new WorldTools(json, () -> new LevelConfig(null, null), true);
         List<String> open = names(tools);
         assertTrue(open.containsAll(Sight.REFEREE_TOOLS) && open.contains("setup_spawn"), open.toString());
         tools.close();
 
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         tools = new WorldTools(json, () -> new LevelConfig(null, null), true);
-        List<String> human = names(tools);
+        List<String> served = names(tools);
         for (String tool : open) {
             boolean referees = Sight.REFEREE_TOOLS.contains(tool) || tool.startsWith("setup_");
-            assertEquals(!referees, human.contains(tool), tool);
+            assertEquals(!referees, served.contains(tool), tool);
             if (referees) {
                 assertTrue(text(tools.call(tool, Map.of())).contains("unknown tool"), tool);
             }
@@ -123,11 +123,11 @@ class HumanModeLeakTest {
     }
 
     @Test
-    void theFlagsOfTheLevelAndTheSoundsForOthersAreNotLoggedInHumanMode() {
+    void theFlagsOfTheLevelAndTheSoundsForOthersAreNotLoggedInTestMode() {
         Vigil vigil = new Vigil(null);
         assertTrue(vigil.shows("flag", null));
         assertTrue(vigil.shows("sound", Map.of("player", 4)));
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         assertFalse(vigil.shows("flag", null));
         assertFalse(vigil.shows("sound", Map.of("player", 4)));
         assertFalse(vigil.shows("sound_missing", new HashMap<>()), "a sound for everybody without a place");
@@ -158,7 +158,7 @@ class HumanModeLeakTest {
         } catch (ToolException e) {
             assumeTrue(false, "SKIPPED, no Dungeon Keeper II data: " + e.getMessage());
         }
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
         // No call lets the game run on: the two games must not part between the planting and the answers
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
@@ -166,9 +166,9 @@ class HumanModeLeakTest {
         assertTrue(leaks.isEmpty(), () -> leaks.size() + " answers tell what keeper 3 does not see:\n" + String.join("\n", leaks.values()));
     }
 
-    /** The test has teeth: without human mode the same calls do tell the hidden things, through every kind of tool */
+    /** The test has teeth: without test mode the same calls do tell the hidden things, through every kind of tool */
     @Test
-    void theSameCallsTellTheHiddenThingsWithoutHumanMode() {
+    void theSameCallsTellTheHiddenThingsWithoutTestMode() {
         LevelConfig config = LevelConfig.fromEnvironment();
         try {
             config.resolve("Small");
@@ -199,7 +199,7 @@ class HumanModeLeakTest {
         } catch (ToolException e) {
             assumeTrue(false, "SKIPPED, no Dungeon Keeper II data: " + e.getMessage());
         }
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
         tools = new WorldTools(json, () -> config, true);
         answer("load_level", Map.of("level", "Small", "seed", 1, "players", List.of(3, 4), "computer", List.of(4)));

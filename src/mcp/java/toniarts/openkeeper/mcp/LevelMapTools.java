@@ -299,7 +299,7 @@ final class LevelMapTools {
 
         private boolean damaged(Point p) {
             IMapTileInformation tile = tile(p);
-            if (Sight.human() && Vigil.enemy(tile.getOwnerId())) {
+            if (Sight.testMode() && Vigil.enemy(tile.getOwnerId())) {
                 return false;
             }
             if (map.getTerrain(tile).getFlags().contains(Terrain.TerrainFlag.OWNABLE) && tile.getOwnerId() != 0
@@ -307,7 +307,7 @@ final class LevelMapTools {
                 return true;
             }
             for (EntityId id : entities(p)) {
-                Health health = Sight.human() && w.ownerOf(id) != LevelWorld.KEEPER ? null : w.entityData().getComponent(id, Health.class);
+                Health health = Sight.testMode() && w.ownerOf(id) != LevelWorld.KEEPER ? null : w.entityData().getComponent(id, Health.class);
                 if (health != null && health.health < health.maxHealth && w.entityData().getComponent(id, DoorComponent.class) != null) {
                     return true;
                 }

@@ -411,7 +411,7 @@ class MatchToolsTest {
 
     @Test
     void theSummarySaysWhereToLookForAPortal() {
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
         small();
@@ -485,7 +485,7 @@ class MatchToolsTest {
     /** The way of the todo lines: whoever digs what portalSearch names finds a Portal, on Small the one behind the corner of the Heart */
     @Test
     void theTunnelsOfThePortalSearchLeadToAPortal() {
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
         small();
@@ -707,7 +707,7 @@ class MatchToolsTest {
 
     @Test
     void aPushTakesTheTimeOfThePlayersHand() {
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
         small();
         corridor();
@@ -765,7 +765,7 @@ class MatchToolsTest {
 
     @Test
     void theNextRoomIsNamedAndBuiltByItselfWhenItsGroundIsReady() {
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
         small();
@@ -886,7 +886,7 @@ class MatchToolsTest {
 
     @Test
     void theBestSpellForUnspentManaIsNamedWithItsPriceAndThenTheAttack() {
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
         small();
@@ -1162,8 +1162,8 @@ class MatchToolsTest {
     }
 
     @Test
-    void anEnemyHeartShowsHowItLooksInHumanMode() {
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+    void anEnemyHeartShowsHowItLooksInTestMode() {
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
         small();
@@ -1187,8 +1187,8 @@ class MatchToolsTest {
     }
 
     @Test
-    void aTagInHumanModeSaysWhatThePlayerSeesMarked() {
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+    void aTagInTestModeSaysWhatThePlayerSeesMarked() {
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
         small();
         Map<String, Object> first = ok("level_tag_tiles", "x1", 15, "y1", 12, "x2", 40, "y2", 12);
@@ -1209,7 +1209,7 @@ class MatchToolsTest {
     }
 
     @Test
-    void aCallCostsGameTimeInHumanModeAndNothingElsewhere() {
+    void aCallCostsGameTimeInTestModeAndNothingElsewhere() {
         assertEquals(List.of(0.0, 0.0), java.util.Arrays.stream(WorldTools.callCost(null, false)).boxed().toList());
         assertEquals(List.of(1.0, 2.0), java.util.Arrays.stream(WorldTools.callCost(" ", true)).boxed().toList());
         assertEquals(List.of(0.5, 0.5), java.util.Arrays.stream(WorldTools.callCost("0.5", true)).boxed().toList());
@@ -1222,12 +1222,12 @@ class MatchToolsTest {
         assertEquals(4, tools.level().ticks(), "open mode: only level_step lets the game run");
         tools.close();
 
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         small();
-        assertEquals("human", ok("load_level", "level", "Small", "players", List.of(3, 4)).get("mode"));
+        assertEquals("test", ok("load_level", "level", "Small", "players", List.of(3, 4)).get("mode"));
         assertEquals(0, tools.level().ticks(), "loading costs nothing");
         Map<String, Object> status = ok("level_status");
-        assertEquals("human", status.get("mode"));
+        assertEquals("test", status.get("mode"));
         assertEquals(4, status.get("ticks"), "a look is a game second, taken before the look");
         ok("level_tag_tiles", "x1", 15, "y1", 12, "x2", 15, "y2", 12);
         assertEquals(12, tools.level().ticks(), "an action is two");
@@ -1246,7 +1246,7 @@ class MatchToolsTest {
 
     @Test
     void aRefereesServerTakesItsArgumentWithEveryToolInEveryMode() {
-        for (String mode : List.of("open", "fog", "human")) {
+        for (String mode : List.of("open", "fog", "test")) {
             System.setProperty(Sight.MODE_PROPERTY, mode);
             System.clearProperty(Sight.REFEREE_PROPERTY);
             try (WorldServer player = new WorldServer(json)) {
@@ -1288,12 +1288,12 @@ class MatchToolsTest {
         Object open = ok("level_hash").get("hash");
         tools.close();
 
-        System.setProperty(Sight.MODE_PROPERTY, "human");
+        System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");
         System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
         small();
         ok("level_step", "ticks", 20);
-        assertEquals(open, ok("level_hash").get("hash"), "the same game has the same hash in human mode");
+        assertEquals(open, ok("level_hash").get("hash"), "the same game has the same hash in test mode");
         ok("setup_set", "player", 4, "gold", 1234);
         Map<String, Object> changed = ok("level_hash", "part", "players");
         assertFalse(open.equals(changed.get("hash")), "the gold of keeper 4 is part of the hash");

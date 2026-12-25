@@ -132,7 +132,7 @@ final class LevelReadTools {
     private static void tile(ToolRegistry r) {
         Map<String, Object> x = Map.of("type", "integer", "minimum", 0, "description", "Tile column");
         Map<String, Object> y = Map.of("type", "integer", "minimum", 0, "description", "Tile row");
-        r.tool("level_tile", "The terrain, owner, health, gold, whether it is tagged for digging, whether it flashes for the keeper, the room and the things on a tile of the loaded level (entities: id, kind, type, owner, and health and maxHealth of everything that has health: creatures, doors, traps and the Dungeon Heart object, which is also marked heart: true; a door also has locked. In human mode another keeper's Heart has looks ('61-80%', how decayed it looks, in fifths) instead of the numbers, and its doors, traps and tiles have no health. The health of the tile itself is the terrain's, not the heart's). "
+        r.tool("level_tile", "The terrain, owner, health, gold, whether it is tagged for digging, whether it flashes for the keeper, the room and the things on a tile of the loaded level (entities: id, kind, type, owner, and health and maxHealth of everything that has health: creatures, doors, traps and the Dungeon Heart object, which is also marked heart: true; a door also has locked. In test mode another keeper's Heart has looks ('61-80%', how decayed it looks, in fifths) instead of the numbers, and its doors, traps and tiles have no health. The health of the tile itself is the terrain's, not the heart's). "
                 + "Only for one single tile, never in a loop: for an area, a search (gold, rooms, buildable floor) or the whole map use level_map",
                 Map.of("x", x, "y", y), List.of("x", "y"), ToolRegistry.LEVEL_READ, env -> env.reads()::tile);
     }
@@ -304,7 +304,7 @@ final class LevelReadTools {
     }
 
     /**
-     * The players for level_status and load_level. In human mode another player is only its id and how many of its
+     * The players for level_status and load_level. In test mode another player is only its id and how many of its
      * creatures the keeper sees ({@code creaturesSeen}): its gold and mana are not on the keeper's screen
      */
     static List<Object> players(WorldSource w) {
