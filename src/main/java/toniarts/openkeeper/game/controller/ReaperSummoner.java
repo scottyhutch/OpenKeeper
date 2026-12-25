@@ -25,12 +25,14 @@ import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
 import java.lang.System.Logger;
 import java.util.Random;
+import java.util.Set;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Navigation;
@@ -40,6 +42,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
+import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -48,11 +51,13 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapInformation;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.tools.convert.map.Shot;
@@ -67,7 +72,7 @@ import toniarts.openkeeper.tools.convert.map.Shot;
  * Also sends the Reaper for the Portal Gem when a keeper wins a campaign level,
  * as in DK II (0x4BF410): the keeper's own Reaper goes if it has one, from
  * wherever it is, otherwise a new one. Either way it makes its entrance on a
- * free tile five to eight tiles from the gem, from where it can walk to it.</p>
+ * free tile around the gem, from where it can walk to it.</p>
  */
 public final class ReaperSummoner {
 
@@ -96,6 +101,14 @@ public final class ReaperSummoner {
     private static final int TRIES_BEFORE_ANY_DISTANCE = 128;
     private static final int ENTRANCE_OFFSET = 8;
     private static final int MIN_DISTANCE_SQUARED = 25;
+
+    /**
+     * The Portal, the Dungeon Heart, the Prison, the Temple, the Combat Pit,
+     * the hero gates and the Hero Stone Bridge, the Reaper doesn't make its
+     * entrance in them
+     */
+    private static final Set<Short> ROOMS_WITHOUT_ENTRANCE = Set.of((short) 3, (short) 5, (short) 11, (short) 13, (short) 16,
+            (short) 18, (short) 19, (short) 20, (short) 21, (short) 22, (short) 23);
 
     private final IGameTimer gameTimer;
     private final ICreaturesController creaturesController;
@@ -250,22 +263,23 @@ public final class ReaperSummoner {
     }
 
     /**
-     * A random free tile around the gem. Close tiles are taken only when
-     * nothing farther has turned up for a while, and the gem tile itself if
-     * nothing is found at all.
+     * A random free tile around the gem (0x4BF410). Close tiles are taken only
+     * when nothing farther has turned up for a while, and the gem tile itself
+     * if nothing is found at all.
      */
     private Point findEntrance(Point gemTile, INavigable reaper, INavigationService navigationService,
             IEntityPositionLookup entityPositionLookup, IMapInformation<?> mapInformation, Random random) {
         for (int i = 0; i < ENTRANCE_TRIES; i++) {
-            int dx = random.nextInt(ENTRANCE_OFFSET * 2 + 1) - ENTRANCE_OFFSET;
-            int dy = random.nextInt(ENTRANCE_OFFSET * 2 + 1) - ENTRANCE_OFFSET;
+            int dx = random.nextInt(ENTRANCE_OFFSET * 2) - ENTRANCE_OFFSET;
+            int dy = random.nextInt(ENTRANCE_OFFSET * 2) - ENTRANCE_OFFSET;
             if (i < TRIES_BEFORE_ANY_DISTANCE && dx * dx + dy * dy < MIN_DISTANCE_SQUARED) {
                 continue;
             }
             Point tile = new Point(gemTile.x + dx, gemTile.y + dy);
+            IMapTileInformation mapTile = mapInformation.getMapData().getTile(tile);
 
             // The cheap checks first, the search is the expensive part
-            if (!mapInformation.isSolid(tile) && !hasCreature(tile, entityPositionLookup)
+            if (mapTile != null && !mapInformation.isSolid(tile) && !isInRoomWithoutEntrance(mapTile) && !isTaken(tile, entityPositionLookup)
                     && navigationService.findPath(gemTile, tile, reaper) != null) {
                 return tile;
             }
@@ -273,9 +287,20 @@ public final class ReaperSummoner {
         return gemTile;
     }
 
-    private boolean hasCreature(Point tile, IEntityPositionLookup entityPositionLookup) {
+    private boolean isInRoomWithoutEntrance(IMapTileInformation tile) {
+        Room room = kwdFile.getRoomByTerrain(tile.getTerrainId());
+        return room != null && ROOMS_WITHOUT_ENTRANCE.contains(room.getRoomId());
+    }
+
+    /**
+     * A creature, an object, a trap or a door is on the tile
+     */
+    private boolean isTaken(Point tile, IEntityPositionLookup entityPositionLookup) {
         for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(tile)) {
-            if (entityData.getComponent(entityId, CreatureComponent.class) != null) {
+            if (entityData.getComponent(entityId, CreatureComponent.class) != null
+                    || entityData.getComponent(entityId, ObjectComponent.class) != null
+                    || entityData.getComponent(entityId, TrapComponent.class) != null
+                    || entityData.getComponent(entityId, DoorComponent.class) != null) {
                 return true;
             }
         }

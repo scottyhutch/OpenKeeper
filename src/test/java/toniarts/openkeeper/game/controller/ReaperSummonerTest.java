@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller;
 import com.badlogic.gdx.ai.fsm.DefaultStateMachine;
 import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import com.jme3.math.Vector2f;
+import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
@@ -37,6 +38,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -45,6 +47,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
+import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -58,6 +61,7 @@ import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.SummonReaperFixtures;
 import toniarts.openkeeper.utils.Point;
@@ -96,8 +100,10 @@ class ReaperSummonerTest {
             });
     private final Set<Point> unreachableTiles = new HashSet<>();
     private final Set<Point> solidTiles = new HashSet<>();
+    private final FakeMapData mapData = new FakeMapData(40, 40);
     private final List<Point> searchedTiles = new ArrayList<>();
     private final Deque<Integer> rolls = new ArrayDeque<>();
+    private final Set<Integer> bounds = new HashSet<>();
     private INavigable navigable;
     private final List<Object[]> spawns = new ArrayList<>();
     private final List<Creature> creatures = new ArrayList<>(List.of(
@@ -201,15 +207,61 @@ class ReaperSummonerTest {
     }
 
     @Test
-    void reaperCanAppearEightTilesAwayOnEachAxis() {
+    void reaperAppearsUpToEightTilesBeforeAndSevenAfterTheGem() {
         addGem(GEM_TILE);
 
-        // Rolls are the raw nextInt values, 16 is the top of the range
-        rolls.add(16);
-        rolls.add(16);
+        roll(7, 7);
         sendForGem();
 
-        assertEquals(WorldUtils.pointToVector2f(28, 28), spawns.get(0)[3]);
+        assertEquals(WorldUtils.pointToVector2f(27, 27), spawns.get(0)[3]);
+        assertEquals(Set.of(16), bounds);
+    }
+
+    @Test
+    void reaperDoesNotAppearOnAnObjectATrapOrADoor() {
+        addGem(GEM_TILE);
+        addThing(new ObjectComponent((short) 1, null), new Point(25, 20));
+        addThing(new TrapComponent(), new Point(20, 25));
+        addThing(new DoorComponent(), new Point(15, 20));
+
+        // Something else on the tile doesn't matter
+        addThing(new Health(100, 100), new Point(20, 15));
+
+        roll(5, 0);
+        roll(0, 5);
+        roll(-5, 0);
+        roll(0, -5);
+        sendForGem();
+
+        assertEquals(WorldUtils.pointToVector2f(20, 15), spawns.get(0)[3]);
+    }
+
+    @Test
+    void reaperDoesNotAppearInAPortalOrAHeroGate() {
+        addGem(GEM_TILE);
+        mapData.getTile(25, 20).terrainId = 3;
+        mapData.getTile(20, 25).terrainId = 18;
+
+        // The Lair is fine
+        mapData.getTile(15, 20).terrainId = 2;
+
+        roll(5, 0);
+        roll(0, 5);
+        roll(-5, 0);
+        sendForGem();
+
+        assertEquals(WorldUtils.pointToVector2f(15, 20), spawns.get(0)[3]);
+    }
+
+    @Test
+    void reaperDoesNotAppearOutsideTheMap() {
+        addGem(new Point(2, 2));
+
+        roll(-5, 0);
+        roll(5, 0);
+        sendForGem();
+
+        assertEquals(WorldUtils.pointToVector2f(7, 2), spawns.get(0)[3]);
     }
 
     @Test
@@ -408,6 +460,7 @@ class ReaperSummonerTest {
                 new PositionSystem(mapController, entityData, null, null, null), mapController, events, new Random() {
             @Override
             public int nextInt(int bound) {
+                bounds.add(bound);
                 return rolls.isEmpty() ? 8 : rolls.poll();
             }
         });
@@ -420,6 +473,10 @@ class ReaperSummonerTest {
         entityData.setComponent(gem, new Owner(HERO_ID, HERO_ID));
         entityData.setComponent(gem, new Position(0, WorldUtils.pointToVector3f(tile)));
         return gem;
+    }
+
+    private void addThing(EntityComponent component, Point tile) {
+        entityData.setComponents(entityData.createEntity(), component, new Position(0, WorldUtils.pointToVector3f(tile)));
     }
 
     private EntityId addCreature(short creatureId, short ownerId, Point tile) {
@@ -447,7 +504,6 @@ class ReaperSummonerTest {
     }
 
     private IMapController mapController() {
-        FakeMapData mapData = new FakeMapData(40, 40);
         return (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
                 new Class<?>[]{IMapController.class}, (proxy, method, args) -> switch (method.getName()) {
             case "isSolid" -> solidTiles.contains((Point) args[0]);
@@ -483,6 +539,8 @@ class ReaperSummonerTest {
                     case "getCreatureList" -> creatures;
                     case "getCreature" -> creatures.stream().filter(c -> c.getCreatureId() == (short) args[0]).findFirst().orElse(null);
                     case "getKeeperSpells" -> keeperSpells;
+                    // A room's terrain has the id of the room here, no room is 0
+                    case "getRoomByTerrain" -> (short) args[0] == 0 ? null : RoomFixtures.room((short) args[0], 0);
                     case "getShotById" -> SummonReaperFixtures.shot((short) args[0], Shot.ProcessType.SUMMON_REAPER);
                     case "getGameLevel" -> SummonReaperFixtures.gameLevel((short) 6);
                     default -> throw new UnsupportedOperationException(method.getName());

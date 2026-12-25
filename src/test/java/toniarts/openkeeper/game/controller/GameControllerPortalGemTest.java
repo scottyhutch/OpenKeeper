@@ -205,6 +205,7 @@ class GameControllerPortalGemTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getCreatureList" -> List.of(SummonReaperFixtures.creature(REAPER_ID, Creature.CreatureFlag.IS_HORNY));
                     case "getGameLevel" -> SummonReaperFixtures.gameLevel((short) 6);
+                    case "getRoomByTerrain" -> null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         for (Class<?> type : GameController.class.getDeclaredClasses()) {
