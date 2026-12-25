@@ -417,12 +417,16 @@ final class Push {
     /** Whether the banner has done its work where it stands: most of the group are there and no enemy fighter is in sight of it */
     private boolean caughtUp(List<EntityId> group, Point banner) {
         return banner != null && group.stream().filter(id -> Vigil.distance(w.tileOf(id), banner) <= IMP_PEACE).count() * 10 >= group.size() * 6
-                && !enemyNear(banner);
+                && !enemyNear(banner, (int) LevelReadTools.fightDistance(w));
     }
 
-    /** Whether an enemy fighter is in sight of a place */
     private boolean enemyNear(Point place) {
-        return w.creatures().stream().anyMatch(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && Vigil.distance(w.tileOf(id), place) <= IMP_PEACE
+        return enemyNear(place, IMP_PEACE);
+    }
+
+    /** Whether an enemy fighter is in sight of a place, at most so many tiles from it */
+    private boolean enemyNear(Point place, int tiles) {
+        return w.creatures().stream().anyMatch(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && Vigil.distance(w.tileOf(id), place) <= tiles
                 && vigil.sees(w.tileOf(id)) && Vigil.active(w, id) && Vigil.fighter(w, id));
     }
 

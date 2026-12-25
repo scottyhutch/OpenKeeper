@@ -515,11 +515,12 @@ public final class KeeperActions {
                 if (source.inHand(target)) {
                     return "the creature is in the hand, " + name + " can't be cast on it";
                 }
-                Point at = source.tileOf(target);
+                // Where the game looks for it: the place of its last turn, a tile behind one that walks
+                IMapTileInformation at = source.game().getEntityLookupService().getEntityLocation(target);
                 if (at == null) {
                     return "the creature has no place on the map, " + name + " can't be cast on it";
                 }
-                tile = at;
+                tile = new Point(at.getX(), at.getY());
                 Position position = data.getComponent(target, Position.class);
                 where[0] = new Vector2f(position.position.x, position.position.z);
             } else {

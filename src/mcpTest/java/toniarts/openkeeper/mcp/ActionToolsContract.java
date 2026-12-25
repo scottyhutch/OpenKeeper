@@ -614,6 +614,11 @@ abstract class ActionToolsContract {
         String land = error("level_cast_spell", "spell", "Thunderbolt", "id", enemy.getId());
         assertTrue(land.contains("[" + at.x + ", " + at.y + "] is not your land"), land);
         assertTrue(!land.contains("target rule") && !land.contains("Horned Reaper"), land);
+
+        // One that walks: the game goes by the tile of its last turn, so does the answer
+        entities().setComponent(enemy, new toniarts.openkeeper.game.component.Position(0, new com.jme3.math.Vector3f(at.x + 1, 0, at.y)));
+        String walking = error("level_cast_spell", "spell", "Thunderbolt", "id", enemy.getId());
+        assertTrue(walking.contains("[" + at.x + ", " + at.y + "] is not your land"), walking);
         source().game().getLevelInfo().getPlayer((short) KEEPER).setMana(0);
         assertTrue(error("level_cast_spell", "spell", "Thunderbolt", "id", enemy.getId()).contains("not enough mana"));
     }
@@ -623,6 +628,7 @@ abstract class ActionToolsContract {
         var component = new toniarts.openkeeper.game.component.CreatureComponent();
         component.creatureId = source().level().getCreatureList().iterator().next().getCreatureId();
         entities().setComponent(id, component);
+        run(1);
         return id;
     }
 
