@@ -413,6 +413,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
                     && kwdFile.getShotById(trap.getShotTypeId()).getProcessType() == Shot.ProcessType.LIGHTNING;
             shotsController.createShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId,
                     lightning ? getShotStart(trap, trapPosition, target) : trapPosition.clone(), target, trapEntity.getId());
+            showCreationEffect(trap, trapPosition);
         }
 
         // The trap makes its trigger sound (0x4A80E0), besides the shot's own launch cue
@@ -443,6 +444,19 @@ public final class TrapSystem implements IGameLogicUpdatable {
         }
 
         return true;
+    }
+
+    /**
+     * Every shot shows its creation effect once where it is (0x4AB180), like
+     * the blood of the Spike Trap and the fire of the Fireburst Trap. A shot
+     * that hits at once leaves no entity for the view to show it with, all but
+     * the Lightning Trap's bolt
+     */
+    private void showCreationEffect(Trap trap, Vector3f position) {
+        Shot shot = kwdFile.getShotById(trap.getShotTypeId());
+        if (shot.getCreationEffectId() != 0 && shot.getProcessType() != Shot.ProcessType.LIGHTNING) {
+            gameEventService.emitEffect(shot.getCreationEffectId(), position, 0);
+        }
     }
 
     /** The shot's own launch cue, separate from the trap's activation sound. */

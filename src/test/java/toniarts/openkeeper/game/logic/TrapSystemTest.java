@@ -109,6 +109,7 @@ class TrapSystemTest {
     private Object[] lastShot;
     private final List<Integer> effects = new ArrayList<>();
     private final List<Short> manaWarnings = new ArrayList<>();
+    private final Map<Short, Shot> shotTypes = new HashMap<>();
     private final List<Object> firedSounds = new ArrayList<>();
     private final List<Launch> launches = new ArrayList<>();
     private final List<EntityId> entities = new ArrayList<>();
@@ -963,6 +964,31 @@ class TrapSystemTest {
         tick();
     }
 
+    @Test
+    void trapShotThatHitsAtOnceShowsItsCreationEffect() {
+        shotTypes.put(SPIKE_SHOT, TrapFiringFixtures.withCreationEffect(TrapFiringFixtures.shot(SPIKE_SHOT, Shot.ProcessType.NONE, null), 119));
+        addTrap(SPIKE, TRAP_TILE);
+        addCreature(IMP, ENEMY, 10, 10);
+
+        tick();
+        tick();
+
+        assertEquals(1, shots.size());
+        assertEquals(List.of(119), effects);
+    }
+
+    @Test
+    void lightningTrapLeavesTheCreationEffectToTheBolt() {
+        shotTypes.put(SPIKE_SHOT, TrapFiringFixtures.withCreationEffect(TrapFiringFixtures.shot(SPIKE_SHOT, Shot.ProcessType.LIGHTNING, null), 283));
+        addTrap(SPIKE, TRAP_TILE);
+        addCreature(IMP, ENEMY, 10, 10);
+
+        tick();
+
+        assertEquals(1, shots.size());
+        assertTrue(effects.isEmpty());
+    }
+
     private void tick() {
         tick(0.25f);
     }
@@ -1123,8 +1149,9 @@ class TrapSystemTest {
             case "getTrapById" ->
                 traps.get((Integer) args[0]);
             case "getShotById" ->
-                ShotFixtures.shot((Short) args[0], (Short) args[0] == LIGHTNING_SHOT ? Shot.ProcessType.LIGHTNING : Shot.ProcessType.NONE,
-                        1, EnumSet.noneOf(Shot.ShotProcessFlag.class));
+                shotTypes.getOrDefault((Short) args[0], ShotFixtures.shot((Short) args[0],
+                        (Short) args[0] == LIGHTNING_SHOT ? Shot.ProcessType.LIGHTNING : Shot.ProcessType.NONE,
+                        1, EnumSet.noneOf(Shot.ShotProcessFlag.class)));
             case "getCreature" ->
                 creatures.get((Short) args[0]);
             case "getVariables" ->
