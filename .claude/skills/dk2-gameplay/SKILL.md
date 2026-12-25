@@ -134,6 +134,7 @@ Your claimed land is what keeps an army going far from home:
 
 **Mana** **[C]**
 - Comes from your land (each owned tile gives what its terrain type gives; a bridge tile 1) and from the Dungeon Heart (usually 30 per game second).
+- **Early on it buys imps and nothing else**, until the Library has brought the first spell (a level 1 Warlock needs about 4 minutes for each): from 4 to 10 imps costs 31 500. On the skirmish map Small 8 000 to 10 000 mana a minute are left over from about minute 9 on.
 - Goes to imps (7 per second each), some traps (upkeep and per shot), a Call to Arms banner while it stands, and spells. `level_summary.manaPerSecond` shows income and expense; the maximum is 200 000.
 - The income counted each second has a ceiling: the level's maximum mana gain per second (500 on the first levels) plus what your owned mana sources add to it. More land beyond that gives nothing.
 - Low mana costs imps. While your mana is under the level's warning threshold (100) and not growing, the mentor warns you, up to four times, one evaluation period (10 s) apart. After the fourth warning one imp is destroyed every period while the mana stays low, until only the level's minimum number of imps (4) is left. The numbers are level settings; these are level 1's.

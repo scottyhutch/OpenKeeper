@@ -170,7 +170,7 @@ final class LevelActionTools {
                 + " of your mana) and " + Push.MANA_RESERVE + " mana is left after it, else some of yours. It ends when your Heart is attacked "
                 + "and the guard is not enough, when less than " + Push.BROKEN_PERCENT + " % of the group can still fight, or when the level is over: a push_ended event says why. "
                 + "'stop': true ends it. Once you have Call to Arms and the mana (" + Push.MANA_RESERVE + " more than it costs) it leads them with the banner, over the enemy's land too, "
-                + Push.BANNER_STEPS + " steps on (" + Push.BANNER_FAR + " where you see no enemy, each move costs the spell again) whenever most have caught up and no enemy is beside it (the banner calls the guard too). A banner that you put up it leads on in the same way, "
+                + Push.BANNER_STEPS + " steps on (" + Push.BANNER_FAR + " where you see no enemy and it is still far, each move costs the spell again) whenever most have caught up and no enemy is beside it (the banner calls the guard too). A banner that you put up it leads on in the same way, "
                 + "and it takes the banner down at the end. Returns target, front, stepsToTarget (over open ground you see), "
                 + "fighters, atFront, regathers, impsMade, impMana, banner, atBanner, stepsFromBanner, warning (too small a group), and when no open way to the target is seen: leadsTo (the end of the way that is seen, "
                 + "they go there and see on) or, at that end, way (the rectangles to tag for level_tag_tiles). level_summary shows it as push",

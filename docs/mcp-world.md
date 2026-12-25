@@ -554,7 +554,7 @@ with its fog, so it can show what this summary does not count.
 
 **Numbers a player reads off the screen.** `goldCapacity` is what the Treasuries and the Dungeon Heart hold; gold over it stays on the floor. `roomUse` is `{"Lair lair": "3/9", "Treasury gold": "3000/16000"}`: used and capacity of each kind of room, summed over the keeper's rooms. Those who research are counted from their tasks, on their way or at it: the game's Library does not count them. `prison` is only there while the Prison door is closed (it then takes no prisoners; `level_status` and `level_tile` say `open` for a Prison of the keeper). `nextCreatureIn` is the game seconds until each of the keeper's Portals lets its next creature in, the soonest first: the wait is the level's pause plus the square of the creatures that Portal has brought. It is left out when the creature limit is reached, and a creature only comes if one of the pool has what it needs (`level_portal_creatures`).
 
-**`todo`.** At most three lines, only when true, the most urgent first: an attack at home that nobody answers, or that the fighters there are too weak for (fighters that fight elsewhere do not count); enemies on their way that the fighters at home are not stronger than; fighters that lie knocked out, with the seconds left and what helps (imps carry those on own land to their lairs, the hand can't); six or more fit fighters and a known enemy Dungeon Heart (attack it with `level_push`, or what to tag first), or a tunnel about to break through with fewer; a Call to Arms banner with no enemy in sight of it; angry or unhappy creatures with the reasons; a Library, Training Room or Workshop too small for its furniture, where nobody can work; fewer than three free beds while the Portals still bring creatures (nobody comes while one creature has no bed), with the floor that takes a Lair; no Portal, with where one is or which tunnels to dig (not while such a tunnel is ordered and imps are on it); three or more tiles of the keeper's land that an enemy claimed in the last 3 minutes, and how to get them back; full Treasuries (and for how long), or 20000 or more of gold or mana unspent, with what they buy: for mana the one best spell now with its price and place; no floor for the next room, with the rectangle that takes the least digging (from the second minute on); a Library where nobody researches; two or more idle imps with orders they can't reach, or with nothing ordered; an unclaimed Portal in sight for a keeper that has one; 5000 gold or more unspent; three or more fighters and none of them at home; something attacked away from home. It is what a player would see at a glance. It only reads what the keeper sees or has seen, so it gives no knowledge that the screen does not.
+**`todo`.** At most three lines, only when true, the most urgent first: an attack at home that nobody answers, or that the fighters there are too weak for (fighters that fight elsewhere do not count, one that stands within 4 tiles of the attacker between two blows does); enemies on their way that the fighters at home are not stronger than; fighters that lie knocked out, with the seconds left and what helps (imps carry those on own land to their lairs, the hand can't); six or more fit fighters and a known enemy Dungeon Heart (attack it with `level_push`, or what to tag first), or a tunnel about to break through with fewer; a Call to Arms banner with no enemy in sight of it; angry or unhappy creatures with the reasons; a Library, Training Room or Workshop too small for its furniture, where nobody can work; fewer than three free beds while the Portals still bring creatures (nobody comes while one creature has no bed), with the floor that takes a Lair (floor near enemies in sight is never offered); no Portal, with where one is or which tunnels to dig (not while such a tunnel is ordered and imps are on it); three or more tiles of the keeper's land that an enemy claimed in the last 3 minutes, and how to get them back; full Treasuries (and for how long), or 20000 or more of gold or mana unspent, with what they buy: for mana the one best spell now with its price and place; no floor for the next room, with the rectangle that takes the least digging (from the second minute on); a Library where nobody researches; two or more idle imps with orders they can't reach, or with nothing ordered; an unclaimed Portal in sight for a keeper that has one; 5000 gold or more unspent; three or more fighters and none of them at home; something attacked away from home. It is what a player would see at a glance. It only reads what the keeper sees or has seen, so it gives no knowledge that the screen does not.
 
 ### level_creatures
 
@@ -900,6 +900,9 @@ carried the mark before, blind ones too), `cannotDig` (tiles in sight that take 
 `{open, imps}` (all tiles the keeper sees marked, and its imps). A `note` says when nothing new was tagged and when
 the marked tiles are far more than the imps can dig soon.
 
+A `warning` comes when the rectangle leads to land of the enemy that the keeper sees while it has fewer than 8 fit fighters: a way
+opened too early lets their army in. The tiles are tagged all the same.
+
 ### level_build_room
 
 Builds a room of the keeper on a rectangle of its own claimed floor. `type` is a room name of `roomTypes`, in any case
@@ -922,7 +925,8 @@ may become available later in the level, see `level_available`.
 
 `level_pick_up` takes a creature of the keeper, or a prisoner it holds, into its hand, `level_drop` puts it down on a tile (`id`, `x`, `y`). The
 creature stays in the hand while time runs. The rules of the hand apply: own claimed land (workers also unclaimed
-floor), never solid ground, water, lava or a door. A refusal names the reason and the nearest tile where it works. Only
+floor), never solid ground, water, lava or a door. When the place takes no creature of the keeper's but a tile at most 2 beside it does (the
+ring round the middle of the Dungeon Heart, say), it is dropped there and `moved` says so; else a refusal names the reason and the nearest tile where it works. Only
 the creature on top of the hand can be dropped (last in, first out); `level_status` lists the whole hand as `hand`, top first.
 
 A prisoner keeps the `owner` it had. Where it is dropped decides what happens to it, as for a click of the player.
@@ -941,7 +945,7 @@ switch of `level_drop_all`: that one only empties the hand, its `fighters` flag 
 answers about the hand. Optional `minHealth` (percent, default 40): a fighter with that much health or less stays.
 Optional `guard` (default 0): that many fit fighters nearest to the Dungeon Heart stay where they are.
 Creatures that are researching stay too (`leftOut.researching`, and `researchers` says how many and what to do), since
-research is many minutes of unbroken work; `researchers: true` takes them along. While the keeper's Dungeon Heart or one of its rooms is attacked they come without it
+research is many minutes of unbroken work; `researchers: true` takes them along. While the keeper's Dungeon Heart or one of its rooms is attacked they come without it, all but the best one
 (an attack on an imp or on land does not call them),
 `researchers: false` leaves them. When an enemy Dungeon Heart that the keeper has seen is within 10 tiles and the
 dropped creatures do not notice it, the answer has `heart` with the reason and how close they must be. It is the rule of the creatures
@@ -957,8 +961,8 @@ diagonal counting 2. A way round a corner will do, a wall between does not.
 ```
 
 `leftOut` reasons: `injured`, `unconscious`, `captive`, `fighting` (also fleeing), `alreadyInHand` (it stays in the
-hand), `homeGuard`, `researching`, `claimingLair` (it is just making its lair), `noPlaceThere` (it can't stand there), `notPickedUp` `[{id, why}]` (the game did not let the hand take it) and `notTried` (after a stop).
-Workers are only counted. The place is checked before anybody is picked up: when neither the tile nor one near it takes a
+hand), `homeGuard`, `researching`, `claimingLair` (it is just making its lair; while the Heart is attacked it comes), `noPlaceThere` (it can't stand there), `notPickedUp` `[{id, why}]` (the game did not let the hand take it) and `notTried` (after a stop).
+When nobody was moved, `nobodyMoved` says why in words. Workers are only counted. The place is checked before anybody is picked up: when neither the tile nor one near it takes a
 drop, the call is refused and nobody was disturbed. `cutOff` is set when no way on foot leads from there to the keeper's
 Heart (in human mode: none that the keeper has seen). A drop the game refuses is tried at the nearest tile where it works, as `level_drop_all` does,
 then where the creature was picked up; it is listed in `refused` with `nowAt` (`"hand"` if it is still held: use
@@ -1231,16 +1235,16 @@ An attack as one standing order. Without Call to Arms nothing holds fighters at 
 player has to pick them up and drop them again until the enemy Dungeon Heart falls. `level_push` does that. The target is `x`, `y`, or without them the
 nearest enemy Heart that the keeper has seen (it is remembered). While time runs the order
 
-- finds the **front**: the keeper's own claimed tile with the shortest open way to the target over ground it sees, or while there is none the nearest one to it. As the imps claim, it moves on;
+- finds the **front**: the keeper's own claimed tile with the shortest open way to the target over ground it sees. While no way is seen to the end it is the own tile where the seen way that comes nearest to the target begins, and `leadsTo` is the end of that way. As the imps claim, it moves on;
 - drops the group there again when members have left it. The group is every fit fighter that is awake, not researching and not one of the `guard` (default 2) nearest to the own Heart. New creatures join it;
-- keeps `imps` (default 3, `0` for none) at work at the front while no enemy fighter is near it: by Create Imp while more than 10000 mana is left after it, else by moving own ones.
+- keeps `imps` (default 3, `0` for none) at work at the front while no enemy fighter is near it, one in 20 seconds at most: by Create Imp while more than 10000 mana is left after it and it costs no more than 10000 (or an eighth of the mana), else by moving own ones, never more than half of them. `impMana` is what the new ones cost so far.
 
-Once the keeper has Call to Arms, 10000 mana more than it costs and an open way that it sees, the push leads them with the banner: five steps beyond the front, and five
-steps on whenever most of the group have caught up and no enemy fighter is within 6 tiles of it. Then only those far behind are carried. The banner calls every free creature,
-the guard too. The push takes it down when it ends; a banner that the player has put up itself it leaves alone. `banner` is where it stands.
+Once the keeper has Call to Arms and 10000 mana more than it costs, the push leads them with the banner, over the enemy's land too and to the end of the way that is seen: five steps beyond the front (ten where no enemy is seen and more than 24 are left, since each move costs the spell again), and as far
+on whenever most of the group have caught up and no enemy fighter is within 6 tiles of it. Then only those far behind are carried. The banner calls every free creature,
+the guard too. A banner that the player has put up it leads on in the same way. It takes the banner down when it ends. `banner` is where it stands, `atBanner` how many of the group are there, `stepsFromBanner` how far it is from there to the target.
 
 It is the player's own hand and mana: every regather takes 2 game seconds, at least 4 pass between two, and in human mode the next call of the player waits
-until the hand is free. It digs nothing: when no open way is seen, `way` has the rectangles for `level_tag_tiles`.
+until the hand is free. It digs nothing: when the seen way ends before the target, `way` has the rectangles for `level_tag_tiles`.
 
 ```json
 {"name": "level_push", "arguments": {"guard": 3}}

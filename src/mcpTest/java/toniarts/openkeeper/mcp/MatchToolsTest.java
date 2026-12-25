@@ -582,7 +582,7 @@ class MatchToolsTest {
             push = get(ok("level_summary"), "push");
             banners.add(push.get("banner"));
         }
-        assertTrue(banners.contains(List.of(42, 15)), "ten steps beyond the front, no enemy is seen: " + banners);
+        assertTrue(banners.contains(List.of(37, 15)) && banners.contains(List.of(42, 15)), "five steps at a time, the target is near: " + banners);
         assertTrue(banners.contains(List.of(43, 15)), "and on, up to the target: " + banners);
         assertTrue(todo().stream().noneMatch(line -> line.startsWith("Call to Arms stands")), "the push knows: " + todo());
         ok("level_push", "stop", true);

@@ -66,6 +66,8 @@ final class Push {
     static final int BANNER_STEPS = 5;
     /** ... and where none is: every move costs the whole price of the spell */
     static final int BANNER_FAR = 10;
+    /** The last steps to the target are always short ones: the group has to arrive there together */
+    private static final int BANNER_NEAR = 24;
     /** With the banner up only fighters farther from it and from the front than this are carried */
     static final int FAR_BEHIND = 12;
 
@@ -364,12 +366,13 @@ final class Push {
         }
         Steps ways = Steps.from(w, vigil::sees, aim, Steps.WALKER, Integer.MAX_VALUE);
         int last = aim.equals(target) ? 1 : 0;
+        int unseen = Vigil.distance(aim, target);
         if (!ways.reaches(from)) {
             return null;
         }
         Point best = null;
         Point p = from;
-        for (int i = 0; i < BANNER_FAR && ways.to(p) > last && (i < BANNER_STEPS || !enemyNear(p)); i++) {
+        for (int i = 0; i < BANNER_FAR && ways.to(p) > last && (i < BANNER_STEPS || ways.to(p) + unseen > BANNER_NEAR && !enemyNear(p)); i++) {
             Point q = p;
             p = List.of(new Point(q.x + 1, q.y), new Point(q.x - 1, q.y), new Point(q.x, q.y + 1), new Point(q.x, q.y - 1)).stream()
                     .filter(n -> n.x >= 0 && n.y >= 0 && n.x < w.width() && n.y < w.height() && ways.to(n) == ways.to(q) - 1).findFirst().orElseThrow();

@@ -19,7 +19,7 @@ Playtest procedure and modes: see [SKILL.md](SKILL.md) in this folder.
 | `level_can_dig` | `x1 y1 [x2 y2]` |
 | `level_dig_path` | `toX toY [x y]` |
 | `level_line_of_sight` | `x y [id \| toX toY]` |
-| `level_tag_tiles` | `x1 y1 x2 y2 [tag]` (`tag:false` untags) |
+| `level_tag_tiles` | `x1 y1 x2 y2 [tag]` (`tag:false` untags); `warning` when it opens a way to the enemy with fewer than 8 fighters |
 | `level_build_room` | `type x1 y1 x2 y2` |
 | `level_sell` | `x1 y1 [x2 y2]` |
 | `level_pick_up`, `level_slap` | `id` |
@@ -50,8 +50,8 @@ The reference for the tools is `docs/mcp-world.md` (from the repo root). Look th
 - Before an attack: `level_compare_strength` `{"x":..,"y":..}` proposes the smallest `group` of fit fighters that is enough against the enemies seen there (angry and very hungry ones are left out): drop only those. With `ids` it judges the fighters you name (`verdict`). Abilities, traps and unseen enemies are not counted.
 - Before tagging something far away: `level_can_dig` `{"x1":..,"y1":..,"x2":..,"y2":..}` says what an imp can dig now, what only after the others, and why not the rest.
 - Way to a place: `level_dig_path` `{"toX":..,"toY":..}` (from our land; `x`,`y` for another start) names what to dig and claim; each rectangle of `tag` is a `level_tag_tiles` call. It tags nothing; water, lava and rock in the way are named.
-- Fighters to one place: `level_gather_fighters` `{"x":..,"y":..}` (optional `minHealth` percent, `guard` = how many stay by the Heart) picks up and drops all fit ones; `leftOut` and `refused` say who did not go. With `fightersAtHome: 0` nobody guards the Heart; `heart` says that they do not notice the enemy Heart from there, `cutOff` that they can't walk home.
-- The attack: `level_push` `{"guard":3}` drops the group at your foremost own tile towards the enemy Heart you have seen, again and again, and moves on as the imps claim; `level_summary.push` shows it, the event `push_ended` says why it stopped. No open way: tag its `way` (`level_tag_tiles`). With Call to Arms (`level_available.callToArms`) the banner does it better.
+- Fighters to one place: `level_gather_fighters` `{"x":..,"y":..}` (optional `minHealth` percent, `guard` = how many stay by the Heart) picks up and drops all fit ones; `leftOut` and `refused` say who did not go, `nobodyMoved` why nobody did. Researchers stay (all but the best one come while a room or the Heart is attacked). With `fightersAtHome: 0` nobody guards the Heart; `heart` says that they do not notice the enemy Heart from there, `cutOff` that they can't walk home.
+- The attack: `level_push` `{"guard":3}` drops the group at your foremost own tile towards the enemy Heart you have seen, again and again, and moves on as the imps claim; `level_summary.push` shows it, the event `push_ended` says why it stopped. No open way: it goes to the end of what is seen (`leadsTo`), there tag its `way` (`level_tag_tiles`). With Call to Arms (`level_available.callToArms`) the banner does it better, one that you put up yourself too. `imps:0` makes no imps.
 - Enemies on their way: `level_summary.approaching` and the event `enemies_near` (`level_events`, `level_wait` `untilEvent=enemies_near`) name them before they hit anything; `home` says whether the fighters at home can take them. `attack.home` tells an attack on the rooms from one on imps far out.
 - A Portal to claim: `level_summary.portalSearch` has the ones you have `seen`, and while there are none the `tunnels` to dig next (`tag` goes into `level_tag_tiles` as it is), near your Heart first.
 - A spell that recharges: `level_summary.recharging`, and the event `spell_ready` when it can be cast again. The Horned Reaper: `stays` in the answer of the cast says for how long, the event `reaper_left` that he goes.
