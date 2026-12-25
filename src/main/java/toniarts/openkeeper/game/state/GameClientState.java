@@ -919,16 +919,15 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
+            // While the level script has them off only four messages get through, the specials' among them (0x4C4600)
+            boolean alwaysShown = speechId == MentorType.SPECL001.getId()
+                    || speechId >= MentorType.SPECL003.getId() && speechId <= MentorType.SPECL017.getId();
+            if (!alwaysShown && !isSystemMessagesEnabled()) {
+                return;
+            }
             loading.publish(() -> {
                 SystemMessageState systemMessageState = stateManager.getState(SystemMessageState.class);
                 if (systemMessageState == null || !systemMessageState.isEnabled()) {
-                    return;
-                }
-
-                // While the level script has them off only four messages get through, the specials' among them (0x4C4600)
-                boolean alwaysShown = speechId == MentorType.SPECL001.getId()
-                        || speechId >= MentorType.SPECL003.getId() && speechId <= MentorType.SPECL017.getId();
-                if (!alwaysShown && !isSystemMessagesEnabled()) {
                     return;
                 }
 
