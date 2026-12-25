@@ -146,7 +146,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         }
 
         // Load and update rooms
-        mapRoomContainer = new MapRoomContainer(entityData, kwdFile, this::updateTiles);
+        mapRoomContainer = new MapRoomContainer(entityData, kwdFile, this::updateRuin);
 
         // Make sure we load the whole map before we continue
         mapTileContainer = new MapTileContainer(entityData, kwdFile, points -> {
@@ -538,6 +538,19 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
      */
     public void addTileChangeListener(Consumer<Point[]> listener) {
         tileChangeListeners.add(listener);
+    }
+
+    /**
+     * A ruin doesn't wait in the queue. What stood in the room is gone already,
+     * and all the land of its keeper changes in the same tick
+     */
+    private void updateRuin(Point[] points) {
+        updateTiles(points);
+        loading.publish(() -> {
+            if (isEnabled()) {
+                mapLoader.updateTiles(points);
+            }
+        });
     }
 
     private void updateTiles(Point[] points) {
