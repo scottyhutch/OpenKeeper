@@ -53,6 +53,7 @@ import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.listener.PlayerListener;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.state.session.AutoSave;
 import toniarts.openkeeper.game.state.session.LocalGameSession;
 import toniarts.openkeeper.game.state.session.SaveGame;
@@ -64,9 +65,11 @@ import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.PlayerCamera;
 import toniarts.openkeeper.view.CameraTargetCycler;
 import toniarts.openkeeper.view.PlayerCameraState;
@@ -95,6 +98,8 @@ import java.util.List;
 public final class PlayerState extends AbstractAppState implements PlayerListener {
 
     private static final System.Logger logger = System.getLogger(PlayerState.class.getName());
+
+    private static final short TORTURE_CHAMBER_ROOM_ID = 12;
 
     protected final Main app;
 
@@ -315,6 +320,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             // FIXME add to appStates or directly to stateManager
             appStates.add(new SystemMessageState(screen.getMessages()));
             appStates.add(new ManufactureProgressState(entityData, playerId));
+            appStates.add(new IdleKeeperState(playerId, entityData, app.getInputManager()::getCursorPosition,
+                    this::isWatchingTortureChamber, gameState::showMentorHint));
             // Load the state
             for (AbstractAppState state : appStates) {
                 stateManager.attach(state);
@@ -395,6 +402,13 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         for (AbstractAppState state : states) if (state.isEnabled()) state.setEnabled(false);
         for (AbstractAppState state : states) owner.detach(state);
         states.clear();
+    }
+
+    private boolean isWatchingTortureChamber() {
+        IMapTileInformation tile = stateManager.getState(GameClientState.class).getMapClientService().getMapData()
+                .getTile(WorldUtils.vectorToPoint(cameraState.getCamera().getLookAt()));
+        Room room = tile != null ? kwdFile.getRoomByTerrain(tile.getTerrainId()) : null;
+        return room != null && room.getRoomId() == TORTURE_CHAMBER_ROOM_ID;
     }
 
     private void releaseCameraTargetCycler() {
