@@ -5,7 +5,7 @@ description: Gameplay cheat sheet for Dungeon Keeper 2 as OpenKeeper plays it: d
 
 # Dungeon Keeper 2: gameplay cheat sheet
 
-How the game plays. MCP calls and waiting: `openkeeper-playtest`. **Every tool with its arguments: [MCP cheat sheet](../openkeeper-playtest/mcp-cheatsheet.md)**; read it before the first move. Level walkthroughs: `dk2-m1-campaign` to `dk2-m7-campaign`.
+How the game plays. MCP calls and waiting: `openkeeper-playtest`. **Every tool with its arguments: [MCP cheat sheet](../openkeeper-playtest/mcp-cheatsheet.md)**; read it before the first move. Level walkthroughs: `dk2-m1-campaign` to `dk2-m9-campaign`. Background on the original game: `docs/dk2-gameplay-reference.md`.
 
 Tags: **[C]** read in the game code, **[O]** seen in playtests or in games a human played, **[G]** general DK2 knowledge or a guess (not verified here), **[?]** unverified. **(house rule)** is a playing rule that has proven itself.
 
@@ -22,6 +22,21 @@ These notes were written against a development build of OpenKeeper. The current 
 
 Read every speech and message as it comes (`level_events`) and act on it before the next step; a missed hint costs more time than checking.
 
+**Unknown level, in short** (a guide for the level or a speech wins over this; steps overlap):
+
+- **First:** read the speeches for the goal, look at `level_status` and the map, then claim the Portal and build Lair and Hatchery. Plan the room layout now.
+- **Then:** gold and a Treasury, Training Room and Library early (training and research take long), more fighters, save mana, scout where the enemy sits and which way leads there.
+- **Last:** compare strength, claim toward the target, heal, gather the army and attack; then check `level_status.result`.
+
+**Often forgotten (house rules), check these before every bigger step:**
+
+- **Call to Arms** to push through, alone or after a drop ("Defence and combat", 4).
+- **Several troops of the right size** instead of the whole army everywhere (3).
+- **Strong enemies into the Prison and Torture Chamber**: your army grows past the Portal limit ("Converting prisoners").
+- **Doors, barricades and Sentry Traps** where attacks keep coming ("Doors, traps, training and guards").
+- **Tremor** against reinforced walls ("Casting spells").
+- **Damaged rooms:** regularly, and after every raid, compare the tile counts in `level_summary.rooms` with what you ordered and order the missing tiles again. Tiles are also skipped silently when gold runs out. **[O]**
+
 ## Digging
 
 - **Every target needs an open path.** A tagged tile is worked only if imps can walk to it over open or dug tiles. Read its neighbours and tag the whole chain from our side first. `level_dig_path` and `level_can_dig` tell. **[O]**
@@ -29,7 +44,14 @@ Read every speech and message as it comes (`level_events`) and act on it before 
 - **Tag a whole area in one call**, not tile by tile. For flashing targets take the area from `level_status.flashedTiles` (house rule). If no tile of it touches our land, tag the way there in the same go. **[O]**
 - **Nothing named?** Targets usually sit next to what we own or just dug; search with `level_map` filters.
 - **Idle imps** can stand for minutes while tagged tiles are reachable: check the path, then pick one up and drop it on our floor next to the work, imp by imp. **[O]** Imps flee when an enemy is near.
+- **Shuttling imps** look busy but get nothing done: the same imps keep walking with gold while the Treasury is nearly full, and each delivers only a few coins. Compare two `level_creatures` lists some 100 ticks apart. Remedy: enlarge the Treasury early or spend gold. **[O]**
 - **Gold:** `level_map {"has":"gold","near":[x,y]}`. Enemy-owned gold can be dug too. Dig near gold first, in small batches. Digging far into enemy land opens ways for their creatures. **[G]**
+
+## Claiming floor
+
+- Imps claim by themselves, but only floor they can walk to that touches your land, so your border grows tile by tile. To steer it, pick up an imp and drop it on the floor just outside your border where you want to go. **[C]**
+- **Time for one new imp and one tile, without walking:** nobody's floor about 2 s (8 ticks), enemy or hero floor about 8 s (32 ticks), because it is worn down first. Higher imps are faster, several imps share the tiles. **[C]**
+- So a body 4 tiles off your land is about 10 s of claiming away on nobody's floor, but about 40 s on enemy floor, and it dies after 60 s: send 2 or 3 imps at once.
 
 ## Casting spells
 
@@ -39,6 +61,13 @@ Read every speech and message as it comes (`level_events`) and act on it before 
   - `level_cast_spell {"spell":"Heal","id":123}`
 - **What you can cast now:** `level_available` lists the spells with their mana cost and `affordable`; recharge is not told. A refused cast says why (not researched, mana, recharge, wrong ground or target). The effect comes with the next ticks. **[C]**
 - Possession can be cast, but no tool steers the creature. **[C]**
+- **Tremor breaks reinforced walls:** `level_cast_spell {"spell":"Tremor","x":…,"y":…}`. **[C]** **[O]**
+  - For some time it shakes random spots up to 5 tiles around the target and damages the claimed walls there, of every keeper, **yours too**. A broken wall is plain rock again and must still be dug. Plain rock and neutral walls stay as they are.
+  - It does no damage to creatures, so it is no weapon in a fight. Never cast it near your own rooms.
+  - The target need not be your land: use it from afar on an enemy keeper's walls, then dig in where nobody expects you. There must be open floor near the walls.
+  - It has to be researched, and it is refused while the Library is broken or missing.
+- **Repeated Thunderbolt:** one `level_cast_spell {"spell":"Thunderbolt","id":…}` is one bolt (6000 mana). Cast again and again in quick succession to finish a weak or important target; to hold a strong one down while our fighters hit it, one bolt about every 8 ticks (2 game seconds) was enough for the Lord. The target must stand on our land. **[O]**
+- **Heal several:** there is no tool that heals all at once. Read health and `maxHealth` in `level_creatures` and cast Heal on the most hurt fighters first. **[C]**
 
 ## Defence first: Portal, Lair, Hatchery (house rule)
 
@@ -64,19 +93,25 @@ Read every speech and message as it comes (`level_events`) and act on it before 
 
 **4. Placement.**
 - Dropped creatures are briefly stunned: melee about 2 tiles from the attacker, not adjacent; ranged 3–4 tiles away with a free line of sight (`level_line_of_sight`). **[?]**
-- Or `level_call_to_arms` about 2 tiles from the enemy (needs the spell researched and mana; if refused, use drops). **[O]**
+- **Call to Arms** (`level_call_to_arms`; needs the spell researched and mana, and costs mana while the banner stands). It needs no own land, so it is the way to **push through (house rule)**:
+  - Creatures keep going for the banner and break an enemy door on the way. Without it they often turn round and walk home as soon as the door is broken. **Put the banner where you want the army to end up (house rule)**, for example at the enemy Heart or Lord, not at the door or obstacle on the way.
+  - **Drop and call together:** drop the troop on the claimed tile nearest to the target, then put the banner at the target. It saves the long walk from home and keeps them going.
+  - It calls **every** free creature, **the home guard too**, so the Heart stands empty. **[O]** Before you cast it, decide what protects home meanwhile (traps, a locked door, bridge not yet built), and pick up and drop the guard back home if a raid comes. For a small troop use drops, and cancel the banner (`level_cancel_call_to_arms`) when the target is reached: under it nobody eats or sleeps. **[C]**
 - Drop the group on one area in one go (`level_drop_all`, `level_gather_fighters`), not one by one over a minute.
 - **No fighters on the middle 3x3 of the Heart**; use the floor around it. **[O]**
 - **The hand is last in, first out:** only the last picked-up creature can be dropped, so most refused drops are the order, not the tile. `level_status.hand` shows it. A refusal names a tile that works. **[O]**
 - **Never drop a creature on the middle tile of your own Portal:** it leaves the dungeon for good (imps stay). **[C]** The middle of a Temple is just as final, see "Which room for what".
 
+**Heal before the next fight.** A heal costs 5000 mana and fills a creature, unused mana heals nobody: cast Heal (`level_cast_spell {"spell":"Heal","id":…}`) on each hurt fighter before marching on. **[O]**
+
 **5. During the fight.** `level_slap` slaps a fighter (hurts and angers it a little). Pull fighters below about 30 % health into the Lair before they fall unconscious. **[O]**
 - **The Dungeon Heart heals by itself,** also while it is being hit: usually 25 health per game second of 100 000, about 1.5 % per game minute (a level can change both). Scratches don't matter, but a badly hurt Heart stays weak for a long time, so does an enemy keeper's Heart if you pull back briefly; a destroyed Heart does not come back. **[C]**
 - **Spend mana in an emergency and keep casting:** at the latest when the Heart is attacked or fighters are falling, Thunderbolt the strongest attacker again and again. One game was lost with 109 000 mana because casting started when all fighters were already down. **[O]**
+- **Several strong heroes hit the same fighter,** so it goes from healthy to down between two heal calls even when `level_compare_strength` looked fine. Heal early and often: check health every 24 to 40 ticks, cast Heal on whoever is hurt, and pull the one being hit out. Attack before the heroes gather, and leave low-level fighters at home: they fall first. Nine fighters fell this way in one M8 fight. **[O]** **[G]**
 
 **Knocked-out creatures: get an imp to them, high levels first (house rule).** At 0 health a creature lies unconscious and dies after about 240 ticks. You cannot pick it up, Heal does nothing; only an imp saves it. **[C]** **[O]**
 - **Ours:** an imp carries it to a Lair. It must lie on **your land** and have a bed or room for one; the countdown stops while carried. **[C]**
-- **Enemies:** imps carry them to your **Prison**; they must lie on your land and the Prison needs room. **[C]**
+- **Enemies:** imps carry them to your **Prison**; they must lie on your land and the Prison needs room. **[C]** **Go for the high-level ones on purpose**: fight them on your land, drop an imp beside the body, then see "Converting prisoners".
 - Imps often come too late by themselves (digging counts more), so **pick up an imp and drop it within 2 tiles of the body**, one imp per body, with no tagged tile closer. **[C]**
 - Check during and after every fight: `level_creatures {"state":"unconscious"}`. Order: your high-level creatures, your other fighters, then strong enemies for the Prison. If a body lies off your land, have that floor claimed; better fight on your own land. **[O]**
 
@@ -88,16 +123,42 @@ Read every speech and message as it comes (`level_events`) and act on it before 
 
 **6. Guard when you attack.** Keep some fighters at home. If the Heart is attacked, bring the troop back: the Heart has priority. **[G]**
 
+**Troops, not one army (house rule).** Work out yourself which troops the situation needs, how many and how strong, **but do split up**, and change it when the situation changes. A home guard, a front troop and one that answers raids are examples, not a fixed set. `level_compare_strength` (3) helps with the size; the rest trains, eats and sleeps. Everyone in one place means that the base is open, all are hungry at the same time, and one lost fight costs the whole army. Level 10 was lost like this: all fighters were sent to the enemy keeper, with Call to Arms, and heroes destroyed the empty base within about 90 game seconds. **[O]**
+
+## Hero Gates (where raids come from)
+
+Heroes keep arriving through Hero Gates. Beating raids at home does not end them, so look for the source early:
+
+- **Find them:** `level_map {"room":"Hero Gate [2x2]"}` and the same with `[3x1]`; the size belongs to the name. Note where each raid comes from.
+- **Often you can switch a gate off:** many level scripts stop its raids once the floor **around** the gate is yours, for example all 12 tiles around a 2x2 gate. The ring around a 3x1 gate has 12 tiles too, but the number that counts is in the level script. **[C]** Not yet done in a playtest, so watch whether the raids really stop. **[G]**
+- **How:** open a way that joins your land, clear the guards with a small troop, then bring 2 or 3 imps to claim every tile around the gate. That floor often belongs to the heroes; imps take it over tile by tile. Keep the troop there until all tiles are yours: a new group can step out at any time. **[G]**
+- **When:** only while more raids are to come, and nearest gate first. Heroes already on the map stay. **[C]**
+- **The gate itself** can't be claimed, sold or destroyed in this build, even if a speech asks for it. **[C]** Claim the floor around it anyway: that is what the script counts.
+
+## Script triggers (what your moves set off)
+
+Levels react to what you do: a creature enters an area, tiles become yours, time runs out. If the brief names such a trigger, plan around it:
+
+- **"A creature enters the area" counts imps too**, unless the script names a type. **[C]** So don't tag, claim or build a bridge into that area before you want the fight: imps walk in by themselves.
+- **Set it off on purpose, when you are ready:** army healed, fed and gathered, home guard placed, mana saved. Scout without walking in, for example with Sight of Evil. **[G]**
+- **Look for another way in** that does not touch the area, and for a narrow spot to meet the answer.
+- **A time limit is a trigger as well.** Work back from it: when must the army leave, when must it be trained?
+- Something sudden happened (many heroes at once)? Note tick, place and your last move in the log: that is how unknown triggers are found.
+
 ## Converting prisoners (Torture Chamber)
 
 Prisoners in your Prison can be picked up and dropped in the Torture Chamber.
 
 - **What you get:** an enemy that has been tortured long enough joins you, heroes too; you get that same creature. The time depends on its type and level. A level variable sets a chance that it dies instead. No torturer is needed for the clock. **[C]**
+- **Why it pays (house rule):** only creatures that came through a Portal count for the Portal limit. Converted enemies and Skeletons come on top, so this is how the army grows once the limit is reached. **[C]** **Choose per prisoner (house rule):** torture it to get that same creature with its level, or let it die in the Prison when Skeletons are better or needed, for example against Fear Traps or when there is no Torture Chamber. Usually the strong ones are worth converting and the weak ones become Skeletons. Decide early, since prisoners lose health all the time, and mind that you can only own as many Skeletons as your Prisons hold.
+- **Plan it early:** Prison and Torture Chamber as soon as strong heroes attack you, close to where the fights happen.
 - **Who:** the chamber takes any creature except your own imps, but only enemies are converted. **[C]**
 - **One victim per torture device.** Drop the prisoner right on a chamber tile with a free device, then check with `level_creatures` that it is captive (state TORTURED); if not, pick it up at once and try another tile. **[C]**
+- **Build it so that devices appear:** the room places them itself (torture wheels on floor and walls, Electric Chairs and others), a small room has none. Every kind of device converts. **But an Electric Chair kills at once** any creature type that can't be electrocuted (a flag in the level data); the coals and water troughs under a wall wheel are no device. **[C]**
+- **Mistresses are there for fun, not for levels.** They whip a victim if there is one, otherwise they lie on a free device themselves. They gain no experience from it and don't make the conversion faster. While one lies on a device, her anger about hunger, sleep and the like does not grow, so it keeps her content. **But that device is taken** and holds no prisoner: have more devices than Mistresses who use them. **[C]**
 - **A prisoner put down anywhere else is free again** and an enemy in your base: that includes a full chamber, a chamber tile without a device, and the Prison outside its cage. **[C]**
 - **It can die of it.** Torture changes its health every second by a value of its type; at 0 it dies, with no Skeleton. Watch it (a Heal spell works on a captive **[O]**). An enemy that dies tells one secret or reveals one of its keeper's rooms. **[C]**
-- A converted hero working in the same room as your evil creatures (Guard Room, Library, Training Room, Workshop) angers creatures there. **[C]**
+- **Keep converted heroes apart from your evil creatures (house rule), else there is trouble.** Prepare a **second, separate Lair** for them and drop them there right after the conversion: a creature without a bed takes one in the nearest Lair. **[C]** Keep them apart at work too: each time a hero and an evil creature work in the same Guard Room, Library, Training Room or Workshop, both get angrier. **[C]** For the Lair the code has no such anger, it counts only at work.
 - **How to do it through the MCP has not been seen in a playtest.** If `level_pick_up` refuses the prisoner, note it and report it.
 
 ## Fighting on enemy land
@@ -111,6 +172,12 @@ Your claimed land is what keeps an army going far from home:
   - a **Treasury**: gold that imps dig beyond a gap they can't walk back over needs it (house rule); fighters fetch their pay there while it holds gold **[C]**;
   - a **Lair**: gives imps a place to carry your knocked-out fighters to **[C]**; a creature that already has a bed is not known to move to it **[?]**.
 - In M7 a small Hatchery fed the front; a forward Treasury or Lair has not been used in a playtest. **[O]**
+
+**The Lord flees.** Not seen in a playtest yet; from the code: **[C]**
+
+- A hero who may retreat (a flag of its type) leaves the fight below a sixth of its health, walks to a hero lair and stays on its own land until it is healthy again. Any fighter who is alone and clearly outmatched runs a few tiles.
+- Your fighters let go of a fleeing creature, so don't wait for them to chase it. Find it with `level_creatures` for the hero side, drop the army on the claimed tile nearest to it (or use Call to Arms), and attack **before it has healed**. **[G]**
+- Not reachable? Claim toward it first. Cast Thunderbolt if it stands on your land. **[G]**
 
 ## Gold, pay day and mana
 
@@ -166,6 +233,41 @@ Your claimed land is what keeps an army going far from home:
 - **Beyond lava or a burnt bridge** fighters that can't cross can neither eat, sleep nor collect pay by themselves: carry them home or build there. In one M7 game this made Warlocks and Dark Elves defect. **[O]** Fighters that can walk home need the time to get there: don't pick them up again on the way.
 - **Front Hatchery:** 1 to 3 tiles give one chicken every 15 s and hold one per tile, enough for about 8 to 10 mixed fighters (Warlocks eat twice, Trolls three times as much as Dark Elves). **[C]**
 - **Front Treasury (optional, harder):** it pays only while it holds gold, so imps must carry gold into it. **[C]** Otherwise carry the unpaid home before the next pay day.
+
+## Mystery boxes (specials, secrets)
+
+Boxes lie on the map from the start, often walled in or off the direct way. Each holds one effect, used once.
+
+**How to use one**
+- **What is in it:** hovering a box in the game shows its effect in a tooltip (Transfer Creature has none). The MCP has no tool that lists boxes. **[C]**
+- **Its tile must be your own claimed land.** Dig or bridge to it and let imps claim the tile. Water and lava can't be claimed: put a bridge under the box **[G]**. **[C]**
+- **Then click it** (the normal pick-up click, left hand). It works at once and the box is gone. On land that isn't yours the click does not set it off. **[C]**
+- **Two kinds go into the hand** and are dropped on a creature: Kill Creatures and Transfer Creature. A drop on the wrong creature wastes them. **[C]**
+- Computer keepers use boxes too, so take those near them early. **[C]**
+- All boxes look alike. **[C]**
+- With the MCP: no tool opens a box, and `level_pick_up` takes creatures only. It needs the click in the UI (play mode `hybrid`, see `openkeeper-playtest`). **[C]**
+- Transfer Creature: the creature leaves the level, and this build does not bring it back in the next one. Don't use it. **[C]**
+
+**What they do [C]**
+
+| Box | Effect | Best moment |
+|---|---|---|
+| Increase Level | all own creatures +1 level (max 10), and healed to full | with many fighters, before or in the big fight |
+| Heal All | all own creatures to full health, **also wakes the unconscious ones** | save it for the big fight |
+| Increase Gold | 10,000 gold; what the Treasury can't hold falls on the floor there | when gold is short, with free Treasury space |
+| Mana Boost | 50,000 mana | before a fight that needs Heal or Thunderbolt |
+| Receive Imps | 10 imps of level 5 around the Dungeon Heart | at once |
+| Make Safe | reinforces the claimable walls around all own land, repairs own walls | after digging out the base |
+| Destroy Walls | all reinforced walls of the other players on the map become plain rock | before attacking a walled base |
+| Reveal Map | removes the fog | at once |
+| Make Happy | clears the anger of all own creatures | when creatures are angry |
+| Make Unhappy | creatures of all others are angry for 100 ticks (25 game seconds); not Skeletons or Jack | just before an attack |
+| Stun Enemy Imps | imps of all other players stand still for a short time | during an attack |
+| Kill Creatures | drop on an enemy creature: it dies | the strongest enemy **[G]** |
+| Transfer Creature | drop on an own creature: it leaves the map and, in this build, is lost | never **[C]** |
+| Locate Hidden Land | unlocks a secret level, saved at once; no effect in the running level | any time before the level ends |
+
+**Secret levels:** Locate Hidden Land unlocks one in campaign levels 5, 7, 10 and 13 (secret levels 1 to 4). **[C]**
 
 ## Winning a level
 
@@ -253,13 +355,16 @@ Gold per tile, the same in M1–M7. **[C]** `level_available` shows what you can
 
 - **Spells only on your own land (house rule).** Thunderbolt needs its target on claimed land; a cast elsewhere is refused (OWN_LAND). Before each cast check the target's `tile` and that tile's `owner`. If it is off your land, do not repeat: wait for it on your land, or claim floor up to where you want to fight. **[O]**
 - **Expanding needs a continuous land path (house rule).** You only claim what is walkable from your land.
-  - **Water:** build a Wooden Bridge. If the water is too wide, dig round through rock.
+  - **Water:** build a Wooden Bridge (`level_build_room` with `type` `"Wooden Bridge"`; the other one is `"Stone Bridge"`). If the water is too wide, dig round through rock.
+  - **Planning:** `level_dig_path` names what to dig and claim, and the water, lava and rock in the way. It plans no bridges: order those yourself.
+  - **Order each straight part of a bridge at once (house rule):** one `level_build_room` rectangle over the whole straight part, never tile by tile with a wait after each. One order is always a rectangle, so a bridge round a corner needs one order per straight part: order the first, wait until it is built, then the next one from its end. A rectangle over the whole corner would fill all the water in it and cost more. Each part has to touch your land or your bridge at one end, and you need the gold for all its tiles. **[C]**
   - **Lava** blocks like water. A Stone Bridge lasts. A Wooden Bridge burns after about 30 s, but that is enough to cross and claim floor on the other side.
   - **After the bridge has burnt:** the claimed floor over there stays yours. Imps already there keep working, and you can use the hand and Create Imp there. Imps cannot walk back, so their gold needs a Treasury over there.
 - **Room size (house rule):** at least 4x4, bigger if in doubt. The only exception is an extra mini Hatchery (1 to 3 tiles) at a Guard Room or at the front.
 - **Room shape (house rule):** square preferred (walls matter), otherwise a rectangle; no dents, notches or odd shapes. Lair, Hatchery, Guard Room and Treasury may be irregular. That is about shape only, the size rule still holds.
 - Leave granite out of a room. The code enforces none of this, but creature attraction counts room tiles. These are recommendations, not hard limits: the level sometimes forces a compromise; look for the better solution first.
 - **Plan the layout early (house rule).** Placing the first three rooms, leave space for Library, Workshop, Training Room, Treasury and more Lair, and do not box the Heart in.
+- **Training, research and manufacturing take time, so start early (house rule).** Training takes the longest: a Training Room built just before the big fight leaves you with level 1 fighters. As soon as Lair, Hatchery and income stand, build the Training Room, then Library and Workshop, if the level offers them (the Library first if you need a spell, the Workshop first if you need traps or doors). Do not wait for full gold, but keep enough for pay day and training. Between fights keep the creatures working there. In one level 5 game the Training Room came at about 925 s, after 4 to 5 minutes the Dark Elves were still level 1, and the army was wiped out. **[O]**
 - **Walls are important (house rule),** for mana and for how much a room holds: wall rooms in and leave walls between them. Keep to this rule, although the code shows a wall bonus only for wall furniture in some rooms.
 
 ## Doors, traps, training and guards
@@ -270,9 +375,10 @@ Costs, damage and level caps are game data: see `level_available` and `level_cre
 - On your claimed floor outside rooms, solid walls on two opposite sides (a barricade needs none). Gold at once; the Workshop makes a crate and imps install it.
 - Your creatures walk through an unlocked door, enemies must break it (or slip through while open). `level_lock_door`: **nobody** passes, not even your own. A barricade has no lock.
 - A door has health and is not repaired; digging away a side wall removes it. Never lock your side off from work, food, Lair or Portal; **unlock before the army marches out.**
-- Use at chokepoints; check `level_map` for a second way, since enemies walk round a short detour. A door only buys time.
-- **Breaking an enemy door:** your fighters attack it only from the tile straight north, east, south or west of it, or when their way leads through it. Diagonal or two tiles away: they ignore it. Locked or not makes no difference; with a free detour they take that. Imps and working or training creatures: no attack. **[C]**
-- **Two known bugs, not fixed:** an idle fighter walking past hits the door once and walks on; a Call to Arms on the door or just behind it counts as reached and they wander off. So drop fighters straight beside the door (only on your claimed land, the hand rule), or cast Call to Arms at least 2 tiles beyond it. **[C]**
+- Use at chokepoints; check `level_map` for a second way, since enemies walk round a short detour.
+- **Buy time where attacks keep coming (house rule).** Find the **hotspots** yourself: every place that is attacked often or matters a lot, a narrow spot or not, for example a way in, a bridge end, a room at the edge or the front. Look at the map and at where attacks came from (`level_attacks`, your log), and decide what each one needs. **But do build something**, before the next attack and not only after the base has suffered. Possible means: a locked door or a barricade where the way is narrow, Sentry Traps in sight of the place (they work in the open too), a Guard Room or mini Hatchery nearby. Check again when the enemy takes another way or you expand. The enemy stands there under fire while you gather the right troop. Doors and traps need a Workshop, so build it before you need them. A door can't stand on a bridge, so put it on the land at the bridge's end. **[O]**
+- **Breaking an enemy door:** your fighters attack it only from the tile straight north, east, south or west of it, or when their way leads through it. Diagonal or two tiles away: they ignore it. Locked or not makes no difference; with a free detour they take that. Imps, working or training creatures and hidden secret doors: no attack. **[C]**
+- So drop fighters **straight beside** the door, on your claimed land; they then hit it until it is gone. With Call to Arms put the banner on the real target, they break the door on the way. After the door breaks, fighters without a banner are idle and may walk home: call them to the target, or drop them again further in. **[C]**
 - **Not certain [?]:** a note in our code says idle creatures in the original also check only the four straight neighbour tiles, so ignoring a door diagonally would be true to the original; not verified against the original. Dropping by the real hand beside a door was not tested on its own either.
 
 **Traps** (`level_place_trap`)

@@ -15,7 +15,7 @@ WT=$(cd "${1:-$ROOT}" && pwd -P); LEVEL=${2:-level1}; D=${3:-:97}
 OK_WORKDIR=${OK_WORKDIR:-$HOME/.OpenKeeper/playtest}
 LIVE=${OK_LIVE:-$OK_WORKDIR/live}   # OK_LIVE, OK_PORT, OK_VNC=0: only for tests beside a running live setup
 mkdir -p "$OK_WORKDIR"
-mkdir -p "$LIVE"; [ -n "$OK_GAME_ONLY" ] || { : > "$LIVE/steps.txt"; : > "$LIVE/pids"; }
+mkdir -p "$LIVE"; [ -n "$OK_GAME_ONLY" ] || { rm -f "$LIVE/steps.txt"; : > "$LIVE/steps.txt"; : > "$LIVE/pids"; }
 pid() { echo "$1 $2" >> "$LIVE/pids"; }
 
 # assets/Converted: a symlink (shared converted assets) must match this checkout's ModelsVersion, else the game would reconvert into it

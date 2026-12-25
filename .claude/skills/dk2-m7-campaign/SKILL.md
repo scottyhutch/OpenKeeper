@@ -23,7 +23,7 @@ Kill the Lord Of The Land (12000 HP) in his castle in the south-east, about (55,
 2. East from (25,6): Giants at about (40,5) and (45,9), Wizard (47,7). One or two bolts plus a few fighters each.
 3. More Giants (levels 1-2) walk into the base and reach the Heart: keep fighters and mana at home.
 4. Guard Room (53..56,6..10) with 4 Guards. Claiming it brings Dark Elves.
-5. Behind it locked doors (55,11), (56,14): a Call to Arms at least 2 tiles beyond the door makes the army break it (10000 mana; on or just behind the door does not work).
+5. Behind it locked doors (55,11), (56,14): put the Call to Arms on the next target beyond them, the army breaks the doors on the way (10000 mana).
 6. Lava at (59,17), Wizard behind it; Hero Barricades (58/60,19); door (56,24).
 7. Giants, Wizards and a Knight around (50..54,23..25). A small Hatchery there (50..52,23..25) fed the front.
 8. Door (49,27), then down to (48,33). Lava at (51,32), wall (52..53,32..34) to dig.

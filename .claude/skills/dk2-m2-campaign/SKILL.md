@@ -31,6 +31,9 @@ From playtests **[O]** unless tagged: several losses and one win. Coordinates ar
 Hints from a human watching the run (more fighters, bigger Lair, training, "attack now") helped a lot.
 
 The Lair (5x3) and Hatchery (4x3) above are what was built in that game, not advice: the general rule is at least 4x4.
+Another run fitted a 4x4 Hatchery at x 24–27, y 36–39 (entrance (23,38)), the Lair at x 16–21, y 43–45 and a 4x4
+Library at x 23–26, y 41–44. That leaves no 4x4 space east of the Hatchery, so a Training Room was ordered at
+x 13–16, y 29–32 (whether it got finished was not seen).
 
 ## The Dwarf attack (what loses the level)
 
@@ -38,6 +41,9 @@ The Lair (5x3) and Hatchery (4x3) above are what was built in that game, not adv
 - **Loses:** Goblins fighting one by one (down in seconds); unconscious ones can't be picked up; Goblins parked in the Lair get up and walk back; imps get pulled in or flee (to (22–24,37–38)) and stop building.
 - **Works:** gather Goblins at home and strike together, dropped about 2 tiles away, south of the Heart ((19,40), (21,37), (21,38), (23,37)). Move imps out of the fight, e.g. to (19,41); the Hatchery is too close to the Dwarves.
 - Call to Arms needs research (refused "not researched").
+- Four Dwarves fell by about 285 s to Goblins that had been held in the hand and dropped together at the Hatchery. Until
+  then the Dwarves chased imps north along the dirt path, which bought time but cost several imps south of the Heart.
+- Keep `wakeOnAttack` on in `level_wait` during this attack; a wait without it lost imps unnoticed.
 - **Defeat through the MCP:** event `end: lost by player 3`, our rooms turn neutral, the Heart's gold is gone, our creatures vanish without death events. Normal, not a bug.
 
 ## Gold, map, pitfalls

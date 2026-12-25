@@ -27,6 +27,6 @@ rclick() { [ -n "$1" ] && move "$1" "$2"; xdotool mousedown 3; sleep 0.25; xdoto
 key()    { xdotool key "$1"; sleep 0.3; }
 wheel()  { b=5; [ "$1" = up ] && b=4; xdotool click --repeat "${2:-1}" --delay 80 $b; }
 shot()   { import -window root "$OK_SHOTDIR/$1.png" && echo "$OK_SHOTDIR/$1.png"; }
-step()   { l="$(date +%H:%M:%S) | $1 | $2 | $3"; echo "$l" >> "$OK_STEPLOG"; [ -d "$OK_LIVE" ] && echo "$l" >> "$OK_LIVE/steps.txt"; }
+step()   { l="$(date +%H:%M:%S) | $1 | $2 | $3"; echo "$l" >> "$OK_STEPLOG"; [ -d "$OK_LIVE" ] && ! [ "$OK_STEPLOG" -ef "$OK_LIVE/steps.txt" ] && echo "$l" >> "$OK_LIVE/steps.txt"; }
 glog()   { grep -v "^\s*at " "$OK_GAMELOG" | tail -"${1:-8}" | cut -c1-200; }
 wait_game() { until xwininfo -root -tree | grep -q '"OpenKeeper"'; do sleep 2; done; }
