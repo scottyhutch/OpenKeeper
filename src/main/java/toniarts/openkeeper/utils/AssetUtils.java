@@ -498,6 +498,8 @@ public final class AssetUtils {
         // Object lights are attenuated from the model's center, not per vertex
         BoundingVolume bound = spatial.getWorldBound();
         Vector3f meshCenter = bound != null ? bound.getCenter().clone() : spatial.getWorldTranslation().clone();
+        // The terrain lights reach a creature by its place
+        Vector3f place = spatial.getWorldTranslation().clone();
         spatial.depthFirstTraversal(new SceneGraphVisitor() {
             @Override
             public void visit(Spatial s) {
@@ -519,6 +521,9 @@ public final class AssetUtils {
                 material.setBoolean("IgnoreObjectLights", ignoreObjectLights);
                 material.setVector3("MeshCenter", meshCenter);
                 material.setFloat("AmbientScale", useTileAmbient ? 1f : 0f);
+                if (!useTileAmbient) {
+                    material.setVector3("CreaturePlace", place);
+                }
                 materials.add(material);
             }
         });
