@@ -73,6 +73,12 @@ public final class GoToEat extends AbstractTask {
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
+
+        // It turns to the chicken first and eats it only once it faces it (DKII.EXE 0x463760, 0x4B2AE0): its eating
+        // animation brings a chicken of its own, which stands in front of it
+        if (!creature.turnToAttackTarget(target)) {
+            return;
+        }
         creature.eat(entityPositionLookup.getEntityController(target));
 
         // This is a one timer
