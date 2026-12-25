@@ -925,6 +925,13 @@ public final class GameClientState extends AbstractPauseAwareState {
                     return;
                 }
 
+                // While the level script has them off only four messages get through, the specials' among them (0x4C4600)
+                boolean alwaysShown = speechId == MentorType.SPECL001.getId()
+                        || speechId >= MentorType.SPECL003.getId() && speechId <= MentorType.SPECL017.getId();
+                if (!alwaysShown && !isSystemMessagesEnabled()) {
+                    return;
+                }
+
                 // The speech texts show a keeper's name as %3, e.g. "%3 has been defeated"
                 Keeper namedPlayer = players.get(namedPlayerId);
                 String text = namedPlayer == null ? String.format("${speech.%d}", speechId - 1)
