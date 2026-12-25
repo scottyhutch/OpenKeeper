@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
@@ -348,7 +349,7 @@ final class Push {
         long there = group.stream().filter(id -> Vigil.distance(w.tileOf(id), front) <= AT_FRONT).count();
         KeeperActions.Banner banner = KeeperActions.callToArms(w);
         Point next = banner == null ? there * 2 >= group.size() ? ahead(front) : null : caughtUp(group, banner.tile()) ? ahead(banner.tile()) : null;
-        if (next != null) {
+        if (next != null && (banner == null || !leavesEnemy(banner.tile(), next))) {
             at[0] = next;
             spell[0] = KeeperActions.CALL_TO_ARMS_SPELL_ID;
             return;
@@ -416,18 +417,24 @@ final class Push {
 
     /** Whether the banner has done its work where it stands: most of the group are there and no enemy fighter is in sight of it */
     private boolean caughtUp(List<EntityId> group, Point banner) {
-        return banner != null && group.stream().filter(id -> Vigil.distance(w.tileOf(id), banner) <= IMP_PEACE).count() * 10 >= group.size() * 6
-                && !enemyNear(banner, (int) LevelReadTools.fightDistance(w));
+        return banner != null && group.stream().filter(id -> Vigil.distance(w.tileOf(id), banner) <= IMP_PEACE).count() * 10 >= group.size() * 6;
     }
 
+    /** Whether an enemy that is fought round the banner would be out of the reach of a fight with the banner at the next place */
+    private boolean leavesEnemy(Point banner, Point next) {
+        float reach = LevelReadTools.fightDistance(w);
+        return enemies().anyMatch(p -> Vigil.distance(p, banner) <= reach && Vigil.distance(p, next) > reach);
+    }
+
+    /** Whether an enemy fighter is in sight of a place */
     private boolean enemyNear(Point place) {
-        return enemyNear(place, IMP_PEACE);
+        return enemies().anyMatch(p -> Vigil.distance(p, place) <= IMP_PEACE);
     }
 
-    /** Whether an enemy fighter is in sight of a place, at most so many tiles from it */
-    private boolean enemyNear(Point place, int tiles) {
-        return w.creatures().stream().anyMatch(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && Vigil.distance(w.tileOf(id), place) <= tiles
-                && vigil.sees(w.tileOf(id)) && Vigil.active(w, id) && Vigil.fighter(w, id));
+    /** Where the enemy fighters stand that are in sight */
+    private Stream<Point> enemies() {
+        return w.creatures().stream().filter(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && vigil.sees(w.tileOf(id))
+                && Vigil.active(w, id) && Vigil.fighter(w, id)).map(w::tileOf);
     }
 
     /**

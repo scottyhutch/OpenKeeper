@@ -623,6 +623,27 @@ class MatchToolsTest {
     }
 
     @Test
+    void aPushLeadsTheBannerIntoTheEnemiesInItsWay() {
+        small();
+        ok("setup_terrain", "x1", 13, "y1", 15, "x2", 32, "y2", 15, "to", "claimed");
+        ok("setup_terrain", "x1", 33, "y1", 15, "x2", 44, "y2", 15, "to", "dug");
+        tools.level().vigil().revealed(java.util.stream.IntStream.rangeClosed(33, 44).mapToObj(x -> new Point(x, 15)).toList(), true);
+        goblins(4, 28);
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 190000);
+        ok("level_call_to_arms", "x", 32, "y", 15);
+        ok("level_step", "seconds", 1);
+        for (int x = 35; x < 37; x++) {
+            ok("setup_spawn", "creature", "Bile Demon", "level", 10, "owner", 4, "x", x, "y", 15);
+        }
+        ok("level_push", "x", 44, "y", 15, "guard", 0, "imps", 0);
+        ok("level_step", "seconds", 6);
+        assertEquals(List.of(37, 15), get(get(ok("level_summary"), "push"), "banner"), "they are still in reach there");
+        ok("level_step", "seconds", 6);
+        assertEquals(List.of(37, 15), get(get(ok("level_summary"), "push"), "banner"), "and are not left behind");
+    }
+
+    @Test
     void aPushLeadsThePlayersBannerOnAsFarAsTheWayIsSeen() {
         small();
         ok("setup_terrain", "x1", 13, "y1", 15, "x2", 30, "y2", 15, "to", "claimed");
