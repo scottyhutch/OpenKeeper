@@ -187,7 +187,14 @@ public final class RoomInstance extends EntityInstance<Room> {
         return ((p.x + p.y + parity) & 1) == 0;
     }
 
-    private boolean isInsideTile(Point p) {
+    /**
+     * Is the tile an inside tile of the room, one with all eight neighbours in
+     * the room too
+     *
+     * @param p the map tile
+     * @return true if it is an inside tile
+     */
+    public boolean isInsideTile(Point p) {
         for (int x = p.x - 1; x <= p.x + 1; x++) {
             for (int y = p.y - 1; y <= p.y + 1; y++) {
                 if (!hasCoordinate(new Point(x, y))) {

@@ -80,6 +80,7 @@ import toniarts.openkeeper.game.logic.PlayerSpellbookSystem;
 import toniarts.openkeeper.game.logic.PossessedMovementSystem;
 import toniarts.openkeeper.game.logic.PossessedSystem;
 import toniarts.openkeeper.game.logic.PrisonOvercrowdingSystem;
+import toniarts.openkeeper.game.logic.RoomDripSystem;
 import toniarts.openkeeper.game.logic.SeparationSystem;
 import toniarts.openkeeper.game.logic.ShotSystem;
 import toniarts.openkeeper.game.logic.SlapSystem;
@@ -343,6 +344,8 @@ public final class GameLoopManager implements IGameLoopManager {
                 new WorkshopSteamSystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
                 new WorkshopSparkSystem(entityData, levelInfo.getLevelData(), gameEventService),
+                new RoomDripSystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
+                        gameController.getGameTimer(), gameEventService),
                 (IGameLogicUpdatable) taskManager);
 
         ticksPerSecond = level.getGameLevel().getTicksPerSec();
