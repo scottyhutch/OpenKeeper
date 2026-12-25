@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.state.session;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -62,9 +63,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureSleep;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.MapTile;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Party;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -84,6 +87,7 @@ import toniarts.openkeeper.game.trigger.TriggerControl;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.HeroPartyFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.Tile;
@@ -492,6 +496,40 @@ class SaveGameTest {
         PartyController newParty = new PartyController(heroParty);
         newParty.create();
         assertTrue(newParty.getId() > loadedParty.getId(), "New parties must not reuse saved ids");
+    }
+
+    @Test
+    void theManaOfASaveFromBeforeItWasOnThePlayersEntityIsKept() throws Exception {
+        EntityData entityData = new DefaultEntityData();
+        EntityId good = entityData.createEntity();
+        entityData.setComponent(good, new KeeperComponent(Player.GOOD_PLAYER_ID));
+        EntityId keeper = entityData.createEntity();
+        entityData.setComponent(keeper, new KeeperComponent(Player.KEEPER1_ID));
+        Path file = folder.resolve("mana.json.gz");
+        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(), List.of(), entityData).write(file);
+
+        JsonObject json = readJson(file);
+        json.addProperty("version", 2);
+        JsonArray players = new JsonArray();
+        for (short playerId : new short[]{Player.GOOD_PLAYER_ID, Player.KEEPER1_ID}) {
+            JsonObject player = new Gson().toJsonTree(new Keeper(false, playerId)).getAsJsonObject();
+            player.addProperty("mana", playerId == Player.KEEPER1_ID ? 41937 : 0);
+            player.addProperty("maxMana", 200000);
+            player.addProperty("manaGain", 500);
+            player.addProperty("manaLoose", 140);
+            players.add(player);
+        }
+        json.add("players", players);
+        writeJson(file, json);
+
+        EntityData loaded = SaveGame.read(file).createEntityData();
+        PlayerMana mana = loaded.getComponent(keeper, PlayerMana.class);
+        assertEquals(41937, mana.mana);
+        assertEquals(200000, mana.maxMana);
+        assertEquals(500, mana.manaGain);
+        assertEquals(140, mana.manaLoose);
+        assertEquals(0, mana.manaUpkeep, "Older saves have no upkeep, the next second brings it");
+        assertNull(loaded.getComponent(good, PlayerMana.class));
     }
 
     @Test

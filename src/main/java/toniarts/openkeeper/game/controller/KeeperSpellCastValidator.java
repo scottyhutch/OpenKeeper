@@ -116,6 +116,8 @@ public final class KeeperSpellCastValidator {
      * torture device or in a Combat Pit
      * @param fullHealth whether the targeted creature is at its full health
      * @param manaCost the mana the cast costs, see {@link KeeperSpellCost}
+     * @param availableMana the keeper's mana. Only the mana itself counts, the
+     * loss already holds the mana spent this second (as DK II)
      * @return whether the cast is allowed
      */
     public static boolean isValidCast(
@@ -129,8 +131,9 @@ public final class KeeperSpellCastValidator {
             boolean chicken,
             boolean captive,
             boolean fullHealth,
-            int manaCost) {
-        return checkPlayerMana(manaCost, player)
+            int manaCost,
+            int availableMana) {
+        return manaCost <= availableMana
                 && checkCastRule(kwdFile, mapInformation, mapTile, keeperSpell, player)
                 && checkTargetRule(creature, owner, chicken, captive, fullHealth, keeperSpell, player);
     }
@@ -157,12 +160,6 @@ public final class KeeperSpellCastValidator {
         }
 
         return hasReaper ? null : keeperSpell;
-    }
-
-    private static boolean checkPlayerMana(int manaCost, Keeper player) {
-
-        // Only the mana itself counts, the loss already holds the mana spent this second (as DK II)
-        return manaCost <= player.getMana();
     }
 
     private static boolean checkTargetRule(Creature creature, Short owner, boolean chicken, boolean captive, boolean fullHealth, KeeperSpell keeperSpell, Keeper player) {

@@ -625,13 +625,6 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
-    public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-        for (GameSessionListener listener : listeners.getArray()) {
-            listener.onManaChange(keeperId, mana, manaLoose, manaGain);
-        }
-    }
-
-    @Override
     public void onBuild(short keeperId, List<Point> tiles) {
         for (GameSessionListener listener : listeners.getArray()) {
             listener.onBuild(keeperId, tiles);

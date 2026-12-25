@@ -16,30 +16,39 @@
  */
 package toniarts.openkeeper.game.controller.player;
 
-import com.jme3.util.SafeArrayList;
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.FieldFilter;
 import java.util.Map;
+import toniarts.openkeeper.game.component.KeeperComponent;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.data.Keeper;
-import toniarts.openkeeper.game.listener.PlayerManaListener;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 /**
- * Controller of player mana
+ * The player's mana, kept in the {@link PlayerMana} component on the player's
+ * entity
  *
  * @author ArchDemon
  */
 public final class PlayerManaControl {
 
     private final Keeper keeper;
+    private final EntityData entityData;
     private final int maxManaGain;
-    private final SafeArrayList<PlayerManaListener> listeners = new SafeArrayList<>(PlayerManaListener.class);
 
-    public PlayerManaControl(Keeper keeper,
+    public PlayerManaControl(Keeper keeper, EntityData entityData,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings) {
         this.keeper = keeper;
+        this.entityData = entityData;
 
-        this.keeper.setMaxMana((int) gameSettings.get(MiscType.MAXIMUM_MANA_THRESHOLD).getValue());
-        this.maxManaGain = (int) gameSettings.get(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND).getValue();
+        maxManaGain = (int) gameSettings.get(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND).getValue();
+        if (getPlayerMana() == null) {
+
+            // A loaded game has the mana already
+            setMana(new PlayerMana(0, (int) gameSettings.get(MiscType.MAXIMUM_MANA_THRESHOLD).getValue(), 0, 0, 0));
+        }
     }
 
     /**
@@ -66,23 +75,18 @@ public final class PlayerManaControl {
      * low, 1 normal and 2 high
      */
     public void updateMana(int gain, int loose, int maxGainIncrease, int spellUpkeep, int manaRegeneration) {
-
+        PlayerMana mana = getPlayerMana();
         int cappedGain = Math.min(gain + spellUpkeep, maxManaGain + maxGainIncrease);
-
-        keeper.setManaGain(cappedGain);
-        keeper.setManaLoose(loose);
-        keeper.setManaUpkeep(loose - spellUpkeep);
 
         // Like DK II (0x4C10E0), low halves the change of the second, rounding towards zero, and high doubles it. That
         // goes for a loss too
         int change = cappedGain - loose;
-        addMana(switch (manaRegeneration) {
+        change = switch (manaRegeneration) {
             case 0 -> change / 2;
             case 2 -> change * 2;
             default -> change;
-        });
-
-        updateListerners();
+        };
+        setMana(new PlayerMana(limit(mana.mana + change, mana.maxMana), mana.maxMana, cappedGain, loose, loose - spellUpkeep));
     }
 
     /**
@@ -93,33 +97,26 @@ public final class PlayerManaControl {
      * @param amount the mana spent
      */
     public void spendMana(int amount) {
-        addMana(-amount);
-        keeper.setManaLoose(keeper.getManaLoose() + amount);
-
-        updateListerners();
-    }
-
-    public int getMana() {
-        return keeper.getMana();
+        PlayerMana mana = getPlayerMana();
+        setMana(new PlayerMana(limit(mana.mana - amount, mana.maxMana), mana.maxMana, mana.manaGain, mana.manaLoose + amount, mana.manaUpkeep));
     }
 
     public void addMana(int value) {
-        value = Math.max(0, keeper.getMana() + value);
-        keeper.setMana(Math.min(value, keeper.getMaxMana()));
+        PlayerMana mana = getPlayerMana();
+        setMana(new PlayerMana(limit(mana.mana + value, mana.maxMana), mana.maxMana, mana.manaGain, mana.manaLoose, mana.manaUpkeep));
     }
 
-    private void updateListerners() {
-        for (PlayerManaListener listener : listeners.getArray()) {
-            listener.onManaChange(keeper.getId(), keeper.getMana(), keeper.getManaLoose(), keeper.getManaGain());
-        }
+    /**
+     * Get the player's mana
+     *
+     * @return the mana, its maximum, gain, loose and upkeep
+     */
+    public PlayerMana getPlayerMana() {
+        return entityData.getComponent(getEntityId(), PlayerMana.class);
     }
 
-    public void addListener(PlayerManaListener listener) {
-        listeners.add(listener);
-    }
-
-    public void removeListener(PlayerManaListener listener) {
-        listeners.remove(listener);
+    public int getMana() {
+        return getPlayerMana().mana;
     }
 
     /**
@@ -132,6 +129,19 @@ public final class PlayerManaControl {
      * @return true if the possession can go on
      */
     public boolean hasEnoughMana(int manaDrain) {
-        return keeper.getMana() - keeper.getManaUpkeep() >= manaDrain;
+        PlayerMana mana = getPlayerMana();
+        return mana.mana - mana.manaUpkeep >= manaDrain;
+    }
+
+    private static int limit(int value, int maxMana) {
+        return Math.min(Math.max(0, value), maxMana);
+    }
+
+    private void setMana(PlayerMana mana) {
+        entityData.setComponent(getEntityId(), mana);
+    }
+
+    private EntityId getEntityId() {
+        return entityData.findEntity(new FieldFilter(KeeperComponent.class, "playerId", keeper.getId()), KeeperComponent.class);
     }
 }

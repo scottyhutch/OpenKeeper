@@ -414,13 +414,6 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
-        public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-            for (GameSessionListener l : listeners.getArray()) {
-                l.onManaChange(keeperId, mana, manaLoose, manaGain);
-            }
-        }
-
-        @Override
         public void onBuild(short keeperId, List<Point> tiles) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onBuild(keeperId, tiles);

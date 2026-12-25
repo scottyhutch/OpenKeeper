@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.ReaperAdvised;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -160,11 +161,12 @@ public final class MentorHintSystem implements IGameLogicUpdatable {
     }
 
     private void adviseOnReaper(Keeper keeper) {
-        if (keeper.getMana() - keeper.getManaUpkeep() >= REAPER_ADVICE_MANA || !hasReaper(keeper.getId())) {
+        EntityId playerEntity = entityData.findEntity(new FieldFilter<>(KeeperComponent.class, "playerId", keeper.getId()), KeeperComponent.class);
+        PlayerMana mana = playerEntity != null ? entityData.getComponent(playerEntity, PlayerMana.class) : null;
+        if (mana == null || mana.mana - mana.manaUpkeep >= REAPER_ADVICE_MANA || !hasReaper(keeper.getId())) {
             return;
         }
-        EntityId playerEntity = entityData.findEntity(new FieldFilter<>(KeeperComponent.class, "playerId", keeper.getId()), KeeperComponent.class);
-        if (playerEntity != null && entityData.getComponent(playerEntity, ReaperAdvised.class) == null) {
+        if (entityData.getComponent(playerEntity, ReaperAdvised.class) == null) {
             entityData.setComponent(playerEntity, new ReaperAdvised());
             messages.reaperAdvice(keeper.getId());
         }

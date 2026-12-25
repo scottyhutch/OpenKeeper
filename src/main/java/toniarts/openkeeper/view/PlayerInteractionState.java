@@ -1096,7 +1096,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         boolean chicken = object instanceof CreatureViewControl creatureControl && creatureControl.isChicken();
         boolean captive = object instanceof CreatureViewControl creatureControl && creatureControl.isCaptive();
         boolean fullHealth = object instanceof CreatureViewControl creatureControl && creatureControl.isAtFullHealth();
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(tile), gameClientState.getPlayer(), creature, owner, chicken, captive, fullHealth, manaCost);
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(tile), gameClientState.getPlayer(), creature, owner, chicken, captive, fullHealth, manaCost,
+                stateManager.getState(PlayerState.class).getPlayerMana().mana);
     }
 
     private TrapPlacementValidator.Failure getTrapPlacementFailure(Point tile) {

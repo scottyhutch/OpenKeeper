@@ -2297,7 +2297,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             Health health = entityData.getComponent(target, Health.class);
             targetFullHealth = health != null && health.health == health.maxHealth;
         }
-        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetCaptive, targetFullHealth, manaCost)
+        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetCaptive, targetFullHealth, manaCost,
+                playerControllers.get(playerId).getManaControl().getMana())
                 || !ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData)) {
             return;
         }

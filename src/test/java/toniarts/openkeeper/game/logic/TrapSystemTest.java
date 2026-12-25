@@ -53,6 +53,7 @@ import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -117,6 +118,7 @@ class TrapSystemTest {
     private boolean shotsFly = false;
     private EntityId usedUpTrap;
     private final Keeper keeper = new Keeper(false, KEEPER);
+    private final PlayerManaControl manaControl;
     private double gameTime = 0;
     private Object[] lastEffect;
     private TrapSystem trapSystem;
@@ -146,7 +148,12 @@ class TrapSystemTest {
         creatures.put(IMP, TrapFiringFixtures.creature(IMP, Creature.CreatureFlag.IS_WORKER));
         creatures.put(REAPER, TrapFiringFixtures.creature(REAPER, Creature.CreatureFlag.IS_HORNY));
         creatures.put(THIEF, TrapFiringFixtures.creature(THIEF, Creature.CreatureFlag.REVEALS_ADJACENT_TRAPS));
-        keeper.setMana(1000);
+        manaControl = PlayerManaFixtures.manaControl(entityData, keeper, 200000);
+        setMana(1000);
+    }
+
+    private void setMana(int mana) {
+        manaControl.addMana(mana - manaControl.getMana());
     }
 
     @ParameterizedTest
@@ -213,7 +220,7 @@ class TrapSystemTest {
     void sentryKeepsItsVictimUntilAStrictlyNearerOneComes() {
 
         // No mana for the shot, so the sentry aims every tick without firing
-        keeper.setMana(0);
+        manaControl.addMana(0 - manaControl.getMana());
         EntityId sentry = addTrap(SENTRY, TRAP_TILE);
         EntityId first = addCreature(IMP, ENEMY, 14, 10);
         tick();
@@ -251,7 +258,7 @@ class TrapSystemTest {
 
     @Test
     void sentryKeepsItsVictimAtTheEdgeOfItsRange() {
-        keeper.setMana(0);
+        manaControl.addMana(0 - manaControl.getMana());
         EntityId sentry = addTrap(SENTRY, TRAP_TILE);
 
         // A new victim has to be inside the range of 5 tiles
@@ -269,7 +276,7 @@ class TrapSystemTest {
         assertEquals(enemy, entityData.getComponent(sentry, TrapTarget.class).target);
 
         // And fires at it there
-        keeper.setMana(1000);
+        manaControl.addMana(1000 - manaControl.getMana());
         gameTime += 0.25;
         tick();
         assertEquals(List.of(new Fired(SENTRY, enemy)), shots);
@@ -316,13 +323,13 @@ class TrapSystemTest {
 
         tick();
 
-        assertEquals(750, keeper.getMana());
+        assertEquals(750, manaControl.getMana());
         assertTrue(manaWarnings.isEmpty());
     }
 
     @Test
     void sentriesShareTheKeepersManaWarningAndRetryTimer() {
-        keeper.setMana(0);
+        setMana(0);
         addTrap(SENTRY, TRAP_TILE);
         addTrap(SENTRY, new Point(10, 11));
         tick();
@@ -346,7 +353,7 @@ class TrapSystemTest {
 
     @Test
     void keepersReceiveIndependentTrapManaWarnings() {
-        keeper.setMana(0);
+        setMana(0);
         addTrap(SENTRY, TRAP_TILE);
         addCreature(IMP, ENEMY, 13, 10);
         tick();
@@ -362,7 +369,7 @@ class TrapSystemTest {
 
     @Test
     void sentryDoesNotFireWithoutMana() {
-        keeper.setMana(249);
+        setMana(249);
         addTrap(SENTRY, TRAP_TILE);
         EntityId enemy = addCreature(IMP, ENEMY, 13, 10);
 
@@ -371,7 +378,7 @@ class TrapSystemTest {
         assertTrue(launches.isEmpty());
 
         // The trap keeps trying, it didn't start to recharge
-        keeper.setMana(250);
+        setMana(250);
         gameTime = 0.25;
         tick();
         assertEquals(List.of(new Fired(SENTRY, enemy)), shots);
@@ -801,7 +808,7 @@ class TrapSystemTest {
         assertEquals(new Vector3f(10, WorldUtils.FLOOR_HEIGHT + 0.5f, 10), shot[4]);
         assertEquals(enemy, shot[5]);
         assertEquals(door, shot[6]);
-        assertEquals(500, keeper.getMana());
+        assertEquals(500, manaControl.getMana());
 
         // With the sound of the door's trap
         assertEquals(List.of(List.of(GameEventType.TRAP_FIRED, ThingFlag.TRAP, (int) MAGIC_DOOR_TRAP)), firedSounds);
@@ -817,7 +824,7 @@ class TrapSystemTest {
         tick();
 
         assertTrue(flyingShots.isEmpty());
-        assertEquals(1000, keeper.getMana());
+        assertEquals(1000, manaControl.getMana());
     }
 
     @Test
@@ -847,13 +854,13 @@ class TrapSystemTest {
         gameTime = 8;
         tick();
         assertEquals(2, flyingShots.size());
-        assertEquals(0, keeper.getMana());
+        assertEquals(0, manaControl.getMana());
     }
 
     @Test
     void magicDoorDoesNotFireWithoutMana() {
         shotsFly = true;
-        keeper.setMana(499);
+        setMana(499);
         addMagicDoor(false);
         addCreature(IMP, ENEMY, 11, 10);
 
@@ -867,7 +874,7 @@ class TrapSystemTest {
         assertTrue(manaWarnings.isEmpty());
 
         // The door keeps trying, it didn't start to recharge
-        keeper.setMana(500);
+        setMana(500);
         gameTime = 0.25;
         tick();
         assertEquals(1, flyingShots.size());
@@ -1173,14 +1180,11 @@ class TrapSystemTest {
     }
 
     private Map<Short, IPlayerController> playerControllers() {
-        return Map.of(KEEPER, playerController(keeper), ENEMY, playerController(new Keeper(false, ENEMY)));
+        return Map.of(KEEPER, playerController(keeper, manaControl),
+                ENEMY, playerController(new Keeper(false, ENEMY), PlayerManaFixtures.manaControl(entityData, new Keeper(false, ENEMY), 200000)));
     }
 
-    private IPlayerController playerController(Keeper keeper) {
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, Map.of(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD,
-                TrapFiringFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, 200000),
-                Variable.MiscVariable.MiscType.MAXIMUM_MANA_GAIN_PER_SECOND,
-                TrapFiringFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 200000)));
+    private IPlayerController playerController(Keeper keeper, PlayerManaControl manaControl) {
         return (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                 new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getKeeper" ->

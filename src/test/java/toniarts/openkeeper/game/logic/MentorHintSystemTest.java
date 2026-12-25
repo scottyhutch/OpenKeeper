@@ -20,28 +20,24 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
-import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
-import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
-import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
-import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -68,14 +64,13 @@ class MentorHintSystemTest {
 
     @Test
     void keeperWithAReaperAndLittleManaIsAdvisedOnce() {
-        keeper.setMana(25100);
-        keeper.setManaUpkeep(50);
+        PlayerManaFixtures.setMana(entityData, keeper, 25100, 0, 0, 50);
         addCreature(REAPER_ID, PLAYER_ID);
 
         tick();
         assertEquals(List.of(), speech, "25050 left after the upkeep is enough");
 
-        keeper.setManaUpkeep(150);
+        PlayerManaFixtures.setMana(entityData, keeper, 25100, 0, 0, 150);
         tick();
         assertEquals(List.of(REAPER_ADVICE), speech);
 
@@ -87,7 +82,7 @@ class MentorHintSystemTest {
 
     @Test
     void keeperWithoutAReaperOrOutOfTheGameIsNotAdvised() {
-        keeper.setMana(100);
+        PlayerManaFixtures.setMana(entityData, keeper, 100);
         addCreature(GOBLIN_ID, PLAYER_ID);
         addCreature(REAPER_ID, ENEMY_ID);
 
@@ -202,10 +197,7 @@ class MentorHintSystemTest {
             case "getGameLevel" -> ShotFixtures.gameLevel(TICKS_PER_SECOND);
             default -> null;
         });
-        EnumMap<MiscType, MiscVariable> settings = new EnumMap<>(MiscType.class);
-        settings.put(MiscType.MAXIMUM_MANA_THRESHOLD, VariableFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000));
-        settings.put(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, VariableFixtures.miscVariable(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 1000));
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, settings);
+        PlayerManaControl manaControl = PlayerManaFixtures.manaControl(entityData, keeper, 1000);
         IPlayerController playerController = stub(IPlayerController.class, (method, args) -> switch (method) {
             case "getKeeper" -> keeper;
             case "getManaControl" -> manaControl;
@@ -218,7 +210,6 @@ class MentorHintSystemTest {
             }
             return null;
         });
-        entityData.setComponent(entityData.createEntity(), new KeeperComponent(PLAYER_ID));
         IGameTimer gameTimer = stub(IGameTimer.class, (method, args) -> gameTime);
 
         return new MentorHintSystem(entityData, kwdFile, List.of(playerController),

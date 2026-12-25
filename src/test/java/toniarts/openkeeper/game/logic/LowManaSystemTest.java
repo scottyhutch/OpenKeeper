@@ -44,6 +44,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -82,12 +83,10 @@ class LowManaSystemTest {
 
     LowManaSystemTest() {
         Map<MiscType, MiscVariable> settings = new EnumMap<>(MiscType.class);
-        setting(settings, MiscType.MAXIMUM_MANA_THRESHOLD, 200000);
-        setting(settings, MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 1000);
         setting(settings, MiscType.LOW_MANA_WARNING_THRESHOLD, THRESHOLD);
         setting(settings, MiscType.INSUFFICIENT_MANA_IMP_EVALUATION_PERIOD_SECONDS, PERIOD);
         setting(settings, MiscType.MINIMUM_IMP_THRESHOLD, MINIMUM_IMPS);
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, settings);
+        PlayerManaControl manaControl = PlayerManaFixtures.manaControl(entityData, keeper, 1000);
         keeper.setDungeonHeartLocation(new Point(10, 10));
 
         Creature imp = ShotFixtures.creature(IMP_ID, EnumSet.of(Creature.CreatureFlag.IS_WORKER, Creature.CreatureFlag.IS_EVIL),
@@ -116,8 +115,7 @@ class LowManaSystemTest {
             return null;
         });
 
-        playerEntity = entityData.createEntity();
-        entityData.setComponent(playerEntity, new KeeperComponent(PLAYER_ID));
+        playerEntity = entityData.findEntity(null, KeeperComponent.class);
         IGameTimer gameTimer = stub(IGameTimer.class, (method, args) -> method.equals("getGameTime") ? gameTime : null);
         system = new LowManaSystem(entityData, kwdFile, List.of(playerController), settings,
                 new RoomAttackMessages(entityData, playerService, gameTimer, 4), gameEventService);
@@ -126,7 +124,7 @@ class LowManaSystemTest {
     @Test
     void warnsFourTimesAndThenPopsAnImp() {
         addImps(8);
-        keeper.setMana(50);
+        PlayerManaFixtures.setMana(entityData, keeper, 50);
 
         runSeconds(1);
         assertEquals(List.of(), speech, "The first warning comes one period after the mana went low");
@@ -153,7 +151,7 @@ class LowManaSystemTest {
     @Test
     void repeatsTheThirdWarningWithoutSpareImps() {
         addImps(MINIMUM_IMPS);
-        keeper.setMana(50);
+        PlayerManaFixtures.setMana(entityData, keeper, 50);
 
         runSeconds(1 + PERIOD * 6);
 
@@ -165,8 +163,7 @@ class LowManaSystemTest {
     @Test
     void doesNotWarnWhileTheManaGrows() {
         addImps(6);
-        keeper.setMana(50);
-        keeper.setManaGain(10);
+        PlayerManaFixtures.setMana(entityData, keeper, 50, 10, 0, 0);
 
         runSeconds(PERIOD * 5);
 
@@ -176,11 +173,11 @@ class LowManaSystemTest {
     @Test
     void enoughManaEndsTheWarnings() {
         addImps(6);
-        keeper.setMana(50);
+        PlayerManaFixtures.setMana(entityData, keeper, 50);
         runSeconds(1 + PERIOD);
         assertNotNull(entityData.getComponent(playerEntity, LowMana.class));
 
-        keeper.setMana(THRESHOLD);
+        PlayerManaFixtures.setMana(entityData, keeper, THRESHOLD);
         runSeconds(1);
 
         assertNull(entityData.getComponent(playerEntity, LowMana.class));
@@ -189,7 +186,7 @@ class LowManaSystemTest {
     @Test
     void soundsTheNoManaAlertEveryPeriodWhileThereIsNoMana() {
         addImps(6);
-        keeper.setMana(0);
+        PlayerManaFixtures.setMana(entityData, keeper, 0);
 
         // DK II's alert timer starts at 0, so it can sound every second early in a level, the period is kept from the start
         runSeconds(1);
@@ -199,7 +196,7 @@ class LowManaSystemTest {
         runSeconds(1);
         assertEquals(2, noManaAlerts);
 
-        keeper.setMana(50);
+        PlayerManaFixtures.setMana(entityData, keeper, 50);
         runSeconds(PERIOD * 2);
         assertEquals(2, noManaAlerts, "Only with no mana at all");
     }
@@ -230,7 +227,7 @@ class LowManaSystemTest {
                 new Position(0, new Vector3f(12, 0, 12)));
 
         // DK II chooses the keeper's lowest level creature of any kind, and only an imp pops (0x4C1BC0, 0x488930)
-        keeper.setMana(50);
+        PlayerManaFixtures.setMana(entityData, keeper, 50);
         runSeconds(1 + PERIOD * 4);
 
         assertEquals(List.of(447, 1329, 1330, 1331, 1333), speech);
@@ -271,7 +268,7 @@ class LowManaSystemTest {
         addImps(6);
         EntityId imp = startPopping();
 
-        keeper.setMana(CREATE_IMP_COST);
+        PlayerManaFixtures.setMana(entityData, keeper, CREATE_IMP_COST);
         runSeconds(1);
 
         assertNull(entityData.getComponent(imp, ImpPopCountdown.class));
@@ -285,7 +282,7 @@ class LowManaSystemTest {
      * @return the imp chosen
      */
     private EntityId startPopping() {
-        keeper.setMana(50);
+        PlayerManaFixtures.setMana(entityData, keeper, 50);
         runSeconds(1 + PERIOD * 4);
         assertEquals(1, countdowns());
         return entityData.findEntity(null, ImpPopCountdown.class);

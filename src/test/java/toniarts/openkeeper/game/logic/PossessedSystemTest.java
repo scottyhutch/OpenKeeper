@@ -22,9 +22,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Frozen;
@@ -39,11 +37,9 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.session.PlayerService;
-import toniarts.openkeeper.tools.convert.map.DestroyRoomsFixtures;
-import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
-import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -321,11 +317,8 @@ class PossessedSystemTest {
 
     private IPlayerController keeper(int mana) {
         Keeper keeper = new Keeper(false, (short) 3);
-        Map<MiscType, MiscVariable> settings = new EnumMap<>(MiscType.class);
-        settings.put(MiscType.MAXIMUM_MANA_THRESHOLD, DestroyRoomsFixtures.destroyRoomsVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000));
-        settings.put(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, DestroyRoomsFixtures.destroyRoomsVariable(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 1000));
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, settings);
-        keeper.setMana(mana);
+        PlayerManaControl manaControl = PlayerManaFixtures.manaControl(entityData, keeper, 1000);
+        manaControl.addMana(mana);
         return stub(IPlayerController.class, name -> switch (name) {
             case "getKeeper" -> keeper;
             case "getManaControl" -> manaControl;

@@ -92,6 +92,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.PlayerSpell;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.trigger.TriggerControl;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
 
 /**
@@ -108,7 +109,7 @@ public final class SaveGame {
     /**
      * Version of the file layout, increase it when the layout changes
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     private static final Logger logger = System.getLogger(SaveGame.class.getName());
     private static final String COMPONENT_PACKAGE = Position.class.getPackageName();
@@ -400,6 +401,11 @@ public final class SaveGame {
                     upgradeParties(json);
                 }
             }
+            case 2 -> {
+                if (json.has("players") && json.has("components")) {
+                    upgradeMana(json);
+                }
+            }
             default ->
                 throw new IOException("Save game version " + from + " is too old to load!");
         }
@@ -427,6 +433,38 @@ public final class SaveGame {
             }
             party.getAsJsonObject().add("goneMembers", goneMembers);
         }
+    }
+
+    /**
+     * The first two versions kept the mana with the players, it is on the
+     * players' entities now
+     */
+    private static void upgradeMana(JsonObject json) {
+        JsonElement keepers = json.getAsJsonObject("components").get("KeeperComponent");
+        if (keepers == null) {
+            return;
+        }
+        JsonObject manas = new JsonObject();
+        for (JsonElement saved : json.getAsJsonArray("players")) {
+            JsonObject player = saved.getAsJsonObject();
+            JsonObject mana = new JsonObject();
+            for (String field : new String[]{"mana", "maxMana", "manaGain", "manaLoose", "manaUpkeep"}) {
+                JsonElement value = player.remove(field);
+                mana.addProperty(field, value != null ? value.getAsInt() : 0);
+            }
+
+            // The good and neutral players have no mana
+            short playerId = player.get("id").getAsShort();
+            if (playerId == Player.GOOD_PLAYER_ID || playerId == Player.NEUTRAL_PLAYER_ID) {
+                continue;
+            }
+            for (Map.Entry<String, JsonElement> keeper : keepers.getAsJsonObject().entrySet()) {
+                if (keeper.getValue().getAsJsonObject().get("playerId").getAsShort() == playerId) {
+                    manas.add(keeper.getKey(), mana);
+                }
+            }
+        }
+        json.getAsJsonObject("components").add("PlayerMana", manas);
     }
 
     /**

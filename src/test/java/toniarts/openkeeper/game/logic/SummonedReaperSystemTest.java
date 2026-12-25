@@ -34,6 +34,8 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -53,6 +55,7 @@ class SummonedReaperSystemTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
+    private final PlayerManaControl manaControl;
     private final List<EntityId> removedCreatures = new ArrayList<>();
     private final List<Creature.AnimationType> playedAnimations = new ArrayList<>();
     private final List<EntityId> fetchedGems = new ArrayList<>();
@@ -60,6 +63,10 @@ class SummonedReaperSystemTest {
     private final List<EntityId> emitters = new ArrayList<>();
     private boolean gemReached;
     private double now = 0;
+
+    SummonedReaperSystemTest() {
+        manaControl = PlayerManaFixtures.manaControl(entityData, keeper, 1000);
+    }
 
     @Test
     void keeperPaysNothingForTheFirstFiftySeconds() {
@@ -73,7 +80,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void reaperDrainsManaOnceTheFiftySecondsAreUp() {
-        keeper.setMana(100000);
+        setMana(100000);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
 
@@ -84,7 +91,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void reaperStaysWhileTheKeeperCanPay() {
-        keeper.setMana(MANA_DRAIN);
+        setMana(MANA_DRAIN);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
 
@@ -97,7 +104,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void reaperLeavesWhenTheKeeperRunsOutOfMana() {
-        keeper.setMana(MANA_DRAIN - 1);
+        setMana(MANA_DRAIN - 1);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
 
@@ -118,7 +125,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void leavingReaperIsGoneAfterSixSecondsAndTheEightTicksOfItsFade() {
-        keeper.setMana(0);
+        setMana(0);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
         tickAt(system, 50);
@@ -134,7 +141,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void aSlowTickDoesNotHoldBackTheFade() {
-        keeper.setMana(0);
+        setMana(0);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
         tickAt(system, 50);
@@ -149,7 +156,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void leavingReaperGivesBackTheOtherManaFlow() {
-        keeper.setMana(0);
+        setMana(0);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         entityData.setComponent(reaper, new Mana(5));
         SummonedReaperSystem system = system();
@@ -221,7 +228,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void reaperFetchingThePortalGemOnlyGoesForTheGem() {
-        keeper.setMana(0);
+        setMana(0);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         EntityId gem = entityData.createEntity();
         SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
@@ -396,11 +403,16 @@ class SummonedReaperSystemTest {
     private IPlayerController playerController() {
         return (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                 new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> {
-                    if (!method.getName().equals("getKeeper")) {
-                        throw new UnsupportedOperationException(method.getName());
-                    }
-                    return keeper;
+                    return switch (method.getName()) {
+                        case "getKeeper" -> keeper;
+                        case "getManaControl" -> manaControl;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    };
                 });
+    }
+
+    private void setMana(int mana) {
+        manaControl.addMana(mana - manaControl.getMana());
     }
 
     private boolean isLeaving(EntityId reaper) {
@@ -425,10 +437,11 @@ class SummonedReaperSystemTest {
     private SummonedReaperSystem system() {
         IPlayerController playerController = (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                 new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> {
-                    if (!method.getName().equals("getKeeper")) {
-                        throw new UnsupportedOperationException(method.getName());
-                    }
-                    return keeper;
+                    return switch (method.getName()) {
+                        case "getKeeper" -> keeper;
+                        case "getManaControl" -> manaControl;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    };
                 });
         return new SummonedReaperSystem(entityData, List.of(playerController), creaturesController(), () -> now, 4,
                 (reaper, gem) -> {

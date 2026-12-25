@@ -72,7 +72,7 @@ public final class PlayerController implements IPlayerController {
 
         // Don't create certain controls for neutral nor good player
         if (keeper.getId() != Player.GOOD_PLAYER_ID && keeper.getId() != Player.NEUTRAL_PLAYER_ID) {
-            manaControl = new PlayerManaControl(keeper, gameSettings);
+            manaControl = new PlayerManaControl(keeper, entityData, gameSettings);
             handControl = new PlayerHandControl(keeper, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_NUMBER_OF_THINGS_IN_HAND).getValue(), entityData);
             researchControl = new PlayerResearchControl(keeper, kwdFile, statsControl);
             manufactureControl = new PlayerManufactureControl(keeper);
@@ -92,9 +92,6 @@ public final class PlayerController implements IPlayerController {
     @Override
     public void addListener(PlayerListener listener) {
         statsControl.addListener(listener);
-        if (manaControl != null) {
-            manaControl.addListener(listener);
-        }
         if (roomControl != null) {
             roomControl.addListener(listener);
         }
@@ -116,9 +113,6 @@ public final class PlayerController implements IPlayerController {
     @Override
     public void removeListener(PlayerListener listener) {
         statsControl.removeListener(listener);
-        if (manaControl != null) {
-            manaControl.removeListener(listener);
-        }
         if (roomControl != null) {
             roomControl.removeListener(listener);
         }

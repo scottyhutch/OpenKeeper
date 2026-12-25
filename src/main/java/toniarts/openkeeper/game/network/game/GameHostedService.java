@@ -496,13 +496,6 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
-    public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-        for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onManaChange(keeperId, mana, manaLoose, manaGain);
-        }
-    }
-
-    @Override
     public void onBuild(short keeperId, List<Point> tiles) {
         for (GameSessionImpl gameSession : players.values()) {
             gameSession.onBuild(keeperId, tiles);
@@ -902,11 +895,6 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         public void onStatsChange(short keeperId, int enemyCreaturesKilled, int heroesDestroyed, int ownCreaturesKilled,
                 int researchCompleted, int goldSpentOnBuilding) {
             getCallback().onStatsChange(keeperId, enemyCreaturesKilled, heroesDestroyed, ownCreaturesKilled, researchCompleted, goldSpentOnBuilding);
-        }
-
-        @Override
-        public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-            getCallback().onManaChange(keeperId, mana, manaLoose, manaGain);
         }
 
         @Override

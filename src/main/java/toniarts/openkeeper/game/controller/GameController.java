@@ -679,7 +679,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
         result.setData(GameResult.ResultType.ENEMY_KEEPERS_VANQUISHED, keepersVanquished);
         result.setData(GameResult.ResultType.GOLD_MINED, player.getKeeper().getGoldMined());
-        result.setData(GameResult.ResultType.MANA_STORED, player.getKeeper().getMana());
+        result.setData(GameResult.ResultType.MANA_STORED, player.getManaControl() != null ? player.getManaControl().getMana() : 0);
 
         int landOwned = 0;
         for (IMapTileController tile : gameWorldController.getMapController().getMapData()) {

@@ -36,7 +36,6 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
-import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.navigation.INavigationService;
@@ -104,7 +103,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
 
     private final EntityData entityData;
     private final EntitySet reapers;
-    private final Map<Short, Keeper> keepers;
+    private final Map<Short, IPlayerController> players;
     private final ICreaturesController creaturesController;
     private final IGameTimer gameTimer;
     private final double leaveFadeSeconds;
@@ -127,10 +126,9 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         this.gameTimer = gameTimer;
         leaveFadeSeconds = LEAVE_FADE_TICKS / (double) ticksPerSec;
         this.gameEventService = gameEventService;
-        keepers = HashMap.newHashMap(playerControllers.size());
+        players = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
-            Keeper keeper = playerController.getKeeper();
-            keepers.put(keeper.getId(), keeper);
+            players.put(playerController.getKeeper().getId(), playerController);
         }
 
         this.portalGemFetch = portalGemFetch;
@@ -222,8 +220,8 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         }
 
         // The drain is already in the mana loss, he leaves if the keeper couldn't pay another second
-        Keeper keeper = keepers.get(ownerId);
-        if (keeper == null || keeper.getMana() < summonedReaper.manaDrain) {
+        IPlayerController player = players.get(ownerId);
+        if (player == null || player.getManaControl().getMana() < summonedReaper.manaDrain) {
             return false;
         }
         setSummonedReaper(entityId, summonedReaper, gameTime, summonedReaper.leaveTime);

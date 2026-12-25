@@ -31,6 +31,7 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
@@ -66,7 +67,7 @@ class SacrificeControllerTest {
 
     private EntityData entityData;
     private TempleController temple;
-    private Keeper keeper;
+    private PlayerManaControl manaControl;
     private final List<Object[]> spawnedCreatures = new ArrayList<>();
     private final List<Object[]> loadedObjects = new ArrayList<>();
     private final List<List<Object>> events = new ArrayList<>();
@@ -99,8 +100,8 @@ class SacrificeControllerTest {
         Map<MiscType, MiscVariable> gameSettings = new EnumMap<>(MiscType.class);
         gameSettings.put(MiscType.MAXIMUM_MANA_THRESHOLD, TempleFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000));
         gameSettings.put(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, TempleFixtures.miscVariable(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 500));
-        keeper = new Keeper(false, OWNER);
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, gameSettings);
+        entityData.setComponent(entityData.createEntity(), new KeeperComponent(OWNER));
+        manaControl = new PlayerManaControl(new Keeper(false, OWNER), entityData, gameSettings);
         IPlayerController playerController = (IPlayerController) Proxy.newProxyInstance(
                 IPlayerController.class.getClassLoader(), new Class<?>[]{IPlayerController.class},
                 (proxy, method, args) -> switch (method.getName()) {
@@ -187,7 +188,7 @@ class SacrificeControllerTest {
 
         assertTrue(spawnedCreatures.isEmpty());
         assertTrue(loadedObjects.isEmpty());
-        assertEquals(0, keeper.getMana());
+        assertEquals(0, manaControl.getMana());
     }
 
     @Test
@@ -220,7 +221,7 @@ class SacrificeControllerTest {
         sacrificeController.sacrificeCreature(temple, creature(TROLL, 1));
         sacrificeController.sacrificeCreature(temple, creature(TROLL, 1));
 
-        assertEquals(5000, keeper.getMana());
+        assertEquals(5000, manaControl.getMana());
     }
 
     @Test
@@ -233,7 +234,7 @@ class SacrificeControllerTest {
         // Gone with its gold, nothing is left to drop
         assertNull(entityData.getComponent(imp, CreatureComponent.class));
         assertNull(entityData.getComponent(imp, Gold.class));
-        assertEquals(1500, keeper.getMana());
+        assertEquals(1500, manaControl.getMana());
     }
 
     @Test
@@ -252,7 +253,7 @@ class SacrificeControllerTest {
         assertFalse(sacrificeController.returnWorkerToHeart(temple, worker(OWNER), new Point(12, 22), 1500));
         assertFalse(sacrificeController.returnWorkerToHeart(null, worker(OWNER), new Point(12, 22), 1500));
 
-        assertEquals(0, keeper.getMana());
+        assertEquals(0, manaControl.getMana());
     }
 
     private EntityId worker(short ownerId) {
