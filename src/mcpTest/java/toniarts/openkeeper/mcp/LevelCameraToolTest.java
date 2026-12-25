@@ -34,6 +34,9 @@ import java.util.Map;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.map.IMapDataInformation;
+import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.Point;
 
@@ -128,6 +131,8 @@ class LevelCameraToolTest {
                     return 10;
                 case "entityData":
                     return data;
+                case "map":
+                    return nobodysLand();
                 case "level":
                     return Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class}, (p, m, a) -> null);
                 case "time":
@@ -149,6 +154,16 @@ class LevelCameraToolTest {
         };
         WorldSource source = (WorldSource) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{WorldSource.class}, handler);
         return WorldTools.forGame(McpWorldServer.jsonMapper(), () -> source);
+    }
+
+    /** A map on which no tile has an owner */
+    private static IMapController nobodysLand() {
+        return fake(IMapController.class, Map.of("getMapData", fake(IMapDataInformation.class,
+                Map.of("getTile", fake(IMapTileController.class, Map.of("getOwnerId", (short) 0))))));
+    }
+
+    private static <T> T fake(Class<T> type, Map<String, Object> answers) {
+        return type.cast(Proxy.newProxyInstance(LevelCameraToolTest.class.getClassLoader(), new Class<?>[]{type}, (proxy, method, args) -> answers.get(method.getName())));
     }
 
     private static McpSchema.CallToolResult call(WorldTools tools, String name, Object... keysAndValues) {

@@ -722,7 +722,7 @@ final class LevelSummary {
             for (int x = Math.max(0, rect.get(0) - OPEN_NEAR); x <= Math.min(w.width() - 1, rect.get(2) + OPEN_NEAR); x++) {
                 Point p = new Point(x, y);
                 int away = Math.max(Math.max(rect.get(0) - x, x - rect.get(2)), Math.max(rect.get(1) - y, y - rect.get(3)));
-                if (away < nearest && vigil.sees(p) && Vigil.enemy(w.map().getMapData().getTile(p).getOwnerId()) && !w.map().isSolid(p)) {
+                if (away < nearest && Vigil.enemy(w.map().getMapData().getTile(p).getOwnerId()) && vigil.sees(p) && !w.map().isSolid(p)) {
                     enemy = p;
                     nearest = away;
                 }
