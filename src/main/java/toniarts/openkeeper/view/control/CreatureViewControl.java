@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -399,6 +400,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(CreatureTortured.class);
         components.add(CombatPitFighter.class);
         components.add(CreatureComponent.class);
+        components.add(CreatureFall.class);
         components.add(PortalGem.class);
         components.add(Death.class);
         components.add(TaskComponent.class);
@@ -416,9 +418,27 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     @Override
+    public boolean isPickable(short playerId) {
+        return !isFalling() && super.isPickable(playerId);
+    }
+
+    @Override
+    public boolean isInteractable(short playerId) {
+        return !isFalling() && super.isInteractable(playerId);
+    }
+
+    /**
+     * Like in DK II, the hand can't touch a creature that still falls from it
+     * (0x48E6A0), so the hand doesn't mark it either
+     */
+    private boolean isFalling() {
+        return getEntity().get(CreatureFall.class) != null;
+    }
+
+    @Override
     public boolean isSlappable(short playerId) {
         Interaction interaction = getEntity().get(Interaction.class);
-        if (interaction == null || !interaction.slappable) {
+        if (interaction == null || !interaction.slappable || isFalling()) {
             return false;
         }
 
