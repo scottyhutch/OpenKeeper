@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Tremor;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
@@ -104,8 +105,12 @@ class ShotsControllerTremorTest {
 
     @Test
     void aShotRejectedBeforeProcessingDoesNotStartTheCue() {
+
+        // A creature's attack
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new CreatureComponent());
         controller().createShot(TREMOR_SHOT_ID, 5, 3, Player.KEEPER1_ID, new Vector3f(2, 0, 3),
-                null, entityData.createEntity());
+                null, creature);
         assertTrue(sent.isEmpty());
         assertTrue(entityData.findEntities(null, Tremor.class).isEmpty());
     }

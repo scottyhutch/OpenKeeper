@@ -161,8 +161,8 @@ public class PlayerTriggerControl extends TriggerControl {
     public void setState(State state) {
         super.setState(state);
 
-        IPlayerController playerController = getPlayerController(playerId);
-        if (isPlayerScope() && playerController != null) {
+        IPlayerController playerController = isPlayerScope() ? getPlayerController(playerId) : null;
+        if (playerController != null) {
             seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, new HashMap<>(playerController.getStatsControl().getSlaps()));
         }
     }
@@ -177,8 +177,8 @@ public class PlayerTriggerControl extends TriggerControl {
 
         // Slaps are noticed from the statistics. Fire for each
         // creature type that has got more than on the previous poll
-        IPlayerController playerController = getPlayerController(playerId);
-        if (isPlayerScope() && playerController != null) {
+        IPlayerController playerController = isPlayerScope() ? getPlayerController(playerId) : null;
+        if (playerController != null) {
             pollStatEvent(TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, playerController.getStatsControl().getSlaps());
         }
         pollPayDays();

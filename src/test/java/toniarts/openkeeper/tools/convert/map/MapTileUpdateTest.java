@@ -52,6 +52,7 @@ import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.map.MapViewController;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -313,21 +314,21 @@ class MapTileUpdateTest {
     @Test
     void theShownCeilingIsBuiltAgainOnlyWhenTheTerrainChanges() {
         view.setCeilingVisible(true);
-        Spatial ceiling = ceiling();
+        List<Spatial> ceiling = ceilingChunks();
 
         tagged.add(TILE);
         view.updateTiles(TILE);
-        assertSame(ceiling, ceiling());
+        assertEquals(ceiling, ceilingChunks());
 
         terrainIds[TILE.x][TILE.y] = PATH_ID;
         view.updateTiles(TILE);
-        assertNotSame(ceiling, ceiling());
+        assertNotEquals(ceiling, ceilingChunks());
     }
 
     @Test
     void theShownCeilingWaitsForTheLastOfTheQueuedTiles() {
         view.setCeilingVisible(true);
-        Spatial ceiling = ceiling();
+        List<Spatial> ceiling = ceilingChunks();
         for (int y = 0; y < MAP_SIZE; y++) {
             terrainIds[1][y] = PATH_ID;
             terrainIds[9][y] = PATH_ID;
@@ -336,12 +337,12 @@ class MapTileUpdateTest {
         view.queueTiles(square(0, 0, MAP_SIZE - 1, MAP_SIZE - 1).toArray(Point[]::new));
 
         view.updateQueuedTiles(Vector3f.ZERO);
-        assertSame(ceiling, ceiling());
+        assertEquals(ceiling, ceilingChunks());
 
         for (int i = 0; i < 12; i++) {
             view.updateQueuedTiles(Vector3f.ZERO);
         }
-        assertNotSame(ceiling, ceiling());
+        assertNotEquals(ceiling, ceilingChunks());
     }
 
     @Test
@@ -538,6 +539,13 @@ class MapTileUpdateTest {
 
     private Spatial ceiling() {
         return map.getChild("Ceiling");
+    }
+
+    /**
+     * The ceiling itself stays, the parts of it that change are other ones
+     */
+    private List<Spatial> ceilingChunks() {
+        return List.copyOf(((Node) ceiling()).getChildren());
     }
 
     private static Set<Point> square(int fromX, int fromY, int toX, int toY) {

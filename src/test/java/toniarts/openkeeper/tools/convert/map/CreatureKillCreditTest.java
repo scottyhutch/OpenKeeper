@@ -298,7 +298,7 @@ class CreatureKillCreditTest {
             ILevelInfo level = proxy(ILevelInfo.class, (p, m, a) -> kwd);
             List<IPlayerController> players = List.of(player((short) 3, stats), player((short) 4, victimStats));
             StateMachine state = proxy(StateMachine.class, (p, m, a) -> null);
-            ICreatureController creature = proxy(ICreatureController.class, (p, m, a) -> state);
+            ICreatureController creature = proxy(ICreatureController.class, (p, m, a) -> m.getName().equals("getStateMachine") ? state : null);
             ICreaturesController creatures = proxy(ICreaturesController.class, (p, m, a) -> creature);
             IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (p, m, a) ->
                     proxy(IEntityController.class, (p2, m2, a2) -> { data.removeEntity((EntityId) a[0]); return null; }));

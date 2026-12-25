@@ -22,6 +22,7 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.*;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
@@ -112,9 +113,11 @@ class BlueprintWarningSystemTest {
     }
     private BlueprintWarning warning(EntityId id) { return entities.getComponent(id, BlueprintWarning.class); }
     private IRoomController room() {
+        RoomInstance instance = new RoomInstance(workshop);
         return (IRoomController) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IRoomController.class},
                 (p, m, a) -> switch (m.getName()) {
                     case "getRoom" -> workshop;
+                    case "getRoomInstance" -> instance;
                     case "isDungeonHeart" -> false;
                     case "hashCode" -> System.identityHashCode(p);
                     case "equals" -> p == a[0];

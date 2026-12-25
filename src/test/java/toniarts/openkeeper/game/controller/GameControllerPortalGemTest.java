@@ -40,12 +40,15 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.game.logic.PositionSystem;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.state.session.PlayerService;
+import toniarts.openkeeper.game.trigger.player.PlayerCreatureEventQueue;
+import toniarts.openkeeper.game.trigger.player.PlayerTriggerLogicController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.SummonReaperFixtures;
@@ -88,6 +91,10 @@ class GameControllerPortalGemTest {
         set(controller, "playerService", playerService());
         set(controller, "gameTimer", new GameTimeController());
         set(controller, "navigationService", navigationService());
+        set(controller, "gameEventService", Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
+                new Class<?>[]{GameEventService.class}, (proxy, method, args) -> null));
+        set(controller, "playerTriggers", allocate(PlayerTriggerLogicController.class));
+        set(controller, "playerCreatureEvents", new PlayerCreatureEventQueue());
         GameWorldController gameWorldController = gameWorldController();
         set(controller, "gameWorldController", gameWorldController);
         set(controller, "positionSystem", new PositionSystem(gameWorldController.getMapController(), entityData, null, null, null));

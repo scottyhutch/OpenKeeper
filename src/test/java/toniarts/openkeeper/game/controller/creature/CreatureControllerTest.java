@@ -108,6 +108,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAttractionFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
+import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Material;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -2282,6 +2283,7 @@ class CreatureControllerTest {
             IKwdFile kwd = proxy(IKwdFile.class, (method, args) -> switch (method) {
                 case "getCreature" -> definition;
                 case "getImp" -> CreatureSleepFixtures.worker();
+                case "getDoorById" -> DoorFixtures.door((short) args[0], 0);
                 case "getGameLevel" -> CreatureSleepFixtures.level(4);
                 case "getRoomById" -> new Room();
                 case "getVariables" -> settings;
@@ -2354,7 +2356,7 @@ class CreatureControllerTest {
         boolean heedCallToArmsBehindDoor(short doorOwner) {
             door = data.createEntity();
             data.setComponents(door, new DoorComponent((short) 1, false, false), new Health(2000, 2000),
-                    new Owner(doorOwner, doorOwner));
+                    new Owner(doorOwner, doorOwner), new Position(0, WorldUtils.pointToVector3f(3, 3)));
             doorTile = new Point(3, 3);
             way = List.of(new Point(3, 4), doorTile, new Point(3, 2));
             EntityId banner = data.createEntity();

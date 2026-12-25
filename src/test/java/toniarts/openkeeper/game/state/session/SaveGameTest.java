@@ -724,7 +724,11 @@ class SaveGameTest {
 
     private static <T> T stub(Class<T> type, Map<String, Object> values) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
-                (proxy, method, args) -> values.get(method.getName())));
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> values.get(method.getName());
+                }));
     }
 
     private static JsonObject readJson(Path file) throws IOException {

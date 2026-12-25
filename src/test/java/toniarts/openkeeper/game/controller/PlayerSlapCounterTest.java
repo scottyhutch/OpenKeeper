@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class PlayerSlapCounterTest {
@@ -76,7 +77,7 @@ class PlayerSlapCounterTest {
             GameWorldController.recordSlap(data, players, id);
             data.setComponent(id, new Slapped(1));
             GameWorldController.recordSlap(data, players, id);
-            stats.creatureSlapped(null); // Existing SlapSystem per-type bookkeeping is separate.
+            stats.creatureSlapped(new Creature()); // Existing SlapSystem per-type bookkeeping is separate.
             assertEquals(2, stats.getSlapCount());
             data.removeComponent(id, Slapped.class);
             assertEquals(2, stats.getSlapCount());

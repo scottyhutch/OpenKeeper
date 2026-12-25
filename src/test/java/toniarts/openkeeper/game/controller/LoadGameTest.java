@@ -319,7 +319,12 @@ class LoadGameTest {
 
     private static ICreatureController deadCreature(EntityId entityId) {
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class},
-                (proxy, method, args) -> "getEntityId".equals(method.getName()) ? entityId : null);
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getEntityId" -> entityId;
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> null;
+                });
     }
 
     private static JsonObject readJson(Path file) throws IOException {

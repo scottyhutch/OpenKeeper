@@ -55,6 +55,7 @@ import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -267,7 +268,7 @@ class DyingCreaturePickUpTest {
 
     private HealthSystem healthSystem() {
         StateMachine<?, ?> stateMachine = proxy(StateMachine.class, (name, args) -> null);
-        ICreatureController creatureController = proxy(ICreatureController.class, (name, args) -> stateMachine);
+        ICreatureController creatureController = proxy(ICreatureController.class, (name, args) -> name.equals("getStateMachine") ? stateMachine : null);
         return new HealthSystem(entityData, lookup, Map.of(
                 MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60),
                 MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CreatureSleepFixtures.variable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, -3),
@@ -318,6 +319,7 @@ class DyingCreaturePickUpTest {
         });
         PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of());
+        PlayerStatsControl statsControl = new PlayerStatsControl(keeper);
         GameWorldController gameWorld = new GameWorldController(gameController, levelInfo, entityData, Map.of(),
                 Map.of(KEEPER_ID, proxy(IPlayerController.class, (name, args) -> switch (name) {
                     case "getRoomControl" ->
@@ -326,6 +328,8 @@ class DyingCreaturePickUpTest {
                         goldControl;
                     case "getHandControl" ->
                         hand;
+                    case "getStatsControl" ->
+                        statsControl;
                     default ->
                         null;
                 })), () -> 0.0, proxy(GameEventService.class, (name, args) -> null), null);

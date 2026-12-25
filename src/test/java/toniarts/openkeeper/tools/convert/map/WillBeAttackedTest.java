@@ -68,7 +68,7 @@ class WillBeAttackedTest {
             IMapController map = proxy(IMapController.class, (method, args) -> { roomQueries++; return null; });
             factory = new CreaturesController(kwd, data,
                     Map.of(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60)),
-                    () -> now, null, map, null, null);
+                    () -> now, proxy(IGameController.class, (method, args) -> null), map, null, null);
         }
         Thing.Creature thing(Kind kind, boolean willFight, boolean willBeAttacked) {
             var flags = EnumSet.noneOf(Thing.Creature.CreatureFlag.class);

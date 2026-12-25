@@ -663,6 +663,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         speedBlurTrail = updateTrail(speedBlurTrail, blur, KmfModelLoader.SPEED_BLUR_POINTS, CreatureTrail.SPEED_BLUR);
         attackTrail = updateTrail(attackTrail, attack, KmfModelLoader.ATTACK_TRAIL_POINTS, CreatureTrail.ATTACK);
 
+        // The moods are heard whatever the animation is up to
+        updateMood();
+        updateUnhappySound();
+        updateAngryMoodSound();
+
         if (AnimationLoader.isPaused(spatial) || !visualRequestActive || requestedState != currentState) {
             previousStepTime = -1;
             previousMarkerAge = Double.NaN;
@@ -683,9 +688,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             nextInHandSound = 0;
         }
 
-        updateMood();
-        updateUnhappySound();
-        updateAngryMoodSound();
         updateDigSound();
         playFootsteps();
     }

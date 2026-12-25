@@ -114,7 +114,7 @@ public final class Main extends SimpleApplication {
     private static Map<String, String> params;
     private static boolean debug;
 
-    private HdImageNiftyJmeDisplay niftyDisplay;
+    private NiftyJmeDisplay niftyDisplay;
     private boolean restoreNiftyAtlases;
     private byte[] gameUiXml;
     private WorldTextureFiltering textureFiltering;
@@ -479,7 +479,7 @@ public final class Main extends SimpleApplication {
 
         // LWJGL recreates the context before the next update, even if the resolution stays the same.
         if (restoreNiftyAtlases) {
-            niftyDisplay.restoreTextureAtlases();
+            ((HdImageNiftyJmeDisplay) niftyDisplay).restoreTextureAtlases();
             restoreNiftyAtlases = false;
         }
         super.update();

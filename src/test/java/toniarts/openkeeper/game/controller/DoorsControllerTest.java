@@ -132,7 +132,7 @@ class DoorsControllerTest {
             case "getPlayer" -> new Keeper(false, ((Number) args[0]).shortValue());
             default -> throw new UnsupportedOperationException(method.getName());
         });
-        doorsController = new DoorsController(kwdFile, entityData, gameSettings, mapController, gameController, null, null);
+        doorsController = new DoorsController(kwdFile, entityData, gameSettings, mapController, gameController, levelInfo, null);
     }
 
     @ParameterizedTest
@@ -142,7 +142,7 @@ class DoorsControllerTest {
         setTile(new Point(1, 2), REINFORCED_WALL, PLAYER);
         setTile(new Point(3, 2), REINFORCED_WALL, PLAYER);
         placements.add(DoorFixtures.placedDoor(woodenDoor.getDoorId(), TILE.x, TILE.y, PLAYER, flag));
-        doorsController = new DoorsController(kwdFile, entityData, gameSettings, mapController, gameController, null, null);
+        doorsController = new DoorsController(kwdFile, entityData, gameSettings, mapController, gameController, levelInfo, null);
         EntityId door = entitiesOn(TILE).getFirst();
         boolean built = flag != Thing.Door.DoorFlag.BLUEPRINT;
         assertEquals(built, entityData.getComponent(door, DoorComponent.class).hidden);

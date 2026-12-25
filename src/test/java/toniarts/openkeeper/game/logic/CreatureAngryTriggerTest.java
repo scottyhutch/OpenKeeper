@@ -253,10 +253,6 @@ class CreatureAngryTriggerTest {
         final PlayerRoomControl rooms = new PlayerRoomControl(keeper, List.of(lair));
         final PlayerStatsControl stats = new PlayerStatsControl(keeper);
         final Map<MiscType, MiscVariable> settings = Map.of(
-                MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
-                CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 0),
-                MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY,
-                CreatureSleepFixtures.variable(MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 1000),
                 MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
                 CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550),
                 MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
