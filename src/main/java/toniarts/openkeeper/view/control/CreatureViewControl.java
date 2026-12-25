@@ -19,12 +19,16 @@ package toniarts.openkeeper.view.control;
 import com.jme3.anim.AnimComposer;
 import com.jme3.anim.tween.action.Action;
 import com.jme3.asset.AssetManager;
+import com.jme3.asset.TextureKey;
+import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.texture.Texture;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -50,6 +54,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Interaction;
@@ -70,6 +75,7 @@ import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.gui.CursorFactory;
+import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.KmfModelMarkers;
 import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
@@ -197,6 +203,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private static final Set<Creature.AnimationType> ATTACK_ANIMATIONS = EnumSet.of(Creature.AnimationType.MELEE_ATTACK,
             Creature.AnimationType.CAST_SPELL, Creature.AnimationType.DIG);
 
+    /**
+     * What a frozen creature is drawn with (0x48BE50)
+     */
+    private static final String FROZEN_TEXTURE = "CreatureFreeze";
+    private static final String THAWED_TEXTURE = "CreatureViewControl.thawedTexture";
+
     private EffectManagerState effectManager;
     private Node portalGemNode;
     private PortalGemEffect portalGemEffect;
@@ -253,6 +265,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private CreatureTrail attackTrail;
     private final GameObject chickenObject;
     private boolean drawnAsChicken;
+    private boolean frozen;
     private float gameSpeed = 1;
     private int playsDone;
     private boolean walkEnding;
@@ -370,6 +383,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override public void onAnimationAttached() {
         // Retained clips may have been used as a corpse during an earlier logical state.
         toniarts.openkeeper.view.CharredOverlay.clear(spatial);
+        updateFrozenTexture();
         super.onAnimationAttached();
     }
 
@@ -405,6 +419,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(Death.class);
         components.add(TaskComponent.class);
         components.add(OnFire.class);
+        components.add(Frozen.class);
         components.add(AttackTarget.class);
         components.add(CastShot.class);
         return components;
@@ -642,9 +657,64 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return true;
     }
 
+    /**
+     * A frozen creature is held in its pose, covered in ice, until it thaws
+     * (0x48BE50)
+     */
+    private void updateFrozen() {
+        boolean nowFrozen = getEntity().get(Frozen.class) != null;
+        if (spatial == null || !nowFrozen && !frozen) {
+            return;
+        }
+        if (!nowFrozen) {
+
+            // The animation goes on from where it was held
+            AnimationLoader.resumeAnimations(spatial);
+            double origin = gameTime.getAsDouble() - AnimationLoader.getPlaybackAge(spatial);
+            if (visualRequestActive && !walked && Double.isFinite(origin)) {
+                presentationOrigin = origin;
+                AnimationLoader.bindPlaybackClock(spatial, () -> gameTime.getAsDouble(), origin);
+            }
+        } else if (!AnimationLoader.isPaused(spatial)) {
+            AnimationLoader.pauseAnimations(spatial);
+        }
+        if (nowFrozen != frozen) {
+            frozen = nowFrozen;
+            updateFrozenTexture();
+        }
+    }
+
+    private void updateFrozenTexture() {
+        for (Spatial child : ((Node) spatial).getChildren()) {
+            if (!Boolean.FALSE.equals(child.getUserData(AssetUtils.USER_DATA_KEY_REMOVABLE))) {
+                child.depthFirstTraversal(node -> {
+                    if (node instanceof Geometry geometry) {
+                        updateFrozenTexture(geometry);
+                    }
+                });
+            }
+        }
+    }
+
+    private void updateFrozenTexture(Geometry geometry) {
+        Material material = geometry.getMaterial();
+        Texture thawed = geometry.getUserData(THAWED_TEXTURE);
+        if (!frozen && thawed != null) {
+            material.setTexture("DiffuseMap", thawed);
+            geometry.setUserData(THAWED_TEXTURE, null);
+        } else if (frozen && thawed == null && material != null && material.getTextureParam("DiffuseMap") != null) {
+            geometry.setUserData(THAWED_TEXTURE, material.getTextureParam("DiffuseMap").getTextureValue());
+            Material ice = material.clone();
+            ice.setTexture("DiffuseMap", AssetUtils.enableWorldTextureMipmaps(assetManager.loadTexture(new TextureKey(
+                    AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER + "/" + FROZEN_TEXTURE + ".png"), false))));
+            geometry.setMaterial(ice);
+        }
+    }
+
     @Override
     protected void controlUpdate(float tpf) {
         super.controlUpdate(tpf);
+        updateFrozen();
         markersRendered = false;
         updatePortalGemEffect(tpf);
         updateFireEffect(tpf);
