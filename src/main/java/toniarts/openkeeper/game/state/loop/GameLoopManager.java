@@ -191,6 +191,9 @@ public final class GameLoopManager {
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer()),
                 new DoorPushSystem(entityData, positionSystem, gameWorldController.getMapController(), levelInfo.getLevelData()),
+                // Before the animations are chosen, a creature falls in the turn the boulder hits it
+                new BoulderSystem(entityData, level, gameSettings, gameWorldController.getMapController(), positionSystem,
+                        gameWorldController.getCreaturesController(), gameEventService),
                 new CreatureViewSystem(entityData, levelInfo.getLevelData()),
                 new DoorViewSystem(entityData, positionSystem, levelInfo),
                 new BattleSystem(entityData, gameController.getGameTimer()),
@@ -201,8 +204,6 @@ public final class GameLoopManager {
                         level.getGameLevel().getTicksPerSec(), gameWorldController.getMapController(), gameEventService),
                 new TrapSystem(entityData, level, gameController.getGameTimer(), positionSystem, playerControllers,
                         gameWorldController.getShotsController(), gameEventService),
-                new BoulderSystem(entityData, level, gameSettings, gameWorldController.getMapController(), positionSystem,
-                        gameWorldController.getCreaturesController(), gameEventService),
                 new FreezeSystem(entityData, gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new ShotSystem(entityData, level, gameEventService, gameWorldController.getShotsController(), positionSystem,
                         gameWorldController.getMapController(), playerControllers, gameController.getGameTimer()),
