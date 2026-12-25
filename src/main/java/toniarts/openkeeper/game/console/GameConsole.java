@@ -35,6 +35,7 @@ import toniarts.openkeeper.view.ControlPointDebugState;
 import toniarts.openkeeper.view.LightDebugState;
 import toniarts.openkeeper.view.PathDebugState;
 import toniarts.openkeeper.view.PlayerMapViewState;
+import toniarts.openkeeper.view.ThingCountState;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -101,7 +102,8 @@ public final class GameConsole {
         JACKPOT,
         SHOW_CONTROL_POINTS,
         SHOW_PATHS,
-        SHOW_LIGHTS;
+        SHOW_LIGHTS,
+        SHOW_COUNTS;
     };
 
     GameConsole(AppStateManager stateManager) {
@@ -203,6 +205,10 @@ public final class GameConsole {
                 case SHOW_LIGHTS:
                     toggleDebugView(SimpleCommands.SHOW_LIGHTS, app -> new LightDebugState(app.getAssetManager(),
                             stateManager.getState(PlayerMapViewState.class).getMapLoader().getLightRules(), app.getCamera(), app.getRootNode()));
+                    break;
+                case SHOW_COUNTS:
+                    toggleDebugView(SimpleCommands.SHOW_COUNTS, app -> new ThingCountState(app.getAssetManager(),
+                            stateManager.getState(GameClientState.class).getGameClientService().getEntityData(), app.getCamera(), app.getGuiNode()));
                     break;
                 default:
                     console.outputError("Not supported");
