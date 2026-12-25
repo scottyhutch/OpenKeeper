@@ -74,8 +74,10 @@ public final class PossessedSystem implements IGameLogicUpdatable {
     public void processTick(float tpf) {
         double gameTime = gameController.getGameTimer().getGameTime();
         if (possessedEntities.applyChanges()) {
-            processAddedEntities(possessedEntities.getAddedEntities());
+
+            // The end first, a keeper may have gone from one creature straight into another
             processDeletedEntities(possessedEntities.getRemovedEntities());
+            processAddedEntities(possessedEntities.getAddedEntities());
         }
 
         for (Entity entity : possessedEntities) {

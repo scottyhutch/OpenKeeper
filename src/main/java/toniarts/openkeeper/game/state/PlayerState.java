@@ -119,7 +119,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     protected PlayerInteractionState interactionState;
     private PossessionInteractionState possessionState;
 
-    // A loaded game may start in possession, before our states are up
+    // A loaded game or the level script may start in possession, before our states are up
     private EntityId pendingPossession;
     protected PlayerCameraState cameraState;
     private PossessionCameraState possessionCameraState;
@@ -335,7 +335,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             screen.setGold(getGold());
         }
         heartEntities.applyChanges();
-        if (pendingPossession != null && cameraState.isInitialized()) {
+        if (pendingPossession != null && cameraState.isInitialized() && possessionState.isInitialized()) {
             startPossession(pendingPossession);
             pendingPossession = null;
         }
@@ -984,7 +984,9 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             if (possessionState == null) {
                 return;
             }
-            if (target != null && !cameraState.isInitialized()) {
+            if (!cameraState.isInitialized() || !possessionState.isInitialized()) {
+
+                // The level script can possess on the first tick, the states start with the next update
                 pendingPossession = target;
             } else if (target != null) {
                 startPossession(target);
