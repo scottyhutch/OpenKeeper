@@ -27,7 +27,9 @@ class TimeLimitSpeechTest {
     @Test
     void selectsLocalizedCountRecordingsAndQueuesThemAsMentorSpeech() {
         var queued = new ArrayList<Integer>();
-        var player = new GameEventSoundPlayer(null, queued::add, () -> true);
+
+        // Also while the level script has the system messages off
+        var player = new GameEventSoundPlayer(null, queued::add, () -> false);
         for (int seconds : new int[]{1800, 1200, 600, 300, 240, 180, 120, 60,
                 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}) {
             player.newEvent(ClientEvents.GAME_EVENT,

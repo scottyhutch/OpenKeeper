@@ -92,8 +92,9 @@ public final class GameEventSoundPlayer implements EventListener<GameEvent> {
             if (SoundCategory.SPEECH_MENTOR.equals(sound.category())) {
 
                 // Dropped, not kept for later. DK II still says the level's own speeches, which don't come through
-                // here, and the lines about specials, which we don't have (0x4C4600)
-                if (systemMessagesEnabled.getAsBoolean()) {
+                // here, and the lines about specials, which we don't have (0x4C4600). The time left is no message, it is
+                // spoken anyway (0x4B9740)
+                if (event.type == GameEventType.TIME_LIMIT_WARNING || systemMessagesEnabled.getAsBoolean()) {
                     mentorSpeech.accept(sound.eventId());
                 }
                 continue;
