@@ -111,7 +111,7 @@ class ControlPointDebugStateTest {
         Map<String, Vector3f> shown = new HashMap<>();
         Node markers = (Node) scene.getChild("Control points");
         for (Spatial marker : markers.getChildren()) {
-            BitmapText label = (BitmapText) ((Node) ((Node) marker).getChild("Control point id")).getChild(0);
+            BitmapText label = (BitmapText) ((Node) ((Node) marker).getChild("Marker label")).getChild(0);
             shown.put(label.getText(), marker.getLocalTranslation());
         }
         return shown;
