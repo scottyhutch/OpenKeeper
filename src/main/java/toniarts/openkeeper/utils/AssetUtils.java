@@ -375,6 +375,8 @@ public final class AssetUtils {
     }
 
     public static final String VERTEX_MATDEF = "MatDefs/DkLighting/Vertex.j3md";
+    /** Adds a glowing sprite in the colours of the screen */
+    public static final String SCREEN_ADD_PARTICLE_MATERIAL = "MatDefs/ScreenAddParticle.j3md";
     /** The Portal Gem's texture, on the ground and in the Horned Reaper's hand */
     private static final String PORTAL_GEM_TEXTURE = AssetsConverter.TEXTURES_FOLDER + "/128gem1.png";
     /** What the Portal Gem reflects, only used by the gem */
@@ -725,7 +727,9 @@ public final class AssetUtils {
         Material mat = cache.getFromCache(assetKey);
 
         if (mat == null) {
-            mat = new Material(assetManager, "Common/MatDefs/Misc/Particle.j3md");
+            // A glowing sprite is added in the colours of the screen, as in DK II
+            mat = new Material(assetManager, resource.getType() == ArtResource.ArtResourceType.ADDITIVE_ALPHA
+                    ? SCREEN_ADD_PARTICLE_MATERIAL : "Common/MatDefs/Misc/Particle.j3md");
             try {
                 mat.setTexture("Texture", createArtResourceTexture(resource, assetManager));
             } catch (Exception e) {

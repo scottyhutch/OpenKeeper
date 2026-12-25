@@ -224,6 +224,32 @@ class EffectMeshAnimationTest {
         assertEquals(4.74f, beams.getLocalScale().x, 1e-2);
     }
 
+    @Test
+    void meshThatTurnsToItsMovementFliesLevelAndFacesWhereItGoes() {
+        // The bats of a rising Vampire, element 341
+        ArtResource resource = new ArtResource("test-bat", ArtResourceType.MESH);
+        resource.setData(ArtResource.KEY_SCALE, 1f);
+        Effect effect = effect(null);
+        EffectElement element = generatedElement(effect, resource);
+        element.setFlags(EnumSet.of(EffectElement.EffectElementFlag.ROTATE_TO_MOVEMENT_DIRECTION));
+        element.setMinSpeedXy(1f);
+        element.setMaxSpeedXy(1f);
+        element.setMinSpeedYz(2f);
+        element.setMaxSpeedYz(2f);
+        effect.setGenerationType(Effect.GenerationType.CUBE_GEN);
+        effect.setOrientationRange(255);
+
+        Node effectNode = load(effect, element, new Node("bat"));
+        Spatial bat = ((EffectEmitter) effectNode.getChild(0)).getChild(0);
+        Vector3f start = bat.getLocalTranslation().clone();
+        effectNode.getParent().updateLogicalState(0.25f);
+        Vector3f flown = bat.getLocalTranslation().subtract(start);
+
+        assertEquals(1f, bat.getLocalRotation().mult(Vector3f.UNIT_Y).y, 1e-4);
+        Vector3f facing = bat.getLocalRotation().mult(Vector3f.UNIT_Z);
+        assertEquals(1f, facing.dot(new Vector3f(flown.x, 0, flown.z).normalizeLocal()), 1e-3);
+    }
+
     private static Node load(Effect effect, EffectElement element, Node model) {
         var data = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {

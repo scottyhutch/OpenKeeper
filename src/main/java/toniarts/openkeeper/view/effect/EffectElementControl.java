@@ -140,6 +140,9 @@ public abstract class EffectElementControl extends AbstractControl {
             // The model's own scale comes on top, the light of the dungeon heart's plug is three times its mesh
             modelScale = spatial.getLocalScale().clone();
             spatial.setLocalScale(modelScale.mult(scale.getValue()));
+            if (effect.getFlags().contains(EffectElement.EffectElementFlag.ROTATE_TO_MOVEMENT_DIRECTION)) {
+                spatial.setLocalRotation(EffectControl.movementOrientation(velocity));
+            }
         }
     }
 

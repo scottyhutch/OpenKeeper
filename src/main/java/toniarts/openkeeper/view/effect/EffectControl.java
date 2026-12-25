@@ -190,6 +190,18 @@ public abstract class EffectControl extends AbstractControl {
     }
 
     /**
+     * Like DK II, an element that turns to its movement direction is only
+     * turned around the vertical axis, to where it flies over the floor
+     * (0x435F20). A bat keeps its wings level
+     *
+     * @param velocity the velocity of the element
+     * @return the orientation of the element
+     */
+    static Quaternion movementOrientation(Vector3f velocity) {
+        return new Quaternion().fromAngles(0, FastMath.atan2(velocity.x, velocity.z), 0);
+    }
+
+    /**
      * Distance (tile) where the reference tangential speed is set
      */
     private static final float WHIRLPOOL_REF_D_TILE = 0.0884f;
