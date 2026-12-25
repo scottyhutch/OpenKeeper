@@ -262,6 +262,8 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_TORTURED, event.position);
             case WORKSHOP_FORGE ->
                 add(sounds, subject, ThingSounds.FORGE_HIT, event.position);
+            case TRAINING_DUMMY_HIT -> // From the dummy's own bank, at every blow (0x4A13F0)
+                add(sounds, subject, ThingSounds.TRAINING_DUMMY_HIT, event.position);
             case TORTURE_CONVERTED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.TORTC004.getId(), null);
             case TORTURE_CONVERTED_BY_ENEMY ->

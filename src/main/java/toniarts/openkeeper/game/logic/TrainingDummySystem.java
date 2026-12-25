@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.CombatRules;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -47,8 +48,8 @@ import toniarts.openkeeper.utils.WorldUtils;
  * swings at the dummy one blow at a time, and the dummy plays its recoil, its
  * first additional resource, when the blow lands: the creature's shot delay
  * into the swing, as in a fight (0x498CA0). The melee recharge time plays no
- * part. Every blow also spins the dummy about once round and sets off its misc
- * effect, the flying straw (0x4A13F0)
+ * part. Every blow also spins the dummy about once round, plays its sound and
+ * sets off its misc effect, the flying straw (0x4A13F0)
  */
 public final class TrainingDummySystem implements IGameLogicUpdatable {
 
@@ -132,6 +133,7 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
             if (object.getMiscEffectId() != 0) {
                 gameEventService.emitEffect(object.getMiscEffectId(), position.position, position.rotation);
             }
+            gameEventService.emit(GameEventType.TRAINING_DUMMY_HIT, furniture, position.position);
 
             // A new state each blow, so the recoil and the spin start over
             entityData.setComponents(furniture,

@@ -294,6 +294,9 @@ public enum GameEventType {
     /** The keeper closed Prison intake using its bar; the subject is the room, at the bar's tile. */
     PRISON_INTAKE_CLOSED,
 
+    /** A trainee's blow landed on a training dummy; the subject and entity are the dummy. */
+    TRAINING_DUMMY_HIT,
+
     /** A worker reacted to gas at its position. */
     CREATURE_REACTED_TO_GAS,
 
