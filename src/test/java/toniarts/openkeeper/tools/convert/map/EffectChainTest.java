@@ -49,7 +49,7 @@ class EffectChainTest {
     private static final String CRACKED = "cracked";
     private static final String SLABS = "slabs";
     private static final String BAT = "bat";
-    private static final String ROCK = "rock";
+    private static final String ROCK = "no_such_rock";
 
     private final Node root = new Node();
     private final LightRules lightRules = new LightRules();
