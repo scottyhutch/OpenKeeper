@@ -2283,7 +2283,7 @@ class CreatureControllerTest {
             IKwdFile kwd = proxy(IKwdFile.class, (method, args) -> switch (method) {
                 case "getCreature" -> definition;
                 case "getImp" -> CreatureSleepFixtures.worker();
-                case "getDoorById" -> DoorFixtures.door((short) args[0], 0);
+                case "getDoorById" -> DoorFixtures.door(((Number) args[0]).shortValue(), 0);
                 case "getGameLevel" -> CreatureSleepFixtures.level(4);
                 case "getRoomById" -> new Room();
                 case "getVariables" -> settings;

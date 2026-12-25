@@ -211,8 +211,8 @@ public class PlayerTriggerControl extends TriggerControl {
      * its creatures (0x4BE1A0 calls 0x4C7A50 with event 0x2E)
      */
     private void pollPayDays() {
-        IPlayerController playerController = getPlayerController(playerId);
-        if (!isPlayerScope() || playerController == null) {
+        IPlayerController playerController = isPlayerScope() ? getPlayerController(playerId) : null;
+        if (playerController == null) {
             return;
         }
 

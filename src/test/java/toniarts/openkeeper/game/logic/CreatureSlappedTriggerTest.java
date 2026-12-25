@@ -226,6 +226,7 @@ class CreatureSlappedTriggerTest {
             creatures=proxy(ICreaturesController.class,(name,args)->switch(name) {
                 case "createController" -> proxy(ICreatureController.class,(method,a)->switch(method) {
                     case "getEntityId" -> args[0];
+                    case "isDead" -> false;
                     default -> throw new UnsupportedOperationException(method);
                 });
                 default -> throw new UnsupportedOperationException(name);
