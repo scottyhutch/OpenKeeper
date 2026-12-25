@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.task.creature;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
@@ -35,6 +36,7 @@ import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
 import toniarts.openkeeper.game.task.TaskManager;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -47,8 +49,16 @@ public final class Torture extends AbstractCapacityCriticalRoomTask {
 
     private static final short ELECTRIC_CHAIR_OBJECT_ID = 61;
 
+    /**
+     * How far from the middle of the victim's tile the creature stands to whip
+     * it (0x483B90): beside a device on the floor, and off a wheel on the wall
+     */
+    private static final float DISTANCE_FROM_VICTIM = 0x999 / 4096f;
+    private static final float DISTANCE_OFF_WALL = 0.25f;
+
     private final EntityData entityData;
     private final boolean whip;
+    private Vector2f workPosition;
 
     /**
      * Torturing at a torture device
@@ -81,7 +91,33 @@ public final class Torture extends AbstractCapacityCriticalRoomTask {
 
     @Override
     public Vector2f getTarget(ICreatureController creature) {
-        return whip ? getAccessibleTargetNextToLocation(creature) : WorldUtils.pointToVector2f(getTaskLocation());
+
+        // The tile the creature stands on
+        return WorldUtils.pointToVector2f(whip ? WorldUtils.vectorToPoint(getWorkPosition(creature)) : getTaskLocation());
+    }
+
+    @Override
+    public Vector2f getWorkPosition(ICreatureController creature) {
+        if (!whip) {
+            return getTarget(creature);
+        }
+
+        // DK II puts the creature beside the victim, in a random direction. At a wheel on the wall it stands in the
+        // victim's own tile, a bit off the wall (0x483B90). Picked once, the position is asked every tick
+        if (workPosition == null) {
+            Vector2f middle = WorldUtils.pointToVector2f(getTaskLocation());
+            EntityId device = getDevice();
+            Vector2f offset;
+            if (device != null && room.getWallFurniture().contains(device)) {
+                Vector3f wheel = entityData.getComponent(device, Position.class).position;
+                offset = middle.subtract(wheel.x, wheel.z).normalizeLocal().multLocal(DISTANCE_OFF_WALL);
+            } else {
+                float angle = Utils.getRandom().nextFloat() * FastMath.TWO_PI;
+                offset = new Vector2f(FastMath.cos(angle), FastMath.sin(angle)).multLocal(DISTANCE_FROM_VICTIM);
+            }
+            workPosition = middle.addLocal(offset);
+        }
+        return workPosition;
     }
 
     @Override
