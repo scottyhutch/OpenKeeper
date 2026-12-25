@@ -288,7 +288,80 @@ class MatchToolsTest {
         tools.level().entityData().setComponent(id, research);
         gathered = ok("level_gather_fighters", "x", 20, "y", 12);
         Map<String, List<Object>> leftOut = get(gathered, "leftOut");
-        assertNull(leftOut.get("researching"), gathered.toString());
+        assertEquals(1, leftOut.get("researching").size(), "the only one stays: " + gathered);
+        assertTrue(((String) gathered.get("nobodyMoved")).contains("1 at research (researchers=true)"), gathered.toString());
+
+        // Of two one comes
+        EntityId other = new EntityId(((Number) ok("setup_spawn", "creature", "Goblin", "level", 3, "x", 19, "y", 11).get("entity")).longValue());
+        ok("level_step", "ticks", 2);
+        w.entityData().setComponent(id, research);
+        w.entityData().setComponent(other, research);
+        gathered = ok("level_gather_fighters", "x", 20, "y", 12);
+        leftOut = get(gathered, "leftOut");
+        assertEquals(List.of(other.getId()), leftOut.get("researching").stream().map(n -> ((Number) n).longValue()).toList(), "the better one goes on: " + gathered);
+        assertTrue(((String) gathered.get("researchers")).contains("The others came"), gathered.toString());
+    }
+
+    @Test
+    void aGatherThatMovesNobodySaysWhy() {
+        small();
+        assertTrue(((String) ok("level_gather_fighters", "x", 12, "y", 15).get("nobodyMoved")).startsWith("you have no fighter"));
+        ok("setup_spawn", "creature", "Goblin", "x", 12, "y", 15);
+        ok("level_step", "ticks", 2);
+        String why = get(ok("level_gather_fighters", "x", 12, "y", 15, "guard", 1), "nobodyMoved");
+        assertEquals("nobody was moved, all your fighters are busy: 1 kept as the guard you asked for (guard=0)", why);
+        assertFalse(ok("level_gather_fighters", "x", 12, "y", 15).containsKey("nobodyMoved"));
+    }
+
+    @Test
+    void aDropInTheMiddleOfTheHeartGoesToTheRing() {
+        small();
+        Object goblin = ok("setup_spawn", "creature", "Goblin", "x", 12, "y", 15).get("entity");
+        ok("level_step", "ticks", 2);
+        ok("level_pick_up", "id", goblin);
+        Map<String, Object> dropped = ok("level_drop", "id", goblin, "x", 12, "y", 13);
+        assertTrue(((String) dropped.get("moved")).contains("it is in the middle 3x3 of the Dungeon Heart"), dropped.toString());
+        ok("level_step", "ticks", 40);
+        ok("level_pick_up", "id", goblin);
+        assertFalse(error("level_drop", "id", goblin, "x", 40, "y", 40).isEmpty(), "nothing near takes it");
+        assertFalse(ok("level_drop", "id", goblin, "x", 12, "y", 14).containsKey("moved"));
+    }
+
+    @Test
+    void aTagThatLeadsToTheEnemyWarnsWhileFewCanMeetIt() {
+        small();
+        ok("setup_terrain", "x1", 13, "y1", 15, "x2", 20, "y2", 15, "to", "claimed");
+        ok("setup_terrain", "x1", 24, "y1", 15, "x2", 26, "y2", 15, "to", "claimed", "player", 4);
+        assertFalse(ok("level_tag_tiles", "x1", 22, "y1", 15, "x2", 23, "y2", 15).containsKey("warning"), "the keeper has not seen it, so nothing is said");
+        tools.level().vigil().revealed(List.of(new Point(24, 15)), true);
+        assertFalse(ok("level_tag_tiles", "x1", 17, "y1", 16, "x2", 18, "y2", 18).containsKey("warning"), "six tiles away");
+        Map<String, Object> tagged = ok("level_tag_tiles", "x1", 21, "y1", 15, "x2", 23, "y2", 15);
+        assertTrue(((String) tagged.get("warning")).startsWith("this leads to the enemy's land at [24, 15], 1 tiles from it, and you have 0 fit fighters"), tagged.toString());
+        assertFalse(ok("level_tag_tiles", "x1", 21, "y1", 15, "x2", 23, "y2", 15, "tag", false).containsKey("warning"));
+        goblins(LevelSummary.HOLD_FIGHTERS, 13);
+        assertFalse(ok("level_tag_tiles", "x1", 21, "y1", 15, "x2", 23, "y2", 15).containsKey("warning"), "enough to meet them");
+    }
+
+    @Test
+    void noRoomIsAdvisedWhereTheEnemyStands() {
+        small();
+        ok("setup_terrain", "x1", 16, "y1", 6, "x2", 18, "y2", 8, "to", "claimed");
+        ok("setup_terrain", "x1", 27, "y1", 6, "x2", 29, "y2", 8, "to", "claimed");
+        LevelWorld w = tools.level();
+        assertEquals(List.of(16, 6, 18, 8), FloorPlan.free(w, w.vigil()));
+        ok("setup_spawn", "creature", "Goblin", "owner", 4, "x", 16, "y", 7);
+        assertEquals(List.of(27, 6, 29, 8), FloorPlan.free(w, w.vigil()));
+    }
+
+    @Test
+    void whoStandsBesideTheAttackersDefends() {
+        small();
+        LevelWorld w = tools.level();
+        ok("setup_spawn", "creature", "Black Knight", "level", 8, "x", 12, "y", 15);
+        EntityId enemy = new EntityId(((Number) ok("setup_spawn", "creature", "Goblin", "owner", 4, "x", 14, "y", 15).get("entity")).longValue());
+        w.entityData().setComponent(enemy, new toniarts.openkeeper.game.component.AttackTarget(Attacks.heartOf(w, LevelWorld.KEEPER)));
+        assertTrue(ok("level_summary").containsKey("attack"));
+        assertTrue(todo().stream().noneMatch(line -> line.contains("fighters at home fights")), "it is between two blows: " + todo());
     }
 
     @Test
@@ -509,7 +582,7 @@ class MatchToolsTest {
             push = get(ok("level_summary"), "push");
             banners.add(push.get("banner"));
         }
-        assertTrue(banners.contains(List.of(37, 15)), "five steps beyond the front: " + banners);
+        assertTrue(banners.contains(List.of(42, 15)), "ten steps beyond the front, no enemy is seen: " + banners);
         assertTrue(banners.contains(List.of(43, 15)), "and on, up to the target: " + banners);
         assertTrue(todo().stream().noneMatch(line -> line.startsWith("Call to Arms stands")), "the push knows: " + todo());
         ok("level_push", "stop", true);
@@ -518,9 +591,63 @@ class MatchToolsTest {
     }
 
     @Test
+    void aPushLeadsThePlayersBannerOnAsFarAsTheWayIsSeen() {
+        small();
+        ok("setup_terrain", "x1", 13, "y1", 15, "x2", 30, "y2", 15, "to", "claimed");
+        // A corridor of the enemy that ends before a wall, and own land beside the way, nearer to the target as the crow flies
+        ok("setup_terrain", "x1", 31, "y1", 15, "x2", 42, "y2", 15, "to", "claimed", "player", 4);
+        ok("setup_terrain", "x1", 26, "y1", 16, "x2", 26, "y2", 24, "to", "claimed");
+        tools.level().vigil().revealed(java.util.stream.IntStream.rangeClosed(31, 42).mapToObj(x -> new Point(x, 15)).toList(), true);
+        goblins(4, 26);
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 190000);
+        ok("level_call_to_arms", "x", 30, "y", 15);
+        Map<String, Object> push = ok("level_push", "x", 42, "y", 24, "guard", 0, "imps", 0);
+        assertEquals("no open way seen", push.get("stepsToTarget"));
+        assertEquals(List.of(42, 15), push.get("leadsTo"), push.toString());
+        assertEquals(List.of(30, 15), push.get("front"), "where the corridor begins, not the dead end: " + push);
+        assertFalse(push.containsKey("way"), "there is a way to go on first: " + push);
+        for (int i = 0; i < 80; i++) {
+            ok("level_step", "seconds", 1);
+            push = get(ok("level_summary"), "push");
+        }
+        assertEquals(List.of(42, 15), push.get("banner"), push.toString());
+        assertFalse(((List<?>) push.get("way")).isEmpty(), "now it must be dug: " + push);
+        assertFalse(push.containsKey("impsMade"), "imps=0 makes none: " + push);
+        ok("level_push", "stop", true);
+        ok("level_step", "seconds", 6);
+        assertFalse(ok("level_status").containsKey("callToArms") && ok("level_status").get("callToArms") != null, "it takes the banner down");
+    }
+
+    @Test
+    void aPushDoesNotSpendAllOnImps() {
+        small();
+        corridor();
+        goblins(3, 36);
+        ok("setup_set", "mana", 190000);
+        ok("level_push", "x", 44, "y", 15, "guard", 0, "imps", 10);
+        ok("level_step", "seconds", 50);
+        Map<String, Object> push = get(ok("level_summary"), "push");
+        int made = ((Number) push.get("impsMade")).intValue();
+        assertTrue(made >= 1 && made <= 50 / Push.IMP_SECONDS + 1, "one in 20 seconds at most: " + push);
+        assertTrue(((Number) push.get("impMana")).intValue() > 0, push.toString());
+        ok("level_push", "stop", true);
+
+        // Dear ones are not worth it: some of the others are carried there
+        for (int i = 0; i < 12; i++) {
+            ok("setup_spawn", "creature", "Imp", "x", 14 + i, "y", 15);
+        }
+        ok("setup_set", "mana", 40000);
+        ok("level_push", "x", 44, "y", 15, "guard", 0, "imps", 10);
+        ok("level_step", "seconds", 30);
+        push = get(ok("level_summary"), "push");
+        assertFalse(push.containsKey("impsMade"), push.toString());
+    }
+
+    @Test
     void tooFewBedsAreToldBeforeThePortalStops() {
         small();
-        assertNull(LevelSummary.beds(tools.level()), "no Portal, nobody comes");
+        assertNull(LevelSummary.beds(tools.level(), tools.level().vigil()), "no Portal, nobody comes");
         LevelWorld w = tools.level();
         Point portal = w.map().getRoomControllers().stream().filter(room -> PortalAdvice.isEntrance(w, room.getRoom())).findFirst().orElseThrow()
                 .getRoomInstance().getCoordinates().get(0);
@@ -532,16 +659,16 @@ class MatchToolsTest {
             ok("level_step", "ticks", 4);
         }
         assertTrue((Integer) LevelReadTools.portal(w).get("attracted") > 0, "one has come");
-        assertNull(LevelSummary.beds(w), "eight beds are free");
+        assertNull(LevelSummary.beds(w, w.vigil()), "eight beds are free");
         for (int i = 0; i < 6; i++) {
             ok("setup_spawn", "creature", "Goblin", "x", 20 + i % 3, "y", 10 + i / 3);
         }
-        String line = LevelSummary.beds(w);
+        String line = LevelSummary.beds(w, w.vigil());
         assertTrue(line.startsWith("Only 2 beds are free") && line.contains("build more Lair now"), line);
         for (int i = 0; i < 4; i++) {
             ok("setup_spawn", "creature", "Goblin", "x", 20 + i % 3, "y", 12);
         }
-        line = LevelSummary.beds(w);
+        line = LevelSummary.beds(w, w.vigil());
         assertTrue(line.startsWith("2 of your creatures have no bed, and nobody comes through the Portal"), line);
         assertTrue(todo().stream().anyMatch(l -> l.contains("have no bed")) , todo().toString());
     }

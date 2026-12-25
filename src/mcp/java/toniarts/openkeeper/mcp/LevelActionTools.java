@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mobile;
@@ -114,7 +115,8 @@ final class LevelActionTools {
 
     private static void define(ToolRegistry r) {
         r.tool("level_tag_tiles", "Tags (or untags) a rectangle of tiles for digging, as the keeper does with the dig tool. The corners are "
-                + "inclusive. The imps dig tagged tiles when time runs. Returns tagged (how many tiles of the rectangle are tagged) and the rectangle",
+                + "inclusive. The imps dig tagged tiles when time runs. Returns tagged (how many tiles of the rectangle are tagged), the rectangle, and "
+                + "a warning when it leads to land of the enemy that you see while you have fewer than " + LevelSummary.HOLD_FIGHTERS + " fit fighters",
                 Map.of("x1", x(), "y1", y(), "x2", x(), "y2", y(), "tag", Map.of("type", "boolean", "description", "false untags, default true")),
                 List.of("x1", "y1", "x2", "y2"), ToolRegistry.LEVEL, env -> env.actions()::tagTiles);
         r.tool("level_build_room", "Builds a room of the keeper on a rectangle of its own claimed floor, paid from its gold, through the "
@@ -130,7 +132,7 @@ final class LevelActionTools {
         r.tool("level_drop", "Drops a creature from the keeper's hand on a tile, by the rules of the hand: own claimed land (workers also on "
                 + "unclaimed floor), never on solid ground, water, lava, a door or (for a fighter) the middle 3x3 of the Dungeon Heart; only the creature on top of the hand can be dropped (last in, first out). "
                 + "A prisoner is tortured when dropped in a Torture Chamber and held again on the cage tiles of the Prison, "
-                + "anywhere else (but in the Combat Pit) it is free again. A refusal names the reason and the nearest tile where it works. Returns the creature as level_creatures lists it", Map.of("id", id(), "x", x(), "y", y()),
+                + "anywhere else (but in the Combat Pit) it is free again. When the place takes no creature of yours but a tile at most " + DROP_BESIDE + " beside it does, it is dropped there and moved says so; else a refusal names the reason and the nearest tile where it works. Returns the creature as level_creatures lists it", Map.of("id", id(), "x", x(), "y", y()),
                 List.of("id", "x", "y"), ToolRegistry.LEVEL, env -> env.actions()::drop);
         r.tool("level_drop_all", "Drops everything in the keeper's hand, the top first (the order of the hand, see hand in level_status), on tile x, y. "
                 + "A creature that can't go there (the middle of the Dungeon Heart for a fighter, a door, land that is not the keeper's) goes to the "
@@ -148,12 +150,12 @@ final class LevelActionTools {
                 + "game refuses is tried at the nearest tile where it works, then where the creature was picked up, and no further round "
                 + "starts. Returns moved [{id, type, tile}], rounds, leftOut {reason: [ids]}, workers (how many imps), refused "
                 + "[{id, type, why, nowAt: [x, y] or 'hand'}] and stopped (why it stopped early, null if all fit fighters were handled). "
-                + "Creatures at research stay too (leftOut researching, researchers says how many) unless 'researchers' is true or your Dungeon Heart or a room is attacked, and those that are just "
-                + "making their lair (claimingLair). The place is checked first: when no tile near it takes a drop, nobody is picked "
+                + "Creatures at research stay too (leftOut researching, researchers says how many) unless 'researchers' is true; while your Dungeon Heart or a room is attacked all but one of them come. Those that are just "
+                + "making their lair (claimingLair) stay unless the Heart is attacked. nobodyMoved: why, in words, when nobody was moved. The place is checked first: when no tile near it takes a drop, nobody is picked "
                 + "up. cutOff: set when they can't walk home from there. fightersAtHome: how many are near your rooms now, with a warning when none is. heart: set when an enemy Dungeon "
                 + "Heart the keeper has seen is near and none of the dropped creatures notices it, with how close they must be",
                 Map.of("x", x(), "y", y(),
-                        "researchers", Map.of("type", "boolean", "description", "true takes the creatures that are researching too, false leaves them; default true only while your Dungeon Heart or a room is attacked"),
+                        "researchers", Map.of("type", "boolean", "description", "true takes the creatures that are researching too, false leaves them all; by default they stay, and while your Dungeon Heart or a room is attacked all but one come"),
                         "minHealth", Map.of("type", "integer", "minimum", 0, "maximum", 100,
                                 "description", "Fighters with this percent of their health or less stay, default " + DEFAULT_MIN_HEALTH),
                         "guard", Map.of("type", "integer", "minimum", 0,
@@ -164,14 +166,17 @@ final class LevelActionTools {
                 + "What a player does by hand, with the same hand: each regather takes " + (int) Push.ACTION_SECONDS + " game seconds in which your other calls wait. "
                 + "With x, y the target, without them the nearest enemy Dungeon Heart you have seen. Healthy fighters only; those asleep, "
                 + "at research and the 'guard' nearest to your Heart stay. While no enemy fighter is near the front, it keeps 'imps' imps "
-                + "at work there: new ones by Create Imp while more than " + Push.MANA_RESERVE + " mana is left after it, else some of yours. It ends when your Heart is attacked "
+                + "at work there: new ones by Create Imp, one in " + (int) Push.IMP_SECONDS + " seconds at most, while one costs no more than " + Push.IMP_PRICE + " (or 1/" + Push.IMP_SHARE
+                + " of your mana) and " + Push.MANA_RESERVE + " mana is left after it, else some of yours. It ends when your Heart is attacked "
                 + "and the guard is not enough, when less than " + Push.BROKEN_PERCENT + " % of the group can still fight, or when the level is over: a push_ended event says why. "
-                + "'stop': true ends it. Once you have Call to Arms, the mana (" + Push.MANA_RESERVE + " more than it costs) and an open way, it leads them with the banner, "
-                + Push.BANNER_STEPS + " steps on whenever most have caught up and no enemy is beside it (the banner calls the guard too), and takes it down at the end. Returns target, front, stepsToTarget (over open ground you see), "
-                + "fighters, atFront, regathers, banner, warning (too small a group), and way (the rectangles to tag for level_tag_tiles) when no open way to the target is seen. level_summary shows it as push",
+                + "'stop': true ends it. Once you have Call to Arms and the mana (" + Push.MANA_RESERVE + " more than it costs) it leads them with the banner, over the enemy's land too, "
+                + Push.BANNER_STEPS + " steps on (" + Push.BANNER_FAR + " where you see no enemy, each move costs the spell again) whenever most have caught up and no enemy is beside it (the banner calls the guard too). A banner that you put up it leads on in the same way, "
+                + "and it takes the banner down at the end. Returns target, front, stepsToTarget (over open ground you see), "
+                + "fighters, atFront, regathers, impsMade, impMana, banner, atBanner, stepsFromBanner, warning (too small a group), and when no open way to the target is seen: leadsTo (the end of the way that is seen, "
+                + "they go there and see on) or, at that end, way (the rectangles to tag for level_tag_tiles). level_summary shows it as push",
                 Map.of("x", x(), "y", y(),
                         "guard", Map.of("type", "integer", "minimum", 0, "description", "How many fit fighters nearest to the Dungeon Heart stay at home, default 2"),
-                        "imps", Map.of("type", "integer", "minimum", 0, "maximum", 10, "description", "How many imps shall work at the front, default " + Push.DEFAULT_IMPS + ", 0 brings none"),
+                        "imps", Map.of("type", "integer", "minimum", 0, "maximum", 10, "description", "How many imps shall work at the front, default " + Push.DEFAULT_IMPS + ", 0 brings and makes none"),
                         "stop", Map.of("type", "boolean", "description", "true ends the push")),
                 List.of(), ToolRegistry.LEVEL, env -> env.actions()::push);
         r.tool("level_slap", "Slaps a creature of the keeper with the keeper's hand, through the game's own slap, as a click of the player "
@@ -381,7 +386,19 @@ final class LevelActionTools {
         int tagged = act(() -> w.tagTiles(a.x, a.y, b.x, b.y, tag));
         awaitBlock(w, a, b, tag);
         lookAtRectangle(w, a, b);
-        return Map.of("tagged", tagged, "rectangle", rectangle);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("tagged", tagged);
+        result.put("rectangle", rectangle);
+        putWarning(w, rectangle, tag, result);
+        return result;
+    }
+
+    /** Warns of a tag that leads to the enemy while there are few to meet it */
+    private static void putWarning(WorldSource w, List<Integer> rect, boolean tag, Map<String, Object> into) {
+        String warning = tag ? w.read(() -> LevelSummary.opensToEnemy(w, Sight.vigil(w), rect)) : null;
+        if (warning != null) {
+            into.put("warning", warning);
+        }
     }
 
     /** A block that is large enough for a room is told when it is dug and claimed */
@@ -457,6 +474,7 @@ final class LevelActionTools {
         if (!notes.isEmpty()) {
             result.put("note", String.join(". ", notes));
         }
+        putWarning(w, r, true, result);
         return result;
     }
 
@@ -624,12 +642,12 @@ final class LevelActionTools {
         if (!listed) {
             return null;
         }
-        // Those of the keeper that like to research, the best of them: else one of level 1 as the level makes it
+        // Those of the keeper that like to research, the best of them: else the first type that does, the Warlock. The unique ones are far quicker
         int perTick = w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id) && JobRooms.likesResearch(w, id))
                 .mapToInt(id -> w.entityData().getComponent(id, CreatureComponent.class).researchPerTick).max().orElse(0);
         int ticks = Math.max(1, w.level().getGameLevel().getTicksPerSec());
         int perSecond = perTick > 0 ? perTick * ticks : w.level().getCreatureList().stream().filter(JobRooms::likesResearch)
-                .mapToInt(type -> type.getAttributes().getResearchPerSecond()).max().orElse(0);
+                .min(java.util.Comparator.comparingInt(Creature::getCreatureId)).map(type -> Math.max(1, type.getAttributes().getResearchPerSecond() / ticks) * ticks).orElse(0);
         result.put("have", false);
         result.put("before", before);
         result.put("points", points);
@@ -711,11 +729,19 @@ final class LevelActionTools {
         EntityId id = creature(w, args);
         Point p = seenTile(w, args, "x", "y");
         String failure = act(() -> w.drop(id, p.x, p.y));
-        if (failure != null) {
+        int[] near = failure == null ? null : Rejections.nearestTile(failure);
+        // A click a step beside the place: the middle of the own Heart, say, takes no fighter, the ring around it does
+        boolean moved = near != null && w.read(() -> w.ownerOf(id)) == LevelWorld.KEEPER && Math.abs(near[0] - p.x) <= DROP_BESIDE && Math.abs(near[1] - p.y) <= DROP_BESIDE
+                && act(() -> w.drop(id, near[0], near[1])) == null;
+        if (failure != null && !moved) {
             throw new ToolException(failure);
         }
         lookAt(w, p);
-        return w.read(() -> LevelReadTools.creatureInfo(w, id));
+        Map<String, Object> result = new LinkedHashMap<>(w.read(() -> LevelReadTools.creatureInfo(w, id)));
+        if (moved) {
+            result.put("moved", "dropped at [" + near[0] + ", " + near[1] + "], the nearest tile that takes it: " + failure);
+        }
+        return result;
     }
 
     Object dropAll(ToolArgs args) {
@@ -779,6 +805,8 @@ final class LevelActionTools {
     private static final int BUSY_ORDERS = 60;
     /** ... when there are more than this many tagged tiles for each imp */
     private static final int ORDERS_PER_IMP = 8;
+    /** level_drop drops on the nearest tile that takes the creature when that is at most so far beside the one asked for */
+    private static final int DROP_BESIDE = 2;
     /** level_gather_fighters looks for an enemy Dungeon Heart this many tiles round the place */
     private static final int HEART_NEAR = 10;
 
@@ -797,7 +825,18 @@ final class LevelActionTools {
         Vigil vigil = w.read(() -> Sight.vigil(w));
         boolean homeAttacked = w.read(() -> vigil.current().stream().anyMatch(t -> t.what() == Vigil.What.HEART || t.what() == Vigil.What.ROOM));
         boolean researchers = args.has("researchers") ? args.bool("researchers") : homeAttacked;
-        List<EntityId> fit = new ArrayList<>(w.read(() -> fit(w, minHealth, researchers, leftOut, workers)));
+        boolean heartAttacked = w.read(() -> vigil.current().stream().anyMatch(t -> t.what() == Vigil.What.HEART));
+        List<EntityId> fit = new ArrayList<>(w.read(() -> fit(w, minHealth, researchers, heartAttacked, leftOut, workers)));
+        boolean keepOne = researchers && !args.has("researchers");
+        if (keepOne) {
+            // The one that is best at it goes on: without any the next spell never comes
+            w.read(() -> fit.stream().filter(id -> researching(w, id)).max(java.util.Comparator.comparingInt((EntityId id) -> w.entityData().getComponent(id, CreatureExperience.class) instanceof CreatureExperience e ? e.level : 0)
+                    .thenComparing(EntityId::getId, java.util.Comparator.reverseOrder())))
+                    .ifPresent(id -> {
+                        fit.remove(id);
+                        leftOut.computeIfAbsent("researching", k -> new ArrayList<>()).add(id.getId());
+                    });
+        }
         homeGuard(w, fit, guard, leftOut);
         checkDropPlace(w, fit, p, leftOut);
 
@@ -859,10 +898,12 @@ final class LevelActionTools {
         result.put("leftOut", leftOut);
         List<Object> atResearch = leftOut.get("researching");
         if (atResearch != null) {
-            result.put("researchers", atResearch.size() + (atResearch.size() == 1 ? " fighter stays" : " fighters stay") + " at its research and "
-                    + "did not come: researchers=true takes them too. While your Dungeon Heart or a room is attacked they come without it");
-        } else if (homeAttacked && !args.has("researchers")) {
-            result.put("researchers", "your Dungeon Heart or a room is attacked, so those at research came too. Drop them on the Library afterwards");
+            result.put("researchers", atResearch.size() + (atResearch.size() == 1 ? " fighter stays at its" : " fighters stay at their") + " research and "
+                    + "did not come: researchers=true takes " + (atResearch.size() == 1 ? "it" : "them") + " too"
+                    + (keepOne ? ". The others came, because your Dungeon Heart or a room is attacked: drop them on the Library afterwards" : ""));
+        }
+        if (moved.isEmpty() && refused.isEmpty() && stopped == null) {
+            result.put("nobodyMoved", nobodyMoved(leftOut));
         }
         result.put("workers", workers[0]);
         result.put("refused", refused);
@@ -892,6 +933,27 @@ final class LevelActionTools {
         return result;
     }
 
+    /** Why a gather moved nobody, in words, with what helps */
+    private static String nobodyMoved(Map<String, List<Object>> leftOut) {
+        if (leftOut.isEmpty()) {
+            return "you have no fighter: imps don't count, creatures come through a Portal";
+        }
+        List<String> why = new ArrayList<>();
+        leftOut.forEach((reason, ids) -> why.add(ids.size() + " " + switch (reason) {
+            case "fighting" -> ids.size() == 1 ? "fights already or flees" : "fight already or flee";
+            case "unconscious" -> ids.size() == 1 ? "lies knocked out (the hand can't lift it, imps carry it to its lair)" : "lie knocked out (the hand can't lift them, imps carry them to their lairs)";
+            case "injured" -> "too badly hurt (minHealth=0 takes them all the same)";
+            case "researching" -> "at research (researchers=true)";
+            case "claimingLair" -> "on the way to a bed of their own (they come while your Dungeon Heart is attacked)";
+            case "homeGuard" -> "kept as the guard you asked for (guard=0)";
+            case "captive" -> "captive";
+            case "alreadyInHand" -> "in your hand already (level_drop_all)";
+            case "noPlaceThere" -> "can't be dropped there";
+            default -> reason;
+        }));
+        return "nobody was moved, all your fighters are busy: " + String.join(", ", why);
+    }
+
     /** level_push: begins, changes or ends the standing attack */
     Object push(ToolArgs args) {
         WorldSource w = acting();
@@ -918,9 +980,6 @@ final class LevelActionTools {
         }
         return w.read(() -> {
             Map<String, Object> result = push.describe();
-            if (result.get("stepsToTarget") instanceof String) {
-                result.put("way", LevelPathTools.tags(w, Sight.vigil(w), target));
-            }
             if (push.size() < LevelSummary.ATTACKERS) {
                 result.put("warning", "only " + push.size() + " of your fighters go: a small group runs or falls, and the enemy gains levels from it. Wait for "
                         + LevelSummary.ATTACKERS + " that are trained, unless the enemy is as weak");
@@ -1019,7 +1078,7 @@ final class LevelActionTools {
     }
 
     /** The keeper's fighters that can go, by id; who can't is added to {@code leftOut} by reason. Read inside the source's read */
-    private static List<EntityId> fit(WorldSource w, int minHealth, boolean researchers, Map<String, List<Object>> leftOut, int[] workers) {
+    private static List<EntityId> fit(WorldSource w, int minHealth, boolean researchers, boolean heartAttacked, Map<String, List<Object>> leftOut, int[] workers) {
         List<EntityId> result = new ArrayList<>();
         for (EntityId id : w.creatures()) {
             Health health = w.entityData().getComponent(id, Health.class);
@@ -1042,8 +1101,8 @@ final class LevelActionTools {
                 // Research takes many minutes of unbroken work; a gather that pulls the researchers out every time halves it
                 why = "researching";
             }
-            if (why == null && task != null && task.taskType == toniarts.openkeeper.game.task.TaskType.CLAIM_LAIR) {
-                // It has no lair yet: taken out now it goes without sleep, and grows angry
+            if (why == null && !heartAttacked && task != null && task.taskType == toniarts.openkeeper.game.task.TaskType.CLAIM_LAIR) {
+                // It has no lair yet: taken out now it goes without sleep, and grows angry. Only the Heart is worth that
                 why = "claimingLair";
             }
             if (why == null) {
@@ -1117,7 +1176,8 @@ final class LevelActionTools {
         result.put("cost", cost);
         result.put("mana", w.read(() -> keeper(w).getMana()));
         result.put("moved", moved);
-        result.put("note", "the free creatures walk to the banner when time runs; level_cancel_call_to_arms takes it down");
+        result.put("note", "the free creatures walk to the banner when time runs; level_cancel_call_to_arms takes it down"
+                + (w.read(() -> Sight.vigil(w).push().on()) ? ". Your push leads it on from there once most have caught up: level_push stop=true first if it shall stay" : ""));
         return result;
     }
 

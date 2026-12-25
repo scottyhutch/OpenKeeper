@@ -45,6 +45,11 @@ final class FloorPlan {
     private static final double GOLD = 1.5;
     private static final double DARK = 1.3;
     private static final double NEVER = 10000;
+    /** What a tile near the enemy's land costs more: a room there is the first that is lost */
+    private static final double EXPOSED = 3;
+    private static final int EXPOSED_NEAR = 4;
+    /** No room is advised within so many tiles of an enemy fighter that the keeper sees, or of what is attacked now */
+    private static final int DANGER = 6;
     /** A block that is not ready after this many game seconds is forgotten */
     static final int FORGET_SECONDS = 600;
 
@@ -103,14 +108,27 @@ final class FloorPlan {
     }
 
     /** The largest free block of the keeper that takes a working room, {@code null} if it has none of 3 x 3 */
-    static List<Integer> free(WorldSource w) {
-        return free(w, new int[][]{{5, 5}, {5, 4}, {4, 5}, {4, 4}, {4, 3}, {3, 4}, {3, 3}});
+    static List<Integer> free(WorldSource w, Vigil vigil) {
+        return free(w, vigil, new int[][]{{5, 5}, {5, 4}, {4, 5}, {4, 4}, {4, 3}, {3, 4}, {3, 3}});
     }
 
-    /** The first free block of the keeper of one of these sizes, {@code null} if it has none */
-    static List<Integer> free(WorldSource w, int[][] sizes) {
+    /** Where a room is not to be built now: the enemy fighters that the keeper sees, and what is attacked */
+    private static List<Point> danger(WorldSource w, Vigil vigil) {
+        List<Point> result = new ArrayList<>(vigil.current().stream().map(Vigil.Threat::tile).toList());
+        w.creatures().stream().filter(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && vigil.sees(w.tileOf(id)) && Vigil.active(w, id) && Vigil.fighter(w, id))
+                .map(w::tileOf).forEach(result::add);
+        return result;
+    }
+
+    private static boolean safe(List<Point> danger, Point p) {
+        return danger.stream().noneMatch(q -> Vigil.distance(p, q) <= DANGER);
+    }
+
+    /** The first free block of the keeper of one of these sizes where no enemy is, {@code null} if it has none */
+    static List<Integer> free(WorldSource w, Vigil vigil, int[][] sizes) {
         boolean[] free = new boolean[w.width() * w.height()];
-        LevelSummary.ownLand(w).stream().filter(p -> free(w, p)).forEach(p -> free[p.y * w.width() + p.x] = true);
+        List<Point> danger = danger(w, vigil);
+        LevelSummary.ownLand(w).stream().filter(p -> free(w, p) && safe(danger, p)).forEach(p -> free[p.y * w.width() + p.x] = true);
         for (int[] size : sizes) {
             for (int y = 0; y + size[1] <= w.height(); y++) {
                 for (int x = 0; x + size[0] <= w.width(); x++) {
@@ -145,9 +163,25 @@ final class FloorPlan {
         }
         int width = w.width();
         double[] costs = new double[width * w.height()];
+        List<Point> danger = danger(w, vigil);
         for (int y = 0; y < w.height(); y++) {
             for (int x = 0; x < width; x++) {
-                costs[y * width + x] = cost(new Point(x, y));
+                Point p = new Point(x, y);
+                costs[y * width + x] = safe(danger, p) ? cost(p) : NEVER;
+            }
+        }
+        for (int y = 0; y < w.height(); y++) {
+            for (int x = 0; x < width; x++) {
+                Point p = new Point(x, y);
+                if (!vigil.sees(p) || w.map().isSolid(p) || !Vigil.enemy(w.map().getMapData().getTile(p).getOwnerId())) {
+                    continue;
+                }
+                for (int ty = Math.max(0, y - EXPOSED_NEAR); ty <= Math.min(w.height() - 1, y + EXPOSED_NEAR); ty++) {
+                    for (int tx = Math.max(0, x - EXPOSED_NEAR); tx <= Math.min(width - 1, x + EXPOSED_NEAR); tx++) {
+                        // Once for a tile, however much of the enemy's land is near it
+                        costs[ty * width + tx] += costs[ty * width + tx] > UNDER_WAY && costs[ty * width + tx] < EXPOSED ? EXPOSED : 0;
+                    }
+                }
             }
         }
         List<Integer> best = null;

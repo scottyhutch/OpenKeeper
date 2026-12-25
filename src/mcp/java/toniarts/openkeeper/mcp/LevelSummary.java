@@ -84,6 +84,12 @@ final class LevelSummary {
     private static final int WORTH_MANA = 1000;
     /** With this many fit fighters todo advises an attack, with fewer not to open a way to the enemy */
     static final int ATTACKERS = 6;
+    /** So many fit fighters hold the home against the first raids of a computer player: with fewer a way to its land is no good idea */
+    static final int HOLD_FIGHTERS = 8;
+    /** A tag this near to the enemy's land leads there */
+    private static final int OPEN_NEAR = 3;
+    /** A fighter this near to an attacker takes part, whatever it does at the moment: between two blows it only walks */
+    private static final int ENGAGED = 4;
     /** Fewer free beds than this are too few, creatures come faster than a Lair is dug and built */
     static final int FREE_BEDS = 3;
     private static final int[][] LAIR_SIZES = {{4, 4}, {4, 3}, {3, 4}, {3, 3}, {3, 2}, {2, 3}};
@@ -460,7 +466,7 @@ final class LevelSummary {
         if (!empty.isEmpty()) {
             todo.add(empty.get(0));
         }
-        String beds = beds(w);
+        String beds = beds(w, vigil);
         if (beds != null) {
             todo.add(beds);
         }
@@ -521,7 +527,7 @@ final class LevelSummary {
                     + "Build a Library of 4 x 4 and drop a creature that likes to research on it (level_research says what blocks it).");
         }
         if (gold >= UNSPENT_GOLD && !hoard) {
-            todo.add(gold + " gold lies unspent: gold in the Treasury does nothing." + purchases(w, gold));
+            todo.add(gold + " gold lies unspent: gold in the Treasury does nothing." + purchases(w, vigil, gold));
         }
         if (guard.isEmpty() && fighters >= 3) {
             todo.add("None of your " + fighters + " fighters is at home: leave two or more near the Heart when you attack (guard in level_gather_fighters).");
@@ -544,7 +550,7 @@ final class LevelSummary {
      *
      * @return {@code null} when there are beds enough, the keeper has no Portal or its Portals bring no more
      */
-    static String beds(WorldSource w) {
+    static String beds(WorldSource w, Vigil vigil) {
         Room lair = KeeperActions.availableRooms(w).stream().filter(room -> room.getName().equals("Lair")).findFirst().orElse(null);
         Map<String, Object> portal = LevelReadTools.portal(w);
         int come = (Integer) portal.get("capacity") - (Integer) portal.get("attracted");
@@ -552,7 +558,7 @@ final class LevelSummary {
         if (lair == null || (Integer) portal.get("attracted") == 0 || come <= 0 || free >= Math.min(FREE_BEDS, come)) {
             return null;
         }
-        List<Integer> floor = FloorPlan.free(w, LAIR_SIZES);
+        List<Integer> floor = FloorPlan.free(w, vigil, LAIR_SIZES);
         return (free < 0 ? -free + " of your creatures " + (free == -1 ? "has" : "have") + " no bed, and nobody comes through the Portal while that is so"
                 : (free == 0 ? "No bed is" : "Only " + free + (free == 1 ? " bed is" : " beds are")) + " free, and the Portal stops when one creature has none")
                 + " (" + come + " more can come): build more Lair now, 2 x 3 tiles or more, " + lair.getCost() + " gold a tile"
@@ -560,7 +566,7 @@ final class LevelSummary {
     }
 
     /** What the gold would buy now that makes the keeper stronger, whatever stands already: nine tiles have furniture */
-    private static String purchases(WorldSource w, int gold) {
+    private static String purchases(WorldSource w, Vigil vigil, int gold) {
         Map<String, Integer> costs = new LinkedHashMap<>();
         KeeperActions.availableRooms(w).forEach(room -> costs.put(room.getName(), room.getCost()));
         List<String> buy = new ArrayList<>();
@@ -571,7 +577,7 @@ final class LevelSummary {
                         + 9 * (int) w.game().getLevelVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PER_TREASURY_TILE) + " more" : ""));
             }
         }
-        List<Integer> floor = FloorPlan.free(w);
+        List<Integer> floor = FloorPlan.free(w, vigil);
         return buy.isEmpty() ? " Spend it (level_available)." : " Spend it now: " + String.join(", ", buy)
                 + (floor == null ? "." : ". Free floor for it: " + floor + ".");
     }
@@ -582,9 +588,9 @@ final class LevelSummary {
         if (goldFull) {
             int minutes = vigil.goldFullFor() / 60;
             parts.add("Your Treasuries are full (" + gold + " gold" + (minutes > 0 ? ", for " + minutes + " minutes now" : "")
-                    + "): what is dug now stays on the floor and the imps stand idle with it." + purchases(w, gold));
+                    + "): what is dug now stays on the floor and the imps stand idle with it." + purchases(w, vigil, gold));
         } else if (gold >= HOARD) {
-            parts.add(gold + " gold lies unspent, it wins nothing in the Treasury." + purchases(w, gold));
+            parts.add(gold + " gold lies unspent, it wins nothing in the Treasury." + purchases(w, vigil, gold));
         }
         if (manaFull || mana >= UNSPENT_MANA) {
             String best = bestSpell(w, vigil, mana);
@@ -699,6 +705,34 @@ final class LevelSummary {
                 : ", " + front.steps() + " open steps from your land: attack it now with level_push (guard=2), one order that keeps the whole group at the front.");
     }
 
+    /**
+     * That a tag leads to the enemy's land while the keeper has too few fighters for what comes through
+     *
+     * @param rect the rectangle of the tag
+     * @return {@code null} when no land of the enemy that the keeper sees is near it, or there are fighters enough
+     */
+    static String opensToEnemy(WorldSource w, Vigil vigil, List<Integer> rect) {
+        int fit = fit(w).size();
+        if (fit >= HOLD_FIGHTERS) {
+            return null;
+        }
+        Point enemy = null;
+        int nearest = OPEN_NEAR + 1;
+        for (int y = Math.max(0, rect.get(1) - OPEN_NEAR); y <= Math.min(w.height() - 1, rect.get(3) + OPEN_NEAR); y++) {
+            for (int x = Math.max(0, rect.get(0) - OPEN_NEAR); x <= Math.min(w.width() - 1, rect.get(2) + OPEN_NEAR); x++) {
+                Point p = new Point(x, y);
+                int away = Math.max(Math.max(rect.get(0) - x, x - rect.get(2)), Math.max(rect.get(1) - y, y - rect.get(3)));
+                if (away < nearest && vigil.sees(p) && Vigil.enemy(w.map().getMapData().getTile(p).getOwnerId()) && !w.map().isSolid(p)) {
+                    enemy = p;
+                    nearest = away;
+                }
+            }
+        }
+        return enemy == null ? null : "this leads to the enemy's land at [" + enemy.x + ", " + enemy.y + "], " + Math.max(1, nearest) + " tiles from it, and you have " + fit
+                + " fit fighters: what you open lets their army in, and it comes for your Heart. Untag it (tag: false) and dig there when " + HOLD_FIGHTERS
+                + " fighters stand at home";
+    }
+
     /** A tagged tile next to the enemy's land */
     private static Point breakThrough(WorldSource w, Vigil vigil) {
         for (int y = 1; y < w.height() - 1; y++) {
@@ -748,7 +782,8 @@ final class LevelSummary {
         if (home.isEmpty()) {
             return null;
         }
-        List<EntityId> fighting = guard.stream().filter(id -> doing(w, id).equals("fighting")).toList();
+        List<EntityId> fighting = guard.stream().filter(id -> doing(w, id).equals("fighting") || !doing(w, id).equals("fleeing") && !asleep(w, id)
+                && attackers.stream().anyMatch(enemy -> Vigil.distance(w.tileOf(enemy), w.tileOf(id)) <= ENGAGED)).toList();
         String verdict = LevelAdviceTools.verdict(vigil.approach().strength(fighting), vigil.approach().strength(attackers), true);
         if (!fighting.isEmpty() && !verdict.equals("weaker")) {
             return null;
@@ -763,6 +798,11 @@ final class LevelSummary {
                 : fighting.isEmpty() ? "none of your " + guard.size() + " fighters at home fights"
                 : "the " + fighting.size() + " that fight there are weaker") + ": drop all you have on the attackers (level_gather_fighters with that tile)"
                 + " or cast a spell on them.";
+    }
+
+    private static boolean asleep(WorldSource w, EntityId id) {
+        CreatureAi ai = w.entityData().getComponent(id, CreatureAi.class);
+        return ai != null && (ai.getCreatureState() == CreatureState.SLEEPING || ai.getCreatureState() == CreatureState.RECUPERATING);
     }
 
     /** The next step to a Portal: to one that is seen, or for a keeper without any where to look for one */
