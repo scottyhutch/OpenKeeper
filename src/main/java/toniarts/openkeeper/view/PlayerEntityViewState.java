@@ -1088,6 +1088,11 @@ public class PlayerEntityViewState extends AbstractAppState {
             // (an idle imp might never)
             return;
         }
+        CreatureViewControl creatureControl = object.getControl(CreatureViewControl.class);
+        if (creatureControl != null && creatureControl.isFadedOut()) {
+            lightRules.removeThingLight(id);
+            return;
+        }
 
         // A PLAYER_COLOURED light takes the owner's colour, so a change of
         // owner (e.g. a converted creature) needs the light rebuilt
@@ -1126,7 +1131,8 @@ public class PlayerEntityViewState extends AbstractAppState {
             object.setCullHint(Spatial.CullHint.Always);
             return;
         }
-        boolean visible = baseVisible;
+        CreatureViewControl creatureControl = object.getControl(CreatureViewControl.class);
+        boolean visible = baseVisible && (creatureControl == null || !creatureControl.isFadedOut());
         if (visible) {
             visible = fogOfWarInformation.isVisible(tile);
         }

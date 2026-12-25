@@ -49,6 +49,10 @@ class GameEventTest {
         EntityId reaper = new EntityId(1);
         assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 0x32D, tile)), GameEventSounds.getSounds(
                 new GameEvent(GameEventType.REAPER_SUMMONED_FOR_PORTAL_GEM, ThingFlag.CREATURE, 1, null, 0, reaper, tile), level));
+        assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 0x32D, tile)), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.REAPER_SUMMONED, ThingFlag.CREATURE, 1, null, 0, reaper, tile), level));
+        assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 0xE6, tile)), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.REAPER_ROARED, ThingFlag.CREATURE, 1, null, 0, reaper, tile), level));
         assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 0x32E, tile)), GameEventSounds.getSounds(
                 new GameEvent(GameEventType.REAPER_PICKED_UP_PORTAL_GEM, ThingFlag.CREATURE, 1, null, 0, reaper, tile), level));
     }

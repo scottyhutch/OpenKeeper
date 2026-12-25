@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.component;
 
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityId;
 
@@ -64,6 +65,11 @@ public final class SummonedReaper implements EntityComponent {
      * When the Reaper was sent for the Portal Gem
      */
     public double sentTime;
+
+    /**
+     * Where the Reaper makes its entrance before it walks to the Portal Gem
+     */
+    public Vector3f entrance;
 
     /**
      * When the Reaper picked up the Portal Gem, {@link #NOT_YET} if he hasn't

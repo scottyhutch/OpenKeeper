@@ -19,19 +19,27 @@ package toniarts.openkeeper.view.control;
 import com.jme3.anim.AnimComposer;
 import com.jme3.anim.tween.action.Action;
 import com.jme3.asset.AssetManager;
+import com.jme3.material.MatParamOverride;
+import com.jme3.material.Material;
+import com.jme3.material.RenderState;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
+import com.jme3.renderer.queue.RenderQueue;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.shader.VarType;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureAi;
@@ -41,6 +49,7 @@ import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.OnFire;
+import toniarts.openkeeper.game.component.Opacity;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
@@ -118,6 +127,16 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private final Map<Integer, PortalGemEffect> fieryFeetEffects = new HashMap<>();
     private boolean markersRendered;
 
+    /**
+     * How much of the creature is drawn, it fades towards its opacity between
+     * the game ticks
+     */
+    private float drawnOpacity = 1;
+    private float targetOpacity = 1;
+    private float fadeSpeed;
+    private final MatParamOverride opacityOverride = new MatParamOverride(VarType.Float, "Opacity", 1f);
+    private final Set<Material> fadedMaterials = new HashSet<>();
+
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
@@ -162,6 +181,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(CreatureAi.class);
         components.add(CreatureImprisoned.class);
         components.add(CreatureComponent.class);
+        components.add(Opacity.class);
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
         components.add(OnFire.class);
@@ -267,6 +287,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     protected void controlUpdate(float tpf) {
         super.controlUpdate(tpf);
+        updateOpacity(tpf);
         markersRendered = false;
         updatePortalGemEffect(tpf);
         updateFireEffect(tpf);
@@ -299,6 +320,59 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         playDigSound();
         playFootsteps();
         playWalk(tpf);
+    }
+
+    /**
+     * Is the creature not to be seen, before it fades in or once it has faded
+     * out. Its model isn't drawn then
+     *
+     * @return true if the creature is invisible
+     */
+    public boolean isFadedOut() {
+        return drawnOpacity == 0 && targetOpacity == 0;
+    }
+
+    /**
+     * Fades the creature in or out. The server sets its opacity on each game
+     * tick, here it changes smoothly in between. Only a creature that isn't to
+     * be seen yet is gone at once
+     */
+    private void updateOpacity(float tpf) {
+        Opacity opacity = getEntity().get(Opacity.class);
+        float target = opacity != null ? opacity.opacity / (float) Opacity.OPAQUE : 1;
+        if (target != targetOpacity) {
+            targetOpacity = target;
+            if (target == 0 && drawnOpacity == 1) {
+                drawnOpacity = 0;
+            }
+            fadeSpeed = Math.abs(target - drawnOpacity) * ticksPerSecond;
+        }
+        if (drawnOpacity == target && fadedMaterials.isEmpty()) {
+            return;
+        }
+        drawnOpacity = drawnOpacity < target ? Math.min(target, drawnOpacity + fadeSpeed * tpf)
+                : Math.max(target, drawnOpacity - fadeSpeed * tpf);
+
+        // Taken off before its value changes, it is found by its value
+        spatial.removeMatParamOverride(opacityOverride);
+        if (drawnOpacity == 1) {
+            spatial.setQueueBucket(RenderQueue.Bucket.Inherit);
+            fadedMaterials.forEach(material -> material.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Off));
+            fadedMaterials.clear();
+            return;
+        }
+        opacityOverride.setValue(drawnOpacity);
+        spatial.addMatParamOverride(opacityOverride);
+        spatial.setQueueBucket(RenderQueue.Bucket.Transparent);
+
+        // Each animation is a model of its own and comes when it is played. What is translucent anyway stays as it is
+        spatial.depthFirstTraversal(child -> {
+            if (child instanceof Geometry geometry && geometry.getMaterial().getMaterialDef().getMaterialParam("Opacity") != null
+                    && geometry.getMaterial().getAdditionalRenderState().getBlendMode() == RenderState.BlendMode.Off) {
+                geometry.getMaterial().getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Alpha);
+                fadedMaterials.add(geometry.getMaterial());
+            }
+        });
     }
 
     /**

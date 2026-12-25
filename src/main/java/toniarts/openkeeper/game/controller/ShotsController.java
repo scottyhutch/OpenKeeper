@@ -241,7 +241,7 @@ public final class ShotsController implements IShotsController {
             }
         });
         result.put(SUMMON_REAPER, request -> new ReaperSummoner(kwdFile, entityData, gameTimer, creaturesController).summon(request.shot().getShotId(),
-                request.shotData1(), request.playerId(), WorldUtils.vector3fToVector2f(request.position())));
+                request.shotData1(), request.playerId(), WorldUtils.vector3fToVector2f(request.position()), gameEventService));
         result.put(LIGHTNING, new LightningShotProcessor(entityData, gameTimer, kwdFile, mapController, creaturesController));
         // The shot is at its target at once and dies there, its death shot goes on with the same values
         result.put(INSTANTANEOUS_HIT, request -> {

@@ -244,6 +244,12 @@ public enum GameEventType {
     /** Sent to the keeper whose pay day it is. */
     PAY_DAY,
 
+    /** A keeper spell or the Reaper Talisman has summoned the Horned Reaper. */
+    REAPER_SUMMONED,
+
+    /** The Horned Reaper roars out loud, before it goes for the Portal Gem or as it leaves. */
+    REAPER_ROARED,
+
     REAPER_SUMMONED_FOR_PORTAL_GEM,
     REAPER_PICKED_UP_PORTAL_GEM
 }

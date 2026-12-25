@@ -117,6 +117,7 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Objective;
 import toniarts.openkeeper.game.component.OnFire;
+import toniarts.openkeeper.game.component.Opacity;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Party;
 import toniarts.openkeeper.game.component.PathRetry;
@@ -332,6 +333,7 @@ public final class NetworkServer {
             Serializer.registerClass(ObjectViewState.class, new FieldSerializer());
             Serializer.registerClass(Objective.class, new FieldSerializer());
             Serializer.registerClass(OnFire.class, new FieldSerializer());
+            Serializer.registerClass(Opacity.class, new FieldSerializer());
             Serializer.registerClass(Owner.class, new FieldSerializer());
             Serializer.registerClass(Party.class, new FieldSerializer());
             Serializer.registerClass(PathRetry.class, new FieldSerializer());

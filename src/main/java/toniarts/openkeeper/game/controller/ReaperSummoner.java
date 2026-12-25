@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller;
 
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -34,12 +35,14 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.Opacity;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -56,15 +59,15 @@ import toniarts.openkeeper.tools.convert.map.Shot;
 
 /**
  * Summons the Horned Reaper, what the Summon Reaper shot does. The Reaper
- * appears where the spell was cast. The shot data tells how long he stays: 0
- * means he stays as long as the keeper pays for him, as with the Summon Reaper
- * spell. Otherwise he stays for that many seconds for free, as with the Reaper
+ * appears where the spell was cast. The shot data tells how long it stays: 0
+ * means it stays as long as the keeper pays for it, as with the Summon Reaper
+ * spell. Otherwise it stays for that many seconds for free, as with the Reaper
  * Talisman.
  * <p>
  * Also sends the Reaper for the Portal Gem when a keeper wins a campaign level,
- * as in DK II: the keeper's own Reaper goes if he has one and can get to the
- * gem, otherwise a Reaper appears on a free tile five to eight tiles from the
- * gem, from where he can walk to it.</p>
+ * as in DK II (0x4BF410): the keeper's own Reaper goes if it has one, from
+ * wherever it is, otherwise a new one. Either way it makes its entrance on a
+ * free tile five to eight tiles from the gem, from where it can walk to it.</p>
  */
 public final class ReaperSummoner {
 
@@ -72,6 +75,18 @@ public final class ReaperSummoner {
      * The Reaper of the Summon Reaper spell is always this strong
      */
     public static final int SPELL_REAPER_LEVEL = 10;
+
+    /**
+     * The "Horny Grand Entrance Effect" where the Reaper appears (DKII.EXE
+     * 0x474740, 0x4741D0)
+     */
+    public static final int ENTRANCE_EFFECT_ID = 126;
+
+    /**
+     * The "Horny Smoke" where the Reaper starts to disappear (DKII.EXE
+     * 0x474CC0, 0x473F80)
+     */
+    public static final int SMOKE_EFFECT_ID = 122;
 
     private static final Logger logger = System.getLogger(ReaperSummoner.class.getName());
 
@@ -100,9 +115,10 @@ public final class ReaperSummoner {
      * long as the keeper pays for him
      * @param playerId the summoning keeper
      * @param position where to summon the Reaper
+     * @param gameEventService tells of its arrival
      * @return the Reaper, {@code null} if the level has no Reaper
      */
-    public EntityId summon(short shotTypeId, int shotData1, short playerId, Vector2f position) {
+    public EntityId summon(short shotTypeId, int shotData1, short playerId, Vector2f position, GameEventService gameEventService) {
         Creature reaper = getReaper(kwdFile);
         if (reaper == null) {
             logger.log(Logger.Level.WARNING, "No Horned Reaper to summon");
@@ -114,12 +130,14 @@ public final class ReaperSummoner {
         int level = timed ? Math.max(1, kwdFile.getGameLevel().getOneShotHornyLev()) : SPELL_REAPER_LEVEL;
         int manaDrain = timed ? 0 : getManaDrain(shotTypeId);
 
-        EntityId entityId = creaturesController.spawnCreature(reaper.getId(), playerId, level, position, ICreaturesController.SpawnType.CONJURE);
-        entityData.setComponent(entityId, new SummonedReaper(gameTimer.getGameTime(), timed ? shotData1 : 0, manaDrain));
-
-        // Once on its feet the Reaper stands and roars before it hunts (DK II sets state 0xEB, 0x4AFAF0)
-        entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), CreatureState.FALLEN, reaper.getCreatureId(),
-                CreatureState.REAPER_ARRIVE));
+        // The Reaper appears on the floor, unseen at first. It fades in and roars before it hunts (DK II sets state
+        // 0xEB, 0x4AFAF0, 0x474740)
+        EntityId entityId = creaturesController.spawnCreature(reaper.getId(), playerId, level, position, ICreaturesController.SpawnType.PLACE);
+        entityData.setComponents(entityId, new Opacity(0),
+                new SummonedReaper(gameTimer.getGameTime(), timed ? shotData1 : 0, manaDrain),
+                new CreatureAi(gameTimer.getGameTime(), CreatureState.REAPER_ARRIVE, reaper.getCreatureId()));
+        gameEventService.emitEffect(ENTRANCE_EFFECT_ID, new Vector3f(position.x, WorldUtils.FLOOR_HEIGHT, position.y), 0);
+        gameEventService.emit(GameEventType.REAPER_SUMMONED, entityId);
 
         return entityId;
     }
@@ -133,7 +151,7 @@ public final class ReaperSummoner {
      * @param navigationService finds the way to the gem
      * @param entityPositionLookup tells the creatures on a tile
      * @param mapInformation tells the solid tiles
-     * @param gameEventService announces a newly summoned Reaper
+     * @param gameEventService shows the smoke of an own Reaper that goes there
      * @param random picks the tile the Reaper appears on
      * @return the Reaper, {@code null} if there is no gem, no Reaper or he has
      * been sent already
@@ -153,14 +171,16 @@ public final class ReaperSummoner {
 
         INavigable navigable = new ReaperNavigable(playerId, reaperCreature);
         Point gemTile = WorldUtils.vectorToPoint(entityData.getComponent(gem, Position.class).position);
-        EntityId reaper = findOwnReaper(playerId, gemTile, navigable, navigationService);
+        Point entrance = findEntrance(gemTile, navigable, navigationService, entityPositionLookup, mapInformation, random);
+        EntityId reaper = findOwnReaper(playerId);
         SummonedReaper summonedReaper;
         if (reaper == null) {
-            Point entrance = findEntrance(gemTile, navigable, navigationService, entityPositionLookup, mapInformation, random);
+
+            // It waits there unseen for its entrance
             int level = Math.max(1, kwdFile.getGameLevel().getOneShotHornyLev());
             reaper = creaturesController.spawnCreature(reaperCreature.getId(), playerId, level,
-                    WorldUtils.pointToVector2f(entrance), ICreaturesController.SpawnType.CONJURE);
-            gameEventService.emit(GameEventType.REAPER_SUMMONED_FOR_PORTAL_GEM, reaper);
+                    WorldUtils.pointToVector2f(entrance), ICreaturesController.SpawnType.PLACE);
+            entityData.setComponent(reaper, new Opacity(0));
             summonedReaper = new SummonedReaper(gameTimer.getGameTime(), 0, 0);
         } else {
 
@@ -170,10 +190,19 @@ public final class ReaperSummoner {
                     : new SummonedReaper(gameTimer.getGameTime(), 0, 0);
             entityData.removeComponent(reaper, AttackTarget.class);
             entityData.removeComponent(reaper, Navigation.class);
+
+            // It goes up in smoke where it stands (DK II state 0xE4, 0x473F80)
+            entityData.removeComponent(reaper, Opacity.class);
+            ICreatureController reaperController = creaturesController.createController(reaper);
+            reaperController.unassingCurrentTask();
+            reaperController.getStateMachine().changeState(CreatureState.REAPER_SENT);
+            gameEventService.emitEffect(SMOKE_EFFECT_ID, entityData.getComponent(reaper, Position.class).position, 0);
         }
         summonedReaper.gem = gem;
         summonedReaper.sentTime = gameTimer.getGameTime();
-        entityData.setComponent(reaper, summonedReaper);
+        summonedReaper.entrance = WorldUtils.pointToVector3f(entrance).setY(WorldUtils.FLOOR_HEIGHT);
+        entityData.setComponents(reaper, summonedReaper,
+                new CreatureAi(gameTimer.getGameTime(), CreatureState.REAPER_SENT, reaperCreature.getCreatureId()));
 
         return reaper;
     }
@@ -200,8 +229,8 @@ public final class ReaperSummoner {
         return carrier != null ? objectsController.dropPortalGem(carrier) : null;
     }
 
-    private EntityId findOwnReaper(short playerId, Point gemTile, INavigable navigable, INavigationService navigationService) {
-        for (EntityId entityId : entityData.findEntities(null, CreatureComponent.class, Owner.class, Health.class)) {
+    private EntityId findOwnReaper(short playerId) {
+        for (EntityId entityId : entityData.findEntities(null, CreatureComponent.class, Owner.class, Health.class, CreatureAi.class)) {
             if (entityData.getComponent(entityId, Owner.class).ownerId != playerId
                     || entityData.getComponent(entityId, Death.class) != null
                     || entityData.getComponent(entityId, InHand.class) != null
@@ -213,9 +242,7 @@ public final class ReaperSummoner {
             Creature creature = kwdFile.getCreature(entityData.getComponent(entityId, CreatureComponent.class).creatureId);
             SummonedReaper summonedReaper = entityData.getComponent(entityId, SummonedReaper.class);
             if (creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
-                    && (summonedReaper == null || !summonedReaper.isLeaving())
-                    && navigationService.findPath(WorldUtils.vectorToPoint(entityData.getComponent(entityId, Position.class).position),
-                            gemTile, navigable) != null) {
+                    && (summonedReaper == null || !summonedReaper.isLeaving())) {
                 return entityId;
             }
         }

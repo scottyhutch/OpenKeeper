@@ -1292,8 +1292,8 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // A summoned Reaper stands for 12 ticks and takes 8 more to fade in (DK II states 0xEB and 0xEC,
-            // 0x474740 and 0x4747E0), then it roars
+            // A summoned Reaper takes 8 ticks to fade in (DK II states 0xEB and 0xEC, 0x474740 and 0x4747E0), then
+            // it roars
             if (entity.isStateTimeExceeded()) {
                 entity.getStateMachine().changeState(REAPER_ROAR);
             }
@@ -1344,6 +1344,50 @@ public enum CreatureState implements State<ICreatureController> {
         public void update(ICreatureController entity) {
             // Sent for the Portal Gem at the end of a won level, the Reaper only walks to the gem (DK II states 0xE8 and
             // 0xEA, 0x474430 and 0x474F80). SummonedReaperSystem takes him there and has him pick it up
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, REAPER_SENT {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            // Sent for the Portal Gem, the Reaper vanishes and waits unseen where it will appear (DK II states 0xE4 and
+            // 0xE5, 0x473F80 and 0x474100). SummonedReaperSystem takes care of it
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, REAPER_ENTRANCE {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            // The Reaper's grand entrance on its way to the Portal Gem (DK II state 0xE6, 0x4741D0).
+            // SummonedReaperSystem fades it in and has it roar after it
         }
 
         @Override

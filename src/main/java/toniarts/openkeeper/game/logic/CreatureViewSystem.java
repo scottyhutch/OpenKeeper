@@ -341,6 +341,10 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 return Creature.AnimationType.HAPPY;
             case EATING:
                 return Creature.AnimationType.EATING;
+            case REAPER_ENTRANCE:
+
+                // The Horned Reaper's entrance, REA3_GemIntro, is in its dragged slot (DK II instance 0x3B)
+                return Creature.AnimationType.DRAGGED;
             case REAPER_ROAR:
                 return Creature.AnimationType.ROAR;
             default:
