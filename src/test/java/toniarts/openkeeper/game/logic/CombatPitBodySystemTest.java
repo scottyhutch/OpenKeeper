@@ -75,7 +75,7 @@ class CombatPitBodySystemTest {
                 room.addCoordinate(new Point(x, y));
             }
         }
-        pit = new CombatPitController(entityData.createEntity(), entityData, null, room, objectsController, () -> gameTime);
+        pit = new CombatPitController(entityData.createEntity(), entityData, null, room, objectsController, Map.of(), () -> gameTime);
         pit.construct();
         GameLevel level = CreatureSleepFixtures.level(TICKS_PER_SECOND);
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
