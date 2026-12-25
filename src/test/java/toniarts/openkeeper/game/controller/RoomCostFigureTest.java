@@ -17,6 +17,8 @@
 package toniarts.openkeeper.game.controller;
 
 import com.jme3.math.Vector2f;
+import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.FieldFilter;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Gold;
@@ -74,7 +76,8 @@ class RoomCostFigureTest {
     }
 
     private void giveGold(int gold) {
-        harness.entityData.setComponents(harness.entityData.createEntity(), new KeeperComponent(WorldHarness.KEEPER), new Gold(gold, 10_000));
+        EntityId player = harness.entityData.findEntity(new FieldFilter<>(KeeperComponent.class, "playerId", WorldHarness.KEEPER), KeeperComponent.class);
+        harness.entityData.setComponent(player, new Gold(gold, 10_000));
     }
 
     private List<List<Object>> figures() {
