@@ -478,6 +478,18 @@ public class PlayerEntityViewState extends AbstractAppState {
                 TrackedLight tracked = entry.getValue();
                 applyThingLight(entry.getKey(), tracked.spatial(), tracked.light(), tracked.intensity(), tracked.honourPulse(), tracked.objectLight());
             }
+        }
+        updateShadows();
+    }
+
+    /**
+     * Binds the models to the light. Comes after the controls of the models, a
+     * model that one of them has just swapped would be black for a frame
+     */
+    @Override
+    public void render(RenderManager renderManager) {
+        LightRules lightRules = disposed ? null : getLightRules();
+        if (lightRules != null) {
             for (Spatial object : objectModelContainer.getModels()) {
                 // The parts of the dungeon heart take no light from objects
                 // (the heart's own glow, the arches' light), only from
@@ -498,7 +510,6 @@ public class PlayerEntityViewState extends AbstractAppState {
                 AssetUtils.applyVertexLight(assetManager, object, lightRules, false);
             }
         }
-        updateShadows();
     }
 
     /**
