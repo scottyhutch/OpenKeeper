@@ -48,6 +48,7 @@ import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorTarget;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frozen;
@@ -2073,7 +2074,8 @@ class CreatureControllerTest {
         try (Fixture f = new Fixture(CombatCreatureFixtures.fighter((short) 6, Creature.FightStyle.BLITZER))) {
             assertTrue(f.heedCallToArmsBehindDoor((short) 4));
 
-            assertNotNull(f.data.getComponent(f.door, Damage.class));
+            // It turns to the door first, to break it
+            assertEquals(f.door, f.data.getComponent(f.entity, DoorTarget.class).door);
         }
     }
 
@@ -2100,7 +2102,7 @@ class CreatureControllerTest {
         try (Fixture f = new Fixture(CombatCreatureFixtures.fighter((short) 6, Creature.FightStyle.BLITZER))) {
             assertTrue(f.heedCallToArmsBehindDoor((short) 3));
 
-            assertNull(f.data.getComponent(f.door, Damage.class));
+            assertNull(f.data.getComponent(f.entity, DoorTarget.class));
         }
     }
 

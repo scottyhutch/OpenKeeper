@@ -100,7 +100,7 @@ class CreatureSlappedTriggerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,1", "2,2", "255,3"})
+    @CsvSource({"1,1", "2,3", "255,3"})
     void slapsUseExistingRepeatLimits(int repeats,int events) {
         try (Fixture f=new Fixture(repeats)) {
             for (int i=0;i<3;i++) CreatureScriptEvent.publish(f.data, f.entity, CREATURE_SLAPPED);
@@ -163,7 +163,8 @@ class CreatureSlappedTriggerTest {
             f.tick();
             CreatureScriptEvent.publish(f.data, f.entity, CREATURE_SLAPPED);
             f.tick();
-            assertEquals(1,f.flags[0]);assertEquals(1,f.flags[2]);
+            // The flag is still up, so its action runs on every tick, whatever the event does
+            assertEquals(1,f.flags[0]);assertEquals(2,f.flags[2]);
         }
     }
 

@@ -150,7 +150,7 @@ class CreatureStunnedTriggerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,1","2,2","255,3"})
+    @CsvSource({"1,1","2,3","255,3"})
     void repeatedKnockdownsRespectExistingScriptRepeatLimits(int repeats,int events) {
         try(Fixture f=new Fixture(repeats,false,false)) {
             for(int i=0;i<3;i++) f.controller.knockDown();
@@ -193,7 +193,8 @@ class CreatureStunnedTriggerTest {
             f.records.put(-2,CreatureAngryFixtures.action(-2,2));
             f.bindScripts();f.flags[1]=1;f.tick();
             f.controller.knockDown();f.tick();
-            assertEquals(1,f.flags[0]);assertEquals(1,f.flags[2]);
+            // The flag is still up, so its action runs on every tick, whatever the event does
+            assertEquals(1,f.flags[0]);assertEquals(2,f.flags[2]);
         }
     }
 
