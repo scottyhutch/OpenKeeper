@@ -380,7 +380,7 @@ final class LevelActionTools {
         Point b = LevelReadTools.tile(w, args, "x2", "y2");
         boolean tag = !args.has("tag") || args.bool("tag");
         List<Integer> rectangle = List.of(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y));
-        if (Sight.human()) {
+        if (Sight.testMode()) {
             return tagTilesAsSeen(w, rectangle, tag);
         }
         int tagged = act(() -> w.tagTiles(a.x, a.y, b.x, b.y, tag));
@@ -500,7 +500,7 @@ final class LevelActionTools {
         return new int[]{open, imps};
     }
 
-    /** A tile of an action: in human mode nothing but tagging is done where the keeper does not see */
+    /** A tile of an action: in test mode nothing but tagging is done where the keeper does not see */
     private static Point seenTile(WorldSource w, ToolArgs args, String xName, String yName) {
         Point p = LevelReadTools.tile(w, args, xName, yName);
         if (!w.read(() -> Sight.of(w).tile(p))) {
@@ -562,7 +562,7 @@ final class LevelActionTools {
     private static final String AGAIN = "Tag what is not dug, a floor_ready event tells when the rest is claimed: give the same order again then";
 
     /**
-     * Why each tile of a rectangle takes no room of the keeper, for the tiles that take none: notExplored (human mode),
+     * Why each tile of a rectangle takes no room of the keeper, for the tiles that take none: notExplored (test mode),
      * notDug, alreadyThisRoom, otherRoom, notClaimed, or blocked (a thing stands there, or the room does not go on
      * this ground)
      */
@@ -801,7 +801,7 @@ final class LevelActionTools {
         return result;
     }
 
-    /** From this many tagged tiles on, level_tag_tiles says in human mode that the imps are swamped */
+    /** From this many tagged tiles on, level_tag_tiles says in test mode that the imps are swamped */
     private static final int BUSY_ORDERS = 60;
     /** ... when there are more than this many tagged tiles for each imp */
     private static final int ORDERS_PER_IMP = 8;

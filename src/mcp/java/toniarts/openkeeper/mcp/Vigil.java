@@ -294,7 +294,7 @@ public final class Vigil {
     }
 
     /**
-     * Whether an event is logged for the keeper when it happens. Only human mode ({@link Sight}) keeps any out: the
+     * Whether an event is logged for the keeper when it happens. Only test mode ({@link Sight}) keeps any out: the
      * level's flags are the scripts' own, and a sound is heard when it is for the keeper, or for everybody and on a
      * tile the keeper sees
      *
@@ -303,7 +303,7 @@ public final class Vigil {
      * @return whether it goes into the log
      */
     public boolean shows(String type, Map<String, Object> fields) {
-        if (!Sight.human()) {
+        if (!Sight.testMode()) {
             return true;
         }
         if (type.equals("flag")) {

@@ -118,7 +118,7 @@ final class Attacks {
     }
 
     /**
-     * Adds {@code health} and {@code maxHealth} if the entity has a health component. In human mode the numbers of
+     * Adds {@code health} and {@code maxHealth} if the entity has a health component. In test mode the numbers of
      * another keeper's things are no player's to know: a Heart only shows how decayed it is, {@code looks}, and a door
      * or trap shows nothing. A creature has its health in the flower over its head
      */
@@ -127,7 +127,7 @@ final class Attacks {
         if (health == null) {
             return;
         }
-        if (Sight.human() && w.ownerOf(entity) != LevelWorld.KEEPER && w.entityData().getComponent(entity, CreatureComponent.class) == null) {
+        if (Sight.testMode() && w.ownerOf(entity) != LevelWorld.KEEPER && w.entityData().getComponent(entity, CreatureComponent.class) == null) {
             if (isHeart(w, entity)) {
                 into.put("looks", looks(health));
             }

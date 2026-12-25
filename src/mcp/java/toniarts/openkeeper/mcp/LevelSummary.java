@@ -112,7 +112,7 @@ final class LevelSummary {
 
     static void register(ToolRegistry r) {
         r.tool("level_summary", "The situation in one short answer, use it for orientation instead of several reads. time (game seconds), "
-                + "paused, gold, goldCapacity (what the Treasuries and the heart hold: gold over it stays on the floor), payDay {in (game seconds), cost}, mana, manaPerSecond {income, expense: added and taken each game second}, recharging {spell: game seconds until it can be cast again}, heart (health/max, or 'destroyed'), enemyHearts [{owner, tile, health, in human mode looks: '61-80%', how decayed it looks}] that you see, creatures: the keeper's "
+                + "paused, gold, goldCapacity (what the Treasuries and the heart hold: gold over it stays on the floor), payDay {in (game seconds), cost}, mana, manaPerSecond {income, expense: added and taken each game second}, recharging {spell: game seconds until it can be cast again}, heart (health/max, or 'destroyed'), enemyHearts [{owner, tile, health, in test mode looks: '61-80%', how decayed it looks}] that you see, creatures: the keeper's "
                 + "fighters by type {n, levels ('1x2 3x1': two of level 1, one of level 3), and how many are idle, working (every other "
                 + "activity, also eating and sleeping), fighting, fleeing, unhappy, unconscious, captive, hand}, satisfaction of the "
                 + "fighters {angry, unhappy, close: {n, and how many of them by reason: hunger, lair, work, pay, other, general}} "

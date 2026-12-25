@@ -285,11 +285,11 @@ final class LevelTools {
         Map<String, String> errors = new LinkedHashMap<>(w.errors());
         errors.keySet().removeAll(errorsBefore.keySet());
         // What goes wrong inside the game is the referee's to read, a player sees the game only
-        if (!errors.isEmpty() && !Sight.human()) {
+        if (!errors.isEmpty() && !Sight.testMode()) {
             result.put("errors", errors);
         }
         ProblemLog.Counts problems = w.problems().counts().since(problemsBefore);
-        if (!problems.isEmpty() && !Sight.human()) {
+        if (!problems.isEmpty() && !Sight.testMode()) {
             result.put("problems", counts(problems));
         }
         return result;

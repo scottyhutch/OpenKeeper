@@ -81,7 +81,7 @@ final class LevelTaskTools {
     private Object tasks(ToolArgs args) {
         WorldSource w = source.get();
         short player = (short) args.integer("player", Short.MIN_VALUE, Short.MAX_VALUE, LevelWorld.KEEPER);
-        if (Sight.human() && player != LevelWorld.KEEPER) {
+        if (Sight.testMode() && player != LevelWorld.KEEPER) {
             throw new ToolException("the tasks of another player are not yours to see, 'player' can only be " + LevelWorld.KEEPER);
         }
         TaskType kind = null;

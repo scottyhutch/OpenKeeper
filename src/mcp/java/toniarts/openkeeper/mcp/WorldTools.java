@@ -55,10 +55,10 @@ public final class WorldTools {
     /**
      * Set when the server starts: what a call costs in game seconds, {@code look,action} such as {@code 1,2}, or one
      * number for both. The headless level runs on by that much before a read or an action of the keeper is carried
-     * out, so that thinking in many small calls is not free. Default: 1,2 in human mode ({@link Sight}), else 0
+     * out, so that thinking in many small calls is not free. Default: 1,2 in test mode ({@link Sight}), else 0
      */
     static final String CALL_COST_PROPERTY = "mcpWorld.callCost";
-    /** The answers that say that the server runs in human mode */
+    /** The answers that say that the server runs in test mode */
     private static final java.util.Set<String> MODE_TOLD = java.util.Set.of("load_level", "level_status", "level_summary");
 
     private record Bound(McpSchema.Tool definition, java.util.Set<String> arguments, ToolRegistry.Handler handler, double cost) {
@@ -115,12 +115,12 @@ public final class WorldTools {
      * What the calls cost
      *
      * @param value the value of {@value #CALL_COST_PROPERTY}, may be {@code null}
-     * @param human whether the server runs in human mode
+     * @param testMode whether the server runs in test mode
      * @return the game seconds of a read and of an action
      */
-    static double[] callCost(String value, boolean human) {
+    static double[] callCost(String value, boolean testMode) {
         if (value == null || value.isBlank()) {
-            return human ? new double[]{1, 2} : new double[]{0, 0};
+            return testMode ? new double[]{1, 2} : new double[]{0, 0};
         }
         try {
             String[] parts = value.split(",");
@@ -142,9 +142,9 @@ public final class WorldTools {
 
     private void bind(ToolRegistry.Surface surface, ToolRegistry.Env env) {
         // Only the headless level can be run on by a call, a game on the screen runs by itself
-        double[] costs = surface == ToolRegistry.Surface.HEADLESS ? callCost(System.getProperty(CALL_COST_PROPERTY), Sight.human()) : new double[2];
+        double[] costs = surface == ToolRegistry.Surface.HEADLESS ? callCost(System.getProperty(CALL_COST_PROPERTY), Sight.testMode()) : new double[2];
         for (ToolRegistry.Tool tool : ToolRegistry.standard().tools(surface)) {
-            // In human mode the tools that look behind the game are a referee's
+            // In test mode the tools that look behind the game are a referee's
             if (Sight.serves(tool.name())) {
                 double cost = cost(tool, costs);
                 tools.put(tool.name(), new Bound(definition(tool), tool.arguments(), tool.binder().apply(env), cost));
@@ -247,9 +247,9 @@ public final class WorldTools {
                 levelTools.charge(tool.cost());
             }
             Object result = tool.handler().handle(new ToolArgs(arguments, tool.arguments(), ToolRegistry.usage(tool.definition())));
-            if (Sight.human() && MODE_TOLD.contains(name) && result instanceof Map<?, ?> answer) {
+            if (Sight.testMode() && MODE_TOLD.contains(name) && result instanceof Map<?, ?> answer) {
                 Map<Object, Object> told = new LinkedHashMap<>(answer);
-                told.put("mode", "human");
+                told.put("mode", "test");
                 result = told;
             }
             return McpSchema.CallToolResult.builder().addTextContent(json.writeValueAsString(result)).isError(false).build();
