@@ -519,12 +519,15 @@ public final class GameClientState extends AbstractPauseAwareState {
      * @return the mana of the player, its maximum, gain and loose
      */
     PlayerMana getPlayerMana(short playerId) {
-        for (Entity entity : playerManas) {
-            if (entity.get(KeeperComponent.class).playerId == playerId) {
-                return entity.get(PlayerMana.class);
+        EntitySet manas = playerManas;
+        if (manas != null) {
+            for (Entity entity : manas) {
+                if (entity.get(KeeperComponent.class).playerId == playerId) {
+                    return entity.get(PlayerMana.class);
+                }
             }
         }
-        return new PlayerMana(); // The good and neutral players have none
+        return new PlayerMana(); // The good and neutral players have none, nobody has any after the level
     }
 
     public Collection<Keeper> getPlayers() {

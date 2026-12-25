@@ -61,8 +61,8 @@ class GameClientStateTest {
 
     @BeforeEach
     void startLevel() throws Exception {
-        createPlayerEntity(Player.KEEPER1_ID, new PlayerMana(100, 1000, 30, 10));
-        otherPlayerEntity = createPlayerEntity(OTHER_PLAYER_ID, new PlayerMana(500, 2000, 0, 0));
+        createPlayerEntity(Player.KEEPER1_ID, new PlayerMana(100, 1000, 30, 10, 0));
+        otherPlayerEntity = createPlayerEntity(OTHER_PLAYER_ID, new PlayerMana(500, 2000, 0, 0, 0));
         server.setComponent(server.createEntity(), new KeeperComponent(Player.GOOD_PLAYER_ID));
 
         var constructor = Main.class.getDeclaredConstructor();
@@ -74,7 +74,7 @@ class GameClientStateTest {
         ClientInfo player = new ClientInfo(0, null, 0);
         player.setKeeper(keeper);
         client = new GameClientState(stub(IKwdFile.class, Map.of()), Player.KEEPER1_ID, List.of(player),
-                stub(GameSessionClientService.class, Map.of("getEntityData", new ClientEntityData(server))), app, null);
+                stub(GameSessionClientService.class, Map.of("getEntityData", new ClientEntityData(server))), app, null, null);
         client.setupPlayers(List.of(keeper, otherKeeper, goodPlayer));
     }
 
@@ -107,7 +107,7 @@ class GameClientStateTest {
 
     @Test
     void theManaFollowsTheServer() {
-        server.setComponent(otherPlayerEntity, new PlayerMana(620, 2000, 120, 0));
+        server.setComponent(otherPlayerEntity, new PlayerMana(620, 2000, 120, 0, 0));
         client.update(0.1f);
 
         assertEquals(620, client.getPlayerMana(OTHER_PLAYER_ID).mana);
@@ -118,7 +118,7 @@ class GameClientStateTest {
     void leavingTheLevelLetsGoOfTheMana() {
         client.initialize(app.getStateManager(), app);
         client.cleanup();
-        server.setComponent(otherPlayerEntity, new PlayerMana(620, 2000, 120, 0));
+        server.setComponent(otherPlayerEntity, new PlayerMana(620, 2000, 120, 0, 0));
         client.update(0.1f);
 
         assertEquals(0, client.getPlayerMana(OTHER_PLAYER_ID).mana);
