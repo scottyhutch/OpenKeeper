@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -443,6 +444,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         // Update the models
         hauledEntities.applyChanges();
         objectModelContainer.update();
+        objectModelContainer.removeGoneChickens();
         creatureModelContainer.update();
         if (motionSnapshots != null) {
             if (motionSnapshots.applyChanges()) {
@@ -1732,9 +1734,18 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     /**
+     * A chicken that is gone from the game and still shown
+     */
+    private record GoneChicken(Spatial model, Entity entity, double until) {
+
+    }
+
+    /**
      * Contains the static(ish) objects...
      */
     private final class ObjectModelContainer extends EntityContainer<Spatial> {
+
+        private final List<GoneChicken> goneChickens = new ArrayList<>();
 
         public ObjectModelContainer(EntityData ed) {
             super(ed, Position.class, ObjectViewState.class); // Stuff with position is on the map
@@ -1762,7 +1773,26 @@ public class PlayerEntityViewState extends AbstractAppState {
             if (flames != null) {
                 flames.removeEffect();
             }
+
+            // The eater is drawn a turn late and its meal brings a chicken of its own, so the eaten one stays until then
+            ObjectViewControl control = object.getControl(ObjectViewControl.class);
+            if (motionSnapshots != null && control != null
+                    && control.getDataObject().getObjectId() == ObjectsController.OBJECT_CHICKEN_ID) {
+                goneChickens.add(new GoneChicken(object, e,
+                        presentationClock.getTime() + 1d / kwdFile.getGameLevel().getTicksPerSec()));
+                return;
+            }
             removeModel(object, e);
+        }
+
+        void removeGoneChickens() {
+            for (Iterator<GoneChicken> it = goneChickens.iterator(); it.hasNext();) {
+                GoneChicken chicken = it.next();
+                if (presentationClock.getTime() >= chicken.until()) {
+                    removeModel(chicken.model(), chicken.entity());
+                    it.remove();
+                }
+            }
         }
 
         Spatial[] getModels() {
