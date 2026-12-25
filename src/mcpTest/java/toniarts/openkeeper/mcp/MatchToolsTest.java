@@ -885,6 +885,36 @@ class MatchToolsTest {
     }
 
     @Test
+    void fightersThatTheBannerLeadsPastTheEnemyAreTold() {
+        small();
+        corridor();
+        goblins(4, 18);
+        for (int x = 25; x < 28; x++) {
+            ok("setup_spawn", "creature", "Goblin", "level", 5, "owner", 4, "x", x, "y", 15);
+        }
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 190000);
+        ok("level_call_to_arms", "x", 37, "y", 15);
+        ok("level_step", "ticks", 1);
+        Map<String, Object> banner = get(ok("level_status"), "callToArms");
+        assertEquals(5, banner.get("fightsWithin"));
+        for (int i = 0; i < 60 && !banner.containsKey("heldBack"); i++) {
+            ok("level_step", "ticks", 1);
+            banner = get(ok("level_status"), "callToArms");
+        }
+        assertTrue(banner.containsKey("heldBack"), banner.toString());
+        assertTrue(todo().stream().anyMatch(l -> l.contains("of your fighters have an enemy beside them") && l.contains("the banner [37, 15]")), todo().toString());
+
+        // On the enemy, as the line says, they fight
+        ok("level_call_to_arms", "x", 26, "y", 15);
+        ok("level_step", "seconds", 4);
+        LevelWorld w = tools.level();
+        assertTrue(w.creatures().stream().anyMatch(id -> w.ownerOf(id) == 3 && w.entityData().getComponent(id, toniarts.openkeeper.game.component.CreatureAi.class)
+                .getCreatureState() == toniarts.openkeeper.game.controller.creature.CreatureState.FIGHT));
+        assertTrue(todo().stream().noneMatch(l -> l.contains("an enemy beside them")), todo().toString());
+    }
+
+    @Test
     void theBestSpellForUnspentManaIsNamedWithItsPriceAndThenTheAttack() {
         System.setProperty(Sight.MODE_PROPERTY, "test");
         System.setProperty(Sight.REFEREE_PROPERTY, "true");

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
@@ -43,6 +44,7 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
@@ -68,6 +70,8 @@ final class LevelReadTools {
     /** The most events a step answers with, see level_events for all of them */
     static final int MAX_STEP_EVENTS = 50;
     static final int DEFAULT_EVENTS = 100;
+    /** An enemy this many tiles from a creature stands beside it */
+    static final int BESIDE = 2;
 
     private final Supplier<WorldSource> source;
 
@@ -205,7 +209,11 @@ final class LevelReadTools {
         });
     }
 
-    /** The keeper's Call to Arms banner for level_status: {@code tile} ([x, y], null while the keeper carries it) and {@code calls}, null if none is up */
+    /**
+     * The keeper's Call to Arms banner for level_status: {@code tile} ([x, y], null while the keeper carries it), {@code calls},
+     * {@code fightsWithin} (the tiles round it where the keeper's fighters begin a fight) and {@code heldBack} (who has an
+     * enemy beside it farther out and only walks), null if none is up
+     */
     static Map<String, Object> callToArms(WorldSource w) {
         KeeperActions.Banner banner = KeeperActions.callToArms(w);
         if (banner == null) {
@@ -214,7 +222,31 @@ final class LevelReadTools {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("tile", banner.tile() == null ? null : List.of(banner.tile().x, banner.tile().y));
         result.put("calls", banner.calls());
+        result.put("fightsWithin", (int) fightDistance(w));
+        List<EntityId> heldBack = heldBack(w, banner);
+        if (!heldBack.isEmpty()) {
+            Point at = w.tileOf(heldBack.get(0));
+            result.put("heldBack", Map.of("n", heldBack.size(), "at", List.of(at.x, at.y)));
+        }
         return result;
+    }
+
+    /** How far from the banner the keeper's fighters still begin a fight, in tiles */
+    static float fightDistance(WorldSource w) {
+        return w.game().getLevelVariable(Variable.MiscVariable.MiscType.CALL_TO_ARMS_FIGHT_DISTANCE_TILES);
+    }
+
+    /** The keeper's fighters that have an enemy beside them but heed the banner, too far from it to hit back */
+    static List<EntityId> heldBack(WorldSource w, KeeperActions.Banner banner) {
+        EntityData data = w.entityData();
+        return banner.tile() == null ? List.of() : w.creatures().stream().filter(id -> {
+            CreatureAi ai = data.getComponent(id, CreatureAi.class);
+            AttackTarget enemy = data.getComponent(id, AttackTarget.class);
+            Point at = w.tileOf(id);
+            Point beside = enemy == null ? null : w.tileOf(enemy.entityId);
+            return w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id) && ai != null && ai.getCreatureState() == CreatureState.CALL_TO_ARMS
+                    && at != null && beside != null && Vigil.distance(at, beside) <= BESIDE && Math.hypot(at.x - banner.tile().x, at.y - banner.tile().y) > fightDistance(w);
+        }).toList();
     }
 
     /**

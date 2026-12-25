@@ -200,7 +200,8 @@ final class LevelActionTools {
         r.tool("level_call_to_arms", "Sets the keeper's Call to Arms banner on a tile, or moves it there if it is up already, "
                 + "as casting the spell does (the same cast: mana is paid, the spell must be researched, recharged, and the tile walkable "
                 + "ground that the spell's rule allows). The keeper's creatures that are free (not workers, not fighting, not in a "
-                + "room's work) walk to the banner and stay there while it is up; the banner costs mana to keep. Returns tile, cost (mana "
+                + "room's work) walk to the banner and stay there while it is up; the banner costs mana to keep. While it is up none of them begins a fight "
+                + "farther than 5 tiles from it, not even when hit: set it on the enemies on the way first, and on the last target when they lie. Returns tile, cost (mana "
                 + "of the cast), mana (left), moved (the banner was up elsewhere) and note. level_status shows the banner as callToArms",
                 Map.of("x", x(), "y", y()), List.of("x", "y"), ToolRegistry.LEVEL, env -> env.actions()::setCallToArms);
         r.tool("level_cancel_call_to_arms", "Takes the keeper's Call to Arms banner down, as the cancel button of the player does. "
@@ -1358,7 +1359,8 @@ final class LevelActionTools {
         result.put("cost", cost);
         result.put("mana", w.read(() -> keeper(w).getMana()));
         result.put("moved", moved);
-        result.put("note", "the free creatures walk to the banner when time runs; level_cancel_call_to_arms takes it down"
+        result.put("note", "the free creatures walk to the banner when time runs and begin a fight only within " + (int) (float) w.read(() -> LevelReadTools.fightDistance(w))
+                + " tiles of it: with enemies on the way set it on those first. level_cancel_call_to_arms takes it down"
                 + (w.read(() -> Sight.vigil(w).push().on()) ? ". Your push leads it on from there once most have caught up: level_push stop=true first if it shall stay" : ""));
         return result;
     }

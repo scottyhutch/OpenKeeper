@@ -497,8 +497,9 @@ step both and compare `parts`, then read the part that differs first.
 
 The game time, each player's gold, mana and creature count, `result` (`ended`, `won`), the `flags` of the level that
 are not 0, the rooms (as in `world_summary`) and the errors of the game logic, if any. `callToArms` is the keeper's
-Call to Arms banner, `{tile: [x, y], calls}` while one is up (`calls`: how often it has called its creatures), `null`
-when there is none (see `level_call_to_arms`).
+Call to Arms banner, `{tile: [x, y], calls, fightsWithin}` while one is up (`calls`: how often it has called its creatures;
+`fightsWithin`: how many tiles round it the keeper's creatures begin a fight; `heldBack: {n, at}` only when fighters farther
+out have an enemy beside them and do not hit back, `level_summary` has a `todo` line for it), `null` when there is none (see `level_call_to_arms`).
 
 A room with `collapsed: true` (and a `note`) is the ruin of a Hero Gate that the level's script has shut: no hero comes
 out of it any more. The game lets the imps claim a ruin like floor, never a gate that stands, so a Hero Gate that has
@@ -1005,7 +1006,9 @@ then where the creature was picked up; it is listed in `refused` with `nowAt` (`
 
 It returns `tile`, `cost` (the mana of the cast), `mana` (left), `moved` (a banner was up elsewhere) and a `note`. The
 keeper's free creatures (not workers, not fighting, not the Horned Reaper) walk to the banner when time runs and stay
-there while it is up. With the automatic camera on (`level_camera`), the camera jumps to the tile.
+there while it is up. **While it is up none of the keeper's creatures begins a fight farther than 5 tiles from it**
+(`CALL_TO_ARMS_FIGHT_DISTANCE_TILES`, a rule of Dungeon Keeper II), so an army sent past enemies to a far banner is killed
+without hitting back: set the banner on those enemies first, then on the target, or let `level_push` lead it. With the automatic camera on (`level_camera`), the camera jumps to the tile.
 
 `level_cancel_call_to_arms` takes the banner down, as the cancel button of the player does (`cancelCallToArms`). It is a
 tool error when none is up, or when it is still rising from the ground (the game ignores a cancel then; try again after a

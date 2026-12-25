@@ -443,12 +443,19 @@ final class LevelSummary {
                     : fighters > guard.size() ? "Bring the others home now (level_gather_fighters)."
                     : "Gather all you have near the Heart now (level_gather_fighters), cast spells, and keep the Heart in reach."));
         }
+        KeeperActions.Banner banner = KeeperActions.callToArms(w);
+        List<EntityId> heldBack = banner == null || vigil.push().on() ? List.of() : LevelReadTools.heldBack(w, banner);
+        if (!heldBack.isEmpty()) {
+            Point at = w.tileOf(heldBack.get(0));
+            todo.add(heldBack.size() + " of your fighters have an enemy beside them near [" + at.x + ", " + at.y + "] and do not hit back: under Call to Arms"
+                    + " nobody begins a fight farther than " + (int) LevelReadTools.fightDistance(w) + " tiles from the banner [" + banner.tile().x + ", " + banner.tile().y
+                    + "]. Move it to them now (level_call_to_arms), and on when the enemies there lie.");
+        }
         String fallen = fallen(w);
         if (fallen != null) {
             todo.add(fallen);
         }
-        KeeperActions.Banner banner = KeeperActions.callToArms(w);
-        if (banner != null && !vigil.push().on() && banner.tile() != null && enemiesWithin(w, vigil, banner.tile(), Vigil.PLACE_RADIUS).isEmpty()) {
+        if (heldBack.isEmpty() && banner != null && !vigil.push().on() && banner.tile() != null && enemiesWithin(w, vigil, banner.tile(), Vigil.PLACE_RADIUS).isEmpty()) {
             todo.add("Call to Arms stands at [" + banner.tile().x + ", " + banner.tile().y + "] with no enemy in sight of it and costs mana every"
                     + " second: move it to the enemy or take it down (level_cancel_call_to_arms).");
         }
@@ -628,8 +635,9 @@ final class LevelSummary {
         KeeperSpell banner = SpellWatch.own(w).stream().filter(s -> s.getKeeperSpellId() == KeeperActions.CALL_TO_ARMS_SPELL_ID
                 && KeeperActions.castCost(w, s.getKeeperSpellId()) + UNSPENT_MANA <= mana).findFirst().orElse(null);
         if (banner != null && front != null && front.steps() >= 0 && KeeperActions.callToArms(w) == null && fit(w).size() >= ATTACKERS) {
-            return priced(w, banner) + " at the enemy Dungeon Heart [" + enemy.x + ", " + enemy.y + "] with level_call_to_arms: the whole army walks there and stays, "
-                    + banner.getManaDrain() + " mana a second.";
+            return priced(w, banner) + " to lead the army to the enemy Dungeon Heart [" + enemy.x + ", " + enemy.y + "], with level_push, which sets the banner from fight to fight, "
+                    + banner.getManaDrain() + " mana a second. Do not set it straight at the Heart while there are enemies on the way: nobody begins a fight farther than "
+                    + (int) LevelReadTools.fightDistance(w) + " tiles from it, they walk past and are killed.";
         }
         KeeperSpell bolt = castable(w, "Thunderbolt", mana, 0);
         EntityId target = bolt == null ? null : w.creatures().stream().filter(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && vigil.sees(w.tileOf(id))
