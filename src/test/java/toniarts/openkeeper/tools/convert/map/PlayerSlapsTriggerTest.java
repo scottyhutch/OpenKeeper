@@ -112,7 +112,7 @@ class PlayerSlapsTriggerTest {
         }
         boolean fires() {
             result.set(0);
-            PlayerTriggerControl control = new PlayerTriggerControl(game, level, null, null, null, 1, (short) 3, null);
+            PlayerTriggerControl control = new PlayerTriggerControl(game, level, null, null, null, 1, (short) 3, null, null);
             control.update(.25f);
             control.update(.25f);
             return result.get() == 1;

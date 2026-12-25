@@ -100,7 +100,7 @@ class PlayerKillsCreaturesTriggerTest {
                     case "setFlag" -> { flag.set((int) a[1]); yield null; }
                     default -> throw new AssertionError(m.getName());
                 });
-        var control = new PlayerTriggerControl(game, level, null, null, null, 1, (short) 3, null);
+        var control = new PlayerTriggerControl(game, level, null, null, null, 1, (short) 3, null, null);
         control.update(.25f);
         control.update(.25f);
         return flag.get() == 1;

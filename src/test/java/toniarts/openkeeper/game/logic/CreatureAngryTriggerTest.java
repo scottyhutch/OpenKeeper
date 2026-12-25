@@ -316,7 +316,6 @@ class CreatureAngryTriggerTest {
                     case "isDead" -> false;
                     case "getHealth" -> data.getComponent((EntityId) args[0], Health.class).health;
                     case "getMaxHealth" -> data.getComponent((EntityId) args[0], Health.class).maxHealth;
-                    case "isDead" -> false;
                     default -> throw new UnsupportedOperationException(method);
                 });
                 default -> throw new UnsupportedOperationException(name);

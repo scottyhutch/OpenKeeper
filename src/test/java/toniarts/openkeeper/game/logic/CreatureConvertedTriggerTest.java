@@ -40,7 +40,10 @@ import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -335,7 +338,15 @@ class CreatureConvertedTriggerTest {
             });
             MiscType chance = MiscType.TORTURE_CHANCE_OF_DYING_WHEN_CONVERTED;
             return new CreatureTorturingSystem(data, creatures, map, proxy(GameEventService.class, (name, args) -> null),
-                    Map.of(chance, CreatureSleepFixtures.variable(chance, 0)), 4);
+                    Map.of(chance, CreatureSleepFixtures.variable(chance, 0)),
+                    Map.of((short) 3, keeperWithStats(), (short) 4, keeperWithStats()), 4);
+        }
+        private static IPlayerController keeperWithStats() {
+            PlayerStatsControl stats = new PlayerStatsControl(new Keeper());
+            return proxy(IPlayerController.class, (name, args) -> switch (name) {
+                case "getStatsControl" -> stats;
+                default -> throw new UnsupportedOperationException(name);
+            });
         }
         void bindScripts() {
             if (scripts!=null) scripts.stop();

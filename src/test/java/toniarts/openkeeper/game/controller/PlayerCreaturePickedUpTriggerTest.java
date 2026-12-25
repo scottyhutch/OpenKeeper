@@ -364,7 +364,7 @@ class PlayerCreaturePickedUpTriggerTest {
             assertEquals(id,hands.get(player).pop());
             data.setComponents(id,new Position(0,new Vector3f()),new CreatureAi(0,CreatureState.IDLE,(short)6));
         }
-        void bind() {scripts=new PlayerTriggerLogicController(game,level,null,map,null,null);}
+        void bind() {scripts=new PlayerTriggerLogicController(game,level,null,map,null,null,data);}
         void tick() {queue.drain(scripts::onCreatureEvent);scripts.processTick(.25f);}
         @Override public void close() {queue.clear();if(scripts!=null) scripts.stop();data.close();}
     }

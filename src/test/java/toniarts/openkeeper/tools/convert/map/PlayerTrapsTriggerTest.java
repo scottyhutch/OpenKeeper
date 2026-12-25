@@ -331,7 +331,7 @@ class PlayerTrapsTriggerTest {
             IKwdFile catalog = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
                     new Class<?>[]{IKwdFile.class}, (p,m,a) -> m.getName().equals("getTrapById")
                     ? (((Number)a[0]).shortValue() == 1 ? typeOne : ((Number)a[0]).shortValue() == 2 ? typeTwo : null) : m.invoke(kwd,a));
-            traps = new TrapsController(catalog, data, Map.of(), null, level);
+            traps = new TrapsController(catalog, data, Map.of(), null, level, null);
             IGameWorldController world = proxy(IGameWorldController.class, (method,args)->switch(method) {
                 case "getTrapsController" -> traps;
                 default -> throw new UnsupportedOperationException(method);
@@ -368,7 +368,7 @@ class PlayerTrapsTriggerTest {
         }
         boolean fires() {
             result.set(0);
-            var control = new PlayerTriggerControl(game,level,null,null,null,1,(short)3,null);
+            var control = new PlayerTriggerControl(game,level,null,null,null,1,(short)3,null,data);
             control.update(.25f);
             control.update(.25f);
             return result.get()==1;

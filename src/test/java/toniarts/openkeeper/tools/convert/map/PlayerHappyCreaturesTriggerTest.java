@@ -238,7 +238,7 @@ class PlayerHappyCreaturesTriggerTest {
                         case "setFlag" -> { flag.set((int) a[1]); yield null; }
                         default -> throw new UnsupportedOperationException(m.getName());
                     });
-            creatures = new CreaturesController(kwd, data, Map.of(), null, null, null, level);
+            creatures = new CreaturesController(kwd, data, Map.of(), null, null, null, level, null);
         }
 
         EntityId creature(short type, short owner, boolean happy) {
@@ -260,7 +260,7 @@ class PlayerHappyCreaturesTriggerTest {
             flag.set(0);
             var game = (IGameController) Proxy.newProxyInstance(IGameController.class.getClassLoader(),
                     new Class<?>[]{IGameController.class}, (proxy, method, args) -> null);
-            var control = new PlayerTriggerControl(game, level, null, null, creatures, 1, (short) 3, null);
+            var control = new PlayerTriggerControl(game, level, null, null, creatures, 1, (short) 3, null, data);
             control.update(.25f);
             control.update(.25f);
             return flag.get() == 1;

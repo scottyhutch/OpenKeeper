@@ -192,6 +192,6 @@ class CreatureNoFoodAngerTest {
                         speeches.add((Integer) args[0]);
                     }
                     return null;
-                }), () -> 0.0, 4), id -> {}, null);
+                }), () -> 0.0, 4), null);
     }
 }

@@ -73,7 +73,7 @@ class SlapSystemTest {
     void setUp() {
         setting(MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS, 25);
         setting(MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 2000);
-        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController(), null, id -> {});
+        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController(), null);
     }
 
     @Test
@@ -140,7 +140,7 @@ class SlapSystemTest {
         assertEquals(110, entityData.getComponent(bigWinner, CreatureEfficiency.class).efficiencyPercentage);
 
         // A loaded game has a new system on the same entities
-        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController(), null, id -> {});
+        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController(), null);
         slapSystem.processTick(0.25f);
 
         assertEquals(500, entityData.getComponent(bigWinner, Gold.class).gold);

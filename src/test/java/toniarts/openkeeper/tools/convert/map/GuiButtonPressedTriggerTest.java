@@ -354,7 +354,7 @@ class GuiButtonPressedTriggerTest {
                 }
                 throw new UnsupportedOperationException(name);
             });
-            logic = new PlayerTriggerLogicController(game, level, null, null, null, null);
+            logic = new PlayerTriggerLogicController(game, level, null, null, null, null, null);
         }
 
         private int otherId(int id) {return id==0 ? 0 : id>0 ? id+1000 : id-1000;}

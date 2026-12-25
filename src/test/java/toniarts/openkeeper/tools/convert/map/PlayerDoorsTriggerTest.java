@@ -224,7 +224,7 @@ class PlayerDoorsTriggerTest {
                     default -> throw new UnsupportedOperationException(method);
                 });
 
-            doors = new DoorsController(kwd, data, Map.of(), mapController, null, level);
+            doors = new DoorsController(kwd, data, Map.of(), mapController, null, level, null);
             IGameWorldController world = proxy(IGameWorldController.class, (method,args)->switch(method) {
                 case "getDoorsController" -> doors;
                 default -> throw new UnsupportedOperationException(method);
@@ -258,7 +258,7 @@ class PlayerDoorsTriggerTest {
         }
         boolean fires() {
             result.set(0);
-            var control = new PlayerTriggerControl(game,level,null,null,null,1,(short)3,null);
+            var control = new PlayerTriggerControl(game,level,null,null,null,1,(short)3,null,data);
             control.update(.25f);
             control.update(.25f);
             return result.get()==1;

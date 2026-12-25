@@ -161,7 +161,7 @@ class RemovedBridgeOwnerTest {
                 VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.ROOM_SELL_VALUE_PERCENTAGE_OF_COST, 50),
                 Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY,
                 VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 9999));
-        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
+        PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(bridge));
         IPlayerController playerController = proxy(IPlayerController.class, (name, args) -> switch (name) {
             case "getRoomControl" ->
@@ -182,7 +182,7 @@ class RemovedBridgeOwnerTest {
                         null;
                 }),
                 levelInfo, entityData, settings, Map.of(KEEPER_ID, playerController),
-                null, proxy(GameEventService.class, (name, args) -> null));
+                null, proxy(GameEventService.class, (name, args) -> null), null);
         worldHolder[0] = world;
         world.setEntityPositionLookup(lookup);
         return world;

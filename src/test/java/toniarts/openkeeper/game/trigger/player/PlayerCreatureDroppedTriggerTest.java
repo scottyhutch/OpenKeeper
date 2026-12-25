@@ -174,7 +174,7 @@ class PlayerCreatureDroppedTriggerTest {
 
         void bind() {
             IGameController game = proxy(IGameController.class, (method, args) -> null);
-            scripts = new PlayerTriggerLogicController(game, level, null, null, null, null);
+            scripts = new PlayerTriggerLogicController(game, level, null, null, null, null, null);
         }
 
         void ticks(int count) {
