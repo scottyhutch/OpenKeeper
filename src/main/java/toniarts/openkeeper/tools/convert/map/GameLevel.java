@@ -75,7 +75,7 @@ public final class GameLevel implements ISoundable, ITriggerable {
 
     public enum LevFlag implements IFlagEnum {
 
-        UNKNOWN(0x0004), // FIXME unknown flag. Always on in maps
+        PAID_POSSESSION(0x0004), // Possession costs mana and the player can leave it. Only off on Secret 2 and 3
         ALWAYS_IMPRISON_ENEMIES(0x0008), // Always imprison enemies
         ONE_SHOT_HORNY(0x0010), // Set if one shot Horny spell is available
         IS_SECRET_LEVEL(0x0020), // The map is Secret level

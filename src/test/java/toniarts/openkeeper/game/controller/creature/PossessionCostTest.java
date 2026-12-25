@@ -31,7 +31,9 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.PlayerSpell;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
+import toniarts.openkeeper.tools.convert.map.GameLevel.LevFlag;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.KeeperDefeatFixtures;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
@@ -50,15 +52,20 @@ class PossessionCostTest {
 
     @Test
     void possessionCostsTheCreaturesCost() {
-        assertEquals(300, possessionCost(false));
+        assertEquals(300, possessionCost(false, LevFlag.PAID_POSSESSION));
     }
 
     @Test
     void upgradedPossessionCostsLess() {
-        assertEquals(210, possessionCost(true));
+        assertEquals(210, possessionCost(true, LevFlag.PAID_POSSESSION));
     }
 
-    private static int possessionCost(boolean upgraded) {
+    @Test
+    void possessionIsFreeOnALevelWithoutTheFlag() {
+        assertEquals(0, possessionCost(false));
+    }
+
+    private static int possessionCost(boolean upgraded, LevFlag... levelFlags) {
         EntityData entityData = new DefaultEntityData();
         EntityId entity = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
@@ -73,6 +80,7 @@ class PossessionCostTest {
         KeeperSpell keeperSpell = ShotFixtures.keeperSpell(KeeperSpell.CastRule.ANYWHERE, KeeperSpell.TargetRule.POSESSION, 500);
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> switch (method) {
             case "getKeeperSpellById" -> keeperSpell;
+            case "getGameLevel" -> KeeperDefeatFixtures.level(levelFlags);
             default -> throw new UnsupportedOperationException(method);
         });
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> switch (method) {

@@ -327,6 +327,7 @@ public final class ShotFixtures {
     public static GameLevel gameLevel(int ticksPerSecond) {
         GameLevel gameLevel = new GameLevel();
         gameLevel.setTicksPerSec(ticksPerSecond);
+        gameLevel.setLvlFlags(EnumSet.noneOf(GameLevel.LevFlag.class));
         return gameLevel;
     }
 

@@ -162,6 +162,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Door;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.Material;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Shot;
@@ -6267,7 +6268,8 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
-        int manaDrain = creatureComponent != null ? creatureComponent.posessionManaCost : 0;
+        int manaDrain = creatureComponent != null && levelInfo.getLevelData().getGameLevel().getLvlFlags().contains(GameLevel.LevFlag.PAID_POSSESSION)
+                ? creatureComponent.posessionManaCost : 0; // Free without the flag (0x4C10E0 and 0x4C17A0)
         if (isPossessionUpgraded()) {
             manaDrain = manaDrain * (int) gameSettings.get(Variable.MiscVariable.MiscType.UPGRADED_POSSESSION_COST_PERCENTAGE).getValue() / 100;
         }

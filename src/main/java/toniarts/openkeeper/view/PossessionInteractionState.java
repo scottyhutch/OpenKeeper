@@ -40,6 +40,7 @@ import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.AbstractPauseAwareState;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.view.PossessionCameraControl.Direction;
 
 /**
@@ -302,8 +303,11 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                     useAttack(evt.isPressed());
                 } else if (evt.getButtonIndex() == MouseInput.BUTTON_RIGHT && evt.isReleased()) {
 
-                    // The server tells us when the possession has ended
-                    stateManager.getState(GameClientState.class).getGameClientService().endPossession();
+                    // Some levels keep the player in the creature (0x408EE0). The server tells us when the possession has ended
+                    GameClientState gameState = stateManager.getState(GameClientState.class);
+                    if (gameState.getLevelData().getGameLevel().getLvlFlags().contains(GameLevel.LevFlag.PAID_POSSESSION)) {
+                        gameState.getGameClientService().endPossession();
+                    }
                 }
             }
 

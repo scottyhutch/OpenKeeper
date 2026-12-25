@@ -116,9 +116,9 @@ class PortalUniqueCreatureTest {
 
     @Test
     void onlySkirmishAndMultiplayerLevels() {
-        assertTrue(PortalCreatureChoice.isUniqueLayoutLevel(EnumSet.of(LevFlag.UNKNOWN, LevFlag.IS_SKIRMISH_LEVEL)));
-        assertTrue(PortalCreatureChoice.isUniqueLayoutLevel(EnumSet.of(LevFlag.UNKNOWN, LevFlag.IS_MULTIPLAYER_LEVEL)));
-        assertFalse(PortalCreatureChoice.isUniqueLayoutLevel(EnumSet.of(LevFlag.UNKNOWN, LevFlag.HEART_MAKES_GEM)));
+        assertTrue(PortalCreatureChoice.isUniqueLayoutLevel(EnumSet.of(LevFlag.PAID_POSSESSION, LevFlag.IS_SKIRMISH_LEVEL)));
+        assertTrue(PortalCreatureChoice.isUniqueLayoutLevel(EnumSet.of(LevFlag.PAID_POSSESSION, LevFlag.IS_MULTIPLAYER_LEVEL)));
+        assertFalse(PortalCreatureChoice.isUniqueLayoutLevel(EnumSet.of(LevFlag.PAID_POSSESSION, LevFlag.HEART_MAKES_GEM)));
     }
 
     @Test
