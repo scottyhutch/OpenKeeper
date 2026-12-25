@@ -131,10 +131,10 @@ Read every speech and message as it comes (`level_events`) and act on it before 
 Heroes keep arriving through Hero Gates. Beating raids at home does not end them, so look for the source early:
 
 - **Find them:** `level_map {"room":"Hero Gate [2x2]"}` and the same with `[3x1]`; the size belongs to the name. Note where each raid comes from.
-- **Often you can switch a gate off:** many level scripts stop its raids once the floor **around** the gate is yours, for example all 12 tiles around a 2x2 gate. The ring around a 3x1 gate has 12 tiles too, but the number that counts is in the level script. **[C]** Not yet done in a playtest, so watch whether the raids really stop. **[G]**
+- **Often you can switch a gate off:** many level scripts stop its raids once the floor **around** the gate is yours, for example all 12 tiles around a 2x2 gate. The ring around a 3x1 gate has 12 tiles too, but the number that counts is in the level script. **[C]** Seen on level 10: three gates were shut in two games and none of their later parties came, while the open gates sent theirs to the second. **[O]**
 - **How:** open a way that joins your land, clear the guards with a small troop, then bring 2 or 3 imps to claim every tile around the gate. That floor often belongs to the heroes; imps take it over tile by tile. Keep the troop there until all tiles are yours: a new group can step out at any time. **[G]**
 - **When:** only while more raids are to come, and nearest gate first. Heroes already on the map stay. **[C]**
-- **The gate collapses** at that moment when the script says so (most levels with such a gate do). You can't claim, sell or attack it yourself: the floor around it is what counts. **[C]**
+- **The gate collapses** at that moment when the script says so (most levels with such a gate do). You can't claim, sell or attack it yourself: the floor around it is what counts. The ruin stays on the map; that it now shows you as its owner is the sign. **[C]** **[O]**
 
 ## Script triggers (what your moves set off)
 
