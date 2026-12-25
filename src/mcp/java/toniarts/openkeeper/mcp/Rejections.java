@@ -20,11 +20,13 @@ import java.util.List;
 import java.util.Map;
 import toniarts.openkeeper.game.controller.DoorPlacementValidator;
 import toniarts.openkeeper.game.controller.DropValidator;
+import toniarts.openkeeper.game.controller.KeeperSpellCastValidator;
 import toniarts.openkeeper.game.controller.RoomPlacementValidator;
 import toniarts.openkeeper.game.controller.TrapPlacementValidator;
 import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.utils.Point;
 
 /**
  * The words of the tools for the reasons the game gives for refusing an action. The game decides: the checks are the
@@ -73,7 +75,7 @@ public final class Rejections {
             return "nothing to build: the whole rectangle is " + room.getName() + " of yours already";
         }
         Map<String, String> meaning = Map.of("notExplored", "not explored", "notDug", "not dug out", "alreadyThisRoom", "this room already",
-                "otherRoom", "another room", "notClaimed", "not your claimed floor", "blocked", "blocked (a door, trap or thing stands there, or the room does not go on this ground)");
+                "otherRoom", "another room", "notClaimed", "not your claimed floor", "notJoined", "water that does not join your land", "blocked", "blocked (a door, trap or thing stands there, or the room does not go on this ground)");
         StringBuilder text = new StringBuilder("can't build there, no tile of the rectangle takes the room: ");
         boolean first = true;
         for (Map.Entry<String, List<Object>> entry : leftOut.entrySet()) {
@@ -147,6 +149,69 @@ public final class Rejections {
             case NOT_ENOUGH_GOLD ->
                 "not enough gold: " + trap.getName() + " costs " + trap.getGoldCost() + ", the keeper has " + gold;
         };
+    }
+
+    /**
+     * The reason the rules of a spell refuse a cast
+     *
+     * @param refusal what {@link KeeperSpellCastValidator#castRefusal} said; {@code NONE} stands for the rule it does not
+     * have, that a keeper has one Horned Reaper at a time
+     * @param spell the name of the spell
+     * @param x the tile of the cast, where the target stands if there is one
+     * @param y the tile of the cast
+     */
+    public static String spellCast(KeeperSpellCastValidator.Refusal refusal, String spell, int x, int y) {
+        String at = "[" + x + ", " + y + "]";
+        return switch (refusal) {
+            case NONE ->
+                "you have a Horned Reaper already";
+            case NEVER ->
+                "it can never be cast";
+            case MANA ->
+                "not enough mana";
+            case SOLID ->
+                at + " is solid (rock or wall)";
+            case NOT_OWN_LAND ->
+                at + " is not your land. " + spell + " works only over your own claimed land (or an ally's): claim the tile, or cast it when the creature steps on yours";
+            case ENEMY_LAND ->
+                at + " is another keeper's land, " + spell + " works over your own and unclaimed land";
+            case NOT_ENEMY_LAND ->
+                at + " is not another keeper's land, and " + spell + " works only there";
+            case INSIDE_ROOM ->
+                at + " is inside a Portal, Dungeon Heart, Prison, Temple or Combat Pit, where no such spell lands. The edge tiles of the room take it";
+            case NO_CREATURE ->
+                "it needs a creature (give 'id' instead of a tile)";
+            case NEUTRAL_CREATURE ->
+                "the creature belongs to nobody";
+            case NOT_ENEMY_CREATURE ->
+                spell + " is for enemies only, and this creature is yours, an ally's or held in a room of yours";
+            case NOT_OWN_CREATURE ->
+                spell + " is for your own creatures only";
+            case HORNED_REAPER ->
+                "the Horned Reaper takes no such spell";
+            case FULL_HEALTH ->
+                "it is at full health";
+            case CHICKEN ->
+                "it is a chicken now";
+            case CAPTIVE ->
+                "it is held in a Prison, Torture Chamber or Combat Pit";
+        };
+    }
+
+    /**
+     * The reason a bridge joins nothing, or that something stands on the rectangle of a room
+     *
+     * @param inTheWay the things in the way with their tiles, may be empty
+     * @param nearestOwn the nearest own tile, {@code null} if there is none
+     */
+    static String blockedRoom(RoomPlacementValidator.Failure failure, List<String> inTheWay, Point nearestOwn) {
+        String things = inTheWay.isEmpty() ? "" : String.join(", ", inTheWay);
+        if (failure == RoomPlacementValidator.Failure.BLOCKED_BY_ENTITY) {
+            return "can't build there: a door, trap or obstacle stands on the rectangle: " + things;
+        }
+        return "can't build there: no water tile of the rectangle joins your land, and a bridge grows only from a tile that is yours (floor, room or bridge) or from another tile of the same order"
+                + (things.isEmpty() ? "" : ". In the way: " + things + ". No bridge goes over these, lay it round them or take them first")
+                + (nearestOwn == null ? "" : ". Your nearest tile is [" + nearestOwn.x + ", " + nearestOwn.y + "], start the rectangle beside it");
     }
 
     /**

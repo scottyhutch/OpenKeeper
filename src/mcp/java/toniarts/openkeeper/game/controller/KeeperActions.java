@@ -394,9 +394,7 @@ public final class KeeperActions {
      * @return the reason
      */
     public static String callToArmsRefusal(WorldSource source, Point tile) {
-        return castRefusal(source, CALL_TO_ARMS_SPELL_ID, "Call to Arms", tile,
-                spell -> "it needs walkable ground (cast rule " + spell.getCastRule()
-                + "), and not the inside of a Portal, Dungeon Heart, Prison, Temple or Combat Pit");
+        return castRefusal(source, CALL_TO_ARMS_SPELL_ID, "Call to Arms", tile, null);
     }
 
     /** The mana a cast of a spell costs the keeper, 0 if the level has no such spell. To be read inside {@link WorldSource#read} */
@@ -410,33 +408,20 @@ public final class KeeperActions {
     }
 
     /**
-     * Why the keeper can't cast a spell on a tile now, by the checks of the game: the spell is in the level and
-     * researched, the tile is on the map, the mana is enough and {@link KeeperSpellCastValidator} says the cast is
-     * valid and recharged. The game drops a cast that fails these checks without a word, so they are asked first.
-     * Every spell that is cast on a tile can use it. To be read inside {@link WorldSource#read}
+     * Why the keeper can't cast a spell on a tile or a creature now, by the checks of the game: the spell is in the
+     * level and researched, the tile is on the map, the mana is enough, the game's own rules
+     * ({@link GameWorldController#castRefusal} for the ground and the target, and the Horned Reaper rule) allow it and
+     * it has recharged. The game drops a cast that fails these checks without a word, so they are asked first. To be
+     * read inside {@link WorldSource#read}
      *
      * @param source the game
      * @param spellId the id of the spell
      * @param name how the spell is called in the reasons
-     * @param tile the tile
-     * @param groundHint what to tell about the tile if the spell's cast rule refuses it, for the spell
+     * @param tile the tile, the one the target stands on if there is a target
+     * @param target the creature the spell is cast on, {@code null} for a cast on a tile
      * @return the reason, {@code null} if the cast is possible
      */
-    public static String castRefusal(WorldSource source, short spellId, String name, Point tile,
-            java.util.function.Function<KeeperSpell, String> groundHint) {
-        return castRefusal(source, spellId, name, tile, null, groundHint);
-    }
-
-    /**
-     * Like {@link #castRefusal(WorldSource, short, String, Point, java.util.function.Function)}, for a cast that can
-     * have a target creature: the game's own rules ({@link GameWorldController#isCastValid}: mana, ground, the
-     * spell's target rule, the Horned Reaper rule) say whether it can be cast, and the recharge is checked too.
-     *
-     * @param target the creature the spell is cast on, {@code null} for a cast on a tile. Then {@code tile} is the tile of
-     * the target
-     */
-    public static String castRefusal(WorldSource source, short spellId, String name, Point tile, EntityId target,
-            java.util.function.Function<KeeperSpell, String> groundHint) {
+    public static String castRefusal(WorldSource source, short spellId, String name, Point tile, EntityId target) {
         KeeperSpell spell = source.level().getKeeperSpellById(spellId);
         if (spell == null) {
             return "this level has no " + name;
@@ -454,8 +439,10 @@ public final class KeeperActions {
         if (cost > mana) {
             return "not enough mana: " + name + " costs " + cost + ", the keeper has " + mana;
         }
-        if (!((GameWorldController) source.game().getGameWorldController()).isCastValid(spell, target, mapTile, keeper, cost)) {
-            return "can't cast " + name + (target == null ? " there: " : " on this creature: ") + groundHint.apply(spell);
+        GameWorldController world = (GameWorldController) source.game().getGameWorldController();
+        KeeperSpellCastValidator.Refusal rule = world.castRefusal(spell, target, mapTile, keeper, cost);
+        if (rule != KeeperSpellCastValidator.Refusal.NONE || !world.isCastValid(spell, target, mapTile, keeper, cost)) {
+            return "can't cast " + name + (target == null ? " there: " : " on this creature: ") + Rejections.spellCast(rule, name, tile.x, tile.y);
         }
         if (!KeeperSpellCastValidator.isRecharged(spell, source.entityData(), LevelWorld.KEEPER, source.game().getGameTimer().getGameTime())) {
             return name + " is recharging, try again in a moment";
@@ -538,7 +525,7 @@ public final class KeeperActions {
             } else {
                 where[0] = new Vector2f(x, y);
             }
-            String castRefusal = castRefusal(source, spellId, name, tile, target, s -> targetHint(s, target != null));
+            String castRefusal = castRefusal(source, spellId, name, tile, target);
             if (castRefusal != null) {
                 return castRefusal;
             }
@@ -560,19 +547,6 @@ public final class KeeperActions {
             boolean paid = source.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana() < manaBefore[0];
             return noted || paid ? null : "the game did not take the cast";
         });
-    }
-
-    /** What to tell about the rules of a spell that refused a cast */
-    private static String targetHint(KeeperSpell spell, boolean onCreature) {
-        KeeperSpell.TargetRule rule = spell.getTargetRule();
-        boolean needsCreature = rule != KeeperSpell.TargetRule.LAND && rule != KeeperSpell.TargetRule.ALL;
-        if (onCreature) {
-            return "its target rule is " + rule + " and its cast rule " + spell.getCastRule()
-                    + " (own creatures only for the spells for own creatures, no Horned Reaper or chicken can be possessed, no Heal at full health,"
-                    + " and not inside a Portal, Dungeon Heart, Prison, Temple or Combat Pit)";
-        }
-        return "its cast rule is " + spell.getCastRule() + " and its target rule " + rule
-                + (needsCreature ? ", so it needs a creature (give 'id' instead of a tile)" : ", and not the inside of a Portal, Dungeon Heart, Prison, Temple or Combat Pit");
     }
 
     /**

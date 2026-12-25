@@ -596,6 +596,37 @@ abstract class ActionToolsContract {
     }
 
     @Test
+    void aRefusedThunderboltNamesTheRuleThatRefusesIt() {
+        KeeperSpell bolt = spellNamed("Thunderbolt");
+        org.junit.jupiter.api.Assumptions.assumeTrue(bolt != null, "no Thunderbolt in the level");
+        unlockSpell(bolt, 100000);
+        List<Integer> floor = ownFloor();
+        var at = new toniarts.openkeeper.utils.Point(floor.get(0), floor.get(1));
+
+        String ground = error("level_cast_spell", "spell", "Thunderbolt", "x", at.x, "y", at.y);
+        assertTrue(ground.contains("needs a creature"), ground);
+        EntityId own = creatureOf((short) KEEPER, at);
+        String friend = error("level_cast_spell", "spell", "Thunderbolt", "id", own.getId());
+        assertTrue(friend.contains("enemies only"), friend);
+
+        EntityId enemy = creatureOf((short) 1, at);
+        mapTile(at.x, at.y).setOwnerId((short) 1);
+        String land = error("level_cast_spell", "spell", "Thunderbolt", "id", enemy.getId());
+        assertTrue(land.contains("[" + at.x + ", " + at.y + "] is not your land"), land);
+        assertTrue(!land.contains("target rule") && !land.contains("Horned Reaper"), land);
+        source().game().getLevelInfo().getPlayer((short) KEEPER).setMana(0);
+        assertTrue(error("level_cast_spell", "spell", "Thunderbolt", "id", enemy.getId()).contains("not enough mana"));
+    }
+
+    private EntityId creatureOf(short owner, toniarts.openkeeper.utils.Point at) {
+        EntityId id = strayCreature(owner, at.x, at.y);
+        var component = new toniarts.openkeeper.game.component.CreatureComponent();
+        component.creatureId = source().level().getCreatureList().iterator().next().getCreatureId();
+        entities().setComponent(id, component);
+        return id;
+    }
+
+    @Test
     void healIsRefusedOnACreatureAtFullHealth() {
         KeeperSpell heal = spellNamed("Heal");
         org.junit.jupiter.api.Assumptions.assumeTrue(heal != null, "no Heal in the level");
@@ -603,7 +634,7 @@ abstract class ActionToolsContract {
         run(4);
         long id = ((Number) imp().get("id")).longValue();
         String message = error("level_cast_spell", "spell", "Heal", "id", id);
-        assertTrue(message.contains("can't cast Heal on this creature"), message);
+        assertTrue(message.contains("can't cast Heal on this creature: it is at full health"), message);
         assertTrue(mana() >= 100000, "nothing was paid");
     }
 
@@ -1426,7 +1457,20 @@ abstract class ActionToolsContract {
                 "x2", floor.get(0), "y2", floor.get(1));
         assertEquals("condition", next.get("reason"), next::toString);
 
+        // A door in the way is named with its tile, and where the keeper's land is
+        String joined = "[" + floor.get(0) + ", " + floor.get(1) + "]";
+        EntityId door = entities().createEntity();
+        entities().setComponents(door, new toniarts.openkeeper.game.component.Position(0, toniarts.openkeeper.utils.WorldUtils.pointToVector3f(floor.get(0), floor.get(1))),
+                new toniarts.openkeeper.game.component.DoorComponent(source().level().getDoors().get(0).getDoorId(), false, false),
+                new toniarts.openkeeper.game.component.Owner((short) 1, (short) 1));
+        run(1);
+        String blocked = error("level_build_room", "type", bridge.getName(), "x1", floor.get(0), "y1", floor.get(1), "x2", floor.get(0), "y2", floor.get(1));
+        assertTrue(blocked.contains(source().level().getDoors().get(0).getName() + " of the heroes on " + joined), blocked);
+        entities().removeEntity(door);
+
         mapTile(1, 1).setTerrainId(water);
+        String alone = error("level_build_room", "type", bridge.getName(), "x1", 1, "y1", 1, "x2", 1, "y2", 1);
+        assertTrue(alone.contains("joins your land") && alone.contains("Your nearest tile is ["), alone);
         Map<String, Object> far = ok("level_wait", "ticks", 1, "untilBuildable", bridge.getName(), "x1", 1, "y1", 1, "x2", 1, "y2", 1);
         assertEquals(List.of("1 of 1 tiles not connected to your land"), missing(far), far::toString);
     }

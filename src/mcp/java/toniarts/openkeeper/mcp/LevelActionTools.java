@@ -28,11 +28,13 @@ import java.util.function.Supplier;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.KeeperActions;
@@ -44,6 +46,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Trap;
@@ -65,6 +68,9 @@ final class LevelActionTools {
     /** The default wait of level_wait in a running game, in seconds, before it gives up */
     static final int DEFAULT_TIMEOUT_SECONDS = 60;
     static final int MAX_TIMEOUT_SECONDS = 600;
+
+    /** So many things in the way of a room are named */
+    private static final int MOST_IN_THE_WAY = 6;
 
     /** The most tiles one relative move of the camera goes, more than any map is wide */
     static final int MAX_SHIFT = 1000;
@@ -582,6 +588,10 @@ final class LevelActionTools {
                 throw new ToolException("not enough gold: " + room.getCost() + " a tile, the keeper has " + goldBefore + ". " + dear);
             }
         }
+        if (placement.failure() == RoomPlacementValidator.Failure.BRIDGE_NOT_ANCHORED || placement.failure() == RoomPlacementValidator.Failure.BLOCKED_BY_ENTITY) {
+            int beside = placement.failure() == RoomPlacementValidator.Failure.BRIDGE_NOT_ANCHORED ? 1 : 0;
+            throw new ToolException(w.read(() -> Rejections.blockedRoom(placement.failure(), inTheWay(w, rect, beside), nearestOwn(w, rect))));
+        }
         Rejections.requireRoomPlacement(placement.failure(), room, goldBefore);
         // What was ordered here ahead is built now by hand
         w.read(() -> Sight.vigil(w).rooms().cancel(rect));
@@ -608,6 +618,79 @@ final class LevelActionTools {
                 + "a tile that is blocked at its turn is skipped");
         return result;
     }
+
+    /**
+     * The things that keep a room off a rectangle: doors, traps and other obstacles, and the rooms of other players,
+     * each with its tile
+     *
+     * @param beside how many tiles around the rectangle count too: a bridge has to come from there
+     */
+    private static List<String> inTheWay(WorldSource w, List<Integer> rect, int beside) {
+        Sight sight = Sight.of(w);
+        List<String> result = new ArrayList<>();
+        for (int y = Math.max(0, rect.get(1) - beside); y <= Math.min(w.height() - 1, rect.get(3) + beside); y++) {
+            for (int x = Math.max(0, rect.get(0) - beside); x <= Math.min(w.width() - 1, rect.get(2) + beside); x++) {
+                Point p = new Point(x, y);
+                if (!sight.tile(p)) {
+                    continue;
+                }
+                short owner = w.map().getMapData().getTile(p).getOwnerId();
+                IRoomController there = w.map().getRoomControllerByCoordinates(p);
+                String what = KeeperActions.constructionBlocked(w).test(p) ? obstacle(w, p) : null;
+                if (what == null && there != null && owner != LevelWorld.KEEPER) {
+                    what = "a " + there.getRoom().getName() + whose(owner);
+                }
+                if (what != null) {
+                    result.add(what + " on [" + x + ", " + y + "]");
+                }
+            }
+        }
+        return result.size() <= MOST_IN_THE_WAY ? result : java.util.stream.Stream.concat(result.stream().limit(MOST_IN_THE_WAY),
+                java.util.stream.Stream.of((result.size() - MOST_IN_THE_WAY) + " more")).toList();
+    }
+
+    /** The door, trap or other thing on a tile that no room goes on */
+    private static String obstacle(WorldSource w, Point p) {
+        String thing = "a thing";
+        for (EntityId id : w.game().getEntityLookupService().getEntitiesInLocation(p)) {
+            DoorComponent door = w.entityData().getComponent(id, DoorComponent.class);
+            TrapComponent trap = w.entityData().getComponent(id, TrapComponent.class);
+            if (door != null) {
+                return "a " + w.level().getDoorById(door.doorId).getName() + whose(w.ownerOf(id));
+            }
+            if (trap != null) {
+                return "a " + w.level().getTrapById(trap.trapId).getName() + whose(w.ownerOf(id));
+            }
+            ObjectComponent object = w.entityData().getComponent(id, ObjectComponent.class);
+            if (object != null && RoomPlacementValidator.isConstructionBlockingObject(w.level().getObject(object.objectId))) {
+                thing = "a " + w.level().getObject(object.objectId).getName();
+            }
+        }
+        return thing;
+    }
+
+    private static String whose(short owner) {
+        return owner == LevelWorld.KEEPER ? " of yours" : owner == Player.GOOD_PLAYER_ID ? " of the heroes" : owner >= Player.KEEPER1_ID ? " of keeper " + owner : "";
+    }
+
+    /** The keeper's floor, room or bridge tile nearest to a rectangle, {@code null} if it has none */
+    private static Point nearestOwn(WorldSource w, List<Integer> rect) {
+        Point best = null;
+        int distance = Integer.MAX_VALUE;
+        for (int y = 0; y < w.height(); y++) {
+            for (int x = 0; x < w.width(); x++) {
+                Point p = new Point(x, y);
+                int far = Math.max(Math.max(rect.get(0) - x, x - rect.get(2)), 0) + Math.max(Math.max(rect.get(1) - y, y - rect.get(3)), 0);
+                if (far < distance && w.map().getMapData().getTile(p).getOwnerId() == LevelWorld.KEEPER && !w.map().isSolid(p)) {
+                    best = p;
+                    distance = far;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static final Set<Terrain.TerrainFlag> BRIDGED = java.util.EnumSet.of(Terrain.TerrainFlag.WATER, Terrain.TerrainFlag.LAVA);
 
     /** What to do about the tiles of a room order that were no floor yet */
     private static final String AGAIN = "The same order with dig=true does it all: it tags what is not dug, and the room is built by itself when it is claimed";
@@ -659,7 +742,7 @@ final class LevelActionTools {
 
     /**
      * Why each tile of a rectangle takes no room of the keeper, for the tiles that take none: notExplored (test mode),
-     * notDug, alreadyThisRoom, otherRoom, notClaimed, or blocked (a thing stands there, or the room does not go on
+     * notDug, alreadyThisRoom, otherRoom, notClaimed, notJoined (water that joins no land of the keeper's), or blocked (a thing stands there, or the room does not go on
      * this ground)
      */
     private static Map<Point, String> whyNoRoom(WorldSource w, Room room, Point a, Point b) {
@@ -682,7 +765,9 @@ final class LevelActionTools {
                 } else if (there != null) {
                     why = "otherRoom";
                 } else if (tile.getOwnerId() != LevelWorld.KEEPER) {
-                    why = "notClaimed";
+                    // Nobody claims water: a bridge tile that is left out there joins nothing of the keeper's
+                    why = Approach.bridge(room) && terrain.getFlags().stream().anyMatch(BRIDGED::contains)
+                            ? KeeperActions.constructionBlocked(w).test(p) ? "blocked" : "notJoined" : "notClaimed";
                 } else {
                     why = "blocked";
                 }

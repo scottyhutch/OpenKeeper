@@ -23,6 +23,7 @@ import java.util.EnumSet;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
+import toniarts.openkeeper.game.controller.KeeperSpellCastValidator.Refusal;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.FakeMapInformation;
@@ -36,6 +37,7 @@ import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -205,6 +207,22 @@ class KeeperSpellCastValidatorTest {
 
         portal(ENEMY_ID);
         assertTrue(isValidCastOnGround(sightOfEvil, 1, 1));
+    }
+
+    @Test
+    void refusalNamesTheRule() {
+        assertEquals(Refusal.NONE, refusal(thunderbolt, creature, ENEMY_ID));
+        assertEquals(Refusal.NOT_ENEMY_CREATURE, refusal(thunderbolt, creature, PLAYER_ID));
+        assertEquals(Refusal.NO_CREATURE, refusal(thunderbolt, null, ENEMY_ID));
+        assertEquals(Refusal.NOT_OWN_CREATURE, refusal(heal, creature, ENEMY_ID));
+        ownTile.ownerId = Player.NEUTRAL_PLAYER_ID;
+        assertEquals(Refusal.NOT_OWN_LAND, refusal(thunderbolt, creature, ENEMY_ID));
+        player.setMana(0);
+        assertEquals(Refusal.MANA, refusal(thunderbolt, creature, ENEMY_ID));
+    }
+
+    private Refusal refusal(KeeperSpell keeperSpell, Creature target, short owner) {
+        return KeeperSpellCastValidator.castRefusal(keeperSpell, kwdFile, mapInformation, ownTile, player, target, owner, false, false, false, keeperSpell.getManaCost());
     }
 
     private void portal(short ownerId) {

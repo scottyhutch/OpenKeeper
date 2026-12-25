@@ -2127,6 +2127,17 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
      * @return whether the cast is allowed
      */
     public boolean isCastValid(KeeperSpell keeperSpell, EntityId target, IMapTileInformation mapTile, Keeper player, int manaCost) {
+        return castRefusal(keeperSpell, target, mapTile, player, manaCost) == KeeperSpellCastValidator.Refusal.NONE
+                && ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData);
+    }
+
+    /**
+     * Why the rules for the mana, the ground and the target don't allow a cast, with the arguments of
+     * {@link #isCastValid}, which has the Horned Reaper rule besides
+     *
+     * @return the reason, {@code NONE} if they allow it
+     */
+    public KeeperSpellCastValidator.Refusal castRefusal(KeeperSpell keeperSpell, EntityId target, IMapTileInformation mapTile, Keeper player, int manaCost) {
         Creature targetCreature = null;
         Short targetOwner = null;
         boolean targetChicken = false;
@@ -2149,8 +2160,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             Health health = entityData.getComponent(target, Health.class);
             targetFullHealth = health != null && health.health == health.maxHealth;
         }
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetCaptive, targetFullHealth, manaCost)
-                && ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData);
+        return KeeperSpellCastValidator.castRefusal(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetCaptive, targetFullHealth, manaCost);
     }
 
     @Override

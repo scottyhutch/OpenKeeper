@@ -63,6 +63,42 @@ public final class KeeperSpellCastValidator {
      */
     private static final Set<Short> ROOMS_WITHOUT_SPELLS_INSIDE = Set.of((short) 3, (short) 5, (short) 11, (short) 13, (short) 16);
 
+    /** Why a spell can't be cast, see {@link #castRefusal} */
+    public enum Refusal {
+        /** The cast is allowed */
+        NONE,
+        /** The spell can never be cast */
+        NEVER,
+        /** The keeper has less mana than the cast costs */
+        MANA,
+        /** Solid terrain (rock, wall) */
+        SOLID,
+        /** Not the land of the keeper or an ally */
+        NOT_OWN_LAND,
+        /** The land of an enemy, the spell is for own and neutral land */
+        ENEMY_LAND,
+        /** Not the land of an enemy, the spell is for that only */
+        NOT_ENEMY_LAND,
+        /** Inside a Portal, a Dungeon Heart, a Prison, a Temple or a Combat Pit */
+        INSIDE_ROOM,
+        /** The spell is for creatures and there is none */
+        NO_CREATURE,
+        /** A creature that belongs to nobody */
+        NEUTRAL_CREATURE,
+        /** The spell is for enemies and the creature is none */
+        NOT_ENEMY_CREATURE,
+        /** The spell is for the keeper's creatures and this is none */
+        NOT_OWN_CREATURE,
+        /** The Horned Reaper takes no such spell */
+        HORNED_REAPER,
+        /** A creature at full health can't be healed */
+        FULL_HEALTH,
+        /** A creature that is a chicken can't be possessed */
+        CHICKEN,
+        /** A creature held in a Prison, Torture Chamber or Combat Pit can't be possessed */
+        CAPTIVE
+    }
+
     private KeeperSpellCastValidator() {
         // Nope
     }
@@ -130,9 +166,34 @@ public final class KeeperSpellCastValidator {
             boolean captive,
             boolean fullHealth,
             int manaCost) {
-        return checkPlayerMana(manaCost, player)
-                && checkCastRule(kwdFile, mapInformation, mapTile, keeperSpell, player)
-                && checkTargetRule(creature, owner, chicken, captive, fullHealth, keeperSpell, player);
+        return castRefusal(keeperSpell, kwdFile, mapInformation, mapTile, player, creature, owner, chicken, captive, fullHealth, manaCost) == Refusal.NONE;
+    }
+
+    /**
+     * Why a cast is not allowed, the rules of {@link #isValidCast} with the same
+     * arguments: the mana first, then the ground, then the target
+     *
+     * @return the reason, {@link Refusal#NONE} if the cast is allowed
+     */
+    public static Refusal castRefusal(
+            KeeperSpell keeperSpell,
+            IKwdFile kwdFile,
+            IMapInformation mapInformation,
+            IMapTileInformation mapTile,
+            Keeper player,
+            Creature creature,
+            Short owner,
+            boolean chicken,
+            boolean captive,
+            boolean fullHealth,
+            int manaCost) {
+
+        // Only the mana itself counts, the loss already holds the mana spent this second (as DK II)
+        if (manaCost > player.getMana()) {
+            return Refusal.MANA;
+        }
+        Refusal ground = checkCastRule(kwdFile, mapInformation, mapTile, keeperSpell, player);
+        return ground != Refusal.NONE ? ground : checkTargetRule(creature, owner, chicken, captive, fullHealth, keeperSpell, player);
     }
 
     /**
@@ -159,101 +220,106 @@ public final class KeeperSpellCastValidator {
         return hasReaper ? null : keeperSpell;
     }
 
-    private static boolean checkPlayerMana(int manaCost, Keeper player) {
-
-        // Only the mana itself counts, the loss already holds the mana spent this second (as DK II)
-        return manaCost <= player.getMana();
-    }
-
-    private static boolean checkTargetRule(Creature creature, Short owner, boolean chicken, boolean captive, boolean fullHealth, KeeperSpell keeperSpell, Keeper player) {
+    private static Refusal checkTargetRule(Creature creature, Short owner, boolean chicken, boolean captive, boolean fullHealth, KeeperSpell keeperSpell, Keeper player) {
         short playerId = player.getId();
 
         switch (keeperSpell.getTargetRule()) {
             case ALL, LAND -> {
             }
             case NONE -> {
-                return false;
+                return Refusal.NEVER;
             }
             case ALL_CREATURES -> {
+                if (creature == null || owner == null) {
+                    return Refusal.NO_CREATURE;
+                }
 
                 // Spells for all creatures, such as Chicken, can't be cast on neutral creatures
-                if (creature == null || owner == null || owner == Player.NEUTRAL_PLAYER_ID) {
-                    return false;
+                if (owner == Player.NEUTRAL_PLAYER_ID) {
+                    return Refusal.NEUTRAL_CREATURE;
                 }
             }
             case ENEMY_CREATURES -> {
                 if (creature == null || owner == null) {
-                    return false;
+                    return Refusal.NO_CREATURE;
                 }
                 if (!player.isEnemy(owner)) {
-                    return false;
+                    return Refusal.NOT_ENEMY_CREATURE;
                 }
             }
             case OWN_CREATURES -> {
 
                 // A prisoner, a torture victim or a pit fighter is in the room owner's control, so this counts
                 // the enemies held in our rooms and not our own held in theirs. Never the Horned Reaper (0x517800)
-                if (creature == null || owner == null || owner != playerId
-                        || creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
-                    return false;
+                Refusal refusal = checkOwnCreature(creature, owner, playerId);
+                if (refusal != Refusal.NONE) {
+                    return refusal;
                 }
 
                 // Like DK II, Heal can't be cast on a creature that is already at full health (0x4075E0)
                 if (fullHealth && keeperSpell.getKeeperSpellId() == HEAL_ID) {
-                    return false;
-                }
-
-                // Like DK II, Heal can't be cast on a creature that is already at full health (0x4075E0)
-                if (fullHealth && keeperSpell.getKeeperSpellId() == HEAL_ID) {
-                    return false;
+                    return Refusal.FULL_HEALTH;
                 }
             }
             case POSESSION -> {
 
                 // The Horned Reaper and a chicken can't be possessed. Nor can a prisoner, a torture victim or a
                 // pit fighter, whoever holds it (0x517AB0)
-                if (creature == null || owner == null || owner != playerId || chicken || captive
-                        || creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
-                    return false;
+                Refusal refusal = checkOwnCreature(creature, owner, playerId);
+                if (refusal != Refusal.NONE) {
+                    return refusal;
+                }
+                if (chicken) {
+                    return Refusal.CHICKEN;
+                }
+                if (captive) {
+                    return Refusal.CAPTIVE;
                 }
             }
         }
 
-        return true;
+        return Refusal.NONE;
     }
 
-    private static boolean checkCastRule(IKwdFile kwdFile, IMapInformation mapInformation, IMapTileInformation mapTile, KeeperSpell keeperSpell, Keeper player) {
+    private static Refusal checkOwnCreature(Creature creature, Short owner, short playerId) {
+        if (creature == null || owner == null) {
+            return Refusal.NO_CREATURE;
+        }
+        if (owner != playerId) {
+            return Refusal.NOT_OWN_CREATURE;
+        }
+        return creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY) ? Refusal.HORNED_REAPER : Refusal.NONE;
+    }
+
+    private static Refusal checkCastRule(IKwdFile kwdFile, IMapInformation mapInformation, IMapTileInformation mapTile, KeeperSpell keeperSpell, Keeper player) {
         short playerId = player.getId();
         short tileOwnerId = mapTile.getOwnerId();
-        boolean isSolid = mapInformation.isSolid(mapTile.getLocation());
+        if (keeperSpell.getCastRule() == KeeperSpell.CastRule.NONE) {
+            return Refusal.NEVER;
+        }
+        if (keeperSpell.getCastRule() != KeeperSpell.CastRule.ANYWHERE && mapInformation.isSolid(mapTile.getLocation())) {
+            return Refusal.SOLID;
+        }
         switch (keeperSpell.getCastRule()) {
-            case OWN_LAND: {
+            case OWN_LAND -> {
 
                 // Our own or an ally's land (0x517B80)
-                if (isSolid || tileOwnerId == Player.NEUTRAL_PLAYER_ID || !player.isAlly(tileOwnerId)) {
-                    return false;
-                }
-                break;
-            }
-            case OWN_AND_NEUTRAL_LAND: {
-                if (isSolid || tileOwnerId != Player.NEUTRAL_PLAYER_ID && !player.isAlly(tileOwnerId)) {
-                    return false;
-                }
-                break;
-            }
-            case ENEMY_LAND: {
-                if (isSolid || !player.isEnemy(mapTile.getOwnerId())) {
-                    return false;
+                if (tileOwnerId == Player.NEUTRAL_PLAYER_ID || !player.isAlly(tileOwnerId)) {
+                    return Refusal.NOT_OWN_LAND;
                 }
             }
-            case ANY_LAND:
-                if (isSolid) {
-                    return false;
+            case OWN_AND_NEUTRAL_LAND -> {
+                if (tileOwnerId != Player.NEUTRAL_PLAYER_ID && !player.isAlly(tileOwnerId)) {
+                    return Refusal.ENEMY_LAND;
                 }
-            case ANYWHERE:
-                break;
-            case NONE:
-                return false;
+            }
+            case ENEMY_LAND -> {
+                if (!player.isEnemy(tileOwnerId)) {
+                    return Refusal.NOT_ENEMY_LAND;
+                }
+            }
+            default -> {
+            }
         }
 
         // Like DK II, the spells for own, neutral or enemy land, and the ones aimed at our own ground, don't land
@@ -261,7 +327,7 @@ public final class KeeperSpellCastValidator {
         KeeperSpell.CastRule castRule = keeperSpell.getCastRule();
         boolean groundRule = castRule == OWN_LAND || castRule == OWN_AND_NEUTRAL_LAND || castRule == ENEMY_LAND
                 || keeperSpell.getTargetRule() == LAND && tileOwnerId == playerId;
-        return !groundRule || !isInsideRoomWithoutSpells(kwdFile, mapInformation, mapTile);
+        return groundRule && isInsideRoomWithoutSpells(kwdFile, mapInformation, mapTile) ? Refusal.INSIDE_ROOM : Refusal.NONE;
     }
 
     private static boolean isInsideRoomWithoutSpells(IKwdFile kwdFile, IMapInformation mapInformation, IMapTileInformation mapTile) {

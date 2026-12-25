@@ -919,7 +919,7 @@ and with or without spaces (`training room`). The room is checked through the ga
 sent to the game's own `build`. Tiles that can't take the room are left out. The order is queued: the game builds it
 tile by tile while time runs, takes the gold as it does, and skips a tile that is blocked at its turn. The answer is
 `room`, `tilesOrdered` (queued, not yet built), `tilesLeftOut` with `leftOut` (only if not 0: the tiles by reason, `{notClaimed: [[x, y]]}`;
-the reasons are `notDug`, `notClaimed`, `alreadyThisRoom`, `otherRoom`, `blocked`, and `notExplored` in test mode),
+the reasons are `notDug`, `notClaimed`, `alreadyThisRoom`, `otherRoom`, `blocked`, `notJoined` (water a bridge does not reach from your land), and `notExplored` in test mode),
 `warning` (only when a Library, Training Room or Workshop has no place for its furniture, so that nothing would get done in it: that takes a block of 3 x 3 tiles or, but for the Library, a straight reinforced wall or impenetrable rock along 3 tiles), `cost` (of the ordered tiles), `gold`
 and a `note`. When tiles were left out that can still become your floor, `incomplete` says so: they are not built by themselves, the
 same order has to come again when they are claimed (it only takes what is missing), and a `floor_ready` event tells when. Gold the keeper does not have is a tool error. So is a rectangle of which no tile takes the room: the error counts the
@@ -936,6 +936,10 @@ A room type that `level_available` does not list is a tool error that names the 
 (`the Lair is not available to the keeper yet, available rooms now: Hatchery, Treasury (more can come during the level,
 see level_available)`): nothing is built and no gold is taken. Bridges are rooms and are refused the same way. The room
 may become available later in the level, see `level_available`.
+
+A bridge of which no tile joins the keeper's land is refused with the things in the way and beside the rectangle (`a Wooden
+Door of the heroes on [29, 37]`, another player's bridge) and the keeper's nearest tile; so is a room on whose only tiles a
+door, trap or other obstacle stands.
 
 ### level_pick_up and level_drop
 
@@ -1028,8 +1032,9 @@ headless world and in the running game, and is refused while the running game is
 The game drops a cast that fails a check without a word, so the tool asks first (`KeeperActions.castRefusal`, which uses
 `GameWorldController.isCastValid`, the check of the server itself) and answers with the reason: the spell is not in the
 level or not researched, not enough mana (with the cost), the recharge has not passed, the ground or creature does not
-fit the cast rule and target rule of the spell (own creatures only, no Horned Reaper or chicken
-to possess, no second Horned Reaper), a creature that is in the hand or does not exist. The answer is `spell`, `cost`
+fit the cast rule and target rule of the spell, and which of the rules it is (the tile is not your land, the creature is
+yours and the spell for enemies, full health, a captive, inside a Portal and so on, `KeeperSpellCastValidator.castRefusal`;
+no second Horned Reaper), a creature that is in the hand or does not exist. The answer is `spell`, `cost`
 (the mana of the cast, Create Imp grows with the number of imps), `mana` (left), `tile`, `target` and a `note`. The effect
 comes with the next ticks, so `level_wait` after it and look with `level_creatures`, `level_tile` and `level_status`.
 

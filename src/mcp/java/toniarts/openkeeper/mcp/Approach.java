@@ -73,7 +73,7 @@ final class Approach {
         this.vigil = vigil;
     }
 
-    private static boolean bridge(Room room) {
+    static boolean bridge(Room room) {
         return !room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAND) && (room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_WATER)
                 || room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAVA));
     }
