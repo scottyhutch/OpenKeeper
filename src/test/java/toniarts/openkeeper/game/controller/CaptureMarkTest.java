@@ -160,7 +160,8 @@ class CaptureMarkTest {
         return new GameWorldController(proxy(IGameController.class, Map.of()),
                 proxy(ILevelInfo.class, Map.of("getLevelData", kwdFile, "getPlayers", Map.of())), entityData, Map.of(),
                 Map.of(KEEPER_ID, proxy(IPlayerController.class, Map.of("getRoomControl", rooms, "getStatsControl", new PlayerStatsControl(new Keeper(false, KEEPER_ID)))),
-                        ENEMY_ID, proxy(IPlayerController.class, Map.of("getRoomControl", enemyRooms))),
+                        ENEMY_ID, proxy(IPlayerController.class, Map.of("getRoomControl", enemyRooms,
+                                "getStatsControl", new PlayerStatsControl(new Keeper(false, ENEMY_ID))))),
                 () -> 0.0, proxy(GameEventService.class, Map.of()), null);
     }
 

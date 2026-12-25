@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -187,6 +188,8 @@ class StoredSpecialUseTest {
                         goldControl;
                     case "getHandControl" ->
                         hand;
+                    case "getStatsControl" ->
+                        new PlayerStatsControl(new Keeper(false, KEEPER_ID));
                     default ->
                         null;
                 })), proxy(IGameTimer.class, (name, args) -> 0d), proxy(GameEventService.class, (name, args) -> null), null);
