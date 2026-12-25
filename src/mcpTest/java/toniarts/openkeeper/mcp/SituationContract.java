@@ -115,6 +115,32 @@ abstract class SituationContract extends AttacksContract {
         }
     }
 
+    // ------------------------------------------------------------ Hero Gates
+    @Test
+    void aCollapsedHeroGateIsNamedAlsoWhenItsRuinIsClaimed() {
+        IRoomController gate = map().getRoomControllers().stream().filter(room -> room.getRoom().getName().startsWith("Hero Gate")).findFirst().orElseThrow();
+        assertNull(room(gate).get("collapsed"), "it stands");
+        assertNull(room(gate).get("note"));
+
+        Point corner = gate.getRoomInstance().getCoordinates().get(0);
+        map().destroyRoom(gate);
+        Map<String, Object> ruin = room(gate);
+        assertEquals(true, ruin.get("collapsed"));
+        assertTrue(ruin.get("note").toString().contains("no hero comes out"), ruin::toString);
+        assertFalse(ruin.get("note").toString().contains("yours"), ruin::toString);
+
+        // The imps claim a ruin like floor
+        gate.getRoomInstance().setOwnerId(KEEPER);
+        assertTrue(room(gate).get("note").toString().contains("yours"), () -> room(gate).toString());
+        assertEquals(true, get(get(ok("level_tile", "x", corner.x, "y", corner.y), "room"), "collapsed"));
+    }
+
+    /** A room as level_status lists it */
+    private Map<String, Object> room(IRoomController room) {
+        List<Map<String, Object>> rooms = get(ok("level_status"), "rooms");
+        return rooms.stream().filter(r -> ((Number) r.get("id")).longValue() == WorldTools.roomId(map(), room)).findFirst().orElseThrow();
+    }
+
     // ------------------------------------------------------------ wake
     @Test
     void anAttackOnTheHeartWakesOnceAndTellsWhatIsNeeded() {

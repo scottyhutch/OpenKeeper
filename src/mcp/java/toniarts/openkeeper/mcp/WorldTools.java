@@ -304,10 +304,20 @@ public final class WorldTools {
         if (tiles.size() < all.size()) {
             result.put("partly", true);
         }
+        if (room.isDestroyed()) {
+            result.put("collapsed", true);
+            result.put("note", collapsed(room));
+        }
         if (own && room instanceof PrisonController prison) {
             result.put("open", prison.isPrisonOpen());
         }
         return result;
+    }
+
+    /** What a room is that the level's script let collapse: a Hero Gate, whose ruin can be claimed, an intact one can't */
+    static String collapsed(IRoomController room) {
+        return "a ruin: this gate has collapsed and no hero comes out of it any more"
+                + (room.getRoomInstance().getOwnerId() == LevelWorld.KEEPER ? ". It is yours because your imps claimed the ruin, which they can't do with a gate that stands" : "");
     }
 
     static Map<String, Object> map(Object... keysAndValues) {

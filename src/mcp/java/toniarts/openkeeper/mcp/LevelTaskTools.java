@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.task.AbstractTask;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
@@ -68,7 +69,7 @@ final class LevelTaskTools {
         r.tool("level_tasks", "The open tasks of a player (default: the keeper) and whether the idle workers can reach them. "
                 + "Returns player, idleWorkers [{id, tile, state}] (workers that have no task and are not in the hand), count (all tasks of the "
                 + "player, or of the 'kind'), tasks [{id, kind, tile [x, y], ageSeconds (wall clock since the task was made), workers (ids), "
-                + "maxWorkers, full, flag, reachableBy (ids of the idle workers the game's own Task.isReachable lets get there)}]. "
+                + "maxWorkers, full, flag, collapsedGate (true on the ruin of a shut Hero Gate, which your imps claim like floor), reachableBy (ids of the idle workers the game's own Task.isReachable lets get there)}]. "
                 + "flag is 'reachableByIdle' (an idle worker could take it, but has not: look at the imp), 'reachableByNone' (no idle worker can "
                 + "get there: the map or the tagging, not an imp bug), 'noIdleWorker' or 'full'. The reach is asked of idle workers only, "
                 + "and only on this call, it does path finding: use 'limit' and 'kind' on a level with many tasks",
@@ -116,7 +117,7 @@ final class LevelTaskTools {
             List<Object> shown = new ArrayList<>();
             Instant now = Instant.now();
             for (Task task : all.subList(0, Math.min(limit, all.size()))) {
-                Map<String, Object> described = describe(task, idle, now);
+                Map<String, Object> described = describe(w, task, idle, now);
                 if (sight.limited()) {
                     // The game numbers the tasks of all players in one row
                     described.remove("id");
@@ -165,7 +166,7 @@ final class LevelTaskTools {
         return result;
     }
 
-    private static Map<String, Object> describe(Task task, List<ICreatureController> idle, Instant now) {
+    private static Map<String, Object> describe(WorldSource w, Task task, List<ICreatureController> idle, Instant now) {
         Point at = task.getTaskLocation();
         List<Object> workers = new ArrayList<>();
         if (task instanceof AbstractTask abstractTask) {
@@ -187,6 +188,10 @@ final class LevelTaskTools {
         result.put("id", task.getId());
         result.put("kind", String.valueOf(task.getTaskType()));
         result.put("tile", at == null ? null : List.of(at.x, at.y));
+        IRoomController room = at == null ? null : w.map().getRoomControllerByCoordinates(at);
+        if (room != null && room.isDestroyed()) {
+            result.put("collapsedGate", true);
+        }
         result.put("ageSeconds", task.getTaskCreated() == null ? null : Duration.between(task.getTaskCreated(), now).toMillis() / 1000.0);
         result.put("workers", workers);
         result.put("maxWorkers", task.getMaxAllowedNumberOfAsignees());

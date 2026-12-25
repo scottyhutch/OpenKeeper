@@ -499,6 +499,11 @@ are not 0, the rooms (as in `world_summary`) and the errors of the game logic, i
 Call to Arms banner, `{tile: [x, y], calls}` while one is up (`calls`: how often it has called its creatures), `null`
 when there is none (see `level_call_to_arms`).
 
+A room with `collapsed: true` (and a `note`) is the ruin of a Hero Gate that the level's script has shut: no hero comes
+out of it any more. The game lets the imps claim a ruin like floor, never a gate that stands, so a Hero Gate that has
+become the keeper's own is a shut one too. `level_tile` says the same of the room on its tile, and `level_tasks` marks
+the claim of a ruin with `collapsedGate: true`.
+
 Each player also has `manaIncome` and `manaExpense`, what the game adds to and takes from the mana each game second
 (see `manaPerSecond` of `level_summary`). A keeper whose game has ended has `defeated` (`true`: its Dungeon Heart is gone;
 `false`: it has won), and a keeper that is out is also logged as a `defeated` event, see `level_events`.

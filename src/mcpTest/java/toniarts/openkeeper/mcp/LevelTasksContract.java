@@ -182,6 +182,32 @@ abstract class LevelTasksContract {
     }
 
     @Test
+    void theClaimOfACollapsedHeroGateSaysThatTheGateIsShut() {
+        var map = source().map();
+        var gate = map.getRoomControllers().stream().filter(room -> room.getRoom().getName().startsWith("Hero Gate")).findFirst().orElseThrow();
+        List<Point> ruin = gate.getRoomInstance().getCoordinates();
+        // Floor of the keeper all around it
+        for (Point p : ruin) {
+            for (int[] step : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                var tile = map.getMapData().getTile(p.x + step[0], p.y + step[1]);
+                if (!ruin.contains(tile.getLocation()) && !map.isSolid(tile.getLocation())) {
+                    tile.setOwnerId((short) KEEPER);
+                }
+            }
+        }
+        map.destroyRoom(gate);
+        run(1);
+
+        List<Map<String, Object>> tasks = get(ok("level_tasks", "limit", LevelTaskTools.MAX_LIMIT), "tasks");
+        List<Map<String, Object>> claims = tasks.stream().filter(t -> Boolean.TRUE.equals(t.get("collapsedGate"))).toList();
+        assertFalse(claims.isEmpty(), tasks::toString);
+        for (Map<String, Object> claim : claims) {
+            List<Number> at = get(claim, "tile");
+            assertTrue(ruin.contains(new Point(at.get(0).intValue(), at.get(1).intValue())), claim::toString);
+        }
+    }
+
+    @Test
     void aTaggedTileInSolidRockIsReachableByNobody() {
         run(4);
         Point sealed = tagSealedTile();
