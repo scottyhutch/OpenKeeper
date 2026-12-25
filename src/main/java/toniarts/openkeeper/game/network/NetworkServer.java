@@ -194,6 +194,7 @@ import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.component.TransferredCreature;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapFiring;
+import toniarts.openkeeper.game.component.TrapIdleEffect;
 import toniarts.openkeeper.game.component.TrapRecharging;
 import toniarts.openkeeper.game.component.TrapTarget;
 import toniarts.openkeeper.game.component.TrapViewState;
@@ -467,6 +468,7 @@ public final class NetworkServer {
             Serializer.registerClass(Threat.class, new FieldSerializer());
             Serializer.registerClass(TrapComponent.class, new FieldSerializer());
             Serializer.registerClass(TrapFiring.class, new FieldSerializer());
+            Serializer.registerClass(TrapIdleEffect.class, new FieldSerializer());
             Serializer.registerClass(TrapRecharging.class, new FieldSerializer());
             Serializer.registerClass(TrapTarget.class, new FieldSerializer());
             Serializer.registerClass(TrapViewState.class, new FieldSerializer());
