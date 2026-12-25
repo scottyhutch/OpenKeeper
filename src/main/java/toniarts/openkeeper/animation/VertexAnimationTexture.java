@@ -344,4 +344,17 @@ public final class VertexAnimationTexture {
     public long getBytes() {
         return (long) width * height * 16;
     }
+
+    /**
+     * Frees the textures on the GPU at once, for key frames that are drawn
+     * only for a moment
+     */
+    synchronized void dispose() {
+        if (texture != null) {
+            texture.getImage().dispose();
+        }
+        if (normalTexture != null) {
+            normalTexture.getImage().dispose();
+        }
+    }
 }

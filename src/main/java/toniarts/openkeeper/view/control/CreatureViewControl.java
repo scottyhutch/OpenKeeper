@@ -49,6 +49,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.animation.PoseBlend;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.CombatPitFighter;
@@ -596,6 +597,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * walk again
      */
     public boolean setWalkEnding(boolean walkEnding) {
+
+        // A walk without an end part stops on its last frame in DK II, and the creature glides on to where it stands.
+        // In the film it walks until it stands and the poses are blended
+        if (PoseBlend.SECONDS > 0 && activeAnimation != null
+                && !activeAnimation.getFlags().contains(ArtResource.ArtResourceFlag.HAS_END_ANIMATION)) {
+            walkEnding = false;
+        }
         this.walkEnding = walkEnding;
         if (walkEnding || !walkEnded) {
             return false;
@@ -644,6 +652,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         ArtResource resource = getAnimationData(animation);
         boolean variantTextures = resource == getDataObject().getAnimationForState(getAvailableAnimation(animation))
                 && getDataObject().getFlags() != null && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE);
+        PoseBlend blend = PoseBlend.from(getSpatial(), PoseBlend.SECONDS);
         if (AnimationLoader.playAnimation(getSpatial(), resource, (name, art) -> {
                 Spatial model = animation == Creature.AnimationType.DRAG
                         ? AssetUtils.loadModelWithAuthoredTranslations(assetManager, name, art)
@@ -661,6 +670,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 return model;
             }, false, playbackMode)
                 != AnimationLoader.PlaybackResult.STARTED) return false;
+        if (blend != null) {
+            blend.start(getSpatial());
+        }
         activeAnimation = resource;
         visualRequestActive = true;
         isAnimationPlaying = true;
