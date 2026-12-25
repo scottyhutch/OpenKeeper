@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.console;
 
 import com.jme3.app.SimpleApplication;
+import com.jme3.app.state.AppState;
 import com.jme3.app.state.AppStateManager;
 import de.lessvoid.nifty.controls.Console;
 import de.lessvoid.nifty.controls.ConsoleCommands;
@@ -31,12 +32,16 @@ import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.state.session.SaveGameFolder;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.view.ControlPointDebugState;
+import toniarts.openkeeper.view.PathDebugState;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.function.Function;
 
 /**
  *
@@ -51,6 +56,7 @@ public final class GameConsole {
     private final AppStateManager stateManager;
     private final Keeper keeper;
     private Collection<Creature> creatures;
+    private final Map<SimpleCommands, AppState> debugViews = new EnumMap<>(SimpleCommands.class);
 
     /**
      * These Commands need at least one parameter to work
@@ -91,7 +97,8 @@ public final class GameConsole {
         LOAD_GAME,
         WIN_LEVEL,
         JACKPOT,
-        SHOW_CONTROL_POINTS;
+        SHOW_CONTROL_POINTS,
+        SHOW_PATHS;
     };
 
     GameConsole(AppStateManager stateManager) {
@@ -183,7 +190,12 @@ public final class GameConsole {
                     stateManager.getState(CheatState.class).executeCheat(CheatState.CheatType.valueOf(command));
                     break;
                 case SHOW_CONTROL_POINTS:
-                    toggleControlPoints();
+                    toggleDebugView(SimpleCommands.SHOW_CONTROL_POINTS, app -> new ControlPointDebugState(app.getAssetManager(),
+                            stateManager.getState(GameClientState.class).getEntityViewState().getRoot(), app.getRootNode()));
+                    break;
+                case SHOW_PATHS:
+                    toggleDebugView(SimpleCommands.SHOW_PATHS, app -> new PathDebugState(app.getAssetManager(),
+                            stateManager.getState(GameClientState.class).getGameClientService().getEntityData(), app.getRootNode()));
                     break;
                 default:
                     console.outputError("Not supported");
@@ -265,15 +277,23 @@ public final class GameConsole {
         return null;
     }
 
-    private void toggleControlPoints() {
-        ControlPointDebugState controlPoints = stateManager.getState(ControlPointDebugState.class);
-        if (controlPoints != null) {
-            stateManager.detach(controlPoints);
+    private void toggleDebugView(SimpleCommands command, Function<SimpleApplication, AppState> creator) {
+        AppState view = debugViews.remove(command);
+        if (view != null) {
+            stateManager.detach(view);
             return;
         }
-        SimpleApplication app = (SimpleApplication) stateManager.getApplication();
-        stateManager.attach(new ControlPointDebugState(app.getAssetManager(),
-                stateManager.getState(GameClientState.class).getEntityViewState().getRoot(), app.getRootNode()));
+        view = creator.apply((SimpleApplication) stateManager.getApplication());
+        debugViews.put(command, view);
+        stateManager.attach(view);
+    }
+
+    /**
+     * Takes the debug views that are still on away with the level
+     */
+    void detachDebugViews() {
+        debugViews.values().forEach(stateManager::detach);
+        debugViews.clear();
     }
 
     private void spawnImps(final int amount, final int level) {

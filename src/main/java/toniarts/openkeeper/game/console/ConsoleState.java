@@ -46,6 +46,14 @@ public final class ConsoleState extends AbstractPauseAwareState {
     }
 
     @Override
+    public void stateDetached(AppStateManager stateManager) {
+        super.stateDetached(stateManager);
+        if (console != null) {
+            console.detachDebugViews();
+        }
+    }
+
+    @Override
     public void cleanup() {
         app.getInputManager().removeRawInputListener(inputListener);
 
