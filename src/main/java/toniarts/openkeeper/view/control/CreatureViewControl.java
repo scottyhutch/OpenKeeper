@@ -218,7 +218,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private int angryMoodSound = SoundEngine.NO_HANDLE;
     private int angryAnimationSound = SoundEngine.NO_HANDLE;
     private long nextInHandSound;
-    private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
     private long digTaskId = -1;
     private Point digTarget;
@@ -375,7 +374,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private void acceptLogicalState(Creature.AnimationType state) {
         requestedState = state;
-        stopActivitySounds();
+        stopDigSound();
         previousStepTime = -1;
         previousMarkerAge = Double.NaN;
         nextInHandSound = 0;
@@ -386,11 +385,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         visualRequestActive = false;
         isAnimationPlaying = false;
         if (spatial != null) AnimationLoader.holdAnimation(spatial);
-    }
-
-    private void stopActivitySounds() {
-        playResearchSound(null);
-        stopDigSound();
     }
 
     @Override
@@ -467,7 +461,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
         stopUnhappySound();
         stopAngryMoodSound();
-        stopActivitySounds();
+        stopDigSound();
         clearPortalGemEffect();
         if (speedBlurTrail != null) {
             speedBlurTrail.remove();
@@ -1207,7 +1201,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (marks == null || spatial == null || AnimationLoader.isHidden(spatial)) {
             previousStepTime = -1;
             previousMarkerAge = Double.NaN;
-            if (spatial != null && AnimationLoader.isHidden(spatial)) playResearchSound(null);
             return;
         }
 
@@ -1276,20 +1269,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return animNode != null ? animNode.getControl(AnimComposer.class) : null;
     }
 
-    /**
-     * The paper of the library rustles for as long as the creature researches
-     */
-    private void playResearchSound(Creature.AnimationType state) {
-        if (researchSound != SoundEngine.NO_HANDLE) {
-            SoundManager.stopSound(researchSound);
-            researchSound = SoundEngine.NO_HANDLE;
-        }
-        if (state == Creature.AnimationType.RESEARCHING) {
-            researchSound = ThingSounds.play(ThingSounds.CATEGORY_LIBRARY, ThingSounds.ROOM_LIBRARY_PAPER,
-                    spatial.getWorldTranslation());
-        }
-    }
-
     @Override
     public void setTargetState(Creature.AnimationType state) {
         if (requestedState != state) acceptLogicalState(state);
@@ -1308,7 +1287,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private void playStateSounds(Creature.AnimationType state) {
         // State exit always releases a loop, including transitions hidden by fog.
-        stopActivitySounds();
+        stopDigSound();
         if (isHeard()) {
             // Dummy training shares the melee animation, but has its own voice.
             TaskComponent task = getEntity().get(TaskComponent.class);
@@ -1333,7 +1312,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 }
             }
             digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
-            playResearchSound(state);
         }
     }
 

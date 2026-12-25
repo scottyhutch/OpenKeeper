@@ -228,6 +228,7 @@ public enum GameEventType {
 
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
     DUNGEON_HEART_OPENING,
+
     /** A keeper's Dungeon Heart was destroyed, at the Heart's tile. */
     DUNGEON_HEART_DESTROYED,
 

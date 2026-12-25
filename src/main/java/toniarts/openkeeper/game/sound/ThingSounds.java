@@ -127,7 +127,7 @@ public final class ThingSounds {
     public static final int ROOM_PORTAL_UNIQUE_ARRIVAL = 0x34B;
     public static final int ROOM_WORKSHOP_AIR = 0x2E8;
     public static final int ROOM_WORKSHOP_STEAM = 0x2E9;
-    public static final int ROOM_LIBRARY_PAPER = 0x2FD;
+    public static final int ROOM_LIBRARY_PAPER = 0x2FD; // for a fight in it, not for research (DKII.EXE 0x4E7FE0)
     public static final int ROOM_HEART_BEAT = 0x150;
     public static final int ROOM_NO_MANA = 0x0F; // in the Dungeon Heart's bank (0x4C1203), the original files have no such sound
     public static final int ROOM_CASINO_DISCO_MUSIC = 0x316;
