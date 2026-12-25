@@ -283,16 +283,6 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             return;
         }
 
-        if (constructionBlockingObjects.applyChanges()) {
-            constructionBlockingTiles.applyChanges(constructionBlockingObjects, this::isConstructionBlockingObject);
-        }
-        if (constructionBlockingDoors.applyChanges()) {
-            constructionBlockingTiles.applyChanges(constructionBlockingDoors, entity -> true);
-        }
-        if (constructionBlockingTraps.applyChanges()) {
-            constructionBlockingTiles.applyChanges(constructionBlockingTraps, entity -> true);
-        }
-
         boolean pointedTileChanged = selectionHandler.update(mousePosition);
         if (pointedTileChanged && tagSelection != null && selectionHandler.isActive()) {
             gameClientState.previewTaggedTiles(getRectPoints(selectionHandler.getSelectionArea()), tagSelection);
@@ -327,6 +317,24 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             updateStateFlags();
             updateCursor();
             refreshCursor = false;
+        }
+    }
+
+    /**
+     * Takes in the doors, traps and objects that changed since the last frame.
+     * Called on every frame, also while this state is disabled (possession, the
+     * full screen map, cinematics). The entity sets would otherwise collect
+     * every movement in the level until the player is back.
+     */
+    public void updateConstructionBlockingTiles() {
+        if (constructionBlockingObjects.applyChanges()) {
+            constructionBlockingTiles.applyChanges(constructionBlockingObjects, this::isConstructionBlockingObject);
+        }
+        if (constructionBlockingDoors.applyChanges()) {
+            constructionBlockingTiles.applyChanges(constructionBlockingDoors, entity -> true);
+        }
+        if (constructionBlockingTraps.applyChanges()) {
+            constructionBlockingTiles.applyChanges(constructionBlockingTraps, entity -> true);
         }
     }
 
