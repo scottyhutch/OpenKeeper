@@ -134,6 +134,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private float drawnOpacity = 1;
     private float targetOpacity = 1;
     private float fadeSpeed;
+    private boolean opacityKnown;
     private final MatParamOverride opacityOverride = new MatParamOverride(VarType.Float, "Opacity", 1f);
     private final Set<Material> fadedMaterials = new HashSet<>();
 
@@ -335,18 +336,20 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     /**
      * Fades the creature in or out. The server sets its opacity on each game
      * tick, here it changes smoothly in between. Only a creature that isn't to
-     * be seen yet is gone at once
+     * be seen yet is gone at once, also if it is fading in already when its
+     * view comes
      */
     private void updateOpacity(float tpf) {
         Opacity opacity = getEntity().get(Opacity.class);
         float target = opacity != null ? opacity.opacity / (float) Opacity.OPAQUE : 1;
         if (target != targetOpacity) {
             targetOpacity = target;
-            if (target == 0 && drawnOpacity == 1) {
+            if (drawnOpacity == 1 && (target == 0 || !opacityKnown)) {
                 drawnOpacity = 0;
             }
             fadeSpeed = Math.abs(target - drawnOpacity) * ticksPerSecond;
         }
+        opacityKnown = true;
         if (drawnOpacity == target && fadedMaterials.isEmpty()) {
             return;
         }
