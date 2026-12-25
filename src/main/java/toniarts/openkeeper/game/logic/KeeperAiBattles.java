@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -40,7 +41,6 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.KeeperAi;
 import toniarts.openkeeper.game.component.KeeperAiDropped;
-import toniarts.openkeeper.game.component.KeeperAiPrisoner;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -587,10 +587,10 @@ final class KeeperAiBattles {
             if (keeper.isEnemy(otherId)) {
                 if (prison) {
                     for (Entity creature : getCreatures(otherId)) {
-                        KeeperAiPrisoner prisoner = entityData.getComponent(creature.getId(), KeeperAiPrisoner.class);
-                        int players = prisoner != null ? prisoner.players : 0;
+                        CaptureMark mark = entityData.getComponent(creature.getId(), CaptureMark.class);
+                        int players = mark != null ? mark.players : 0;
                         boolean imprison = Utils.getRandom().nextInt(100) < ai.getAttemptToImprisonPercentageOfEnemyCreatures();
-                        entityData.setComponent(creature.getId(), new KeeperAiPrisoner(
+                        entityData.setComponent(creature.getId(), new CaptureMark(
                                 imprison ? players | 1 << keeperAi.playerId : players & ~(1 << keeperAi.playerId)));
                     }
                 }

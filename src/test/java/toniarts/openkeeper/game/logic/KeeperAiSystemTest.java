@@ -48,6 +48,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -65,7 +66,6 @@ import toniarts.openkeeper.game.component.KeeperAi;
 import toniarts.openkeeper.game.component.KeeperAiDropped;
 import toniarts.openkeeper.game.component.KeeperAiEnemy;
 import toniarts.openkeeper.game.component.KeeperAiMood;
-import toniarts.openkeeper.game.component.KeeperAiPrisoner;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -1118,13 +1118,13 @@ class KeeperAiSystemTest {
         // No Prison, no decision
         attack(new Point(5, 4));
         system.processTick(0.25f);
-        assertNull(entityData.getComponent(enemy, KeeperAiPrisoner.class));
+        assertNull(entityData.getComponent(enemy, CaptureMark.class));
 
         // It never picks one
         roomControl.onBuild(createRoom(PRISON, new Point(1, 4)));
         attack(new Point(5, 4));
         system.processTick(0.25f);
-        assertEquals(0, entityData.getComponent(enemy, KeeperAiPrisoner.class).players);
+        assertEquals(0, entityData.getComponent(enemy, CaptureMark.class).players);
 
         // It always picks them
         entityData.removeEntity(entityData.findEntity(null, KeeperAi.class));
@@ -1132,7 +1132,7 @@ class KeeperAiSystemTest {
         roomControl.onBuild(createRoom(PRISON, new Point(1, 4)));
         attack(new Point(5, 4));
         system.processTick(0.25f);
-        assertEquals(1 << PLAYER_ID, entityData.getComponent(enemy, KeeperAiPrisoner.class).players);
+        assertEquals(1 << PLAYER_ID, entityData.getComponent(enemy, CaptureMark.class).players);
     }
 
     private IRoomController createNeutralPortal(Point centre) {

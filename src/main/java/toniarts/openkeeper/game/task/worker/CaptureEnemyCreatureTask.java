@@ -21,7 +21,7 @@ import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Objects;
-import toniarts.openkeeper.game.component.KeeperAiPrisoner;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -77,15 +77,13 @@ public final class CaptureEnemyCreatureTask extends AbstractTileTask {
     }
 
     /**
-     * Of the knocked out creatures on a tile, the enemies a computer player has
-     * picked for its Prison go first, then the keeper's own creatures and then
-     * the other enemies (DKII.EXE 0x46D810)
+     * Whether the keeper wants this one captured before the others
+     *
+     * @return true if the creature carries the keeper's capture mark
      */
-    @Override
-    public int getPriority() {
-        KeeperAiPrisoner prisoner = entityData.getComponent(creature.getEntityId(), KeeperAiPrisoner.class);
-        boolean picked = prisoner != null && (prisoner.players & 1 << playerId) != 0;
-        return super.getPriority() + (picked ? -1 : 1);
+    public boolean isMarked() {
+        CaptureMark mark = entityData.getComponent(creature.getEntityId(), CaptureMark.class);
+        return mark != null && mark.isMarkedBy(playerId);
     }
 
     @Override

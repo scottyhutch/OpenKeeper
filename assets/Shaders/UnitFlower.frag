@@ -6,6 +6,10 @@ precision highp sampler2D;
 
 layout(location = 4) uniform float g_Time;
 
+#ifdef MARK_TEXTURE
+    layout(location = 20) uniform sampler2D m_MarkTexture;
+#endif
+
 #ifdef OBJECTIVE_TEXTURE
     layout(location = 13) uniform sampler2D m_ObjectiveTexture;
 #endif
@@ -54,6 +58,14 @@ void main() {
         vec4 healthTextureColor = texture(m_HealthTexture, vec2(uvHealth.x, 1.0 - uvHealth.y));
         finalColor = healthTextureColor + finalColor*(1.0-healthTextureColor[3]);
     }
+
+#ifdef MARK_TEXTURE
+    // The ring of the mark is as large as the objective texture, that one goes over it
+    vec4 markTextureColor = texture(m_MarkTexture, vec2(texCoord.x, 1.0 - texCoord.y));
+    if(markTextureColor[3] > 0.075) {
+        finalColor = markTextureColor + finalColor*(1.0-markTextureColor[3]);
+    }
+#endif
 
 #ifdef OBJECTIVE_TEXTURE
     vec4 objectiveTextureColor = texture(m_ObjectiveTexture, vec2(texCoord.x, 1.0 - texCoord.y));

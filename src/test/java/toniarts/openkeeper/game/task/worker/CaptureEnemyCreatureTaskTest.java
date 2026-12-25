@@ -16,13 +16,10 @@
  */
 package toniarts.openkeeper.game.task.worker;
 
-import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
-import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import toniarts.openkeeper.game.component.KeeperAiPrisoner;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -76,22 +73,6 @@ class CaptureEnemyCreatureTaskTest {
         enemyLocation = new Point(7, 8);
 
         assertEquals(enemyLocation, task.getTaskLocation());
-    }
-
-    @Test
-    void pickedEnemyGoesBeforeOurOwnCreatureAndAnyOtherAfterIt() {
-        EntityData entityData = new DefaultEntityData();
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), entityData, enemy(), KEEPER, null);
-        int rescue = new RescueCreatureTask(null, null, map(KEEPER), enemy(), KEEPER).getPriority();
-
-        assertTrue(task.getPriority() > rescue);
-
-        // Picked by another computer player, or by ours
-        entityData.setComponent(ENTITY, new KeeperAiPrisoner(1 << ENEMY));
-        assertTrue(task.getPriority() > rescue);
-        entityData.setComponent(ENTITY, new KeeperAiPrisoner(1 << ENEMY | 1 << KEEPER));
-        assertTrue(task.getPriority() < rescue);
-        assertTrue(task.isValid(null));
     }
 
     private ICreatureController enemy() {

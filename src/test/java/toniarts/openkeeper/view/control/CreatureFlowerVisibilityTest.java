@@ -29,7 +29,7 @@ class CreatureFlowerVisibilityTest {
         }
     };
     private final CreatureFlowerControl flower = new CreatureFlowerControl(
-            creature, data, new Creature(), assets, CreatureFlowerVisibilityTest::dummyPlayerColor);
+            creature, data, new Creature(), assets, (short) 3, CreatureFlowerVisibilityTest::dummyPlayerColor);
 
     // Deliberately arbitrary colours, generated without reading the DKII palette.
     private static ColorRGBA dummyPlayerColor(int ownerId) {
