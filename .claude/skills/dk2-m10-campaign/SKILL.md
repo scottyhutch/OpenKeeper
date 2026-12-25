@@ -22,12 +22,14 @@ Coordinates [x, y], map 58x100, times in game seconds (4 ticks each). **[C]** re
 | Gems (endless) | east (47,76): dig (40,77), (41..45,77), (46,76). West (8,75): dig (14,77), (11..13,77), (9..11,76), (9,75) |
 | North way out | rock at (29,57..59). While it stands, nobody walks from the lake into your base |
 | Lake with archer posts | y 28 to 58; the hero bridge runs along y 44 from (18,44) to (38,44) |
+| **West cave (side door)** | shore (16..17,28), floor (16..17,26..27), dig (17,24..25), floor (18,22..24), (16..18,18..21), (16,17), dig (17,10..17). Then only the reinforced wall (18,10..12) stands before his Lair (19..23,9..13), and from there the doorway (24,11), one Sentry Trap, to his Heart. In the cave 2 Goblins, 1 Warlock near (13,15) |
+| East cave | the same mirrored: shore (35..36,28), dig (36,25..26), cave to (38,11), dig (37,11), wall (36,11), Hatchery, doorway (30,11) |
 | Asmodeus | Heart (25..29,9..13), front Guard Room (26..28,27..29), traps on the front way (24..30,11..24) |
 
 Everything between x 14 and x 40, y 66 and y 90 is diggable rock: room for all rooms. The outer sides are impenetrable.
 
 ## What you have
-All of it from the start, nothing to research first **[C]**: Create Imp, Thunderbolt, Heal, Possession, Sight of Evil, **Call to Arms (10000 mana)**. Tremor comes with research **[O]**; the other spells never. Rooms: Lair, Hatchery, Library, Training Room, Treasury, Work Shop, Casino, Guard Room, Prison, Torture Chamber, both bridges. Doors: Wooden, Braced, Barricade. Traps: Gas, Sentry, Alarm, Fear, Spike, Guard Post. Creatures: Bile Demon, Mistress, Warlock, Dark Elf, Troll.
+All of it from the start, nothing to research first **[C]**: Create Imp, Thunderbolt, Heal, Possession, Sight of Evil, **Call to Arms (10000 mana)**. **Tremor is the first thing your Library finds** (1000 points; 30000 mana a cast): it breaks reinforced walls. **[C]** The other spells never come. Rooms: Lair, Hatchery, Library, Training Room, Treasury, Work Shop, Casino, Guard Room, Prison, Torture Chamber, both bridges. Doors: Wooden, Braced, Barricade. Traps: Gas, Sentry, Alarm, Fear, Spike, Guard Post. Creatures: Bile Demon, Mistress, Warlock, Dark Elf, Troll.
 
 Asmodeus may build no room, door or trap **[C]**: he keeps what he has at the start (2 Goblins, 1 Warlock, 3 Dark Elves, all level 2 to 3, 4 imps) and gets few more. **The heroes are the danger, not he.**
 
@@ -48,7 +50,7 @@ They come from the four outer 2x2 Hero Gates. "Rooms" and "creatures" is what yo
 
 After 1400 s no gate sends anything. In game 1 every party came to the second at these times. **[O]** They need time on the way: C and D 1 minute, A and B, who dig, 5 to 10 minutes **[O]**; at home 20 fighters and a few bolts beat each of them without a loss. The Dwarves dig their way in: aim points of the parties are (14,71) for A, (12,81) for C, (40,85) for D, (41,73) then (32,75) for B, all then your Heart.
 
-**Shutting a gate:** own all 12 tiles of the ring round it. The gate then collapses and its raids stop for good. **[C]** The ruin stays on the map and in `level_status.rooms`; **that it now belongs to you is the sign that it has collapsed** (a standing gate can't be taken). In game 1 C was shut at 1065 s and its party of 1400 s, the strongest of all, did not come. **[O]** Shut C first: it has the most to send. D after 1040 s, A after 790 s and B after 1400 s are not worth it any more.
+**Shutting a gate:** own all 12 tiles of the ring round it. The gate then collapses and its raids stop for good. **[C]** The ruin stays on the map and in `level_status.rooms`; **that it now belongs to you is the sign that it has collapsed** (a standing gate can't be taken). Seen twice **[O]**: C shut at 1065 s, its party of 1400 s (the strongest of all) did not come; in game 2 C shut at 645 s and neither 790 nor 1400 came, D shut at 1030 s and the 1040 party did not come, while open B sent its party at 1400 to the second. Shut C first: it has the most to send. D after 1040 s, A after 790 s and B after 1400 s are not worth it any more.
 
 | Gate | Ring (4x4 without the gate) | Way in | Guards |
 |---|---|---|---|
@@ -67,15 +69,19 @@ Two castles stand beside the lake and wait. West (10..13,41..47): 23 heroes, lev
 - **A patrol walks the hero bridge** along y 44 between x 16 and x 40 all the time: 3 Giants, 2 Wizards, a Guard (level 2 to 3) and a level 7 Dwarf. **[C]** Your bridge over the lake crosses its way: they come down it to your Heart. In game 1 all fighters at the narrow place (29,58) with bolts beat them. **[O]**
 - The archers on the lake (eleven posts, level 2) come for you when one of them is hit.
 
-So the first step into his dungeon starts a race: his Heart against yours. It is also why a base that everybody has left falls within about 90 s.
+The caves west (x up to 19) and east (x from 35) lie outside the first area. **[C]** So the race begins only with the first step into his Lair, 10 tiles from his Heart.
+
+So the first step into his dungeon starts a race: his Heart against yours. In game 2 it began at about 1800 s; 34 heroes stood at our Heart 75 s later and it fell 70 s after that. **[O]** **They wade: water stops nobody, and selling the bridge did not hold them. [O]**
+
+**The lock:** the only way from the lake to your base is the gap (29,57..59), and (29,58) has impenetrable rock on both sides: not even a Dwarf gets round it. **[C]** A locked Braced Door (6000 health) on (29,58) and one on (29,59) keep the patrol, the archers and the big army out while they break them. You need no way through: imps and fighters are dropped by hand on your own bridge beyond. Traps and Thunderbolt work on what stands before the door at (29,57). **[G]**, not tried yet.
 
 ## Plan
-1. **0 to 5 min:** Portal 1 and the Mistresses, Lair, Hatchery, gold at (27..34,70..74), Portal 2, imps. Then Training Room, Treasury, Library.
-2. **Before 600 s:** 4 to 6 fighters and 3 imps to gate C or D, then the other one: two raids and later two bigger ones each fall away. Then B (no bridge needed), A last.
-3. **Meanwhile at home:** always 3 or more fighters. The raids are small (2 to 6): meet them on your own floor, Prison ready.
-4. Train to level 4 or more. Leave the rock (29,57..59) shut until the army is ready.
-5. **The way:** dig (29,57..59), bridge north over the lake. **Stop the bridge and all claiming at y 31** and untag what lies beyond it, else an imp starts the race.
-6. **The race:** everybody healed, fed and paid, mana 40000 or more, a guard and Thunderbolt mana for home. Then all at once: army on the last own tile, Call to Arms on his Heart (27,11), Heal under way. Nobody chases heroes. If the east castle reaches your Heart first, bring back only what can hold it. **[G]**
+1. **0 to 5 min:** Portal 1 and the Mistresses, Lair, Hatchery, gold at (27..34,70..74), Portal 2, imps, **Library** (Tremor), Training Room, Treasury. Then Workshop for the two doors. 20 creatures by minute 15 were normal. **[O]**
+2. **By 645 s, seen:** Call to Arms on the Treasury of gate C to break its doors, imps behind to claim the ring. D the same way before 1040 s. Leave A and B: their parties fall at home.
+3. **From minute 9 or 10:** dig (29,57..59), claim to (29,53). Doors on (29,58) and (29,59) when a way back is not needed, `level_lock_door` both. Three or four imps beyond them.
+4. **Bridge**, each piece one order, fighters dropped beside the imps first where heroes stand: (29,45..52); then the hero bridge (29,44) has to be claimed by imps, so beat the patrol there; (29,42..43); (27..28,42); (27,31..41); (17..26,31); (16..17,29..30). About 40 tiles, 8000 gold. Stay off (28..30,37..38), hero doors and an archer post, where game 2 lost five minutes. The lake took both games 10 minutes: **begin early, and bring 10 or more fighters and bolts for the patrol and the archers.** **[O]**
+5. **Cave:** dig (17,24..25), then (17,10..17). North of y 22 the 11 of the west castle wake and march on Asmodeus: from here on do not stop.
+6. **The race:** everybody healed, fed and paid, mana 60000 or more, both doors locked, a guard at home. Tremor on (18,11) or imps on the wall; then the whole army dropped at (17,10..12) and led by `level_push guard=4` or Call to Arms on his Heart (27,11). Heal under way. Nobody chases heroes. In game 2 the army went in by his front door, unhealed, and died on the traps there: don't. **[O]**
 
 `level_push` drops the army at the foremost own tile and lets imps claim on: use it for step 6, not before, because its imps start the race. **[C]**
 
@@ -83,6 +89,7 @@ So the first step into his dungeon starts a race: his Heart against yours. It is
 No tool opens one; it takes a click on your own land. Make Safe (31,96), Mana Boost (25,62) and (49,91), Increase Level (9,79) and (48,56), Heal All (46,79) and (8,57), Make Happy (7,92), secret level (11,30). **[C]**
 
 ## Seen so far
+- Game 2: lost at 1946 s. C and D shut in time, 34 creatures at 880 s, but the lake took until 1660 s, then the front door. No guard stayed at home, mana was spent. **[O]**
 - Game 1 (30 fighters at 28 minutes, own Heart never hit): not finished. All raids beaten, gates C and D shut, bridge along x 29 to y 45 and x 31 to y 31, only the wall (27,30) left before the front Guard Room. The 500 calls were used up on single bolts, imps carried by hand and looks at the map. **So keep calls for the end: bolts only when fighters fall, no imp by hand, and begin the race at minute 20 to 22.** The bridge north can start at minute 15. **[O]**
 - Fighters who were gathered for minutes went hungry and unpaid (13 unpaid, 8 hungry): let them go home between fights. **[O]**
 - One loss in another playtest: the whole army went to Asmodeus with Call to Arms, few doors and traps at home, and heroes destroyed the base within about 90 s. **[O]**
