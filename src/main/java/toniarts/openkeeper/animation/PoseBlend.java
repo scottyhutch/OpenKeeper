@@ -72,9 +72,12 @@ public final class PoseBlend extends AbstractControl {
      */
     private static final float SAME_PLACE = 0.02f;
     /**
-     * The share of the points that have to be at their place
+     * The share of the points that have to be at their place. The skin is laid
+     * out a little differently from file to file: of a creature's animations
+     * with the same numbers half the points or more agree, of others under a
+     * fifth
      */
-    private static final float SAME_BODY = 0.8f;
+    private static final float SAME_BODY = 0.4f;
     /**
      * By model, the numbers of the points of its geometries
      */

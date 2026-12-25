@@ -81,6 +81,14 @@ class PoseBlendTest {
     }
 
     @Test
+    void aFewPointsAtAnotherPlaceOfTheSkinAreStillTheSameBody() {
+        float[][] starts = PoseBlend.match(List.of(vertices(new int[]{0, 1}, new float[]{1, 0, 0, 2, 0, 0}, 0.1f, 0.1f, 0.9f, 0.9f)),
+                List.of(vertices(new int[]{0, 1}, new float[]{3, 0, 0, 4, 0, 0}, 0.1f, 0.1f, 0.5f, 0.5f)));
+
+        assertArrayEquals(new float[]{1, 0, 0, 2, 0, 0}, starts[0], 1e-5f);
+    }
+
+    @Test
     void theModelMovesOverInTheTimeAndThenDrawsItselfAgain() {
         Node model = new Node();
         model.attachChild(model(geometry(1)));
