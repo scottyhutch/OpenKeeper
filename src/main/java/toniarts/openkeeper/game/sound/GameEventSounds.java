@@ -262,6 +262,8 @@ public final class GameEventSounds {
             }
             case TORTURE_WHEEL ->
                 add(sounds, subject, ThingSounds.CREATURE_TORTURED, event.position);
+            case TORTURE_WHIP -> // The voice of the one that whips, the victim has none at the lash (0x496700)
+                add(sounds, subject, ThingSounds.CREATURE_TORTURED, event.position);
             case WORKSHOP_FORGE ->
                 add(sounds, subject, ThingSounds.FORGE_HIT, event.position);
             case TRAINING_DUMMY_HIT -> // From the dummy's own bank, at every blow (0x4A13F0)

@@ -295,6 +295,9 @@ public enum GameEventType {
     /** A creature manufactures at an anvil; the subject and entity are the anvil. */
     WORKSHOP_FORGE,
 
+    /** A creature starts to whip a victim in the Torture Chamber; the subject and entity are the one that whips. */
+    TORTURE_WHIP,
+
     /** The keeper opened Prison intake using its bar; the subject is the room, at the bar's tile. */
     PRISON_INTAKE_OPENED,
     /** The keeper closed Prison intake using its bar; the subject is the room, at the bar's tile. */

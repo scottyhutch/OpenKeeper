@@ -1586,6 +1586,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 return false;
             }
 
+            // A lash is played once too, the next one starts on a game turn (0x483FF0)
+            if (currentState == Creature.AnimationType.SPECIAL_1 && task != null && task.taskType == TaskType.TORTURE) {
+                return false;
+            }
+
             // Dancing in the Casino, the jackpot and Combat Pit celebrations and sleeping go on until the state
             // changes. DK II starts the sleep action again each time it ends (0x46FA60)
             return state == CreatureState.WORK || state == CreatureState.DANCING || state == CreatureState.CELEBRATING

@@ -89,6 +89,7 @@ import toniarts.openkeeper.game.logic.SlapSystem;
 import toniarts.openkeeper.game.logic.SpecialIdleEffectSystem;
 import toniarts.openkeeper.game.logic.SpinSystem;
 import toniarts.openkeeper.game.logic.SummonedReaperSystem;
+import toniarts.openkeeper.game.logic.TortureWhipSystem;
 import toniarts.openkeeper.game.logic.TrainingDummySystem;
 import toniarts.openkeeper.game.logic.TremorSystem;
 import toniarts.openkeeper.game.logic.TrapSystem;
@@ -318,6 +319,9 @@ public final class GameLoopManager implements IGameLoopManager {
                 // Sees the swing a turn after it starts. The creatures' motion is drawn a turn late too, so the dummy moves
                 // when it is seen being hit
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
+                        gameController.getGameTimer(), gameEventService),
+                // Sees the lash a turn after it starts, for the same reason
+                new TortureWhipSystem(entityData, levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
                         gameController.getGameTimer(), gameEventService),
                 new DoorPushSystem(entityData, positionSystem, gameWorldController.getMapController(), levelInfo.getLevelData()),
                 new DoorViewSystem(entityData, positionSystem, levelInfo),

@@ -323,6 +323,14 @@ class CreatureViewControlTest {
     }
 
     @Test
+    void aLashIsPlayedOnceUntilTheNextOneStarts() {
+        assertTrue(worker(TaskType.TORTURE, Creature.AnimationType.SPECIAL_1).isStopAnimation());
+
+        // On the Torture Wheel it goes on
+        assertFalse(worker(TaskType.TORTURE, Creature.AnimationType.TORTURED_WHEEL).isStopAnimation());
+    }
+
+    @Test
     void bigWinnerDancesOnceAndDancersGoOn() {
         for (CreatureState state : new CreatureState[]{CreatureState.CELEBRATING, CreatureState.DANCING}) {
             DefaultEntityData entityData = new DefaultEntityData();
