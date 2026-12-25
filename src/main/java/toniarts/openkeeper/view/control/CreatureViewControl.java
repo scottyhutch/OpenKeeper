@@ -42,6 +42,7 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CastShot;
@@ -263,6 +264,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private double previousMarkerAge = Double.NaN;
     private CreatureTrail speedBlurTrail;
     private CreatureTrail attackTrail;
+    private ToDoubleFunction<Vector3f> floorHeight = position -> WorldUtils.FLOOR_HEIGHT;
     private final GameObject chickenObject;
     private boolean drawnAsChicken;
     private boolean frozen;
@@ -959,7 +961,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             if (feet != null) {
                 feet.request(footPoint);
             }
-            if (step != null && Math.abs(footPoint.y - WorldUtils.FLOOR_HEIGHT) < FIRE_STEP_HEIGHT) {
+            if (step != null && Math.abs(footPoint.y - floorHeight.applyAsDouble(footPoint)) < FIRE_STEP_HEIGHT) {
                 step.request(footPoint);
             }
         }
@@ -1333,6 +1335,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     public void setWaterCheck(Predicate<Vector3f> waterCheck) {
         this.waterCheck = waterCheck;
+    }
+
+    /**
+     * @param floorHeight gives the height of the floor at a world position, a bridge is higher than the ground
+     */
+    public void setFloorHeight(ToDoubleFunction<Vector3f> floorHeight) {
+        this.floorHeight = floorHeight;
     }
 
     /**

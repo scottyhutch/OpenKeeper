@@ -593,7 +593,6 @@ class WorkerTaskAssignmentTest {
             case "getY" -> location.y;
             case "getOwnerId" -> PLAYER_ID;
             case "isSelected" -> false;
-            case "getOwnerId" -> PLAYER_ID;
             case "getGold" -> gold.contains(location) ? 1000 : 0;
             default -> null;
         });
