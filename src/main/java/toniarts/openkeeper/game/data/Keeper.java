@@ -233,9 +233,19 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
     }
 
     /**
+     * Set who destroyed this player's Dungeon Heart, before the heart is gone
+     *
+     * @param killerId the player who hit the heart last, 0 if not known
+     */
+    public void setKillerId(short killerId) {
+        this.killerId = killerId;
+    }
+
+    /**
      * Get the player who destroyed this player
      *
-     * @return the player id, 0 if not known or if the player is not destroyed
+     * @return the player id, 0 if not known or if the player's Dungeon Heart
+     * still stands
      */
     public short getKillerId() {
         return killerId;

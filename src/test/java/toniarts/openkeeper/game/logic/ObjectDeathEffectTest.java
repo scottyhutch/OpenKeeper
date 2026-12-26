@@ -75,6 +75,7 @@ class ObjectDeathEffectTest {
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(),
                 new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getLevelData" -> kwdFile;
+            case "getPlayer" -> null;
             default -> throw new UnsupportedOperationException(method.getName());
         });
         healthSystem = new HealthSystem(entityData, lookup, Map.of(
