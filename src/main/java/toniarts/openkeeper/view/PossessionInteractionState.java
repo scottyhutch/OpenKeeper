@@ -359,6 +359,11 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                     stateManager.getState(GameClientState.class).getGameClientService().dismissPossessedGroup();
                 }
 
+                // The jail break, the server knows whether the creature stands in a Prison
+                if (isKeyPressed(evt, Settings.Setting.POSSESSED_PICK_LOCK_OR_DISARM)) {
+                    stateManager.getState(GameClientState.class).getGameClientService().breakPrisonOpen();
+                }
+
                 // The creature uses its ability as the key goes down, the server knows what it does
                 if (evt.isPressed() && !evt.isRepeating()) {
                     if (evt.getKeyCode() == (int) Settings.Setting.POSSESSED_SELECT_ABILITY_1.getDefaultValue() && !isUsedWithAttack(1)) {

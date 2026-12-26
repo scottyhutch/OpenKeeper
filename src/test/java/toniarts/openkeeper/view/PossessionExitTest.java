@@ -182,6 +182,28 @@ class PossessionExitTest {
     }
 
     /**
+     * The key of the jail break has no Ctrl in it, with Ctrl held it is not it
+     */
+    @Test
+    void theJailBreakKeyIsSentOncePerPress() throws Exception {
+        var field = PossessionInteractionState.class.getDeclaredField("inputListener");
+        field.setAccessible(true);
+        RawInputListener listener = (RawInputListener) field.get(possession);
+        int key = Main.getUserSettings().getInteger(Settings.Setting.POSSESSED_PICK_LOCK_OR_DISARM);
+        sent.clear();
+
+        listener.onKeyEvent(new KeyInputEvent(KeyInput.KEY_LCONTROL, '\0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, '0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(KeyInput.KEY_LCONTROL, '\0', false, false));
+        assertEquals(List.of(), sent);
+
+        listener.onKeyEvent(new KeyInputEvent(key, '0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, '0', true, true));
+        listener.onKeyEvent(new KeyInputEvent(key, '0', false, false));
+        assertEquals(List.of("breakPrisonOpen"), sent);
+    }
+
+    /**
      * A creature that dies without leaving a body, like an Imp, is gone from
      * the scene right away
      */
