@@ -1,0 +1,305 @@
+Bug hunches, not proven. Some may be fixed already, some may be how DK II does it.
+Please answer next to "Answer:", e.g. "fixed in PR x", "DK II does that too" or "real bug".
+"Our build" = official master plus some of your open PRs plus our own fixes. "Code" = only read, not seen.
+"Shaky" = our weakest ones, skip them if you like.
+
+
+== Creatures and tasks ==
+
+H1. Idle fighters freeze when all their target tiles at the Dungeon Heart are unusable (walls or middle).
+    Seen: in a game recording, level 6a, our build. Expected: they pick another tile.
+    Where: CreatureController, FiveByFiveRotatedController. Not checked which tiles DK II uses.
+    Answer:
+
+H2. With a nearly full Treasury, Imps with full pockets walk between rooms and unload tiny amounts.
+    Seen: level 6a recording without graphics, our build. 57 of 193 gold deliveries were 40 gold or less.
+    Where: TaskManager, CreatureState. Cause only partly known. DK II's behaviour unknown. Maybe your #2036.
+    Answer:
+
+H3. Finished carry, fetch and corpse tasks stay in the task list and look open.
+    Seen: level 6a recording (carry to lair), rest from the code, our build.
+    Where: TaskManager.
+    Answer:
+
+H4. Imps stay in flee mode after the enemies are knocked out, digging stays undone until picked up.
+    Seen: in the game (AI playtest), level 2, from about 1 to 9 minutes, our build.
+    Where: FLEE state, maybe ThreatSource (guess: a stunned enemy still counts as a threat).
+    Answer:
+
+H5. Question: Fear Traps may scare Imps in DK II. Ours flee only when an enemy fighter targets them.
+    Seen: not tested, from memory of the original game. Does DK II's trap shot make Imps flee?
+    Answer:
+
+H6. A captured Lair stays the sleeping place of the former owner's creatures.
+    Seen: Code only, not tried.
+    Where: GameWorldController (lairs are moved over without looking at the owner). Not very sure.
+    Answer:
+
+H7. Picking up, dropping or slapping counts for level triggers for the rest of the level, never resets.
+    Seen: Code only, not tried.
+    Where: PlayerStatsControl, PlayerTriggerControl. How DK II resets it is unknown.
+    Answer:
+
+H8. Chicken and freeze systems may act on an old AI state after a very quick drop from the hand.
+    Seen: Code only, not tried.
+    Where: ChickenAiSystem, FreezeSystem. Not sure.
+    Answer:
+
+H9. Creatures may stand too close to the lava edge; party members may end up on lava.
+    Seen: Code only, not tried.
+    Also open: which creatures may stay standing on water. Vague.
+    Shaky: very vague, no place or level known.
+    Answer:
+
+H10. Call to Arms can lead the way through enemy doors.
+    Seen: Code only, not tried.
+    Not sure.
+    Shaky: very vague, nothing seen.
+    Answer:
+
+H11. A Heal cast showed no effect for a while, so the mana looked wasted.
+    Seen: once, level 10, about minute 40, AI playtest through a remote-control tool, our build.
+    Cause unknown: missed shot, or the effect just came late. Unsure it is a game bug.
+    Answer:
+
+H12. Order of hero party successors after the leader falls: which one does DK II really take?
+    Seen: Code only, not tried. A question, not a known bug.
+    Where: PartyController (reverse spawn order now).
+    Answer:
+
+
+== Combat, traps and doors ==
+
+H13. Grenade flies straight instead of in an arc, goes through the target and explodes at the end of range.
+    Seen: code and a disabled test.
+    Where: ShotSystem. Maybe your #1691.
+    Answer:
+
+H14. Lightning Trap, Fairy and Mistress hit without a visible lightning bolt.
+    Seen: code and tests.
+    Maybe your #1897.
+    Answer:
+
+H15. Horned Reaper on his way to the Portal Gem destroys Magic Doors (even his keeper's) like a trap.
+    Seen: Code only, not tried.
+    Where: ReaperAi.clearTheWay. Not checked what DK II does.
+    Answer:
+
+H16. The Player Information window probably counts every Magic Door as a trap too.
+    Seen: Code only, not tried.
+    Where: PlayerScreenController, traps counted by TrapComponent. That is from your #1616.
+    Answer:
+
+H17. Doors can push creatures onto lava.
+    Seen: Code only, not tried.
+    Where: DoorPushSystem.
+    Answer:
+
+H18. Traps have no limit on the number of shots; the Gas Trap has no idle effect.
+    Seen: Code only, not tried.
+    For the idle effect maybe your #1976.
+    Answer:
+
+H19. Guard Posts do nothing.
+    Seen: Code only, not tried.
+    Maybe your #1314.
+    Answer:
+
+H20. Height of shots over water and lava looks wrong.
+    Seen: Code only, not tried.
+    Vague.
+    Shaky: very vague, no level or trap noted.
+    Answer:
+
+
+== Rooms, objects and spells ==
+
+H21. Half finished Temple sacrifices are lost on save and load.
+    Seen: Code only, not tried. With save games.
+    Where: TempleController, SacrificeHistory. Maybe your #2042.
+    Answer:
+
+H22. A Tremor doesn't make creatures near the falling rocks run away, DK II does (read in DKII.EXE).
+    Seen: Code only, not tried.
+    Where: TremorSystem.shake. Maybe your #2008.
+    Answer:
+
+H23. A timed tile flash switches off a flash that the script has meanwhile made permanent.
+    Seen: Code only, not tried.
+    Where: MapController.flashTiles, FlashTileControl.
+    Answer:
+
+H24. A second spell book in the Library no longer upgrades a spell, but other code and tests still expect
+    it.
+    Seen: Code only, not tried. Unclear which is right.
+    Where: PlayerSpellControl (after #1502), PlayerSpellbookSystem.
+    Shaky: your #1502 says DK II needs no second book, so probably only leftover code and tests.
+    Answer:
+
+H25. Building doesn't check whether the room or trap is available to the player yet.
+    Seen: Code only, not tried.
+    Not sure the normal UI lets you get there.
+    Shaky: maybe not reachable in normal play.
+    Answer:
+
+H26. Evil Eye spell runs on real time instead of game time.
+    Seen: Code only, not tried.
+    Answer:
+
+H27. Research points are rounded down every tick.
+    Seen: Code only, not tried.
+    Answer:
+
+
+== Heroes and level scripts ==
+
+H28. Heroes stop forever when their waypoint is one tile in the middle of a Dungeon Heart.
+    Seen: in the game, level 10, about minute 10 to 30, our build. Expected: they reach and attack the
+    Heart.
+    Where: SendToActionPoint falls back to the centre. Maybe your #2024 or #2053.
+    Answer:
+
+H29. Some script-made creatures arrive dying: level 15a (11 of them), secret level 2 (22).
+    Seen: Code only, not tried. May be intended by the level data.
+    Answer:
+
+H30. Showing, flashing and revealing objectives only works in player scripts.
+    Seen: Code only, not tried.
+    Answer:
+
+H31. A timer that was never started counts as 0.
+    Seen: Code only, not tried.
+    Where: TriggerControl.
+    Answer:
+
+H32. A flag action that takes the level score as source crashes; flag overflow is missing.
+    Seen: Code only, not tried.
+    Where: TriggerControl.
+    Answer:
+
+H33. A missing trigger number or a loop in the triggers crashes the game.
+    Seen: Code only, not tried.
+    Answer:
+
+H34. Party scripts run before the party has appeared.
+    Seen: Code only, not tried.
+    Answer:
+
+H35. Set/make objective does not check for hero or prisoner.
+    Seen: Code only, not tried.
+    Where: CreatureTriggerControl.
+    Answer:
+
+H36. Generate creature without a Portal: the creature is lost.
+    Seen: Code only, not tried.
+    Answer:
+
+H37. Only one trigger branch may run per tick instead of all 8.
+    Seen: Code only, not tried. Not sure.
+    Shaky: we are not sure we read the code right.
+    Answer:
+
+
+== Saving and loading (save games of #937) ==
+
+H38. Creature cards at the bottom are in another order after loading.
+    Seen: in the game, our build. Cause from code.
+    Where: CreatureCardManager in PlayerScreenController (order of the entity set). DK II's order unknown.
+    Answer:
+
+H39. The level intro speech plays again after loading a save.
+    Seen: in the game, level 1, our build, loaded with a start argument. Not tried from the load menu.
+    Answer:
+
+H40. The Portal's creature limit entry is doubled after loading.
+    Seen: Code only, not tried.
+    Answer:
+
+
+== Display and sound ==
+
+H41. First person view while possessing is partly black except for the torches.
+    Seen: in the game, our build, with software rendering, so it may well be our setup.
+    Answer:
+
+H42. Possession apparently doesn't end when the possessed creature is knocked out.
+    Seen: Code only, not tried.
+    Where: CreatureController. Not sure.
+    Answer:
+
+H43. The map may stay without fog after possession ends, if it ends very early.
+    Seen: Code only, not tried. Unclear it can happen.
+    Where: GameClientState / PlayerState.setPossession (after #919).
+    Answer:
+
+H44. Call to Arms flag has a thin, nearly black mast and one cloth picture is missing.
+    Seen: in the game, our build.
+    Maybe your #1971.
+    Answer:
+
+H45. "Dungeon Heart under attack" alarm when nothing seemed to hit the Heart.
+    Seen: in the game, our build. Very unsure.
+    The message is not in official master. Maybe your #1748.
+    Answer:
+
+H46. Leaving the intro early logs "Audio player failed".
+    Seen: in the log, our build.
+    Where: TgqPlayer.
+    Answer:
+
+
+== Computer keeper ==
+
+H47. Computer keeper probably never feeds its creatures: the Hatchery finds no chickens on its tiles.
+    Seen: in code and a test.
+    Where: KeeperAiCreatures (getItems(tile)). Your merged #1696 may have fixed it.
+    Answer:
+
+H48. The computer keeper's hand can get stuck holding something.
+    Seen: Code only, not tried.
+    Where: KeeperAi*.
+    Answer:
+
+H49. Duration of the computer keeper's Call to Arms looks off.
+    Seen: Code only, not tried.
+    Vague.
+    Shaky: very vague, no numbers.
+    Answer:
+
+
+== Technical ==
+
+H50. After leaving a game, queued server messages can still arrive and hit a closed state.
+    Seen: Code only, not tried.
+    Where: GameClientState (app.enqueue).
+    Answer:
+
+H51. A map that fails to load at once can give an NPE "playerMapViewState is null" instead of a message.
+    Seen: only with an injected error, while looking at #1293.
+    Where: GameClientState.
+    Answer:
+
+H52. Closing a network connection that jME is just closing itself can throw a NullPointerException.
+    Seen: once in a test run (flaky).
+    Where: NetworkClient close, jME Client.close.
+    Answer:
+
+H53. After a failed conversion step a converter thread seems to keep writing into assets/.
+    Seen: once in a test run (flaky).
+    Where: AssetsConverter.
+    Answer:
+
+H54. Map thumbnails are silently missing if the palette PNG is missing (only logged).
+    Seen: Code only, not tried.
+    Where: ConvertMapThumbnails. Might be intended.
+    Answer:
+
+H55. MP3 decoder plays the Xing/Info/VBRI header frame as audio (short noise, seek off by 1-2 frames).
+    Seen: Code only, not tried. DK II files don't seem to use it.
+    Where: MpxReader, BitrateVariation.
+    Answer:
+
+H56. A saved flash-tile control can't be loaded back (MapController has no empty constructor).
+    Seen: code and a disabled test. No effect as far as we know.
+    Where: FlashTileControl.
+    Answer:
