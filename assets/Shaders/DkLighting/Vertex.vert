@@ -30,6 +30,7 @@ varying vec3 vOverlay;
 varying vec3 vGlow;
 varying vec2 liquidTexCoord;
 varying vec2 embmEnvironmentTexCoord;
+varying vec2 embmWorldPosition;
 varying float vSurfaceVisibility;
 
 void main() {
@@ -57,6 +58,7 @@ void main() {
 
     vec3 worldPos = TransformWorld(modelSpacePos).xyz;
     vec3 worldNormal = normalize(TransformWorldNormal(localNormal));
+    embmWorldPosition = worldPos.xz;
 #ifdef EMBM_ENABLED
     // The original G400 path perturbs precomputed environment coordinates.
     // Sphere-map the reflected view vector so the reflection is continuous
