@@ -948,6 +948,12 @@ class MatchToolsTest {
         String line = LevelSummary.bestSpell(w, w.vigil(), 60000);
         assertTrue(line.startsWith("Sight Of Evil (5000) at [35, 35]"), line);
 
+        // In open mode the map tools show the enemy Heart from the start
+        System.setProperty(Sight.MODE_PROPERTY, "open");
+        line = LevelSummary.bestSpell(w, w.vigil(), 60000);
+        assertFalse(line.contains("Sight Of Evil"), line);
+        System.setProperty(Sight.MODE_PROPERTY, "test");
+
         // It is found: the imps are what brings the fighters there
         w.vigil().revealed(List.of(new Point(35, 35)), true);
         assertEquals(new Point(35, 35), LevelSummary.enemyHeart(w, w.vigil()));

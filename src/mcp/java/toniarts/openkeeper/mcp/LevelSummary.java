@@ -648,7 +648,9 @@ final class LevelSummary {
             return priced(w, bolt) + " on the enemies on your own land, the strongest is id " + target.getId() + " at [" + at.x + ", " + at.y + "].";
         }
         KeeperSpell sight = castable(w, "Sight Of Evil", mana, 0);
-        Point dark = enemy != null || sight == null ? null : guess(w, vigil, home);
+
+        // Without fog the map tools show where it is
+        Point dark = enemy != null || sight == null || !Sight.fog() ? null : guess(w, vigil, home);
         if (dark != null) {
             return priced(w, sight) + " at [" + dark.x + ", " + dark.y + "]: you do not know yet where the enemy Dungeon Heart is, and on a map that"
                     + " is laid out alike for both it lies there.";
