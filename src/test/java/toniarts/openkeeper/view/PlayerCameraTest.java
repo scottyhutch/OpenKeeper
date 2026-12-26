@@ -377,6 +377,11 @@ class PlayerCameraTest {
         Field cameraField = PlayerCameraState.class.getDeclaredField("camera");
         cameraField.setAccessible(true);
         cameraField.set(state, playerCamera);
+
+        // Camera moves wait until the state is initialized
+        Field initialized = AbstractAppState.class.getDeclaredField("initialized");
+        initialized.setAccessible(true);
+        initialized.set(state, true);
         return state;
     }
 
