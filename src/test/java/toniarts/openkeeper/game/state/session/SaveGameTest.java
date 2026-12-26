@@ -64,6 +64,7 @@ import org.junit.jupiter.api.io.TempDir;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.KeeperComponent;
+import toniarts.openkeeper.game.component.ManufactureProgress;
 import toniarts.openkeeper.game.component.MapTile;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Party;
@@ -82,6 +83,7 @@ import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.PlayerSpell;
+import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.game.trigger.TriggerControl;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -192,6 +194,22 @@ class SaveGameTest {
         assertEquals(new Vector3f(1.5f, 0.25f, 3f), loaded.position);
         assertEquals(0.5f, loaded.rotation);
         assertTrue(loaded.motionEpoch < new Position(0, Vector3f.ZERO).motionEpoch, "a later placement could get the loaded epoch");
+    }
+
+    /**
+     * The game that loads the save makes an entity of its own for the item in
+     * production, the saved one would show the same item for ever
+     */
+    @Test
+    void theItemInProductionShownIsLeftOut() throws Exception {
+        EntityData entityData = new DefaultEntityData();
+        EntityId shown = entityData.createEntity();
+        entityData.setComponents(shown, new Owner((short) 3, (short) 3), new ManufactureProgress(ResearchableType.DOOR, (short) 3, 34));
+
+        Path file = folder.resolve("saves").resolve("Progress.json.gz");
+        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(), List.of(), entityData).write(file);
+
+        assertNull(SaveGame.read(file).createEntityData().getComponent(shown, ManufactureProgress.class));
     }
 
     @Test
