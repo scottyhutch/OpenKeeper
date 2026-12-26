@@ -247,10 +247,10 @@ public final class CreaturesController implements ICreaturesController {
 
     @Override
     public EntityId spawnCreature(Thing.Creature creature, Vector2f position) {
-        return spawnCreature(creature, creature.getCreatureId(), 0, position);
+        return spawnCreature(creature, creature.getCreatureId(), 0, position, true);
     }
 
-    private EntityId spawnCreature(Thing.Creature creature, short creatureId, int extraLevels, Vector2f position) {
+    private EntityId spawnCreature(Thing.Creature creature, short creatureId, int extraLevels, Vector2f position, boolean levelStart) {
         Integer triggerId = null;
         short ownerId = 0;
         Integer healthPercentage = null;
@@ -290,23 +290,25 @@ public final class CreaturesController implements ICreaturesController {
         // After level 10 comes level 1 again (DKII.EXE 0x519F90)
         level = (level - 1 + extraLevels) % Utils.MAX_CREATURE_LEVEL + 1;
 
+        // Only the start of the level looks at the flag, not a hero party or a script later on (DKII.EXE 0x50B5B0)
+        boolean actsAsDropped = levelStart && flags != null && flags.contains(Thing.Creature.CreatureFlag.ACT_AS_DROPPED);
         return spawnCreature(creatureId, ownerId, level, position, healthPercentage, creature.getGoldHeld(),
-                triggerId != null && triggerId != 0 ? triggerId : null, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, flags, diesInstantly, isRoomDestroyer(creature));
+                triggerId != null && triggerId != 0 ? triggerId : null, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, flags, diesInstantly, isRoomDestroyer(creature), actsAsDropped);
     }
 
     @Override
     public EntityId spawnCreature(short creatureId, short playerId, int level, Vector2f position,
             EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly) {
-        return spawnCreature(creatureId, playerId, level, position, 100, 0, null, null, (short) 0, 0, flags, diesInstantly, false);
+        return spawnCreature(creatureId, playerId, level, position, 100, 0, null, null, (short) 0, 0, flags, diesInstantly, false, false);
     }
 
     private EntityId spawnCreature(short creatureId, short ownerId, int level, Vector2f position, Integer healthPercentage, int money,
             Integer triggerId, Thing.HeroParty.Objective objective, short objectiveTargetPlayerId, int objectiveTargetActionPointId,
-            EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly, boolean destroysRooms) {
+            EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly, boolean destroysRooms, boolean actsAsDropped) {
 
         // Only a creature set to act as dropped is taken in by a prison or a torture chamber it stands in
         boolean startsDying = flags != null && flags.contains(Thing.Creature.CreatureFlag.START_AS_DYING);
-        SpawnType spawnType = !startsDying && flags != null && flags.contains(Thing.Creature.CreatureFlag.ACT_AS_DROPPED) ? SpawnType.DROP : SpawnType.PLACE;
+        SpawnType spawnType = !startsDying && actsAsDropped ? SpawnType.DROP : SpawnType.PLACE;
         EntityId entityId = loadCreature(creatureId, ownerId, level, position.getX(), position.getY(), 0f, healthPercentage, money,
                 triggerId, spawnType, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, diesInstantly);
         if (destroysRooms) {
@@ -902,7 +904,7 @@ public final class CreaturesController implements ICreaturesController {
         }
         Iterator<Creature> creatureIterator = creatures.iterator();
         for (Thing.GoodCreature creature : partyController.getMembers()) {
-            EntityId entityId = spawnCreature(creature, creatureIterator.next().getCreatureId(), extraLevels, position);
+            EntityId entityId = spawnCreature(creature, creatureIterator.next().getCreatureId(), extraLevels, position, false);
             entityData.setComponent(entityId, new Party(partyController.getId(), true));
             Mobile mobile = entityData.getComponent(entityId, Mobile.class);
             entityData.setComponent(entityId, new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, partySpeed));
