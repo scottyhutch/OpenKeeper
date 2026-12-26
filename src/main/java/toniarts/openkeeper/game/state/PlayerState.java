@@ -777,7 +777,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void zoomToDungeon() {
-        cameraState.setCameraLookAt(stateManager.getState(GameClientState.class).getPlayer(playerId).getDungeonHeartLocation());
+        Point heart = stateManager.getState(GameClientState.class).getPlayer(playerId).getDungeonHeartLocation();
+        zoomToPosition(WorldUtils.pointToVector3f(heart), true);
     }
 
     /**
