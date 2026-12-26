@@ -287,6 +287,9 @@ public enum GameEventType {
     /** A creature started moving away from a threat. */
     CREATURE_FLED,
 
+    /** A creature told the guards of a Guard Room about an enemy. */
+    CREATURE_REPORTED,
+
     /** A creature landed stunned after being dropped from the hand. */
     CREATURE_STUNNED_BY_DROP,
 

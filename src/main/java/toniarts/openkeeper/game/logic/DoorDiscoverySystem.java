@@ -111,7 +111,7 @@ public final class DoorDiscoverySystem implements IGameLogicUpdatable {
             return entityData.getComponent(creature, Possessed.class) != null;
         }
         return switch (ai.getCreatureState()) {
-            case DEAD, SLAPPED, ENTERING_DUNGEON, PICKED_UP, FIGHT, FLEE, BACK_OFF,
+            case DEAD, SLAPPED, ENTERING_DUNGEON, PICKED_UP, FIGHT, FLEE, FETCH_GUARDS, BACK_OFF,
                     UNCONSCIOUS, STUNNED, IMPRISONED, TORTURED, SLEEPING, RECUPERATING,
                     DRAGGED, FALLEN, GETTING_UP, MELEE_ATTACK, CAST_SPELL, CELEBRATING,
                     CHICKEN, HERO_RECUPERATING -> false;

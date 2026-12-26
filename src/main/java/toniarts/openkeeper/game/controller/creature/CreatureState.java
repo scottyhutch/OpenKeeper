@@ -705,25 +705,30 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // We withdraw when our time is up or we can't back away, and fight again once we aren't scared (DK II 0x4602E0).
-            // Finding nowhere to withdraw to when our time is up, we go idle (0x4602E0 fails, so 0x476FC0 makes us idle).
-            // With the enemy at one of our Guard Rooms we don't withdraw at all (0x460B50). Once our time is up the
-            // backing off ends there, and we are back in the fight, which weighs our fear again
-            boolean backOffOver = entity.isBackOffOver();
-            if (backOffOver && !entity.isEnemyAtOurGuardRoom()) {
-                if (!entity.flee()) {
-                    entity.getStateMachine().changeState(IDLE);
+            // Fight again once we aren't scared, or when cornered with no way back (DK II 0x4602E0)
+            if (!entity.isBackOffOver()) {
+                if (!entity.isScared() || entity.getAttackTarget() == null) {
+                    entity.getStateMachine().changeState(FIGHT);
+                    return;
                 }
-            } else if (backOffOver || !entity.isScared() || entity.getAttackTarget() == null) {
-                entity.getStateMachine().changeState(FIGHT);
-            } else if (!entity.backOff()) {
-
-                // Cornered, with no way back, it fights on (0x4602E0)
+                if (entity.backOff()) {
+                    return;
+                }
                 if (entity.isCornered()) {
                     entity.getStateMachine().changeState(FIGHT);
-                } else {
-                    entity.flee();
+                    return;
                 }
+            }
+
+            // Our time is up or we can't back away. We withdraw, and finding nowhere to go once our time is up we go idle
+            // (0x4602E0 fails, so 0x476FC0 makes us idle). With the enemy at one of our Guard Rooms we don't withdraw at
+            // all (0x460B50): a scout fetches the guards, and the others go idle too
+            if (entity.isEnemyAtOurGuardRoom()) {
+                if (!entity.fetchGuards()) {
+                    entity.dropOutOfFight();
+                }
+            } else if (!entity.flee() && entity.isBackOffOver()) {
+                entity.getStateMachine().changeState(IDLE);
             }
         }
 
@@ -1275,6 +1280,34 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void exit(ICreatureController entity) {
 
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, FETCH_GUARDS {
+
+        @Override
+        public void enter(ICreatureController entity) {
+            entity.resetFollowTarget();
+            entity.unassingCurrentTask();
+            entity.setMovementSpeed(true);
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // It minds no enemy until it gets there (DK II 0x475660)
+            if (entity.isStopped()) {
+                entity.sendGuards();
+                entity.getStateMachine().changeState(IDLE);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+            entity.setMovementSpeed(false);
         }
 
         @Override
