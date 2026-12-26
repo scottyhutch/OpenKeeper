@@ -816,14 +816,19 @@ public final class CreatureController extends EntityController implements ICreat
                     Position position = entityData.getComponent(entity, Position.class);
                     if (owner != null && owner.ownerId != Player.NEUTRAL_PLAYER_ID && owner.ownerId != Player.GOOD_PLAYER_ID
                             && position != null && entityData.getComponent(entity, CreatureComponent.class) != null
-                            && entityPositionLookup.hasLineOfSight(getPosition(), position.position,
-                                    door -> !levelInfo.getLevelData().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE))) {
+                            && hasFreeLineTo(entity)) {
                         joinKeeper(owner.ownerId);
                         return;
                     }
                 }
             }
         }
+    }
+
+    private boolean hasFreeLineTo(EntityId entity) {
+        Vector3f position = getPosition(entityData, entity);
+        return position != null && entityPositionLookup.hasLineOfSight(getPosition(), position,
+                door -> !door.blueprint && !levelInfo.getLevelData().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE));
     }
 
     /**
@@ -2721,13 +2726,16 @@ public final class CreatureController extends EntityController implements ICreat
         if (DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)) {
             return DungeonHeartTarget.isInReach(WorldUtils.vector3fToVector2f(getPosition()), getHeartTile(attackTarget), getMeleeRange());
         }
+
+        // With something in between, DK II's creature doesn't attack but walks on to its target until the line to it
+        // is free (0x45E8F0, 0x470E30)
         if (isAtMeleeDistance(attackTarget)) {
-            return isInRange(getMeleeReach(attackTarget), attackTarget);
+            return isInRange(getMeleeReach(attackTarget), attackTarget) && hasFreeLineTo(attackTarget);
         }
         float distanceNeeded = Math.max(getMeleeReach(attackTarget), Math.max(getPreferredAttackDistance(), getPossibleAttackDistance()));
 
         // TODO: currently we move only with a tile precision, so accept attack if on the same tile already
-        return isInRange(distanceNeeded, attackTarget);
+        return isInRange(distanceNeeded, attackTarget) && hasFreeLineTo(attackTarget);
     }
 
     /**
