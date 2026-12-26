@@ -370,6 +370,7 @@ class HornedReaperHuntTest {
         });
         INavigationService navigationService = proxy(INavigationService.class, (method, args) -> switch (method) {
             case "findRandomAccessibleTile" -> null;
+            case "smoothPath" -> args[0];
             case "findPath" -> {
                 if (unreachableTiles.contains((Point) args[1])) {
                     yield null;
