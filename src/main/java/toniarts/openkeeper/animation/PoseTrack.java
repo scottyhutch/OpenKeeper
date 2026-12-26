@@ -84,6 +84,10 @@ public final class PoseTrack extends MorphTrack {
             this.weights = weights;
         }
 
+        public Pose[] getPoses() {
+            return poses;
+        }
+
         /**
          * Serialization-only. Do not use.
          */
@@ -144,6 +148,15 @@ public final class PoseTrack extends MorphTrack {
      * Serialization-only. Do not use.
      */
     public PoseTrack() {
+    }
+
+    /**
+     * Get the pose frames of the track
+     *
+     * @return the frames, aligned with the times
+     */
+    public PoseTrack.PoseFrame[] getFrames() {
+        return frames;
     }
 
     // Reused per track instance. Sparse pose pairs may address different vertex
