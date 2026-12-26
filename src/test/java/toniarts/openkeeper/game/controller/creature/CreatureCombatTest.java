@@ -262,7 +262,8 @@ class CreatureCombatTest {
 
     @Test
     void creatureAtItsKeepersBannerAttacksATrap() {
-        EntityId trap = createTrap(new Vector3f(5.5f, 0, 4));
+        // In front of us, so the creature hits it without turning first
+        EntityId trap = createTrap(new Vector3f(5, 0, 4.5f));
         entityData.setComponents(us, new Fearless(), new FollowTarget(createBanner(new Vector3f(5, 0, 5))));
 
         assertTrue(createController(us).heedCallToArms());
