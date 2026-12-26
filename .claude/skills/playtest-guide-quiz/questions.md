@@ -58,3 +58,4 @@ Finish with: A) the 5 things you missed most in the guides as a player, most imp
 
 | Round | Date | Guides | Result |
 |---|---|---|---|
+| 1 | 26 Dec 2026 | 6268345e4 | Gameplay: 29 right and 2 contradictions of 31. Level 10 ([questions-m10.md](questions-m10.md)): 5 right, 7 gaps, 4 wrong guide, 1 contradiction, 1 own knowledge of 18. Both guides were corrected after it; the questions that failed have not been asked again |

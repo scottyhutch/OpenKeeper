@@ -123,7 +123,7 @@ Read every speech and message as it comes (`level_events`) and act on it before 
 - **It takes time:** in a human player's M5 win the first Skeleton came 230 s after the Prison was captured. **[O]**
 - **Against a Fear Trap:** carry the Skeletons to the front, drop them first and alone, let them break it, then send the rest; drop them again if they stop. **[O]** None yet? Wait or go round; do not send the army in. **[G]**
 
-**6. Guard when you attack.** Keep some fighters at home. If the Heart is attacked, bring the troop back: the Heart has priority. **[G]**
+**6. Guard when you attack.** Keep some fighters at home. If the Heart is attacked, bring the troop back: the Heart has priority. **[G]** Not when your army already stands at the Heart of the enemy keeper and his falls sooner than they are home: then stay (`level_push` with `keepGoing=true`). **[O]**
 
 **Troops, not one army (house rule).** Work out yourself which troops the situation needs, how many and how strong, **but do split up**, and change it when the situation changes. A home guard, a front troop and one that answers raids are examples, not a fixed set. `level_compare_strength` (3) helps with the size; the rest trains, eats and sleeps. Everyone in one place means that the base is open, all are hungry at the same time, and one lost fight costs the whole army. Level 10 was lost like this: all fighters were sent to the enemy keeper, with Call to Arms, and heroes destroyed the empty base within about 90 game seconds. **[O]**
 
@@ -161,7 +161,7 @@ Prisoners in your Prison can be picked up and dropped in the Torture Chamber.
 - **A prisoner put down anywhere else is free again** and an enemy in your base: that includes a full chamber, a chamber tile without a device, and the Prison outside its cage. **[C]**
 - **It can die of it.** Torture changes its health every second by a value of its type; at 0 it dies, with no Skeleton. Watch it (a Heal spell works on a captive **[O]**). An enemy that dies tells one secret or reveals one of its keeper's rooms. **[C]**
 - **Keep converted heroes apart from your evil creatures (house rule), else there is trouble.** Prepare a **second, separate Lair** for them and drop them there right after the conversion: a creature without a bed takes one in the nearest Lair. **[C]** Keep them apart at work too: each time a hero and an evil creature work in the same Guard Room, Library, Training Room or Workshop, both get angrier. **[C]** For the Lair the code has no such anger, it counts only at work.
-- **How to do it through the MCP has not been seen in a playtest.** If `level_pick_up` refuses the prisoner, note it and report it.
+- **Through the MCP:** `level_pick_up` the prisoner, `level_drop` it on a chamber tile. Elven Archers joined after about 2 minutes, a Wizard after 4. **[O]**
 
 ## Fighting on enemy land
 
@@ -208,7 +208,7 @@ Your claimed land is what keeps an army going far from home:
 - The income counted each second has a ceiling: the level's maximum mana gain per second (500 on the first levels) plus what your owned mana sources add to it. More land beyond that gives nothing.
 - Low mana costs imps. While your mana is under the level's warning threshold (100) and not growing, the mentor warns you, up to four times, one evaluation period (10 s) apart. After the fourth warning one imp is destroyed every period while the mana stays low, until only the level's minimum number of imps (4) is left. The numbers are level settings; these are level 1's.
 
-**Create Imp** costs mana, not gold: the price depends on how many you own now: up to 4 imps 1500, 5 imps 3000, 6 imps 4500, and so on, 1500 more for each (8 imps: 7500). Fewer than 4 imps: the Heart gives new ones for free after a while. **[C]** Cast it as shown under "Casting spells".
+**Create Imp** costs mana, not gold: the price depends on how many you own before the cast: with up to 4 it is 1500, with 5 it is 3000, with 6 4500, and so on, 1500 more for each (with 8: 7500). Fewer than 4 imps: the Heart gives new ones for free after a while. **[C]** Cast it as shown under "Casting spells".
 
 **How many imps:** 4 to 6 get a level started (M1 to M3 and M6 start with 4 or 6 **[O]**); in M5 about 5 were enough early and up to 9 helped with heavy digging **[O]**. Add one when work is waiting and `level_tasks` shows `noIdleWorker` again and again; each costs 7 mana per second **[C]**.
 
@@ -277,7 +277,7 @@ Boxes lie on the map from the start, often walled in or off the direct way. Each
 ## Winning a level
 
 - **Find the goal:** read every speech (`level_events` kind `speech`) and message, and watch `flashedTiles`. If no goal is named (as in M6), the likely goals are the enemy lord (`level_creatures` for the hero or enemy side) or the enemy Dungeon Heart. **[O]** The level script decides the win, so check `level_status.result` after a kill. **[C]**
-- **Enemy keeper:** find the Heart with `level_map {"room":"Dungeon Heart"}` and bring your fighters into sight of it; with no enemy fighter around they attack it by themselves. At 0 health that keeper is out: rooms turn neutral, its creatures go. **[C]** On some levels its Heart then leaves a Portal Gem. **[C]** Not yet done in a playtest.
+- **Enemy keeper:** find the Heart with `level_map {"room":"Dungeon Heart"}` and bring your fighters into sight of it; with no enemy fighter around they attack it by themselves. At 0 health that keeper is out: rooms turn neutral, its creatures go. **[C]** On some levels its Heart then leaves a Portal Gem. **[C]** Level 10 was won like this. **[O]**
 - **Win through the MCP:** `level_status.result` is `{ended: true, won: true}`, event `end`; with `-level` the game then exits and the connection drops.
 - **Loss:** your Heart is destroyed: event `end: lost by player 3`, `heartHealth` null, your rooms turn neutral, your creatures vanish. **[C]** **[O]**
 
@@ -360,10 +360,10 @@ Gold per tile, the same in M1–M7. **[C]** `level_available` shows what you can
 
 - **Spells only on your own land (house rule).** Thunderbolt needs its target on claimed land; a cast elsewhere is refused (OWN_LAND). Before each cast check the target's `tile` and that tile's `owner`. If it is off your land, do not repeat: wait for it on your land, or claim floor up to where you want to fight. **[O]**
 - **Expanding needs a continuous land path (house rule).** You only claim what is walkable from your land.
-  - **Water:** build a Wooden Bridge (`level_build_room` with `type` `"Wooden Bridge"`; the other one is `"Stone Bridge"`). If the water is too wide, dig round through rock.
+  - **Water** can't be claimed or built on, but every creature except the Vampire wades through it, enemies too: a river protects nobody. **[C]** One that is knocked out in the water can't be fetched. **[O]** To claim beyond it build a Wooden Bridge (`level_build_room` with `type` `"Wooden Bridge"`; the other one is `"Stone Bridge"`). If the water is too wide, dig round through rock.
   - **Planning:** `level_dig_path` names what to dig and claim, and the water, lava and rock in the way. It plans no bridges: order those yourself.
   - **Order each straight part of a bridge at once (house rule):** one `level_build_room` rectangle over the whole straight part, never tile by tile with a wait after each. One order is always a rectangle, so a bridge round a corner needs one order per straight part: order the first, wait until it is built, then the next one from its end. A rectangle over the whole corner would fill all the water in it and cost more. Each part has to touch your land or your bridge at one end, and you need the gold for all its tiles. **[C]**
-  - **Lava** blocks like water. A Stone Bridge lasts. A Wooden Bridge burns after about 30 s, but that is enough to cross and claim floor on the other side.
+  - **Lava** can't be claimed either, and only Salamanders, Fireflies, Giants, Fairies and the Horned Reaper cross it. **[C]** A Stone Bridge lasts. A Wooden Bridge burns after about 30 s, but that is enough to cross and claim floor on the other side.
   - **After the bridge has burnt:** the claimed floor over there stays yours. Imps already there keep working, and you can use the hand and Create Imp there. Imps cannot walk back, so their gold needs a Treasury over there.
 - **Room size (house rule):** at least 4x4, bigger if in doubt. The only exception is an extra mini Hatchery (1 to 3 tiles) at a Guard Room or at the front.
 - **Room shape (house rule):** square preferred (walls matter), otherwise a rectangle; no dents, notches or odd shapes. Lair, Hatchery, Guard Room and Treasury may be irregular. That is about shape only, the size rule still holds.
@@ -378,7 +378,7 @@ Costs, damage and level caps are game data: see `level_available` and `level_cre
 
 **Doors** (`level_place_door`) **[C]**
 - On your claimed floor outside rooms, solid walls on two opposite sides (a barricade needs none). Gold at once; the Workshop makes a crate and imps install it.
-- Your creatures walk through an unlocked door, enemies must break it (or slip through while open). `level_lock_door`: **nobody** passes, not even your own. A barricade has no lock: nobody passes it at all, and shots fly over it. For its work it holds longest: 3000 health for 25 s of a Troll, a Braced Door 6000 for 100 s. On level 10 four Barricades held an army of 38 for 36 s, four locked Braced Doors for 6. **[O]** Under Call to Arms nobody works in the Workshop. **[C]**
+- Your creatures walk through an unlocked door, enemies must break it (or slip through while open). `level_lock_door`: **nobody** passes, not even your own. A barricade has no lock and never opens: it stops your own creatures too, so one between a Portal or your fighters and their beds cuts them off. Carry them over it by hand (`level_gather_fighters`; `cutOff` in its answer warns you), or sell it. Shots fly over it. **A door or trap that is only ordered stops nobody:** `level_tile` shows it with `blueprint: true`. For its work it holds longest: 3000 health for 25 s of a Troll, a Braced Door 6000 for 100 s. On level 10 four Barricades held an army of 38 for 36 s, four locked Braced Doors for 6. **[O]** Under Call to Arms nobody works in the Workshop. **[C]**
 - A door has health and is not repaired; digging away a side wall removes it. Never lock your side off from work, food, Lair or Portal; **unlock before the army marches out.**
 - Use at chokepoints; check `level_map` for a second way, since enemies walk round a short detour.
 - **Buy time where attacks keep coming (house rule).** Find the **hotspots** yourself: every place that is attacked often or matters a lot, a narrow spot or not, for example a way in, a bridge end, a room at the edge or the front. Look at the map and at where attacks came from (`level_attacks`, your log), and decide what each one needs. **But do build something**, before the next attack and not only after the base has suffered. Possible means: a locked door or a barricade where the way is narrow, Sentry Traps in sight of the place (they work in the open too), a Guard Room or mini Hatchery nearby. Check again when the enemy takes another way or you expand. The enemy stands there under fire while you gather the right troop. Doors and traps need a Workshop, so build it before you need them. A door can't stand on a bridge, so put it on the land at the bridge's end. **[O]** Doors alone did not save a home with too few fighters: in scripted games against the computer player a door at every narrow place won no more often than none. **[O]**
@@ -394,7 +394,7 @@ Costs, damage and level caps are game data: see `level_available` and `level_cre
 
 **Training Room** **[C]**
 - Trainees gain levels up to a data cap: more health, damage, attack speed and pay. Costs gold every second per trainee.
-- One trainee per dummy or wall target, plus one; a room too small for any trains nobody: **build early, at least 4x4.** Idle fighters go training on their own (some types refuse).
+- One trainee per dummy or wall target, plus one; a room too small for any trains nobody: **build early, at least 4x4.** Idle fighters go training on their own (some types refuse), but few at a time, and hungry ones eat first, above all after a Call to Arms: put them in with `level_gather_fighters` on a tile of the room. **[O]**
 
 **Guard Room** **[C]**
 - One guard per tile. No extra senses, no alarm: put it **at the ways into the base**.
@@ -408,7 +408,7 @@ Costs, damage and level caps are game data: see `level_available` and `level_cre
 ## Not known yet
 
 - The imp priority order between digging, claiming and gold.
-- What the Torture Chamber, Temple or Casino look like in a playtest.
+- What the Temple or Casino look like in a playtest.
 
 ## Rules for this skill
 

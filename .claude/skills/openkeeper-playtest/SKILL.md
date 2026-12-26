@@ -36,7 +36,8 @@ The headless MCP server (`docs/mcp-world.md`) runs its own world, not the game o
 - **Every script and shell call of your own gets a time limit** (`timeout 30 …`, `timeout=` in `subprocess.run`): the ticks you wait for / 4 seconds at normal game speed, plus about 15 s. Example: 60 ticks are 60 / 4 = 15 s, so `timeout 30`. While a call hangs the game runs on and you cannot read what the user writes. After a timeout look for the cause, do not just repeat the call.
 - **Coordinates:** tiles are `[x, y]`, `x` the column, `y` the row.
 - **Think in ticks (house rule).** Plan waits and note log times in ticks (`level_wait` `ticks`). 4 ticks are one game second; at normal speed 60 ticks take about 15 s of real time. Only `timeoutSeconds` and other limits against a hanging call are real time.
-- **Pause:** `level_pause` stops the game, `level_resume` goes on. **Actions and `level_wait` are refused while paused**; reading works. So: pause, read and decide, resume, act. Pause while you plan or wait for the user.
+- **Pause:** `level_pause` stops the game, `level_resume` goes on. **Actions and `level_wait` are refused while paused**; reading works. So: pause, read and decide, resume, act. Pause while you plan or wait for the user. The game without a window has no pause: `level_pause` is refused there, and time runs only while it is stepped (`wait` of `game.py`).
+- **Played through `game.py`:** every answer has `calls`, used/allowed (`123/400`). Put quotes round an argument with a space: `"type=Training Room"`.
 - **The hand is last in, first out.** Only the top creature can be dropped; `level_status.hand` lists it top first. `level_drop_all {x, y, fighters?}` drops the whole hand, each on the nearest tile that works; with `fighters: true` a worker on top stops it (`stopped`).
 - **Drops:** fighters only on your own claimed land, imps also on unclaimed floor; never on rock, water, lava or a door; no fighter on the middle 3x3 of the Heart. A refusal names the reason and the nearest tile that works: use it.
 - **`level_tasks`** flags open tasks: `reachableByIdle`, `reachableByNone`, `noIdleWorker` (all imps busy or in the hand, the task is not broken), `full`.
@@ -65,8 +66,10 @@ The headless MCP server (`docs/mcp-world.md`) runs its own world, not the game o
 | dig a way to a place | `level_dig_path {"toX":…,"toY":…}`, then `level_tag_tiles {"x1":…,"y1":…,"x2":…,"y2":…}` for each rectangle of `tag` |
 | thunderbolt an enemy again and again | `level_cast_spell {"spell":"Thunderbolt","id":…}` once per bolt, a short `level_wait` between |
 | heal my fighters before the next fight | `level_cast_spell {"spell":"Heal","id":…}` on each hurt one, most hurt first |
-| gather my fighters | `level_gather_fighters {"x":…,"y":…,"guard":2}` (`guard`: how many stay by the Heart) |
-| attack the enemy Heart and keep at it | `level_push {"guard":3}` (`"stop":true` ends it) |
+| gather my fighters | `level_gather_fighters {"x":…,"y":…,"guard":2}` (`guard`: how many stay by the Heart; `"except":["Troll"]` leaves the Workshop going) |
+| attack the enemy Heart and keep at it | `level_push {"guard":3}` (`"stop":true` ends it; `"keepGoing":true` when it is his Heart or yours) |
+| pick up or drop several creatures | `level_pick_up {"ids":[…]}`, `level_drop {"ids":[…],"x":…,"y":…}` |
+| know why no door or trap gets made | `workshop` in `level_summary` |
 | be warned before the Heart is attacked | `level_wait {"ticks":60,"timeoutSeconds":30,"untilEnemyNearHeart":true,"heartDistance":12}` |
 | wait for a speech | `level_wait {"ticks":60,"timeoutSeconds":30,"untilEvent":"speech"}` |
 | read only new events | `level_events {"after":<lastShown of the last answer>}` |

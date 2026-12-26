@@ -11,7 +11,7 @@ A fresh agent reads the guides like a playtester would, then answers questions w
 
 1. **Freeze the guides.** Copy `dk2-*/` and `openkeeper-playtest/` from the state to be tested into an empty folder outside the repository. Note the commit. Leave this skill out of the copy: the agent must not see the questions early.
 2. **Start a fresh agent** with the model and effort playtesters use (default: sonnet, low). Never reuse one that has played, edited the guides or taken the quiz: it answers from experience. Tell it openly that this is a quiz about the guides. It reads every `SKILL.md` in that folder and other files only if a guide sends it there, as a player would; no code, no web, no running game. Then it reports that it is ready.
-3. **Send the questions** from [questions.md](questions.md) only after it is ready.
+3. **Send the questions** from [questions.md](questions.md) only after it is ready. For the level 10 guide ask another fresh agent the questions of [questions-m10.md](questions-m10.md).
 4. **Check every answer yourself** against the guides, and against the code or `docs/mcp-world.md` where the guides are silent or contradict each other. The agent's own "it is in the guides" is a claim, not proof.
 5. **Sort each answer** with the table below, then report.
 6. **Record the round** in the history at the end of questions.md.
