@@ -482,10 +482,9 @@ class CreatureStateTest {
 
                 CreatureState.IDLE.update(creature);
 
-                // In DK II a keeper's creature, a hero or a neutral creature that has walked about decides again at once.
-                // A hero stays where it is (0x477850)
+                // In DK II a keeper's creature, a hero or a neutral creature that has walked about decides again at once
                 assertTrue(lookedForWork.get());
-                assertEquals(ownerId != Player.GOOD_PLAYER_ID, walked.get());
+                assertTrue(walked.get());
             }
         }
     }
@@ -573,12 +572,12 @@ class CreatureStateTest {
         CreatureState.IDLE.update(hero);
         assertFalse(triedObjective.get());
 
-        // After it the hero tries again, and stays where it is when it isn't time for an animation (0x477850)
+        // After it the hero tries again, and takes an idle walk when it isn't time for an animation
         animationPlays.set(false);
         animationStarts.set(false);
         CreatureState.IDLE.update(hero);
         assertTrue(triedObjective.get());
-        assertFalse(walked.get());
+        assertTrue(walked.get());
         assertEquals(CreatureState.IDLE, state.get());
     }
 

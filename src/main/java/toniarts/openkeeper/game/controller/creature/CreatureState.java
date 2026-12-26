@@ -27,7 +27,6 @@ import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
-import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
 
 /**
@@ -79,14 +78,12 @@ public enum CreatureState implements State<ICreatureController> {
          * again: it stands through an idle animation or takes an idle walk,
          * like DK II's doing nothing states (0x477680, 0x4776C0). DK II also
          * starts a walk to the Dungeon Heart (0x478680), but replaces it on
-         * the same tick, so nobody ever takes it. A hero
-         * stays where it is: in DK II a hero whose objective can't start does
-         * nothing until it tries again (hero idle state 0x477850)
+         * the same tick, so nobody ever takes it
          *
          * @param entity the idle creature
          */
         private static void wander(ICreatureController entity) {
-            if (!entity.playIdleAnimation() && entity.getOwnerId() != Player.GOOD_PLAYER_ID) {
+            if (!entity.playIdleAnimation()) {
                 entity.navigateToRandomPoint();
             }
         }
