@@ -158,13 +158,8 @@ final class BuildPlan {
         List<Point> vein = gold.stream().filter(p -> Vigil.distance(p, first) <= VEIN).toList();
         List<Integer> r = List.of(vein.stream().mapToInt(p -> p.x).min().orElseThrow(), vein.stream().mapToInt(p -> p.y).min().orElseThrow(),
                 vein.stream().mapToInt(p -> p.x).max().orElseThrow(), vein.stream().mapToInt(p -> p.y).max().orElseThrow());
-        List<?> way = ((List<?>) LevelPathTools.tags(w, vigil, first)).stream().filter(tag -> !FloorPlan.inside(rect(tag), r)).toList();
+        List<?> way = LevelPathTools.tags(w, vigil, first).stream().filter(tag -> !FloorPlan.inside(tag, r)).toList();
         return (tagged == 0 ? "No gold is tagged, so none comes in" : "Only " + tagged + " gold tiles are tagged") + ": tag " + r + (way.isEmpty() ? "" : " and the way there " + way)
                 + " (level_tag_tiles), " + vein.size() + " gold tiles.";
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Integer> rect(Object tag) {
-        return (List<Integer>) tag;
     }
 }

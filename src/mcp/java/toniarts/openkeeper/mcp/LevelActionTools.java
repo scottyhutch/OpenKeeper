@@ -129,7 +129,7 @@ final class LevelActionTools {
                 + "game's own build. Only a room level_available lists can be built. The corners are inclusive. Tiles that can't take the room are left out. The order is queued: the game builds "
                 + "it tile by tile when time runs, and a tile that is blocked at its turn is skipped: check level_status (rooms) after time has run. With dig=true "
                 + "the ground need not be yours yet: what is rock of the rectangle is tagged, and the room is built by itself once the imps have dug and claimed all of it and the gold is there "
-                + "(row by row when it costs more than your Treasuries hold), so order rooms ahead that way, up to " + RoomOrders.MOST + "; the answer is then {room, rect, toDig, toClaim, costs, waitsFor}, roomOrders in level_summary shows how far they are, "
+                + "(row by row when it costs more than your Treasuries hold), so order rooms ahead that way, up to " + RoomOrders.MOST + ". A dug block that stands for a minute without touching your land gets a way to it tagged (way); the answer is then {room, rect, toDig, toClaim, costs, waitsFor}, roomOrders in level_summary shows how far they are, "
                 + "and level_tag_tiles with tag=false takes one back. Without dig: returns room, tilesOrdered (the tiles queued, not built yet), "
                 + "tilesLeftOut (only if not 0), cost (of the ordered tiles), gold (left), warning (only when a Library, Training Room or Workshop has no place for its furniture, which takes a block of 3 x 3 or, but for the Library, a straight wall along 3 tiles) and a note",
                 Map.of("type", Map.of("type", "string", "description", "Room type name, see load_level, spaces and case don't matter"),

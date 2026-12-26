@@ -59,6 +59,8 @@ final class RoomOrders {
         /** How often the game was asked to build on so many free tiles */
         private int tries;
         private int tried;
+        /** The ways to the block that were tagged for it, as rectangles */
+        private final List<List<Integer>> ways = new ArrayList<>();
 
         private Order(Room room, List<Integer> rect, double since) {
             this.room = room;
@@ -188,12 +190,43 @@ final class RoomOrders {
         if (orders.isEmpty() || w.time() - acted < BETWEEN_SECONDS || vigil.push().busySeconds() > 0) {
             return;
         }
+        List<List<Integer>> way = w.read(this::way);
+        for (List<Integer> r : way) {
+            w.tagTiles(r.get(0), r.get(1), r.get(2), r.get(3), true);
+            acted = w.time();
+        }
+        if (!way.isEmpty()) {
+            return;
+        }
         Order[] due = {null};
         List<Integer> rect = w.read(() -> due(due));
         if (rect != null) {
             w.buildRoom(due[0].room.getRoomId(), rect.get(0), rect.get(1), rect.get(2), rect.get(3));
             acted = w.time();
         }
+    }
+
+    /**
+     * What to tag so that the imps can claim a block that has stood still: they claim only what lies beside the
+     * keeper's land, and they can have waded to it or dug in through a corner that is none of it
+     */
+    private List<List<Integer>> way() {
+        for (Order o : orders) {
+            if (o.missing == Integer.MAX_VALUE || w.time() - o.changed < STUCK_SECONDS * (o.ways.size() + 1)) {
+                continue;
+            }
+            Ground g = ground(o);
+            if (!g.rock.isEmpty() || g.open.isEmpty()) {
+                continue;
+            }
+            List<List<Integer>> way = LevelPathTools.tags(w, vigil, g.open.get(0)).stream()
+                    .filter(r -> tiles(r).stream().anyMatch(p -> !w.map().getMapData().getTile(p).isSelected(LevelWorld.KEEPER))).toList();
+            if (!way.isEmpty()) {
+                o.ways.addAll(way);
+                return way;
+            }
+        }
+        return List.of();
     }
 
     /** The next rectangle to build, {@code null} for none */
@@ -297,6 +330,9 @@ final class RoomOrders {
                 order.put("lost", g.lost.size());
             }
             order.put("costs", o.room.getCost() * (g.free.size() + g.rock.size() + g.open.size()));
+            if (!o.ways.isEmpty()) {
+                order.put("way", o.ways);
+            }
             order.put("waitsFor", g.rock.isEmpty() && g.open.isEmpty() ? "gold" : "imps");
             result.add(order);
         }

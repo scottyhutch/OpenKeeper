@@ -838,6 +838,25 @@ class MatchToolsTest {
     }
 
     @Test
+    void aBlockThatTouchesNoLandOfTheKeeperGetsAWay() {
+        small();
+        ok("setup_unlock");
+        ok("setup_set", "gold", 5000);
+        ok("level_build_room", "type", "Lair", "x1", 16, "y1", 8, "x2", 18, "y2", 10, "dig", true);
+        ok("setup_terrain", "x1", 16, "y1", 8, "x2", 18, "y2", 10, "to", "dug");
+        ok("setup_spawn", "creature", "Goblin", "x", 17, "y", 9);
+        ok("level_step", "seconds", 40);
+        List<Map<String, Object>> orders = get(ok("level_summary"), "roomOrders");
+        assertEquals(9, orders.get(0).get("toClaim"), orders.toString());
+        assertFalse(orders.get(0).containsKey("way"), "it may still be on its way");
+        ok("level_step", "seconds", 40);
+        orders = get(ok("level_summary"), "roomOrders");
+        assertTrue(orders.get(0).containsKey("way"), orders.toString());
+        ok("level_step", "seconds", 120);
+        assertEquals(List.of(9), get(get(ok("level_summary"), "rooms"), "Lair"), ok("level_events").toString());
+    }
+
+    @Test
     void anUntaggedRoomOrderIsOffAndABetterOneTakesItsPlace() {
         small();
         ok("setup_unlock");
