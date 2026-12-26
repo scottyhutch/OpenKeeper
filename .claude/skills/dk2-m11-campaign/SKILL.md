@@ -42,8 +42,8 @@ Between you and everybody lies lava. Stone Bridge 500 gold a tile. A bridge is o
 Do these and nothing else for the first 100 s: every other tag takes imps from the wall.
 1. **0 s:** `level_tag_tiles` (60,43,64,43) and (64,41,64,42).
 2. **When (64,41) is yours, about 50 s:** `level_build_room type="Stone Bridge" x1=64 y1=39 x2=64 y2=40`, as soon as (64,39) is yours tag (64,38). The wall takes four imps 45 s.
-3. **When (64,38) is open, about 100 s:** `level_push x=65 y=35 guard=0`. Her Heart falls at 240 to 275 s, nobody dies.
-4. **Then at once:** Lair (62,42,65,45) `dig=true`, Hatchery (49,41,51,45) `dig=true`, two Create Imps. The imps claim the ruin (until about 335 s), then her Lair, Training Room, Library and **her Portal by about 380 s**: from then on creatures come.
+3. **When (64,38) is open, about 100 s:** `level_push x=65 y=35 guard=0`. Her Heart falls at 240 to 290 s, nobody dies. **Order the Lair of step 4 in the same minute:** the Mistresses are unhappy without a bed from 160 to 195 s on, and in game 3 (Lair only at 382 s) one deserted at 325 s and knocked out two Salamanders. **[O]**
+4. **Then at once:** Lair (62,42,65,45) `dig=true`, Hatchery (49,41,51,45) `dig=true`, two Create Imps. The imps claim the ruin (until about 335 s), then her Lair, Training Room, Library and **her Portal by about 380 s**: from then on creatures come. Does the claiming stop at (68..71,35), drop two or three imps on (68,35). **[O]**
 5. **As soon as the ruin is yours (337 s):** tag the way to the neutral Portal, all five pieces. **The level 10 Salamander joins you at 440 to 480 s**, as soon as the imps are in the upper part of the tunnel, no bridge needed. The Portal is yours at 500 to 525 s. At the same time (48,43), the bridge (46..47,43), the gold (43..45,43).
 6. **When the Salamander is there:** tag (40,40), `level_push x=38 y=34 guard=0` with all six, mana for Heal: one on each fighter below half its health, that is what decides it. In one run his Heart fell at 769 s, in the other his fighters were gone and it was still standing at 900 s: when the push ends, heal, feed and go again at once, he has only imps left.
    - **Before the push:** all healed and fed, 15000 mana or more (three Heals), (43..45,43) and (43,41..42), (42,40..41), (41,40) claimed, so that it needs 30 s and not two minutes.
@@ -55,6 +55,7 @@ Without the Salamander the five were beaten at Belial's twice in three runs (pus
 Attacking Morgana and Belial at the same time held up the wall to 213 s and lost the game. **[O]**
 
 ## Afterwards
+**After Belial wait and build up, this is where game 3 lost a won game.** 3 to 4 minutes of food, bed and Training Room, two Training Rooms, new ones of level 1 stay in them. Kronos' army comes to Belial's Heart while it falls: fight it there with Heals, all in one place. Then the next Heart with **18 or more fit fighters of level 2 and up in one group**, never five at a time.
 - **Rooms:** Training Room (69..73,41..45), all rock, joined by (67..68,43), and the ground round Morgana's Portal need no bridge; (62,47,66,51) lies behind the lava y 46. A second Hatchery before 20 creatures.
 - Create Imp is refused on the inner tiles of your Heart, (55,41) takes it. **[O]**
 - **Raksha gets the strongest** (level 3 to 4 at 900 s) and sends imps and Skeletons over her bridge (69..70,16) to the neutral Portal: that Portal and the bridge changed hands every minute from 770 s on and cost about 10 imps. A Barricade or door on (71,16) and two fighters there. **[O]**
@@ -66,7 +67,10 @@ Attacking Morgana and Belial at the same time held up the wall to 213 s and lost
 - Keep Lair, Hatchery and Training Room close together: after a fight 20 of 22 walked to food and bed for two minutes, only then did they train. **[O]**
 - Mana above 40000 is Thunderbolts not cast: bring his fighters down on your own land first.
 
+- Kronos and Raksha take prisoners: who falls on their land is lost. **[O]**
+
 ## Seen so far
+- **Game 3: LOST at 1678 s [O]**, 417 calls: Morgana 290 s, push on Belial 538 with the level 10 Salamander and four more, his fighters all down by 705, his Heart 1040; then small groups at Kronos 1215 to 1450 (about 10 lost), the wall (61,26) opened at 1545 with five weak fighters: Raksha's 19 came over the bridge and our Heart fell. 14000 gold and 73000 mana idle.
 - **Game 2: not won, 45 minutes used up [O]**, 917 calls: Morgana 237 s, all lost at Belial's 625 to 660 s, Raksha 1380, Kronos 2277, Belial never.
 - **Game 1: WON at 1566 s [O]**, 313 calls, own Heart never hit. Morgana 241 s, Salamander 450, push on Belial 595 with 9 fighters, down 885; three boxes 1035 to 1055; push on Kronos 1055 with 18 to 22, down 1231; push on Raksha 1405 with 23, her army beaten at (69..70,16) by 1440, wall (61,26) open 1445, her Heart hit from 1490, down 1566. 64000 gold and 60000 mana were left over: it can go faster.
 - Where time went: 145 s between the Salamander and the push on Belial, because (43..45,43) and (40,40) were not dug yet; 170 s between Belial and Kronos, 175 s between Kronos and Raksha for training.
