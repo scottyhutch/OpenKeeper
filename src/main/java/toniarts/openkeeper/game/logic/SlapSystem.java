@@ -63,7 +63,6 @@ import toniarts.openkeeper.utils.WorldUtils;
  */
 public final class SlapSystem extends GameTimeCounter {
 
-    private final static int EFFICIENCY_BONUS = 10;
     /**
      * The anger all of the keeper's creatures get when his Casino's big winner
      * is slapped again, as in DK II
@@ -130,7 +129,7 @@ public final class SlapSystem extends GameTimeCounter {
         for (Map.Entry<EntityId, Double> entry : slapStartTimesByEntityId.entrySet()) {
             double slapped = timeElapsed - entry.getValue();
             if (slapped >= workFasterSeconds && slapped - tpf < workFasterSeconds) {
-                addEfficiency(entry.getKey(), -EFFICIENCY_BONUS);
+                EntityController.addEfficiency(entityData, entry.getKey(), -CreatureEfficiency.WORK_BONUS);
             }
         }
 
@@ -168,14 +167,7 @@ public final class SlapSystem extends GameTimeCounter {
             handleCreatureSlap(entity, creatureId, ownerId);
 
             // Efficiency, this doesn't stack, so only when added
-            addEfficiency(entity.getId(), EFFICIENCY_BONUS);
-        }
-    }
-
-    private void addEfficiency(EntityId entityId, int bonus) {
-        CreatureEfficiency efficiency = entityData.getComponent(entityId, CreatureEfficiency.class);
-        if (efficiency != null) {
-            entityData.setComponent(entityId, new CreatureEfficiency(efficiency.efficiencyPercentage + bonus));
+            EntityController.addEfficiency(entityData, entity.getId(), CreatureEfficiency.WORK_BONUS);
         }
     }
 
@@ -330,7 +322,7 @@ public final class SlapSystem extends GameTimeCounter {
         for (Entity entity : entities) {
             Double startTime = slapStartTimesByEntityId.remove(entity.getId());
             if (startTime != null && timeElapsed - startTime < getWorkFasterSeconds()) {
-                addEfficiency(entity.getId(), -EFFICIENCY_BONUS);
+                EntityController.addEfficiency(entityData, entity.getId(), -CreatureEfficiency.WORK_BONUS);
             }
         }
     }
@@ -346,7 +338,7 @@ public final class SlapSystem extends GameTimeCounter {
 
                     // The work bonus starts again, it is given again if it had run out
                     if (timeElapsed - previousStartTime >= getWorkFasterSeconds()) {
-                        addEfficiency(entity.getId(), EFFICIENCY_BONUS);
+                        EntityController.addEfficiency(entityData, entity.getId(), CreatureEfficiency.WORK_BONUS);
                     }
 
                     short creatureId = entity.get(CreatureComponent.class).creatureId;

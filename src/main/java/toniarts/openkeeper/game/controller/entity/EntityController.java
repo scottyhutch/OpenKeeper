@@ -30,6 +30,7 @@ import java.util.Objects;
 import toniarts.openkeeper.game.component.Armour;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.CreatureSpells;
 import toniarts.openkeeper.game.component.Damage;
@@ -304,6 +305,20 @@ public class EntityController implements IEntityController {
         // Native health adjustments update the source before checking whether the
         // adjustment can take effect, including healing and unconscious targets.
         entityData.setComponent(entityId, new Damage(damageTotal + scaleDamage(entityData, entityId, damageAmount), playerId));
+    }
+
+    /**
+     * Changes how efficiently a creature works
+     *
+     * @param entityData the entity data
+     * @param entityId the creature
+     * @param bonus the percentage points to add, negative to take them away
+     */
+    public static void addEfficiency(EntityData entityData, EntityId entityId, int bonus) {
+        CreatureEfficiency efficiency = entityData.getComponent(entityId, CreatureEfficiency.class);
+        if (efficiency != null) {
+            entityData.setComponent(entityId, new CreatureEfficiency(efficiency.efficiencyPercentage + bonus));
+        }
     }
 
     /**
