@@ -36,6 +36,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.PlayerBreachFixtures;
 import toniarts.openkeeper.tools.convert.map.Trigger;
+import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -110,7 +111,7 @@ class CreatureTriggerControlTest {
     @ParameterizedTest
     @EnumSource(value = TriggerGeneric.TargetType.class, names = {"CREATURE_CREATED", "CREATURE_PICKED_UP"})
     void actionsAfterRemoveFromMapStillRun(TriggerGeneric.TargetType event) throws Exception {
-        CreatureTriggerControl control = tree(creature(), Map.of(
+        CreatureTriggerControl control = tree(creature(), null, Map.of(
                 1, PlayerBreachFixtures.condition(1, event, -1, 2, 255),
                 -1, PlayerBreachFixtures.removeFromMap(-1, -2),
                 -2, PlayerBreachFixtures.action(-2, 1, 0),
@@ -236,15 +237,12 @@ class CreatureTriggerControlTest {
     }
 
     private CreatureTriggerControl tree(TriggerGeneric.TargetType event, ICreatureController creature, ICreaturesController creatures) throws Exception {
-        Map<Integer, Trigger> triggers = Map.of(
+        return tree(creature, creatures, Map.of(
                 1, PlayerBreachFixtures.condition(1, event, -1, 0, 255),
-                -1, PlayerBreachFixtures.action(-1, 1, 0));
-        return tree(creature, Map.of(
-                1, PlayerBreachFixtures.condition(1, TriggerGeneric.TargetType.CREATURE_CONVERTED, -1, 0, 255),
                 -1, PlayerBreachFixtures.action(-1, 1, 0)));
     }
 
-    private CreatureTriggerControl tree(ICreatureController creature, Map<Integer, Trigger> triggers) throws Exception {
+    private CreatureTriggerControl tree(ICreatureController creature, ICreaturesController creatures, Map<Integer, Trigger> triggers) throws Exception {
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> method.getName().equals("getTriggers") ? triggers : fail(method));
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> switch (method.getName()) {
             case "getLevelData" ->
