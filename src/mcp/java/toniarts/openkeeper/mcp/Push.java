@@ -256,7 +256,9 @@ final class Push {
         fields.put("tick", w.ticks());
         fields.put("tile", front == null ? null : List.of(front.x, front.y));
         fields.put("regathers", regathers);
-        w.logEvent("push_ended", "The push to [" + target.x + ", " + target.y + "] has ended: " + why, fields);
+        Point banner = !raised && KeeperActions.callToArms(w) instanceof KeeperActions.Banner up ? up.tile() : null;
+        w.logEvent("push_ended", "The push to [" + target.x + ", " + target.y + "] has ended: " + why + (banner == null ? "" : ". The banner that you put up at ["
+                + banner.x + ", " + banner.y + "] still holds your fighters there: level_cancel_call_to_arms calls them back"), fields);
         target = null;
     }
 

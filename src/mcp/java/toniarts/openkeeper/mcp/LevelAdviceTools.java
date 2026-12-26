@@ -381,6 +381,9 @@ final class LevelAdviceTools {
 
             String fog = !explored ? " The place is not explored: what is there is unknown."
                     : dark ? " Parts of the area are not explored." : "";
+            if (dark && !Sight.fog()) {
+                fog += " Only what your creatures and land see counts here, level_creatures with owner shows you all.";
+            }
 
             Map<String, Object> result = new LinkedHashMap<>();
             if (ids == null) {

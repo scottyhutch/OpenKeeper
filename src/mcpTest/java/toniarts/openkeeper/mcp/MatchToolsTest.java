@@ -786,6 +786,9 @@ class MatchToolsTest {
         ok("level_build_room", "type", "Stone Bridge", "x1", 64, "y1", 39, "x2", 64, "y2", 40);
         ok("setup_terrain", "x1", 64, "y1", 38, "x2", 64, "y2", 38, "to", "claimed");
         ok("setup_spawn", "creature", "Salamander", "level", 5, "x", 64, "y", 38);
+        assertTrue(((String) ok("level_compare_strength", "x", 14, "y", 24).get("text")).endsWith("level_creatures with owner shows you all."));
+        ok("setup_set", "mana", 12000);
+        ok("level_call_to_arms", "x", 64, "y", 38);
         ok("level_push", "x", 65, "y", 35, "guard", 0);
         List<Map<String, Object>> there = get(ok("level_tile", "x", 65, "y", 35), "entities");
         ok("setup_set", "entity", there.stream().filter(e -> e.get("maxHealth") instanceof Integer health && health > 50000).findFirst().orElseThrow().get("id"), "health", 1);
@@ -795,6 +798,7 @@ class MatchToolsTest {
         List<Map<String, Object>> events = get(ok("level_events", "kind", "push_ended"), "events");
         assertEquals(1, events.size(), events.toString());
         assertTrue(((String) events.get(0).get("text")).contains("the Dungeon Heart there has fallen"), events.toString());
+        assertTrue(((String) events.get(0).get("text")).contains("The banner that you put up at [64, 38] still holds"), events.toString());
         assertTrue(((String) MatchToolsTest.<Map<String, Object>>get(ok("level_tile", "x", 64, "y", 37), "room").get("note")).contains("the ruin of a Dungeon Heart"));
         assertFalse(ok("level_tag_tiles", "x1", 67, "y1", 32, "x2", 67, "y2", 32).containsKey("warning"), "nobody comes out of a ruin");
         ok("level_step", "seconds", 200);
