@@ -224,6 +224,7 @@ class ActAsDroppedTest {
             case "getThings" -> args[0] == Thing.HeroParty.class ? List.of(heroParties) : List.of();
             case "getGameLevel" -> new GameLevel();
             case "getCreature" -> dwarf;
+            case "getCreatureList" -> List.of(dwarf);
             case "getImp" -> ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
             default -> null;
         });
