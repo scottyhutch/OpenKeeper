@@ -75,6 +75,10 @@ public final class PossessionFixtures {
         creature.getAttributes().setEyeHeight(eyeHeight);
     }
 
+    public static void setSniperZoom(Creature creature, int zoom) {
+        creature.setSniperZoomMultiplier(zoom);
+    }
+
     public static Creature.Spell spell(short creatureSpellId, int levelAvailable, float shotDelay) {
         Creature.Spell spell = new Creature.Spell();
         spell.setCreatureSpellId(creatureSpellId);
