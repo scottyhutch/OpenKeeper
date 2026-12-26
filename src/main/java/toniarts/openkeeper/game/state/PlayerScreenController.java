@@ -865,7 +865,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             addDeleteSavedGame(page, PauseMenuState.SAVE);
         }
 
-        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, nifty.getScreen(SCREEN_HUD_ID));
+        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, getPauseMenuScreen());
         pauseMenuSettings.buildAutoSave(page.columnTwo);
         addContinueAndBack(page, PauseMenuState.MAIN);
     }
@@ -1008,7 +1008,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
         }.build(parent);
         ListBoxScrollbarControl.enableFor(savedGamesList);
-        ListBox<TableRow> listBox = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("savedGames", ListBox.class);
+        ListBox<TableRow> listBox = getPauseMenuScreen().findNiftyControl("savedGames", ListBox.class);
         DateTimeFormatter dateFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault());
         for (int i = 0; i < savedGames.size(); i++) {
             SaveGameFolder.Entry save = savedGames.get(i);
@@ -1020,7 +1020,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     public void onSavedGameSelected(final String id, final ListBoxSelectionChangedEvent<TableRow> event) {
 
         // On the save page, a save to overwrite
-        Element saveName = nifty.getScreen(SCREEN_HUD_ID).findElementById("saveGameName");
+        Element saveName = getPauseMenuScreen().findElementById("saveGameName");
         if (saveName != null && !event.getSelectionIndices().isEmpty()) {
             saveName.getNiftyControl(TextField.class).setText(savedGames.get(event.getSelectionIndices().get(0)).name());
         }
@@ -1028,7 +1028,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void loadSavedGame() {
-        List<Integer> selection = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("savedGames", ListBox.class).getSelectedIndices();
+        List<Integer> selection = getPauseMenuScreen().findNiftyControl("savedGames", ListBox.class).getSelectedIndices();
         if (selection.isEmpty() || getSinglePlayerServer() == null) {
             return;
         }
@@ -1091,7 +1091,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void deleteSavedGame(String listPage) {
-        List<Integer> selection = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("savedGames", ListBox.class).getSelectedIndices();
+        List<Integer> selection = getPauseMenuScreen().findNiftyControl("savedGames", ListBox.class).getSelectedIndices();
         if (selection.isEmpty()) {
             return;
         }
@@ -1113,7 +1113,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void saveGame() {
-        String name = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("saveGameName", TextField.class).getRealText().strip();
+        String name = getPauseMenuScreen().findNiftyControl("saveGameName", TextField.class).getRealText().strip();
         if (!saveGameFolder.isValidName(name)) {
             return;
         }
