@@ -165,6 +165,7 @@ public class PlayerTriggerControl extends TriggerControl {
         IPlayerController playerController = isPlayerScope() ? getPlayerController(playerId) : null;
         if (playerController != null) {
             seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, new HashMap<>(playerController.getStatsControl().getSlaps()));
+            seenPayDays = playerController.getStatsControl().getPayDays();
         }
     }
 
