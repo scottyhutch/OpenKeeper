@@ -20,6 +20,7 @@ import com.jme3.app.Application;
 import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
+import com.jme3.input.KeyInput;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.math.Quaternion;
@@ -146,6 +147,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private static final String ZOOM_TO_DUNGEON_HEART_KEY_MAPPING = Settings.Setting.ZOOM_TO_DUNGEON_HEART.name();
     private static final String ZOOM_TO_PORTAL_KEY_MAPPING = Settings.Setting.ZOOM_TO_PORTAL.name();
     private final ActionListener zoomKeyListener = this::onZoomKey;
+    private static final String RESTART_LEVEL_KEY_MAPPING = Settings.Setting.RESTART_LEVEL.name();
+    private static final String RESTART_LEVEL_CONTROL_KEY_MAPPING = "RESTART_LEVEL_CONTROL";
+    private final ActionListener restartLevelKeyListener = this::onRestartLevelKey;
+    private boolean restartLevelControlPressed = false;
 
     /**
      * The player state
@@ -432,8 +437,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     /**
      * The pause key opens and closes the game menu. This state stays enabled
-     * during the pause, so the same key also resumes. The zoom keys are
-     * registered with it.
+     * during the pause, so the same key also resumes. The zoom keys and the
+     * restart level key are registered with it.
      */
     private void registerPauseKey() {
         if (!pauseKeyRegistered) {
@@ -448,6 +453,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             app.getInputManager().addMapping(ZOOM_TO_PORTAL_KEY_MAPPING,
                     new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.ZOOM_TO_PORTAL)));
             app.getInputManager().addListener(zoomKeyListener, ZOOM_TO_DUNGEON_HEART_KEY_MAPPING, ZOOM_TO_PORTAL_KEY_MAPPING);
+            app.getInputManager().addMapping(RESTART_LEVEL_KEY_MAPPING,
+                    new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.RESTART_LEVEL)));
+            app.getInputManager().addMapping(RESTART_LEVEL_CONTROL_KEY_MAPPING,
+                    new KeyTrigger(KeyInput.KEY_LCONTROL), new KeyTrigger(KeyInput.KEY_RCONTROL));
+            app.getInputManager().addListener(restartLevelKeyListener, RESTART_LEVEL_KEY_MAPPING, RESTART_LEVEL_CONTROL_KEY_MAPPING);
             pauseKeyRegistered = true;
         }
     }
@@ -491,6 +501,16 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
     }
 
+    private void onRestartLevelKey(String name, boolean isPressed, float tpf) {
+        if (RESTART_LEVEL_CONTROL_KEY_MAPPING.equals(name)) {
+            restartLevelControlPressed = isPressed;
+        } else if (isPressed && restartLevelControlPressed && !paused) {
+
+            // Like DK II (0x405010) at once, from any view, but not while the menu is open
+            restartLevel();
+        }
+    }
+
     private void unregisterPauseKey() {
         if (pauseKeyRegistered) {
             app.getInputManager().deleteMapping(PAUSE_KEY_MAPPING);
@@ -500,6 +520,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             app.getInputManager().deleteMapping(ZOOM_TO_DUNGEON_HEART_KEY_MAPPING);
             app.getInputManager().deleteMapping(ZOOM_TO_PORTAL_KEY_MAPPING);
             app.getInputManager().removeListener(zoomKeyListener);
+            app.getInputManager().deleteMapping(RESTART_LEVEL_KEY_MAPPING);
+            app.getInputManager().deleteMapping(RESTART_LEVEL_CONTROL_KEY_MAPPING);
+            app.getInputManager().removeListener(restartLevelKeyListener);
+            restartLevelControlPressed = false;
             pauseKeyRegistered = false;
         }
     }
@@ -707,6 +731,39 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             app.getInputManager().setMouseCursor(Main.getUserSettings().getBoolean(Settings.Setting.USE_CURSORS)
                     ? CursorFactory.getCursor(CursorFactory.CursorType.POINTER, app.getAssetManager()) : null);
         }
+    }
+
+    /**
+     * Leaves this game and starts its level again from the beginning, with the
+     * same players. Like in DK II (0x513870) nothing of this game is kept, it
+     * doesn't count as an attempt either, and a multiplayer game goes on.
+     */
+    public void restartLevel() {
+        GameClientState gameState = stateManager.getState(GameClientState.class);
+        if (gameState.isMultiplayer()) {
+            return;
+        }
+
+        // Stop the game first, so that nothing comes in from it any more
+        stateManager.getState(GameServerState.class).detach();
+        cameraState.skipScriptedCamera();
+        SoundState soundState = stateManager.getState(SoundState.class);
+        soundState.clearSpeechQueue();
+        soundState.stopSpeech();
+        soundState.changeBackground(SoundState.Background.AMBIENCE);
+
+        List<Keeper> players = List.copyOf(gameState.getPlayers());
+        setEnabled(false);
+        gameState.detach();
+
+        // States are cleaned up before new ones are initialized, so nothing of this game is left when the new one starts
+        stateManager.attach(new AbstractAppState() {
+            @Override
+            public void initialize(AppStateManager stateManager, Application application) {
+                stateManager.detach(this);
+                LocalGameSession.restartLocalGame(kwdFile, players, stateManager, app, campaignLevel);
+            }
+        });
     }
 
     public void quitToMainMenu() {
