@@ -73,6 +73,7 @@ import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.PlayerCamera;
 import toniarts.openkeeper.view.CameraTargetCycler;
+import toniarts.openkeeper.view.ObjectiveIndicators;
 import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerInteractionState;
@@ -119,6 +120,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final LateNightNarration lateNightNarration = new LateNightNarration(Clock.systemDefaultZone());
     private EntitySet heartEntities;
     private CameraTargetCycler cameraTargetCycler;
+    private ObjectiveIndicators objectiveIndicators;
     private boolean paused = false;
     private GameResult gameResult;
 
@@ -203,7 +205,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         if (screen == null) return;
         unregisterPauseKey();
         keeperEntity.release();
-        releaseCameraTargetCycler();
+        releaseViewQueries();
         heartEntities.release();
         heartEntities = null;
 
@@ -250,6 +252,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
             if (cameraTargetCycler == null) {
                 cameraTargetCycler = new CameraTargetCycler(entityData, playerId);
+                objectiveIndicators = new ObjectiveIndicators(entityData, assetManager, app.getGuiNode());
             }
 
             // Get the game state
@@ -337,7 +340,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             registerPauseKey();
         } else {
             unregisterPauseKey();
-            releaseCameraTargetCycler();
+            releaseViewQueries();
 
             detachPlayerStates();
             screen.cleanup();
@@ -359,6 +362,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
         if (cameraTargetCycler != null) {
             cameraTargetCycler.update();
+            var current = app.getNifty().getCurrentScreen();
+            boolean hud = current != null && IPlayerScreenController.SCREEN_HUD_ID.equals(current.getScreenId());
+            objectiveIndicators.update(app.getCamera(), stateManager.getState(GameClientState.class).getFogOfWarInformation(),
+                    hud && !paused && transitionEnd);
         }
         if (interactionState != null) {
             interactionState.updateConstructionBlockingTiles();
@@ -428,8 +435,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
     }
 
-    private void releaseCameraTargetCycler() {
+    private void releaseViewQueries() {
         if (cameraTargetCycler != null) {
+            objectiveIndicators.close();
+            objectiveIndicators = null;
             cameraTargetCycler.close();
             cameraTargetCycler = null;
         }
