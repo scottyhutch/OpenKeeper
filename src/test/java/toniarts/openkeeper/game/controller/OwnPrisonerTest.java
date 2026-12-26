@@ -127,7 +127,7 @@ class OwnPrisonerTest {
     private void move(EntityId creature, Point tile) {
         world.pickUp(creature, KEEPER_ID);
         assertEquals(creature, hand.peek());
-        world.drop(creature, tile, new Vector2f(tile.x, tile.y), null, KEEPER_ID);
+        world.drop(creature, tile, new Vector2f(tile.x, tile.y), null, 0, KEEPER_ID);
         assertEquals(0, hand.getCount());
 
         // It has landed

@@ -99,6 +99,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.MapTileController;
+import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Door;
@@ -1877,7 +1878,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     @Override
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId) {
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation, short playerId) {
         PlayerHandControl playerHandControl = playerControllers.get(playerId).getHandControl();
         // A queued drop may arrive after the item was already dropped or the hand changed.
         EntityId heldEntity = playerHandControl.peek();
@@ -1895,7 +1896,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             // Stuff drop differently
             IRoomController roomController = mapController.getRoomControllerByCoordinates(tile);
             if (entityData.getComponent(entity, CreatureComponent.class) != null) {
-                dropCreature(roomController, entity, tile, coordinates, playerId);
+                dropCreature(roomController, entity, tile, coordinates, rotation, playerId);
                 creaturesController.onCreatureDropped(playerId);
             } else {
 
@@ -1947,18 +1948,18 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
     }
 
-    private void dropCreature(IRoomController roomController, EntityId entity, Point tile, Vector2f coordinates, short playerId) {
+    private void dropCreature(IRoomController roomController, EntityId entity, Point tile, Vector2f coordinates, float rotation, short playerId) {
         if (roomController != null && roomController.hasObjectControl(AbstractRoomController.ObjectType.TORTUREE)) {
             RoomTortureeControl torturees = roomController.getObjectControl(AbstractRoomController.ObjectType.TORTUREE);
             synchronized (torturees) {
-                dropCreatureInRoom(roomController, entity, tile, coordinates, playerId);
+                dropCreatureInRoom(roomController, entity, tile, coordinates, rotation, playerId);
             }
         } else {
-            dropCreatureInRoom(roomController, entity, tile, coordinates, playerId);
+            dropCreatureInRoom(roomController, entity, tile, coordinates, rotation, playerId);
         }
     }
 
-    private void dropCreatureInRoom(IRoomController roomController, EntityId entity, Point tile, Vector2f coordinates, short playerId) {
+    private void dropCreatureInRoom(IRoomController roomController, EntityId entity, Point tile, Vector2f coordinates, float rotation, short playerId) {
         boolean tortureOrImprisonment = false;
         boolean torture = false;
         boolean imprison = false;
@@ -2030,7 +2031,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Maybe in the future the physics deal with this and we just need to detect that we are airborne
         Vector3f pos = new Vector3f(coordinates.x, (tortureOrImprisonment ? WorldUtils.FLOOR_HEIGHT : WorldUtils.HAND_DROP_HEIGHT), coordinates.y);
         if (!torture) {
-            entityData.setComponent(entity, new Position(0, pos));
+            entityData.setComponent(entity, new Position(getDroppedRotation(entity, rotation), pos));
         }
 
         if (!torture) {
@@ -2098,6 +2099,24 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return CreatureState.TORTURED;
         }
         return roomController.hasObjectControl(AbstractRoomController.ObjectType.PRISONER) ? CreatureState.IMPRISONED : null;
+    }
+
+    /**
+     * Like in DK II, a dropped creature gets the direction of the camera of
+     * the player (0x4C0EE0, 0x4BC710). On the same tick every creature but
+     * the Imp turns once towards map north, by its turning rate at most
+     * (0x488930, 0x4B2AE0). A rotation is the angle from +z towards +x, so
+     * map north (-z) is pi
+     */
+    private float getDroppedRotation(EntityId entity, float rotation) {
+        Creature creature = kwdFile.getCreature(entityData.getComponent(entity, CreatureComponent.class).creatureId);
+        if (creature.getCreatureId() == kwdFile.getImp().getCreatureId()) {
+            return rotation;
+        }
+        int ticksPerSec = kwdFile.getGameLevel().getTicksPerSec();
+        float turn = SteeringUtils.angularSpeed(creature.getTurningRate(), ticksPerSec) / ticksPerSec;
+        float toNorth = FastMath.normalize(FastMath.PI - rotation, -FastMath.PI, FastMath.PI);
+        return FastMath.abs(toNorth) <= turn ? FastMath.PI : rotation + FastMath.copysign(turn, toNorth);
     }
 
     /** Restores captive AI or a pending rest target; falling creatures wait for landing. */
