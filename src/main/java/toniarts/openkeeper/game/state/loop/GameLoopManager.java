@@ -105,6 +105,7 @@ import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameLoop;
 
@@ -284,9 +285,10 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameSettings, levelInfo, gameWorldController.getMapController(), gameEventService),
                 new ChickenSpawnSystem(entityData, gameWorldController.getObjectsController(),
                         playerControllers.values(), gameSettings, gameWorldController.getMapController()),
-                // Like DK II (0x4C10E0), the mana regeneration option counts in multiplayer games only
+                // Like DK II (0x4C10E0), the mana regeneration option counts in multiplayer games only. The players of a
+                // loaded game include the good and the neutral player
                 new ManaCalculatorLogic(playerControllers.values(), entityData,
-                        players != null && players.stream().filter(player -> !player.isAi()).count() > 1
+                        players != null && players.stream().filter(player -> !player.isAi() && player.getId() >= Player.KEEPER1_ID).count() > 1
                         ? Settings.getInstance().getInteger(Settings.Setting.MANA_REGENERATION) : 1),
                 new LowManaSystem(entityData, level, playerControllers.values(), gameSettings, gameWorldController.getRoomAttackMessages(),
                         gameEventService),
@@ -310,7 +312,7 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new GuardPostSystem(entityData, gameSettings, levelInfo, gameWorldController.getMapController(), positionSystem,
                         gameWorldController.getCreaturesController(), gameController.getGameTimer()),
-                new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager),
+                new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager, saveGame != null),
                 new WorkshopForgeSystem(entityData, levelInfo.getLevelData(), positionSystem, gameEventService),
                 new CasinoSystem(entityData, gameWorldController.getCreaturesController(),
                         gameWorldController.getMapController(), positionSystem, gameController.getGameTimer(), gameEventService, gameSettings),

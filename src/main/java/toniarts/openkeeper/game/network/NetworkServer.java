@@ -195,6 +195,7 @@ import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Teleport;
+import toniarts.openkeeper.game.component.TempleOfferings;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.component.TrainingPay;
@@ -474,6 +475,7 @@ public final class NetworkServer {
             Serializer.registerClass(SummonedReaper.class, new FieldSerializer());
             Serializer.registerClass(TaskComponent.class, new FieldSerializer());
             Serializer.registerClass(Teleport.class, new FieldSerializer());
+            Serializer.registerClass(TempleOfferings.class, new FieldSerializer());
             Serializer.registerClass(TrainingBlow.class, new FieldSerializer());
             Serializer.registerClass(TrainingPay.class, new FieldSerializer());
             Serializer.registerClass(TransferredCreature.class, new FieldSerializer());

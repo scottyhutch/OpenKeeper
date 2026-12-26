@@ -90,6 +90,27 @@ class PlayerTriggerControlPayDayTest {
         assertEquals(1, flags[FLAG_ID]);
     }
 
+    @Test
+    void aPayDayFromBeforeTheSaveIsNoEventInTheLoadedGame() {
+        repeat = 255;
+        PlayerTriggerControl saved = buildControl();
+        stats.payDay();
+        saved.update(0.25f);
+        flags[FLAG_ID] = 0;
+
+        PlayerTriggerControl loaded = buildControl();
+        loaded.setState(saved.getState());
+        loaded.update(0.25f);
+
+        assertEquals(0, flags[FLAG_ID]);
+
+        // The next one is
+        stats.payDay();
+        loaded.update(0.25f);
+
+        assertEquals(1, flags[FLAG_ID]);
+    }
+
     private PlayerTriggerControl buildControl() {
         Map<Integer, Trigger> triggers = new HashMap<>();
         triggers.put(ROOT_TRIGGER_ID, PayDayTriggerFixtures.payDay(ROOT_TRIGGER_ID, ACTION_TRIGGER_ID, repeat));
