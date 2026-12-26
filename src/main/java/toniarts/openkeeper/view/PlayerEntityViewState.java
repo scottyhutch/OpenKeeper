@@ -1815,10 +1815,6 @@ public class PlayerEntityViewState extends AbstractAppState {
             logger.log(Level.TRACE, "CreatureModelContainer.addObject({0})", e);
             Spatial result = createCreatureModel(e);
             updateObject(result, e);
-            // A creature placed at the start of the level has its state from time 0, which stays silent
-            CreatureViewState view = e.get(CreatureViewState.class);
-            ThingSounds.playArrival(kwdFile.getCreature(view.creatureId), e.get(Owner.class).ownerId == playerId,
-                    (long) (view.stateStartTime * kwdFile.getGameLevel().getTicksPerSec()), result.getWorldTranslation());
             return result;
         }
 
