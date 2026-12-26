@@ -102,9 +102,9 @@ Read every speech and message as it comes (`level_events`) and act on it before 
 - Drop the group on one area in one go (`level_drop_all`, `level_gather_fighters`), not one by one over a minute. `level_push` keeps doing it at the front until the enemy Heart falls.
 - **No fighters on the middle 3x3 of the Heart**; use the floor around it. **[O]**
 - **The hand is last in, first out:** only the last picked-up creature can be dropped, so most refused drops are the order, not the tile. `level_status.hand` shows it. A refusal names a tile that works. **[O]**
-- **Never drop a creature on the middle tile of your own Portal:** it leaves the dungeon for good (imps stay). **[C]** The middle of a Temple is just as final, see "Which room for what".
+- **Never drop a creature on the middle tile of your own Portal:** it leaves the dungeon for good (imps stay). **[C]** The tools drop it beside instead. The middle of a Temple is just as final, see "Which room for what".
 
-**Heal before the next fight.** A heal costs 5000 mana and fills a creature, unused mana heals nobody: cast Heal (`level_cast_spell {"spell":"Heal","id":…}`) on each hurt fighter before marching on. **[O]**
+**Heal before the next fight.** A heal costs 5000 mana and fills a creature, unused mana heals nobody: cast Heal on all hurt fighters before marching on, one call: `level_cast_spell {"spell":"Heal","ids":[…]}`. Thunderbolts go the same way: those who are not on your land cost nothing. **[O]**
 
 **5. During the fight.** `level_slap` slaps a fighter (hurts and angers it a little). Pull fighters below about 30 % health into the Lair before they fall unconscious. **[O]**
 - **The Dungeon Heart heals by itself,** also while it is being hit: usually 25 health per game second of 100 000, about 1.5 % per game minute (a level can change both). Scratches don't matter, but a badly hurt Heart stays weak for a long time, so does an enemy keeper's Heart if you pull back briefly; a destroyed Heart does not come back. **[C]**
@@ -155,13 +155,13 @@ Prisoners in your Prison can be picked up and dropped in the Torture Chamber.
 - **Why it pays (house rule):** only creatures that came through a Portal count for the Portal limit. Converted enemies and Skeletons come on top, so this is how the army grows once the limit is reached. **[C]** **Choose per prisoner (house rule):** torture it to get that same creature with its level, or let it die in the Prison when Skeletons are better or needed, for example against Fear Traps or when there is no Torture Chamber. Usually the strong ones are worth converting and the weak ones become Skeletons. Decide early, since prisoners lose health all the time, and mind that you can only own as many Skeletons as your Prisons hold.
 - **Plan it early:** Prison and Torture Chamber as soon as strong heroes attack you, close to where the fights happen.
 - **Who:** the chamber takes any creature except your own imps, but only enemies are converted. **[C]**
-- **One victim per torture device.** Drop the prisoner right on a chamber tile with a free device, then check with `level_creatures` that it is captive (state TORTURED); if not, pick it up at once and try another tile. **[C]**
+- **One victim per torture device.** Drop the prisoner right on the tile of a free device: `level_drop` refuses the others and names the nearest that works. **[C]**
 - **Build it so that devices appear:** the room places them itself (torture wheels on floor and walls, Electric Chairs and others), a small room has none. Every kind of device converts. **But an Electric Chair kills at once** any creature type that can't be electrocuted (a flag in the level data); the coals and water troughs under a wall wheel are no device. **[C]**
 - **Mistresses are there for fun, not for levels.** They whip a victim if there is one, otherwise they lie on a free device themselves. They gain no experience from it and don't make the conversion faster. While one lies on a device, her anger about hunger, sleep and the like does not grow, so it keeps her content. **But that device is taken** and holds no prisoner: have more devices than Mistresses who use them. **[C]**
 - **A prisoner put down anywhere else is free again** and an enemy in your base: that includes a full chamber, a chamber tile without a device, and the Prison outside its cage. **[C]**
 - **It can die of it.** Torture changes its health every second by a value of its type; at 0 it dies, with no Skeleton. Watch it (a Heal spell works on a captive **[O]**). An enemy that dies tells one secret or reveals one of its keeper's rooms. **[C]**
 - **Keep converted heroes apart from your evil creatures (house rule), else there is trouble.** Prepare a **second, separate Lair** for them and drop them there right after the conversion: a creature without a bed takes one in the nearest Lair. **[C]** Keep them apart at work too: each time a hero and an evil creature work in the same Guard Room, Library, Training Room or Workshop, both get angrier. **[C]** For the Lair the code has no such anger, it counts only at work.
-- **Through the MCP:** `level_pick_up` the prisoner, `level_drop` it on a chamber tile. Elven Archers joined after about 2 minutes, a Wizard after 4. **[O]**
+- **Through the MCP:** `level_pick_up` the prisoner, `level_drop` it on a device. Elven Archers joined after about 2 minutes, a Wizard after 4. **[O]**
 
 ## Fighting on enemy land
 
