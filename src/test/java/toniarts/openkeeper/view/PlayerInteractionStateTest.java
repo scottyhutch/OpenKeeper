@@ -27,12 +27,15 @@ import com.jme3.renderer.Camera;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.jme3.scene.shape.Box;
+import com.jme3.scene.shape.Sphere;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.es.base.DefaultEntityData;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Owner;
@@ -224,18 +227,14 @@ class PlayerInteractionStateTest {
         root.updateGeometricState();
 
         // The Imp stands on the gold, the cursor is on the Imp
-        var results = new CollisionResults();
-        root.collideWith(new Ray(new Vector3f(0, 2, 0), new Vector3f(0, -1, 0)), results);
+        var ray = new Ray(new Vector3f(0, 2, 0), new Vector3f(0, -1, 0));
 
-        assertSame(creature, PlayerInteractionState.findEntityViewControl(results, false));
-        assertSame(gold, PlayerInteractionState.findEntityViewControl(results, true));
+        assertSame(creature, PlayerInteractionState.findEntityViewControl(root, ray, false));
+        assertSame(gold, PlayerInteractionState.findEntityViewControl(root, ray, true));
 
         // With only the Imp under the cursor the hand finds nothing
-        results = new CollisionResults();
-        imp.collideWith(new Ray(new Vector3f(0, 2, 0), new Vector3f(0, -1, 0)), results);
-
-        assertSame(creature, PlayerInteractionState.findEntityViewControl(results, false));
-        assertNull(PlayerInteractionState.findEntityViewControl(results, true));
+        assertSame(creature, PlayerInteractionState.findEntityViewControl(imp, ray, false));
+        assertNull(PlayerInteractionState.findEntityViewControl(imp, ray, true));
     }
 
     @Test
@@ -256,11 +255,77 @@ class PlayerInteractionStateTest {
         root.attachChild(body);
         root.updateGeometricState();
 
-        var results = new CollisionResults();
-        AnimationLoader.pick(root, new Ray(new Vector3f(0.1f, 2, 0.2f), new Vector3f(0, -1, 0)), results);
+        var ray = new Ray(new Vector3f(0.1f, 2, 0.2f), new Vector3f(0, -1, 0));
 
-        assertSame(body, results.getClosestCollision().getGeometry());
+        assertSame(body, AnimationLoader.pick(root, ray, geometry -> true));
         assertEquals(Mesh.Mode.Patch, body.getMesh().getMode(), "still drawn as patches");
+    }
+
+    @Test
+    void picksWhatARayThroughEveryTriangleHitsFirst() {
+        var random = new Random(1);
+        var root = new Node("Entities");
+        for (int i = 0; i < 300; i++) {
+
+            // Turned and scaled models of several parts, some with a hidden one like the start and end animations
+            var entity = new Node("Entity " + i);
+            entity.setLocalTranslation(random.nextFloat() * 12, random.nextFloat(), random.nextFloat() * 12);
+            entity.rotate(random.nextFloat() * 6, random.nextFloat() * 6, random.nextFloat() * 6);
+            entity.setLocalScale(0.3f + random.nextFloat());
+            var model = new Node("Model");
+            for (int part = 0; part < 3; part++) {
+                Mesh mesh = random.nextBoolean() ? new Sphere(6, 8, 0.2f + random.nextFloat() * 0.3f)
+                        : new Box(random.nextFloat() * 0.5f, 0.1f, 0.3f);
+                var geometry = new Geometry("Part " + part, mesh);
+                geometry.setLocalTranslation(random.nextFloat() - 0.5f, random.nextFloat() - 0.5f, random.nextFloat() - 0.5f);
+                model.attachChild(geometry);
+            }
+            model.getChild(2).setCullHint(random.nextBoolean() ? Spatial.CullHint.Always : Spatial.CullHint.Inherit);
+            entity.attachChild(model);
+            root.attachChild(entity);
+        }
+        root.updateGeometricState();
+
+        // From a camera above, looking down at a slant
+        int hits = 0;
+        for (int i = 0; i < 5000; i++) {
+            var origin = new Vector3f(6, 12, 20);
+            var ray = new Ray(origin, new Vector3f(random.nextFloat() * 12, 0, random.nextFloat() * 12).subtractLocal(origin).normalizeLocal());
+            var results = new CollisionResults();
+            root.collideWith(ray, results);
+            var expected = results.size() == 0 ? null : results.getClosestCollision().getGeometry();
+
+            assertSame(expected, AnimationLoader.pick(root, ray, geometry -> true));
+            hits += expected == null ? 0 : 1;
+
+            // Past the parts it doesn't want
+            Geometry behind = null;
+            for (var result : results) {
+                if (result.getGeometry() != expected) {
+                    behind = result.getGeometry();
+                    break;
+                }
+            }
+            assertSame(behind, AnimationLoader.pick(root, ray, geometry -> geometry != expected));
+        }
+        assertTrue(hits > 1000 && hits < 5000, hits + " of the rays hit something");
+    }
+
+    @Test
+    void testsNoTrianglesOfModelsAwayFromTheCursor() {
+        var root = new Node("Entities");
+        for (int i = 0; i < 5; i++) {
+            var entity = new Node("Entity " + i);
+            entity.setLocalTranslation(i < 3 ? 0 : 4, -i, 0);
+            entity.attachChild(new Geometry("Body " + i, new Box(0.2f, 0.2f, 0.2f)));
+            root.attachChild(entity);
+        }
+        root.updateGeometricState();
+        List<String> tested = new ArrayList<>();
+
+        AnimationLoader.pick(root, new Ray(new Vector3f(0.05f, 2, 0.1f), new Vector3f(0, -1, 0)), geometry -> tested.add(geometry.getName()));
+
+        assertEquals(List.of("Body 0"), tested, "the ones behind the hit and beside the ray are left out");
     }
 
     @Test

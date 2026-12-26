@@ -20,7 +20,6 @@ import com.jme3.app.Application;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
 import com.jme3.bounding.BoundingBox;
-import com.jme3.collision.CollisionResults;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
@@ -56,6 +55,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.console.ConsoleState;
@@ -559,9 +560,6 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
     private void updateInteractiveObjectOnCursor() {
 
-        // See if we hit a creature/object
-        CollisionResults results = new CollisionResults();
-
         // Convert screen click to 3D position
         Vector3f click3d = app.getCamera().getWorldCoordinates(
                 new Vector2f(mousePosition.x, mousePosition.y), 0f);
@@ -571,14 +569,13 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         // Aim the ray from the mouse spot forwards
         Ray ray = new Ray(click3d, dir);
 
-        // Collect intersections between ray and all nodes in results list
         if (playerEntityViewState == null) {
             playerEntityViewState = stateManager.getState(Short.toString(player.getPlayerId()), PlayerEntityViewState.class);
         }
-        AnimationLoader.pick(playerEntityViewState.getRoot(), ray, results);
 
+        // See if we hit a creature/object
         boolean objectsOnly = isKeyHeld(Settings.Setting.PICKUP_OBJECTS_ONLY);
-        IEntityViewControl hit = findEntityViewControl(results, objectsOnly);
+        IEntityViewControl hit = findEntityViewControl(playerEntityViewState.getRoot(), ray, objectsOnly);
 
         // The cursor doesn't have to be on the model itself, but on top of a block it only points at the block (0x5992B0)
         if (hit == null && !selectionHandler.isOnTopOfBlock()) {
@@ -608,18 +605,16 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
      * Finds what the hand points at. Like in DK II (0x5992B0), the hand
      * doesn't see the creatures while the pick up objects only key is held.
      *
-     * @param results what the ray from the cursor hit, the nearest first
+     * @param root the entities in the scene
+     * @param ray the ray from the cursor
      * @param objectsOnly whether to look past the creatures
      * @return the nearest entity, {@code null} if there is none
      */
-    static IEntityViewControl<?, ?> findEntityViewControl(CollisionResults results, boolean objectsOnly) {
-        for (int i = 0; i < results.size(); i++) {
-            IEntityViewControl<?, ?> control = findEntityViewControl(results.getCollision(i).getGeometry());
-            if (control != null && !(objectsOnly && control instanceof CreatureViewControl)) {
-                return control;
-            }
-        }
-        return null;
+    static IEntityViewControl<?, ?> findEntityViewControl(Spatial root, Ray ray, boolean objectsOnly) {
+        return findEntityViewControl(AnimationLoader.pick(root, ray, geometry -> {
+            IEntityViewControl<?, ?> control = findEntityViewControl(geometry);
+            return control != null && !(objectsOnly && control instanceof CreatureViewControl);
+        }));
     }
 
     static IEntityViewControl<?, ?> findEntityViewControl(Spatial hit) {
@@ -655,13 +650,24 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         IEntityViewControl<?, ?>[] nearest = new IEntityViewControl<?, ?>[1];
         float[] nearestDepth = {Float.MAX_VALUE};
         Vector3f store = new Vector3f();
-        root.depthFirstTraversal(spatial -> {
-            IEntityViewControl<?, ?> control;
+        Vector3f direction = camera.getWorldCoordinates(cursor, 1f).subtractLocal(camera.getLocation()).normalizeLocal();
+        visitParts(root, null, (node, control) -> {
+
+            // The centre of a part is at most half the diagonal of the box around all parts away from its middle, and
+            // its radius is at most that too. Three times that leaves room for parts that are stretched
+            if (getFloorDistance(control, pointedPosition) < 0.5f || !(node.getWorldBound() instanceof BoundingBox box)) {
+                return false;
+            }
+            float reach = 3 * box.getExtent(store).length() + 0.1f;
+            box.getCenter().subtract(camera.getLocation(), store);
+            float along = store.dot(direction);
+            return store.lengthSquared() - along * along > reach * reach;
+        }, (geometry, control) -> {
 
             // Only the meshes of the model have a circle, not its sparks or the flower above it
-            if (!(spatial instanceof Geometry geometry) || geometry instanceof ParticleEmitter
+            if (geometry instanceof ParticleEmitter
                     || geometry.getControl(UnitFlowerControl.class) != null || geometry.getWorldBound() == null
-                    || geometry.getCullHint() == Spatial.CullHint.Always || (control = findEntityViewControl(geometry)) == null
+                    || geometry.getCullHint() == Spatial.CullHint.Always
                     || (objectsOnly && control.getDataObject() instanceof Creature)) {
                 return;
             }
@@ -682,16 +688,12 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             return nearest[0];
         }
 
-        // The original measures this distance as the longer side plus half the shorter one
         IEntityViewControl<?, ?> nearestCreature = null;
         IEntityViewControl<?, ?> nearestObject = null;
         float creatureDistance = 0.5f;
         float objectDistance = objectsOnly ? 0.5f : 0.25f;
         for (IEntityViewControl<?, ?> control : controls) {
-            Vector3f position = control.getSpatial().getWorldTranslation();
-            float x = Math.abs(position.x - pointedPosition.x);
-            float y = Math.abs(position.z - pointedPosition.y);
-            float distance = Math.max(x, y) + Math.min(x, y) / 2;
+            float distance = getFloorDistance(control, pointedPosition);
             if (control.getDataObject() instanceof Creature && distance < creatureDistance) {
                 nearestCreature = control;
                 creatureDistance = distance;
@@ -703,6 +705,40 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             }
         }
         return nearestCreature != null ? nearestCreature : nearestObject;
+    }
+
+    /**
+     * Visits the geometries of the entities
+     *
+     * @param spatial where to start
+     * @param parentControl the entity the spatial is a part of
+     * @param skipped the nodes of an entity to leave out
+     * @param visitor gets each geometry and its entity
+     */
+    private static void visitParts(Spatial spatial, IEntityViewControl<?, ?> parentControl,
+            BiPredicate<Node, IEntityViewControl<?, ?>> skipped, BiConsumer<Geometry, IEntityViewControl<?, ?>> visitor) {
+        IEntityViewControl<?, ?> ownControl = spatial.getControl(IEntityViewControl.class);
+        IEntityViewControl<?, ?> control = ownControl != null ? ownControl : parentControl;
+        if (spatial instanceof Geometry geometry) {
+            if (control != null) {
+                visitor.accept(geometry, control);
+            }
+        } else if (spatial instanceof Node node && (control == null || !skipped.test(node, control))) {
+            for (int i = 0; i < node.getQuantity(); i++) {
+                visitParts(node.getChild(i), control, skipped, visitor);
+            }
+        }
+    }
+
+    /**
+     * The original measures this distance as the longer side plus half the
+     * shorter one
+     */
+    private static float getFloorDistance(IEntityViewControl<?, ?> control, Vector2f pointedPosition) {
+        Vector3f position = control.getSpatial().getWorldTranslation();
+        float x = Math.abs(position.x - pointedPosition.x);
+        float y = Math.abs(position.z - pointedPosition.y);
+        return Math.max(x, y) + Math.min(x, y) / 2;
     }
 
     private static float getPickRadius(Mesh mesh) {
