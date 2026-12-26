@@ -49,6 +49,7 @@ import toniarts.openkeeper.game.component.CreatureMoodJob;
 import toniarts.openkeeper.game.component.CreaturePay;
 import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.CreatureSpell;
 import toniarts.openkeeper.game.component.CreatureSpells;
@@ -141,6 +142,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ObjectiveType;
 import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.event.CreatureScriptEvent;
+import toniarts.openkeeper.game.logic.GuardDispatcher;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -585,10 +587,12 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         // Check fleeing, TODO: Always flee? A non-fighter withdraws as soon as an enemy fighter picks it as
-        // its target, wherever it is (0x45EC80). Nobody withdraws from an enemy at one of our Guard Rooms (0x460B50)
+        // its target, wherever it is (0x45EC80). Nobody withdraws from an enemy at one of our Guard Rooms (0x460B50),
+        // but a non-fighter does when its side is no match for the enemy and it can't fetch the guards (0x45BDF0)
+        EntityId pursuer = fighter ? null : getPursuer(true);
         if (!isFearless() && !isCombatPitFighter()
                 && ((fighter ? isThreatTooHigh() && (getAttackTarget() == null || !isEnemyAtOurGuardRoom())
-                        : isTargetedByEnemyFighter(true))
+                        : pursuer != null)
                 || isFrightened(entityData.getComponent(entityId, CreatureComponent.class).fear))) {
 
             // Fear precedes the escape attempt, even if the heart or a missing route prevents it.
@@ -601,7 +605,8 @@ public final class CreatureController extends EntityController implements ICreat
             if (roomController == null || !roomController.isDungeonHeart()
                     || roomController.getOwnerId() != getOwnerId() || roomController.isDestroyed()) {
                 // With nowhere to withdraw to, it carries on as if nothing was after it (0x45BDF0, 0x45CB00)
-                if (stateMachine.isInState(CreatureState.FLEE) || flee()) {
+                if (stateMachine.isInState(CreatureState.FLEE)
+                        || pursuer != null && isAtOurGuardRoom(pursuer) && fetchGuards(pursuer) || flee()) {
                     return true;
                 }
             }
@@ -818,17 +823,24 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    private boolean isTargetedByEnemyFighter(boolean awayFromGuardRooms) {
+    /**
+     * Finds an enemy fighter that is after us
+     *
+     * @param unmatched leave out one at our Guard Room that our side is a match
+     * for
+     * @return the enemy, null if there is none
+     */
+    private EntityId getPursuer(boolean unmatched) {
 
         // Whoever is after us counts, an archer shoots from farther than a worker senses
         for (EntityId entity : entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", entityId), AttackTarget.class)) {
             if (isEnemy(entity) && getEntityFightingStyle(entity) != Creature.FightStyle.NON_FIGHTER
-                    && !(awayFromGuardRooms && isAtOurGuardRoom(entity))) {
-                return true;
+                    && !(unmatched && isAtOurGuardRoom(entity) && getUnmetThreat(entity) < 0)) {
+                return entity;
             }
         }
 
-        return false;
+        return null;
     }
 
     private int getFellowFighters() {
@@ -4662,6 +4674,62 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public boolean fetchGuards() {
+        AttackTarget attackTarget = entityData.getComponent(entityId, AttackTarget.class);
+        return attackTarget != null && fetchGuards(attackTarget.entityId);
+    }
+
+    private boolean fetchGuards(EntityId enemy) {
+        if (creature.getJobClass() != Creature.JobClass.SCOUT || CreatureMoodSystem.isHeldByCallToArms(entityData, entityId)) {
+            return false;
+        }
+
+        short ownerId = getOwnerId();
+        Point enemyTile = WorldUtils.vectorToPoint(getPosition(entityData, enemy));
+        GuardDispatcher guardDispatcher = createGuardDispatcher();
+        int unmetThreat = getUnmetThreat(enemy);
+        IRoomController guardRoom = guardDispatcher.getNearestGuardRoom(enemyTile, ownerId);
+        if (unmetThreat < 0 || guardRoom == null || guardDispatcher.isSomebodyOnTheWay(ownerId, enemyTile)) {
+            return false;
+        }
+        Point destination = Utils.getRandomItem(new ArrayList<>(guardRoom.getRoomInstance().getCoordinates()));
+        if (navigationService.findPath(getCreatureCoordinates(), destination, this) == null) {
+            return false;
+        }
+
+        stateMachine.changeState(CreatureState.FETCH_GUARDS);
+        entityData.setComponent(entityId, new GuardCall(enemyTile, unmetThreat * 3 / 2));
+        createNavigation(getCreatureCoordinates(), destination, null);
+        gameEventService.emit(GameEventType.CREATURE_FLED, entityId);
+        return true;
+    }
+
+    /**
+     * How much the enemy's side around us exceeds three quarters of ours by
+     * (0x4602E0, 0x45BDF0)
+     */
+    private int getUnmetThreat(EntityId enemy) {
+        GuardDispatcher guardDispatcher = createGuardDispatcher();
+        return guardDispatcher.getThreat(entityData.getComponent(enemy, Owner.class).ownerId, getPosition())
+                - guardDispatcher.getThreat(getOwnerId(), getPosition()) * 3 / 4;
+    }
+
+    private GuardDispatcher createGuardDispatcher() {
+        return new GuardDispatcher(entityData, mapController, entityPositionLookup, creaturesController);
+    }
+
+    @Override
+    public void sendGuards() {
+        GuardCall guardCall = entityData.getComponent(entityId, GuardCall.class);
+        IRoomController room = mapController.getRoomControllerByCoordinates(getCreatureCoordinates());
+        if (room != null && mapController.getRoomsByFunction(AbstractRoomController.ObjectType.GUARD, getOwnerId()).contains(room)) {
+            createGuardDispatcher().send(room, getOwnerId(), guardCall.enemyTile, guardCall.threatToMeet);
+            gameEventService.emit(GameEventType.CREATURE_REPORTED, entityId);
+        }
+        entityData.removeComponent(entityId, GuardCall.class);
+    }
+
+    @Override
     public boolean isCornered() {
         Point location = getCreatureCoordinates();
         for (int x = -1; x <= 1; x++) {
@@ -4707,7 +4775,7 @@ public final class CreatureController extends EntityController implements ICreat
         BackOff backOff = entityData.getComponent(entityId, BackOff.class);
         int overThreatChecks = 0;
         if (!isFearless() && !isCombatPitFighter()) {
-            if (creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER && isTargetedByEnemyFighter(false)) {
+            if (creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER && getPursuer(false) != null) {
                 overThreatChecks = SCARED_OVER_THREAT_CHECKS;
             } else if (getFightThreat() > entityData.getComponent(entityId, CreatureComponent.class).fear) {
                 overThreatChecks = Math.min(backOff != null ? backOff.overThreatChecks + 1 : 1, SCARED_OVER_THREAT_CHECKS);
