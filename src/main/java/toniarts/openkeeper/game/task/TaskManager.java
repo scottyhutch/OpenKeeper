@@ -1734,6 +1734,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     private boolean assignTask(ICreatureController creature, Creature.JobType jobType, boolean assign) {
         switch (jobType) {
+            case EAT: {
+
+                // The job of the Hatchery (0x4633D0) is only for a hungry creature
+                return creature.isHungry() && assignEatTask(creature, assign);
+            }
             case RESEARCH: {
                 return assignClosestRoomTask(creature, ObjectType.RESEARCHER, null, assign);
             }
@@ -2046,6 +2051,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     @Override
     public boolean assignEatTask(ICreatureController creature) {
+        return assignEatTask(creature, true);
+    }
+
+    private boolean assignEatTask(ICreatureController creature, boolean assign) {
 
         // The creatures in the original don't seem to make anykind of reservations on the food items, I've seen them "fight over food", first come first serve
         // Hmm, is this a good way to find the food, performance-wise...?
@@ -2075,14 +2084,16 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         for (EntityId food : sortedFoods) {
             Point target = foods.get(food);
             if (navigationService.isReachable(creature.getCreatureCoordinates(), target, creature)) {
-                GoToEat task = new GoToEat(navigationService, mapController, entityPositionLookup, food, entityData, creature);
-                task.assign(creature, true);
-                tasksByIds.put(task.getId(), task);
+                if (assign) {
+                    GoToEat task = new GoToEat(navigationService, mapController, entityPositionLookup, food, entityData, creature);
+                    task.assign(creature, true);
+                    tasksByIds.put(task.getId(), task);
 
-                // DK II marks the chicken to stay there: it stops and pecks where it is (DKII.EXE 0x49CE70)
-                entityData.removeComponent(food, Navigation.class);
-                entityData.setComponent(food, new StayThere(gameTimer.getGameTime()
-                        + STAY_THERE_TURNS / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
+                    // DK II marks the chicken to stay there: it stops and pecks where it is (DKII.EXE 0x49CE70)
+                    entityData.removeComponent(food, Navigation.class);
+                    entityData.setComponent(food, new StayThere(gameTimer.getGameTime()
+                            + STAY_THERE_TURNS / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
+                }
                 return true;
             }
         }
