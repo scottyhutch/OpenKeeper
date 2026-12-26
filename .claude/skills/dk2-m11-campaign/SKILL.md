@@ -46,6 +46,9 @@ Do these and nothing else for the first 100 s: every other tag takes imps from t
 4. **Then at once:** Lair (62,42,65,45) `dig=true`, Hatchery (49,41,51,45) `dig=true`, two Create Imps. The imps claim the ruin (until about 335 s), then her Lair, Training Room, Library and **her Portal by about 380 s**: from then on creatures come.
 5. **As soon as the ruin is yours (337 s):** tag the way to the neutral Portal, all five pieces. **The level 10 Salamander joins you at 440 to 480 s**, as soon as the imps are in the upper part of the tunnel, no bridge needed. The Portal is yours at 500 to 525 s. At the same time (48,43), the bridge (46..47,43), the gold (43..45,43).
 6. **When the Salamander is there:** tag (40,40), `level_push x=38 y=34 guard=0` with all six, mana for Heal: one on each fighter below half its health, that is what decides it. In one run his Heart fell at 769 s, in the other his fighters were gone and it was still standing at 900 s: when the push ends, heal, feed and go again at once, he has only imps left.
+   - **Before the push:** all healed and fed, 15000 mana or more (three Heals), (43..45,43) and (43,41..42), (42,40..41), (41,40) claimed, so that it needs 30 s and not two minutes.
+   - **Never set the banner on his Heart by hand** while his fighters live: game 2 did it at 625 s with 7000 mana left, the eight walked into his Lair without hitting back and all fell, the level 10 Salamander too (9000 health in 30 s). `level_push` alone goes from enemy to enemy. **[O]**
+   - Belial grows fastest when he is left alone: 16 fighters at 2300 s that beat 15 of level 1 to 7 twice in the one-tile corridor (39,37..40). **He falls before 900 s or he costs the level. [O]**
 
 Without the Salamander the five were beaten at Belial's twice in three runs (push at 295 to 320 s).
 
@@ -58,6 +61,12 @@ Attacking Morgana and Belial at the same time held up the wall to 213 s and lost
 - **Kronos attacks Belial by himself** from about 760 s, with Call to Arms. **[O]** The rivals wear each other down.
 - **Then Kronos over land** with 18 or more: he fell 170 s after the push began. **Raksha last:** gather everybody on Morgana's land, let her army come and beat it there, then open the wall (61,26) and set the banner on (61,25) or `level_push x=61 y=23` once the wall is open: 90 s. **[O]**
 
+- **Raksha is open when her army lies knocked out at (69,22)** after a raid on the neutral Portal: at 1060 s one imp was at home, and she fell to 10 fighters of level 1 to 3 with the bridge (61,27..30). Look there after each raid. **[O]**
+- To Kronos from Raksha's land: along y 23 to (23,25), one Reinforced Wall (17,24). **[O]**
+- Keep Lair, Hatchery and Training Room close together: after a fight 20 of 22 walked to food and bed for two minutes, only then did they train. **[O]**
+- Mana above 40000 is Thunderbolts not cast: bring his fighters down on your own land first.
+
 ## Seen so far
+- **Game 2: not won, 45 minutes used up [O]**, 917 calls: Morgana 237 s, all lost at Belial's 625 to 660 s, Raksha 1380, Kronos 2277, Belial never.
 - **Game 1: WON at 1566 s [O]**, 313 calls, own Heart never hit. Morgana 241 s, Salamander 450, push on Belial 595 with 9 fighters, down 885; three boxes 1035 to 1055; push on Kronos 1055 with 18 to 22, down 1231; push on Raksha 1405 with 23, her army beaten at (69..70,16) by 1440, wall (61,26) open 1445, her Heart hit from 1490, down 1566. 64000 gold and 60000 mana were left over: it can go faster.
 - Where time went: 145 s between the Salamander and the push on Belial, because (43..45,43) and (40,40) were not dug yet; 170 s between Belial and Kronos, 175 s between Kronos and Raksha for training.
