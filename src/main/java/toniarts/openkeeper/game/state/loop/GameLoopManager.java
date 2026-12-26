@@ -312,7 +312,7 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new GuardPostSystem(entityData, gameSettings, levelInfo, gameWorldController.getMapController(), positionSystem,
                         gameWorldController.getCreaturesController(), gameController.getGameTimer()),
-                new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager),
+                new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager, saveGame != null),
                 new WorkshopForgeSystem(entityData, levelInfo.getLevelData(), positionSystem, gameEventService),
                 new CasinoSystem(entityData, gameWorldController.getCreaturesController(),
                         gameWorldController.getMapController(), positionSystem, gameController.getGameTimer(), gameEventService, gameSettings),
