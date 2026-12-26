@@ -74,6 +74,7 @@ public class TaskManagerEatTaskTest {
         case "getOwnerId" -> PLAYER_ID;
         case "getEntityId" -> creatureId;
         case "isHungry" -> hungry;
+        case "turnToAttackTarget" -> true;
         case "getCreatureCoordinates" -> new Point(1, 1);
         case "setAssignedTask" -> assignedTask = (Task) args[0];
         case "getCreature" -> CreatureSleepFixtures.sleeper(10);
