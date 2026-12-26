@@ -115,13 +115,18 @@ final class JobRooms {
                 + (room.getRoomId() == LIBRARY ? "" : ", or a straight reinforced wall along 3 of them");
     }
 
-    /** The rooms of the keeper that take nobody because no furniture fits in, one line each */
+    /** Whether nobody can work in the room. Spell books only go on the Book Cases on the floor, without one the first result has no place */
+    private static boolean useless(IRoomController room, ObjectType type) {
+        return room.getObjectControl(type).getMaxCapacity() == 0 || type == ObjectType.RESEARCHER && room.getFloorFurnitureCount() == 0;
+    }
+
+    /** The rooms of the keeper that take nobody because no furniture fits in, one line each. None of a type of which another one works */
     static List<String> empty(WorldSource w) {
         List<String> result = new ArrayList<>();
         for (ObjectType type : List.of(ObjectType.RESEARCHER, ObjectType.TRAINEE, ObjectType.MANUFACTURER)) {
-            for (IRoomController room : own(w, type)) {
-                // Spell books only go on the Book Cases on the floor, without one the first result has no place
-                if (room.getObjectControl(type).getMaxCapacity() == 0 || type == ObjectType.RESEARCHER && room.getFloorFurnitureCount() == 0) {
+            List<IRoomController> rooms = own(w, type);
+            if (rooms.stream().allMatch(room -> useless(room, type))) {
+                for (IRoomController room : rooms) {
                     Point at = room.getRoomInstance().getCoordinates().get(0);
                     result.add("Your " + room.getRoom().getName() + " at [" + at.x + ", " + at.y + "] (" + room.getRoomInstance().getCoordinates().size()
                             + " tiles) has no " + furniture(w, room.getRoom()) + ", so nothing gets done in it: " + needs(w, room.getRoom()) + ". Build tiles on to it.");

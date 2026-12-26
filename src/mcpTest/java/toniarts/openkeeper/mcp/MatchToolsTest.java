@@ -796,6 +796,7 @@ class MatchToolsTest {
         assertEquals(1, events.size(), events.toString());
         assertTrue(((String) events.get(0).get("text")).contains("the Dungeon Heart there has fallen"), events.toString());
         assertTrue(((String) MatchToolsTest.<Map<String, Object>>get(ok("level_tile", "x", 64, "y", 37), "room").get("note")).contains("the ruin of a Dungeon Heart"));
+        assertFalse(ok("level_tag_tiles", "x1", 67, "y1", 32, "x2", 67, "y2", 32).containsKey("warning"), "nobody comes out of a ruin");
         ok("level_step", "seconds", 200);
         assertEquals(3, ok("level_tile", "x", 64, "y", 37).get("owner"), "imps on the land beside it claim it");
     }

@@ -736,7 +736,7 @@ final class LevelSummary {
             for (int x = Math.max(0, rect.get(0) - OPEN_NEAR); x <= Math.min(w.width() - 1, rect.get(2) + OPEN_NEAR); x++) {
                 Point p = new Point(x, y);
                 int away = Math.max(Math.max(rect.get(0) - x, x - rect.get(2)), Math.max(rect.get(1) - y, y - rect.get(3)));
-                if (away < nearest && Vigil.enemy(w.map().getMapData().getTile(p).getOwnerId()) && vigil.sees(p) && !w.map().isSolid(p)) {
+                if (away < nearest && enemyFloor(w, vigil, p)) {
                     enemy = p;
                     nearest = away;
                 }
@@ -747,12 +747,18 @@ final class LevelSummary {
                 + " fighters stand at home";
     }
 
+    /** Whether a tile is floor of an enemy that the keeper sees. The ruin of a fallen Dungeon Heart keeps its owner, but he is out of the game */
+    private static boolean enemyFloor(WorldSource w, Vigil vigil, Point p) {
+        IRoomController room = w.map().getRoomControllerByCoordinates(p);
+        return Vigil.enemy(w.map().getMapData().getTile(p).getOwnerId()) && vigil.sees(p) && !w.map().isSolid(p) && (room == null || !room.isDestroyed());
+    }
+
     /** A tagged tile next to the enemy's land */
     private static Point breakThrough(WorldSource w, Vigil vigil) {
         for (int y = 1; y < w.height() - 1; y++) {
             for (int x = 1; x < w.width() - 1; x++) {
                 Point p = new Point(x, y);
-                if (!vigil.sees(p) || !Vigil.enemy(w.map().getMapData().getTile(p).getOwnerId()) || w.map().isSolid(p)) {
+                if (!enemyFloor(w, vigil, p)) {
                     continue;
                 }
                 for (int[] way : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
@@ -810,8 +816,9 @@ final class LevelSummary {
         }
         return attack + ", and " + (guard.isEmpty() ? "none of your " + fighters + " fighters is at home"
                 : fighting.isEmpty() ? "none of your " + guard.size() + " fighters at home fights"
-                : "the " + fighting.size() + " that fight there are weaker") + ": drop all you have on the attackers (level_gather_fighters with that tile)"
-                + " or cast a spell on them.";
+                : "the " + fighting.size() + " that fight there are weaker") + (attackers.isEmpty() || attackers.stream().anyMatch(id -> Vigil.fighter(w, id))
+                ? ": drop all you have on the attackers (level_gather_fighters with that tile) or cast a spell on them."
+                : ": they are only imps, one or two fighters dropped there (level_pick_up, level_drop) drive them off.");
     }
 
     private static boolean asleep(WorldSource w, EntityId id) {
