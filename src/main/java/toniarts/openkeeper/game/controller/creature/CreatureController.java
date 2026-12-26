@@ -548,6 +548,12 @@ public final class CreatureController extends EntityController implements ICreat
     public boolean shouldFleeOrAttack() {
         checkSurroundings();
 
+        // One that dropped out of a fight has no target until it is time to pick one again
+        BackOff backOff = entityData.getComponent(entityId, BackOff.class);
+        if (backOff != null && backOff.dropOutTile != null && !isTimeToPickTarget(backOff.dropOutTime, backOff.dropOutTile)) {
+            return false;
+        }
+
         // A fighter that finds an enemy goes into the fight with it, and only there weighs the threat against
         // its fear and backs off when scared. Only a badly hurt one withdraws instead (DK II 0x45CB00, 0x45EDA0)
         boolean fighter = creature.getFightStyle() != Creature.FightStyle.NON_FIGHTER;
@@ -579,9 +585,10 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         // Check fleeing, TODO: Always flee? A non-fighter withdraws as soon as an enemy fighter picks it as
-        // its target, wherever it is (0x45EC80)
+        // its target, wherever it is (0x45EC80). Nobody withdraws from an enemy at one of our Guard Rooms (0x460B50)
         if (!isFearless() && !isCombatPitFighter()
-                && ((fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())
+                && ((fighter ? isThreatTooHigh() && (getAttackTarget() == null || !isEnemyAtOurGuardRoom())
+                        : isTargetedByEnemyFighter(true))
                 || isFrightened(entityData.getComponent(entityId, CreatureComponent.class).fear))) {
 
             // Fear precedes the escape attempt, even if the heart or a missing route prevents it.
@@ -811,11 +818,12 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    private boolean isTargetedByEnemyFighter() {
+    private boolean isTargetedByEnemyFighter(boolean awayFromGuardRooms) {
 
         // Whoever is after us counts, an archer shoots from farther than a worker senses
         for (EntityId entity : entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", entityId), AttackTarget.class)) {
-            if (isEnemy(entity) && getEntityFightingStyle(entity) != Creature.FightStyle.NON_FIGHTER) {
+            if (isEnemy(entity) && getEntityFightingStyle(entity) != Creature.FightStyle.NON_FIGHTER
+                    && !(awayFromGuardRooms && isAtOurGuardRoom(entity))) {
                 return true;
             }
         }
@@ -2154,7 +2162,7 @@ public final class CreatureController extends EntityController implements ICreat
         boolean waitingToCast = target != null && !inReach && stateMachine.isInState(CreatureState.FIGHT) && isWaitingToCast(target);
         boolean supporting = target != null && stateMachine.isInState(CreatureState.FIGHT)
                 && creature.getFightStyle() == Creature.FightStyle.SUPPORT;
-        boolean picked = target == null || chasing || waitingToCast || supporting || !fighting && isTimeToPickTarget(attackTarget);
+        boolean picked = target == null || chasing || waitingToCast || supporting || !fighting && isTimeToPickTarget(attackTarget.time, attackTarget.tile);
         if (picked) {
             EntityId enemy = pickAttackTarget();
             if (enemy != null || chasing && !creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
@@ -2203,9 +2211,9 @@ public final class CreatureController extends EntityController implements ICreat
                 && !(isIncapacitated(target) || isCaptive(target) || isInvisible(target) || isUnreachable(target));
     }
 
-    private boolean isTimeToPickTarget(AttackTarget attackTarget) {
+    private boolean isTimeToPickTarget(double lastTime, Point lastTile) {
         int turns = creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER ? IMP_TARGET_PICK_TURNS : TARGET_PICK_TURNS;
-        return !getCreatureCoordinates().equals(attackTarget.tile) || gameTimer.getGameTime() - attackTarget.time >= getTurns(turns);
+        return !getCreatureCoordinates().equals(lastTile) || gameTimer.getGameTime() - lastTime >= getTurns(turns);
     }
 
     /**
@@ -4609,13 +4617,17 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public boolean isEnemyAtOurGuardRoom() {
-        short ownerId = getOwnerId();
         AttackTarget attackTarget = entityData.getComponent(entityId, AttackTarget.class);
-        if (ownerId == Player.NEUTRAL_PLAYER_ID || ownerId == Player.GOOD_PLAYER_ID || attackTarget == null
-                || entityData.getComponent(attackTarget.entityId, CreatureComponent.class) == null) {
+        return attackTarget != null && isAtOurGuardRoom(attackTarget.entityId);
+    }
+
+    private boolean isAtOurGuardRoom(EntityId enemy) {
+        short ownerId = getOwnerId();
+        if (ownerId == Player.NEUTRAL_PLAYER_ID || ownerId == Player.GOOD_PLAYER_ID
+                || entityData.getComponent(enemy, CreatureComponent.class) == null) {
             return false;
         }
-        Vector3f targetPosition = getPosition(entityData, attackTarget.entityId);
+        Vector3f targetPosition = getPosition(entityData, enemy);
         if (targetPosition == null) {
             return false;
         }
@@ -4639,6 +4651,14 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         return false;
+    }
+
+    @Override
+    public void dropOutOfFight() {
+        entityData.setComponent(entityId, new BackOff(entityData.getComponent(entityId, BackOff.class),
+                gameTimer.getGameTime(), getCreatureCoordinates()));
+        setMovementSpeed(false);
+        stateMachine.changeState(CreatureState.IDLE);
     }
 
     @Override
@@ -4687,7 +4707,7 @@ public final class CreatureController extends EntityController implements ICreat
         BackOff backOff = entityData.getComponent(entityId, BackOff.class);
         int overThreatChecks = 0;
         if (!isFearless() && !isCombatPitFighter()) {
-            if (creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER && isTargetedByEnemyFighter()) {
+            if (creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER && isTargetedByEnemyFighter(false)) {
                 overThreatChecks = SCARED_OVER_THREAT_CHECKS;
             } else if (getFightThreat() > entityData.getComponent(entityId, CreatureComponent.class).fear) {
                 overThreatChecks = Math.min(backOff != null ? backOff.overThreatChecks + 1 : 1, SCARED_OVER_THREAT_CHECKS);
