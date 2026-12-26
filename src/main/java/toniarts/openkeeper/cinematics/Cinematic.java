@@ -175,15 +175,6 @@ public final class Cinematic extends com.jme3.cinematic.Cinematic {
         super.initialize(stateManager, app);
     }
 
-    @Override
-    public void stateDetached(AppStateManager stateManager) {
-
-        // A path that ends detaches itself, stopping it again would tell the listeners twice
-        if (getPlayState() != PlayState.Stopped) {
-            super.stateDetached(stateManager);
-        }
-    }
-
     /**
      * Creates the actual cinematic
      *
