@@ -833,7 +833,8 @@ final class LevelActionTools {
         int points = 0;
         boolean listed = false;
         for (Variable.ResearchOrder entry : w.level().getResearchOrder()) {
-            if (entry.getType() == null || researched(keeper, entry)) {
+            // What the level does not offer the keeper is not researched, the game skips it
+            if (entry.getType() == null || !offered(keeper, entry) || researched(keeper, entry)) {
                 continue;
             }
             points += Math.max(0, entry.getResearchPoints() - progress(keeper, entry));
@@ -879,6 +880,10 @@ final class LevelActionTools {
         return "Only Call to Arms holds them at a place, and you do not have it yet: it needs a Library and " + (state.containsKey("researcherMinutes")
                 ? "about " + state.get("researcherMinutes") + " more minutes of one researcher (" + state.get("researchers") + " at work now)" : state.get("points") + " research points")
                 + ", " + state.get("before") + " other things are researched before it. Until then level_push does the regathering for you.";
+    }
+
+    private static boolean offered(Keeper keeper, Variable.ResearchOrder entry) {
+        return available(keeper, entry).stream().anyMatch(e -> e.getId() == entry.getTypeId());
     }
 
     private static boolean researched(Keeper keeper, Variable.ResearchOrder entry) {

@@ -1190,6 +1190,16 @@ class MatchToolsTest {
         assertEquals(true, banner.get("have"));
     }
 
+    /** Level 4 has the spell in its research order but doesn't offer it to the keeper */
+    @Test
+    void callToArmsIsNotNamedWhereTheLevelDoesNotOfferIt() {
+        small();
+        ok("load_level", "level", "level4");
+        assertNull(ok("level_available").get("callToArms"));
+        ok("level_step", "seconds", LevelSummary.CALL_TO_ARMS_SECONDS + 5);
+        assertTrue(todo().stream().noneMatch(line -> line.contains("Call to Arms")), () -> todo().toString());
+    }
+
     @Test
     void fightersThatTheBannerLeadsPastTheEnemyAreTold() {
         small();
