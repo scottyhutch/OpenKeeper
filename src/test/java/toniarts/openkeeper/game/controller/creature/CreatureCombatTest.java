@@ -16,7 +16,7 @@
  */
 package toniarts.openkeeper.game.controller.creature;
 
-import com.badlogic.gdx.ai.pfa.GraphPath;
+import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
@@ -312,7 +312,8 @@ class CreatureCombatTest {
 
     @Test
     void creatureAtItsKeepersBannerAttacksATrap() {
-        EntityId trap = createTrap(new Vector3f(5.5f, 0, 4));
+        // In front of us, so the creature hits it without turning first
+        EntityId trap = createTrap(new Vector3f(5, 0, 4.5f));
         entityData.setComponents(us, new Fearless(), new FollowTarget(createBanner(new Vector3f(5, 0, 5))));
 
         assertTrue(createController(us).heedCallToArms());
@@ -688,6 +689,21 @@ class CreatureCombatTest {
     }
 
     @Test
+    void fighterWalksOnToAnEnemyInRangeBehindAWall() {
+        EntityId enemy = createCreature(HERO, FIGHTER, new Vector3f(8, 0, 4), 0);
+        giveAttackSpell(us);
+        sensed.put(us, Set.of(enemy));
+        wallInBetween = true;
+        CreatureController controller = createController(us);
+        controller.getStateMachine().setInitialState(CreatureState.FIGHT);
+
+        CreatureState.FIGHT.update(controller);
+
+        assertTrue(entityData.getComponent(us, Navigation.class).pursuingAttackTarget);
+        assertNull(entityData.getComponent(us, CastShot.class));
+    }
+
+    @Test
     void castsTheAttackSpellThatWasReadyFirst() {
         EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 7), 0);
 
@@ -829,6 +845,7 @@ class CreatureCombatTest {
             case "getSensedEntities" -> sensed.getOrDefault((EntityId) args[0], Set.of());
             case "getBlockingDoor" -> doors.get(new Point((Integer) args[0], (Integer) args[1]));
             case "hasLineOfSight" -> !wallInBetween;
+            case "getEntitiesInLocation" -> List.of();
             default -> null;
         });
         ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {
@@ -836,9 +853,8 @@ class CreatureCombatTest {
             case "createController" -> createController((EntityId) args[0]);
             default -> null;
         });
-        GraphPath<?> path = stub(GraphPath.class, (name, args) -> null);
         INavigationService navigationService = stub(INavigationService.class, (name, args) -> switch (name) {
-            case "findPath" -> noPath ? null : path;
+            case "findPath" -> noPath ? null : new DefaultGraphPath<>();
             case "isReachable" -> true;
             default -> null;
         });

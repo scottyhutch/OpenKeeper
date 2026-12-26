@@ -132,7 +132,7 @@ class CreatureCallToArmsFightTest {
             if (method.getName().equals(answered)) {
                 return answer;
             }
-            if (method.getName().equals("isReachable")) {
+            if (method.getName().equals("isReachable") || method.getName().equals("hasLineOfSight")) {
                 return true;
             }
             throw new UnsupportedOperationException(method.getName());

@@ -856,7 +856,11 @@ class DungeonHeartAttackTest {
         // The ones with senses look around on the real map
         IEntityPositionLookup positionLookup = entityData.getComponent(entity, Senses.class) != null
                 ? new PositionSystem(mapController, entityData, null, null, null) : stub(IEntityPositionLookup.class,
-                (name, args) -> "getSensedEntities".equals(name) ? sensed.getOrDefault((EntityId) args[0], Set.of()) : null);
+                (name, args) -> switch (name) {
+                    case "getSensedEntities" -> sensed.getOrDefault((EntityId) args[0], Set.of());
+                    case "hasLineOfSight" -> true;
+                    default -> null;
+                });
         CreatureComponent creatureComponent = entityData.getComponent(entity, CreatureComponent.class);
 
         return new CreatureController(entity, entityData, creatures.get(creatureComponent.creatureId), navigationService,
