@@ -100,7 +100,7 @@ class PossessionFogTest {
 
         assertTrue(controller.isVisible(new Point(START.x + 21, START.y)));
         assertTrue(controller.isVisible(new Point(START.x + 12, START.y + 12)), "The far corner of the view");
-        assertFalse(controller.isVisible(new Point(START.x + 22, START.y)), "Past the 12 tiles of DK II, see PossessionCameraState");
+        assertFalse(controller.isVisible(new Point(START.x + 27, START.y)), "Past the 12 tiles of DK II and the 10 more of sniper mode");
         assertTrue(dirtyTiles.contains(new Point(START.x + 21, START.y)));
         assertFalse(dirtyTiles.contains(new Point(START.x + 40, START.y)));
     }
