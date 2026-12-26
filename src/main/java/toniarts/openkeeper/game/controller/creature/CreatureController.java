@@ -157,6 +157,7 @@ import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.game.task.objective.SendToActionPoint;
 import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -1643,8 +1644,9 @@ public final class CreatureController extends EntityController implements ICreat
                             !JOBS_BESIDE_FURNITURE.contains(assignedTask.getTaskType()));
 
                     // A worker with no way to its job lets go of it, and of what it carries, and looks for work again.
-                    // In DK II a walk that finds no path ends where the creature stands, and the job ends with it
-                    if (noPath && isWorker()) {
+                    // In DK II a walk that finds no path ends where the creature stands, and the job ends with it.
+                    // The same goes for the walk to an action point, the hero idles and tries again (0x471EB0)
+                    if (noPath && (isWorker() || assignedTask instanceof SendToActionPoint)) {
                         unassingCurrentTask();
                     }
                 }
