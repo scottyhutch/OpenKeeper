@@ -252,10 +252,22 @@ public interface GameSession {
     public void addPossessedFollower();
 
     /**
+     * Let the whole group of the possessed creature go
+     */
+    @Asynchronous
+    public void dismissPossessedGroup();
+
+    /**
      * Stop possessing the currently possessed creature
      */
     @Asynchronous
     public void endPossession();
+
+    /**
+     * Break open the Prison the possessed creature stands in
+     */
+    @Asynchronous
+    public void breakPrisonOpen();
 
     /**
      * Cast a keeper spell

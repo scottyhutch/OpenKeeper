@@ -4940,6 +4940,18 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public void breakPrisonOpen() {
+
+        // No matter whose Prison it is, nor whose prisoners. Nothing to roll for and nothing to pay (DK II 0x514420)
+        if (mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) instanceof PrisonController prison) {
+            movePrisonDoor(prison, true);
+            if (prison.<RoomPrisonerControl>getObjectControl(AbstractRoomController.ObjectType.PRISONER).breakOut(prisoner -> true)) {
+                gameEventService.emitToPlayer(GameEventType.PRISONERS_ESCAPING, prison.getRoomInstance().getOwnerId());
+            }
+        }
+    }
+
+    @Override
     public void leavePrison() {
         if (!isStopped()) {
             return;
@@ -5559,6 +5571,15 @@ public final class CreatureController extends EntityController implements ICreat
         Possessed possessed = entityData.getComponent(entityId, Possessed.class);
         if (possessed != null) {
             entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, false, gameTimer.getGameTime(), true));
+        }
+    }
+
+    @Override
+    public void dismissPossessedGroup() {
+
+        // All of them at once, there is no way to pick one (DK II 0x516E40)
+        for (EntityId follower : getPossessedFollowers()) {
+            entityData.removeComponent(follower, FollowTarget.class);
         }
     }
 
@@ -6413,9 +6434,7 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.removeComponent(entityId, Possessed.class);
 
         // The group follows us only while we are possessed
-        for (EntityId follower : getPossessedFollowers()) {
-            entityData.removeComponent(follower, FollowTarget.class);
-        }
+        dismissPossessedGroup();
         entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), CreatureState.IDLE, getCreature().getCreatureId()));
     }
 

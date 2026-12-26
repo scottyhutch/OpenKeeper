@@ -255,12 +255,29 @@ public interface GameSessionServiceListener {
     public void onAddPossessedFollower(short playerId);
 
     /**
+     * Player wants the group of the possessed creature to stop following it
+     *
+     * @param playerId the player who is possessing
+     */
+    @Asynchronous
+    public void onDismissPossessedGroup(short playerId);
+
+    /**
      * Player wants to stop possessing
      *
      * @param playerId the player who is possessing
      */
     @Asynchronous
     public void onEndPossession(short playerId);
+
+    /**
+     * Player wants the possessed creature to break open the Prison it stands
+     * in
+     *
+     * @param playerId the player who is possessing
+     */
+    @Asynchronous
+    public void onBreakPrisonOpen(short playerId);
 
     /**
      * Player wants to cast a spell

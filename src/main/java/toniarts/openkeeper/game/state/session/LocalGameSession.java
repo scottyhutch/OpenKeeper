@@ -572,9 +572,23 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void dismissPossessedGroup() {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onDismissPossessedGroup(PLAYER_ID);
+        }
+    }
+
+    @Override
     public void endPossession() {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
             listener.onEndPossession(PLAYER_ID);
+        }
+    }
+
+    @Override
+    public void breakPrisonOpen() {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onBreakPrisonOpen(PLAYER_ID);
         }
     }
 

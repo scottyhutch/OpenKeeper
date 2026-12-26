@@ -19,6 +19,7 @@ package toniarts.openkeeper.view;
 import com.jme3.app.Application;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.input.InputManager;
+import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
 import com.jme3.input.RawInputListener;
 import com.jme3.input.event.JoyAxisEvent;
@@ -35,10 +36,12 @@ import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.AbstractPauseAwareState;
 import toniarts.openkeeper.game.state.GameClientState;
+import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.view.PossessionCameraControl.Direction;
@@ -74,6 +77,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
     private RawInputListener inputListener;
     public Vector2f mousePosition = Vector2f.ZERO;
     private Action action;
+    private boolean controlDown;
 
     public PossessionInteractionState(boolean enabled) {
         super.setEnabled(enabled);
@@ -104,6 +108,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
 
         cancelCameraTransition();
         inputManager.setCursorVisible(!enabled);
+        controlDown = false;
 
         if (enabled) {
             changeAction(Action.MELEE);
@@ -290,6 +295,21 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         }
     }
 
+    /**
+     * Checks whether a key event is a key of the controls going down. Like in
+     * DK II (0x4097E0), Ctrl must be held if and only if the key has it. Not
+     * in the menu or while typing in the console.
+     */
+    private boolean isKeyPressed(KeyInputEvent evt, Settings.Setting setting) {
+        ConsoleState console = stateManager.getState(ConsoleState.class);
+        PlayerState playerState = stateManager.getState(PlayerState.class);
+        return evt.isPressed() && !evt.isRepeating()
+                && evt.getKeyCode() == Main.getUserSettings().getInteger(setting)
+                && controlDown == Integer.valueOf(KeyInput.KEY_LCONTROL).equals(setting.getSpecialKey())
+                && (console == null || !console.isEnabled())
+                && (playerState == null || !playerState.isPaused());
+    }
+
     private void initializeInput() {
         inputListener = new RawInputListener() {
             @Override
@@ -330,6 +350,19 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
 
             @Override
             public void onKeyEvent(KeyInputEvent evt) {
+                if (evt.getKeyCode() == KeyInput.KEY_LCONTROL || evt.getKeyCode() == KeyInput.KEY_RCONTROL) {
+                    controlDown = evt.isPressed();
+                }
+
+                // The whole group stops following the creature
+                if (isKeyPressed(evt, Settings.Setting.POSSESSED_REMOVE_FROM_GROUP)) {
+                    stateManager.getState(GameClientState.class).getGameClientService().dismissPossessedGroup();
+                }
+
+                // The jail break, the server knows whether the creature stands in a Prison
+                if (isKeyPressed(evt, Settings.Setting.POSSESSED_PICK_LOCK_OR_DISARM)) {
+                    stateManager.getState(GameClientState.class).getGameClientService().breakPrisonOpen();
+                }
 
                 // The creature uses its ability as the key goes down, the server knows what it does
                 if (evt.isPressed() && !evt.isRepeating()) {
