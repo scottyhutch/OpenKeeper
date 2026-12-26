@@ -37,6 +37,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.game.component.Peaceful;
 import toniarts.openkeeper.game.component.Unattackable;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
@@ -44,6 +45,8 @@ import toniarts.openkeeper.game.component.CreatureSpell;
 import toniarts.openkeeper.game.component.CreatureSpells;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
@@ -68,6 +71,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -84,6 +88,7 @@ class CreatureCombatTest {
     private static final short SUPPORT = 5;
     private static final short KEEPER = Player.KEEPER1_ID;
     private static final short HERO = Player.GOOD_PLAYER_ID;
+    private static final int CALL_TO_ARMS_FIGHT_DISTANCE = 5;
     private static final short WOODEN_DOOR = 1;
     private static final short SECRET_DOOR = 5;
     private static final short CREATURES_ONLY_SPELL = 9;
@@ -302,6 +307,25 @@ class CreatureCombatTest {
         entityData.setComponent(us, new AttackTarget(trap));
         assertNull(controller.getAttackTarget());
         assertNull(entityData.getComponent(us, AttackTarget.class));
+    }
+
+    @Test
+    void creatureAtItsKeepersBannerAttacksATrap() {
+        EntityId trap = createTrap(new Vector3f(5.5f, 0, 4));
+        entityData.setComponents(us, new Fearless(), new FollowTarget(createBanner(new Vector3f(5, 0, 5))));
+
+        assertTrue(createController(us).heedCallToArms());
+        assertNotNull(entityData.getComponent(trap, Damage.class), "Only stood by it");
+        assertEquals(100, entityData.getComponent(trap, Damage.class).damage);
+    }
+
+    @Test
+    void creatureFarFromItsKeepersBannerLeavesATrapAlone() {
+        EntityId trap = createTrap(new Vector3f(5.5f, 0, 4));
+        createBanner(new Vector3f(5, 0, 5 + CALL_TO_ARMS_FIGHT_DISTANCE));
+
+        assertFalse(createController(us).attackVisibleTrap());
+        assertNull(entityData.getComponent(trap, Damage.class));
     }
 
     @Test
@@ -755,6 +779,12 @@ class CreatureCombatTest {
         entityData.setComponent(creature, new CreatureSpells(List.of(spell)));
     }
 
+    private EntityId createBanner(Vector3f position) {
+        EntityId banner = entityData.createEntity();
+        entityData.setComponents(banner, new CallToArms(0, 0, 0, 0, CallToArms.UP), new Owner(KEEPER, KEEPER), new Position(0, position));
+        return banner;
+    }
+
     private CreatureController createController(EntityId entity) {
         Map<Short, Keeper> keepers = Map.of(KEEPER, new Keeper(false, KEEPER), HERO, new Keeper(false, HERO));
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
@@ -782,7 +812,7 @@ class CreatureCombatTest {
             default -> null;
         });
         ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {
-            case "isValidEntity" -> true;
+            case "isValidEntity" -> entityData.getComponent((EntityId) args[0], CreatureComponent.class) != null;
             case "createController" -> createController((EntityId) args[0]);
             default -> null;
         });
@@ -795,7 +825,8 @@ class CreatureCombatTest {
         CreatureComponent creatureComponent = entityData.getComponent(entity, CreatureComponent.class);
 
         return new CreatureController(entity, entityData, creatures.get(creatureComponent.creatureId), navigationService,
-                null, gameTimer, Map.of(), creaturesController, positionLookup, null, levelInfo, null, null, stub(GameEventService.class, (name, args) -> {
+                null, gameTimer, Map.of(MiscType.CALL_TO_ARMS_FIGHT_DISTANCE_TILES,
+                CreatureSleepFixtures.variable(MiscType.CALL_TO_ARMS_FIGHT_DISTANCE_TILES, CALL_TO_ARMS_FIGHT_DISTANCE)), creaturesController, positionLookup, null, levelInfo, null, null, stub(GameEventService.class, (name, args) -> {
                     if (name.equals("emit")) {
                         events.add((GameEventType) args[0]);
                     }
