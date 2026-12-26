@@ -122,6 +122,17 @@ public abstract class SelectionHandler {
     }
 
     /**
+     * Does the mouse point at the top of a block, and not at its side or at the
+     * floor
+     *
+     * @return is the pointed spot the top of a block
+     */
+    public boolean isOnTopOfBlock() {
+        return isBlock(pointedTileIndex)
+                && pointedTileIndex.equals(WorldUtils.vectorToPoint(getPointedPositionAtHeight(WorldUtils.TOP_HEIGHT)));
+    }
+
+    /**
      * Get the actual pointed location
      *
      * @return the actual pointed location in 2D space
