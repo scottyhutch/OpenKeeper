@@ -86,6 +86,8 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
      */
     private static final float LENS = 1f;
     private static final float VIEW_DISTANCE_TILES = 12f;
+    // The smallest sniper zoom in the creature data (Dark Elf, Elven Archer), the widest view of sniper mode
+    private static final float SNIPER_LENS = 4f;
     /**
      * Tunable, the original's unit is unknown: how many degrees of turn roll a
      * unit of mouse analog input adds, the roll is clamped by the walk cycle
@@ -243,6 +245,37 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         Thing.Camera presets = getCameraPresets(kwdFile);
 
         return presets != null ? presets.getViewDistanceValue() : VIEW_DISTANCE_TILES;
+    }
+
+    /**
+     * How far away the furthest thing in the first person view can be. That
+     * is a corner of the view at the view distance: the wider the screen, the
+     * further off it is.
+     *
+     * @param kwdFile the level
+     * @param aspect the width of the screen divided by its height
+     * @return the distance in tiles
+     */
+    public static float getViewReach(IKwdFile kwdFile, float aspect) {
+        return getViewReach(kwdFile, aspect, 1, getViewDistance(kwdFile));
+    }
+
+    /**
+     * How far away the furthest thing in the view of sniper mode can be, it is
+     * narrower and goes further
+     *
+     * @param kwdFile the level
+     * @param aspect the width of the screen divided by its height
+     * @return the distance in tiles
+     */
+    public static float getSniperViewReach(IKwdFile kwdFile, float aspect) {
+        return getViewReach(kwdFile, aspect, SNIPER_LENS, getViewDistance(kwdFile) + PossessionCamera.ZOOM_VIEW_DISTANCE_TILES);
+    }
+
+    private static float getViewReach(IKwdFile kwdFile, float aspect, float lens, float viewDistance) {
+        float tan = FastMath.tan(getFieldOfView(kwdFile) * FastMath.DEG_TO_RAD / 2) / lens;
+
+        return viewDistance * FastMath.sqrt(1 + tan * tan * (1 + aspect * aspect));
     }
 
     /**

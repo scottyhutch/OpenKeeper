@@ -43,7 +43,6 @@ import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
-import toniarts.openkeeper.view.PossessionCamera;
 import toniarts.openkeeper.view.PossessionCameraState;
 
 import java.util.ArrayList;
@@ -108,6 +107,7 @@ public final class FogOfWarController implements IFogOfWarInformation {
 
     private EntityId possessedCreature;
     private Point possessionCentre; // Where the fog was last lifted around the possessed creature
+    private float possessionAspect; // The shape of the screen the possessed creature is seen through
     private volatile Set<Point> possessionTiles = Set.of();
     private float visionUpdateAccumulator;
 
@@ -360,11 +360,10 @@ public final class FogOfWarController implements IFogOfWarInformation {
         Set<Point> lifted = new HashSet<>(possessionTiles);
         List<Point> hidden = new ArrayList<>();
 
-        // The far corner of a view as wide as it is deep, or the end of the narrow view of sniper mode, plus the tiles
-        // the creature moves before it is lifted again
-        float viewDistance = PossessionCameraState.getViewDistance(kwdFile);
-        int radius = (int) Math.ceil(Math.max(viewDistance * Math.sqrt(2),
-                viewDistance + PossessionCamera.ZOOM_VIEW_DISTANCE_TILES)) + POSSESSION_STEP;
+        // The far corner of the view, or of the narrow but further one of sniper mode, plus the tiles the creature
+        // moves before it is lifted again
+        int radius = (int) Math.ceil(Math.max(PossessionCameraState.getViewReach(kwdFile, possessionAspect),
+                PossessionCameraState.getSniperViewReach(kwdFile, possessionAspect))) + POSSESSION_STEP;
         for (int x = centre.x - radius; x <= centre.x + radius; x++) {
             for (int y = centre.y - radius; y <= centre.y + radius; y++) {
                 Point p = new Point(x, y);
@@ -668,12 +667,17 @@ public final class FogOfWarController implements IFogOfWarInformation {
      * tick, and {@link #isVisible(Point)} bypasses fog as far as the creature
      * can see (the first-person camera renders without it; this keeps the two
      * in sync). Pass {@code null} when possession ends.
+     *
+     * @param entityId the possessed creature
+     * @param aspect the width of the screen divided by its height, the far
+     * corners of a wider view are further away
      */
-    public void setPossessedCreature(EntityId entityId) {
+    public void setPossessedCreature(EntityId entityId, float aspect) {
         if (Objects.equals(this.possessedCreature, entityId)) {
             return;
         }
         this.possessedCreature = entityId;
+        possessionAspect = aspect;
         possessionCentre = null;
         if (entityId != null) {
             updatePossession();
