@@ -96,6 +96,7 @@ import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.PossessedMovement;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
@@ -3048,8 +3049,13 @@ public final class CreatureController extends EntityController implements ICreat
         // The hit lands even if the target has stepped away, as long as it is still on the map
         if (entityData.getComponent(meleeHit.target, Position.class) != null) {
             dealMeleeDamage(meleeHit.target, getMeleeDamageTaken(meleeHit.target, getCombatPitDamage(
-                    entityData.getComponent(entityId, CreatureMeleeAttack.class).damage)));
+                    getMeleeDamage(entityData.getComponent(entityId, CreatureMeleeAttack.class)))));
         }
+    }
+
+    private int getMeleeDamage(CreatureMeleeAttack creatureMeleeAttack) {
+        return (int) (creatureMeleeAttack.damage * getInfluencePercentage(entityData, levelInfo.getLevelData(), entityId,
+                Variable.CreatureStats.StatType.MELEE_DAMAGE) / 100);
     }
 
     @Override
@@ -3307,7 +3313,8 @@ public final class CreatureController extends EntityController implements ICreat
      * @return the damage we do
      */
     private int getCombatPitDamage(int damage) {
-        if (isCombatPitFighter()) {
+        // The influence of a possessed creature takes the place of the pit's own percentage (0x494D00)
+        if (isCombatPitFighter() && entityData.getComponent(entityId, PossessionInfluence.class) == null) {
             damage = damage * (int) gameSettings.get(Variable.MiscVariable.MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE).getValue() / 100;
         }
 
@@ -3359,8 +3366,11 @@ public final class CreatureController extends EntityController implements ICreat
     private boolean isAttackRecharged(Attack attack) {
 
         // The recharge is divided by the creature's work modifier, which is 0.8 for every creature, and the attack is
-        // ready only once that much time has fully passed (0x48C9B0 melee, 0x48C800 spells)
-        return attack.attactStartTime == null || attack.attactStartTime + attack.rechargeTime / ATTACK_WORK_MODIFIER < gameTimer.getGameTime();
+        // ready only once that much time has fully passed (0x48C9B0 melee, 0x48C800 spells). The melee recharge stat goes
+        // for the spells too
+        float rechargeTime = attack.rechargeTime * getInfluencePercentage(entityData, levelInfo.getLevelData(), entityId,
+                Variable.CreatureStats.StatType.MELEE_RECHARGE_TIME_SECONDS) / 100;
+        return attack.attactStartTime == null || attack.attactStartTime + rechargeTime / ATTACK_WORK_MODIFIER < gameTimer.getGameTime();
     }
 
     @Override
@@ -5474,8 +5484,9 @@ public final class CreatureController extends EntityController implements ICreat
         if (mobile == null || attributes == null) {
             return;
         }
+        float influence = getInfluencePercentage(entityData, levelInfo.getLevelData(), entityId, Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100;
         entityData.setComponent(entityId, new Mobile(mobile.canFly, mobile.canWalkOnWater,
-                mobile.canWalkOnLava, running ? attributes.runSpeed : attributes.speed, running));
+                mobile.canWalkOnLava, (running ? attributes.runSpeed : attributes.speed) * influence, running));
     }
 
     @Override

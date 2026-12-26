@@ -81,6 +81,7 @@ import toniarts.openkeeper.game.logic.PlayerManufactureSystem;
 import toniarts.openkeeper.game.logic.PlayerSpellbookSystem;
 import toniarts.openkeeper.game.logic.PossessedMovementSystem;
 import toniarts.openkeeper.game.logic.PossessedSystem;
+import toniarts.openkeeper.game.logic.PossessionInfluenceSystem;
 import toniarts.openkeeper.game.logic.PrisonOvercrowdingSystem;
 import toniarts.openkeeper.game.logic.RoomDripSystem;
 import toniarts.openkeeper.game.logic.SeparationSystem;
@@ -294,6 +295,7 @@ public final class GameLoopManager implements IGameLoopManager {
                 new HornyReadinessSystem(level, playerControllers.values(), gameEventService),
                 new PossessedSystem(playerControllers.values(), entityData, gameController,
                         gameWorldController.getCreaturesController(), gameWorldController.getRoomAttackMessages()),
+                new PossessionInfluenceSystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(), positionSystem),
                 new SummonedReaperSystem(entityData, playerControllers.values(), gameWorldController.getCreaturesController(),
                         gameController.getGameTimer(), levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
                         gameController.getNavigationService(), positionSystem, gameWorldController.getDoorsController(),

@@ -259,15 +259,21 @@ public final class ShotsController implements IShotsController {
             if (mobile == null || creature == null) {
                 return;
             }
+
+            // The influence of a possessed creature goes on top of the changed speed (0x488930), it is divided out again
+            // when it ends
+            float influence = EntityController.getInfluencePercentage(entityData, kwdFile, request.target(),
+                    Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100;
+            float speed = mobile.maxSpeed / influence;
             if (entityData.getComponent(request.target(), SpeedChange.class) == null) {
-                float speed = FastMath.clamp(mobile.maxSpeed * request.shotData1() / 100, creature.speed / 4, kwdFile.getGameLevel().getTicksPerSec());
-                mobile = new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, speed);
-                entityData.setComponents(request.target(), mobile, new SpeedChange(gameTimer.getGameTime() + request.shotData2()));
+                speed = FastMath.clamp(speed * request.shotData1() / 100, creature.speed / 4, kwdFile.getGameLevel().getTicksPerSec());
+                entityData.setComponents(request.target(), new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, speed * influence),
+                        new SpeedChange(gameTimer.getGameTime() + request.shotData2()));
             }
-            if (mobile.maxSpeed > creature.speed) {
+            if (speed > creature.speed) {
                 entityData.setComponent(request.target(), new SpeedBlur(gameTimer.getGameTime()
                         + request.shotData2() / (double) kwdFile.getGameLevel().getTicksPerSec()));
-            } else if (mobile.maxSpeed < creature.speed) {
+            } else if (speed < creature.speed) {
                 entityData.removeComponent(request.target(), SpeedBlur.class);
             }
         });
@@ -681,7 +687,9 @@ public final class ShotsController implements IShotsController {
                     float dz = position.z - origin.z;
                     if (dx * dx + dz * dz < radius * radius) {
                         entityData.setComponents(entityId,
-                                new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, creatureComponent.speed / 4),
+                                new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava,
+                                        creatureComponent.speed / 4 * EntityController.getInfluencePercentage(entityData, kwdFile, entityId,
+                                                Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100),
                                 new SpeedChange(gameTimer.getGameTime() + request.shotData1()));
                     }
                 }

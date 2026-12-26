@@ -44,6 +44,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
@@ -70,8 +71,10 @@ import toniarts.openkeeper.tools.convert.map.CreatureSpell.AlternativeShot;
 import toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
@@ -209,6 +212,20 @@ class CombatPitFightTest {
         createController(us).executeAttack(other);
 
         assertEquals(29, entityData.getComponent(other, Damage.class).damage);
+    }
+
+    @Test
+    void influenceOfAPossessedCreatureReplacesThePitMeleeModifier() {
+        gameSettings.put(MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE, CombatPitFixtures.pitVariable(MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE, 150));
+        EntityId us = createFighter(KEEPER, 1, 5, pit);
+        EntityId other = createFighter(KEEPER, 1, 6, pit);
+        faceToFace(other);
+        entityData.setComponent(us, new PossessionInfluence());
+
+        createController(us).executeAttack(other);
+
+        // 80 % of 100, and a pit fighter takes 25 of 128 of it
+        assertEquals(15, entityData.getComponent(other, Damage.class).damage);
     }
 
     @Test
@@ -446,6 +463,8 @@ class CombatPitFightTest {
             case "getCreatureSpellById" -> ShotFixtures.creatureSpell(FIREBALL_SPELL, EnumSet.of(CreatureSpellFlag.IS_ATTACKING, CreatureSpellFlag.CAST_ON_OTHERS),
                     AlternativeShot.NONE, ShotFixtures.FIREBALL_ID, 300);
             case "getShotById" -> spellShot;
+            case "getCreatureFirstPersonStats" -> Map.of(StatType.MELEE_DAMAGE, PossessionFixtures.firstPersonStat(StatType.MELEE_DAMAGE, 60),
+                    StatType.MELEE_RECHARGE_TIME_SECONDS, PossessionFixtures.firstPersonStat(StatType.MELEE_RECHARGE_TIME_SECONDS, 25));
             default -> null;
         });
         return stub(ILevelInfo.class, (name, args) -> switch (name) {
