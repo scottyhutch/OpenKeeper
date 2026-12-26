@@ -121,7 +121,7 @@ class DigPathPlannerTest {
 
     @Test
     void aDoorIsInTheWay() {
-        assertEquals("a door that is locked or not ours", why(to(2, 0, "oD.")));
+        assertEquals("a door that is locked or not ours, or a Barricade", why(to(2, 0, "oD.")));
     }
 
     @Test

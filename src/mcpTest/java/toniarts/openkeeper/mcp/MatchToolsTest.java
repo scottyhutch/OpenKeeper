@@ -31,6 +31,7 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -38,7 +39,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Objective;
 import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.utils.Point;
 
 /**
@@ -644,6 +647,24 @@ class MatchToolsTest {
     }
 
     @Test
+    void anEnemyBehindAWallDoesNotKeepTheBannerWhereItStands() {
+        small();
+        ok("setup_terrain", "x1", 13, "y1", 15, "x2", 32, "y2", 15, "to", "claimed");
+        ok("setup_terrain", "x1", 33, "y1", 15, "x2", 44, "y2", 15, "to", "dug");
+        ok("setup_terrain", "x1", 29, "y1", 18, "x2", 30, "y2", 19, "to", "claimed", "player", 4);
+        tools.level().vigil().revealed(java.util.stream.IntStream.rangeClosed(33, 44).mapToObj(x -> new Point(x, 15)).toList(), true);
+        goblins(4, 28);
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 190000);
+        ok("level_call_to_arms", "x", 31, "y", 15);
+        ok("level_step", "seconds", 1);
+        ok("setup_spawn", "creature", "Goblin", "owner", 4, "x", 30, "y", 18);
+        ok("level_push", "x", 44, "y", 15, "guard", 0, "imps", 0);
+        ok("level_step", "seconds", 6);
+        assertNotEquals(List.of(31, 15), get(get(ok("level_summary"), "push"), "banner"), "it can't come through the wall");
+    }
+
+    @Test
     void aPushLeadsThePlayersBannerOnAsFarAsTheWayIsSeen() {
         small();
         ok("setup_terrain", "x1", 13, "y1", 15, "x2", 30, "y2", 15, "to", "claimed");
@@ -760,6 +781,99 @@ class MatchToolsTest {
         List<Map<String, Object>> events = get(ok("level_events", "kind", "push_ended"), "events");
         assertEquals(1, events.size(), events.toString());
         assertTrue(((String) events.get(0).get("text")).contains("your Dungeon Heart is attacked"), events.toString());
+    }
+
+    @Test
+    void aPushWithKeepGoingDoesNotEndForTheOwnHeart() {
+        small();
+        corridor();
+        goblins(3, 30);
+        assertEquals(true, ok("level_push", "x", 38, "y", 15, "guard", 0, "imps", 0, "keepGoing", true).get("keepGoing"));
+        ok("setup_spawn", "creature", "Troll", "owner", 4, "level", 10, "x", 13, "y", 15);
+        boolean attacked = false;
+        for (int i = 0; i < 40; i++) {
+            ok("level_step", "ticks", 4);
+            attacked |= tools.level().vigil().current().stream().anyMatch(t -> t.what() == Vigil.What.HEART);
+        }
+        assertTrue(attacked, "the Troll is at the Heart");
+        assertTrue(ok("level_summary").containsKey("push"));
+        assertEquals(List.of(), ok("level_events", "kind", "push_ended").get("events"));
+    }
+
+    @Test
+    void aGatherLeavesTheTypesThatAreExcepted() {
+        small();
+        corridor();
+        goblins(2, 16);
+        Object troll = ok("setup_spawn", "creature", "Troll", "x", 18, "y", 15).get("entity");
+        ok("level_step", "ticks", 2);
+        assertTrue(error("level_gather_fighters", "x", 30, "y", 15, "except", List.of("Trol")).contains("no creature type 'Trol'"));
+        Map<String, Object> gathered = ok("level_gather_fighters", "x", 30, "y", 15, "except", List.of("troll"));
+        assertEquals(2, ((List<?>) gathered.get("moved")).size(), gathered.toString());
+        assertEquals(List.of(((Number) troll).longValue()), ((List<?>) MatchToolsTest.<Map<String, Object>>get(gathered, "leftOut").get("except")).stream().map(id -> ((Number) id).longValue()).toList());
+    }
+
+    @Test
+    void noRoomIsAdvisedOnTheOnlyWayBetweenTwoAreas() {
+        small();
+        corridor();
+        LevelWorld w = tools.level();
+        assertTrue(FloorPlan.onlyWay(w, w.vigil(), List.of(24, 14, 26, 16)), "the corridor goes on behind it");
+        assertFalse(FloorPlan.onlyWay(w, w.vigil(), List.of(36, 14, 38, 16)), "its end, two tiles are no area");
+        assertFalse(FloorPlan.onlyWay(w, w.vigil(), List.of(24, 16, 26, 18)), "beside it");
+        ok("setup_terrain", "x1", 22, "y1", 16, "x2", 28, "y2", 17, "to", "claimed");
+        assertFalse(FloorPlan.onlyWay(w, w.vigil(), List.of(24, 14, 26, 16)), "there is a way round now");
+    }
+
+    @Test
+    void whyTheWorkshopStandsStillIsTold() {
+        small();
+        ok("setup_unlock");
+        ok("setup_set", "gold", 50000);
+        ok("setup_terrain", "x1", 16, "y1", 8, "x2", 22, "y2", 12, "to", "claimed");
+        ok("setup_room", "type", "Work Shop", "x1", 16, "y1", 9, "x2", 18, "y2", 11);
+        ok("level_step", "ticks", 4);
+        assertFalse(ok("level_summary").containsKey("workshop"), "nothing waits");
+        ok("level_place_trap", "trap", "Sentry Trap", "x", 21, "y", 11);
+        ok("level_step", "ticks", 4);
+        assertTrue(MatchToolsTest.<String>get(ok("level_summary"), "workshop").contains("no creature that likes to work there (Bile Demon, Troll)"), ok("level_summary").toString());
+        Object troll = ok("setup_spawn", "creature", "Troll", "x", 20, "y", 9).get("entity");
+        ok("level_step", "ticks", 2);
+        ok("level_pick_up", "id", troll);
+        assertTrue(MatchToolsTest.<String>get(ok("level_summary"), "workshop").endsWith("Troll " + troll + " is in your hand"), ok("level_summary").toString());
+        ok("level_drop", "id", troll, "x", 17, "y", 10);
+        for (int i = 0; i < 40 && ok("level_summary").containsKey("workshop"); i++) {
+            ok("level_step", "ticks", 4);
+        }
+        assertFalse(ok("level_summary").containsKey("workshop"), "it is at the bench: " + ok("level_creatures", "type", "Troll"));
+    }
+
+    @Test
+    void severalAreCarriedInOneCall() {
+        small();
+        corridor();
+        List<Object> ids = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            ids.add(ok("setup_spawn", "creature", "Goblin", "x", 16 + i, "y", 15).get("entity"));
+        }
+        Object enemy = ok("setup_spawn", "creature", "Goblin", "owner", 4, "x", 36, "y", 15).get("entity");
+        ok("level_step", "ticks", 2);
+        assertTrue(error("level_pick_up", "id", ids.get(0), "ids", ids).contains("not both"));
+        assertTrue(error("level_pick_up").contains("missing argument 'id'"));
+        assertTrue(error("level_pick_up", "ids", List.of(enemy)).startsWith("picked none of them: "));
+        List<Object> all = new ArrayList<>(ids);
+        all.add(enemy);
+        Map<String, Object> picked = ok("level_pick_up", "ids", all);
+        assertEquals(3, ((List<?>) picked.get("picked")).size(), picked.toString());
+        assertEquals(1, ((List<?>) picked.get("refused")).size(), picked.toString());
+        assertEquals(3, ((List<?>) picked.get("hand")).size(), picked.toString());
+
+        // The one below the others can't be dropped alone, the two upper ones in any order
+        assertTrue(error("level_drop", "ids", List.of(ids.get(0)), "x", 30, "y", 15).startsWith("dropped none of them: "));
+        Map<String, Object> dropped = ok("level_drop", "ids", List.of(ids.get(1), ids.get(2)), "x", 30, "y", 15);
+        assertEquals(2, ((List<?>) dropped.get("dropped")).size(), dropped.toString());
+        assertFalse(dropped.containsKey("refused"), dropped.toString());
+        assertEquals(1, ((List<?>) dropped.get("hand")).size(), dropped.toString());
     }
 
     @Test
@@ -949,6 +1063,26 @@ class MatchToolsTest {
         assertEquals(1, events.size());
         assertTrue(events.get(0).text().startsWith("4 enemies march on your Dungeon Heart: Goblin (p4) 4, the first at [27, 15]"), events.get(0).text());
         assertTrue(events.get(0).text().contains("one tile wide on your land at ["), events.get(0).text());
+    }
+
+    @Test
+    void aPatrolOfTheLevelIsNoArmyOnItsWay() {
+        small();
+        ok("load_level", "level", "level10");
+        LevelWorld w = tools.level();
+        Point heart = w.tileOf(Attacks.heartOf(w, LevelWorld.KEEPER));
+        March march = new March(w, w.vigil());
+        EntityId one = new EntityId(((Number) ok("setup_spawn", "creature", "Giant", "owner", 1, "x", 40, "y", 44).get("entity")).longValue());
+        assertTrue(march.comes(one, heart), "nobody knows where it goes");
+        // Points 1, 2 and 3 are a round on the bridge of the heroes, 47 leads to point 4 beside the Heart
+        for (int point : new int[]{1, 2, 3, 28}) {
+            w.entityData().setComponent(one, new Objective(Thing.HeroParty.Objective.SEND_TO_ACTION_POINT, (short) 0, point));
+            assertFalse(march.comes(one, heart), "point " + point);
+        }
+        w.entityData().setComponent(one, new Objective(Thing.HeroParty.Objective.SEND_TO_ACTION_POINT, (short) 0, 47));
+        assertTrue(march.comes(one, heart));
+        w.entityData().setComponent(one, new Objective(Thing.HeroParty.Objective.KILL_PLAYER, (short) 3, 0));
+        assertTrue(march.comes(one, heart));
     }
 
     private static void place(LevelWorld w, List<EntityId> creatures, int x) {

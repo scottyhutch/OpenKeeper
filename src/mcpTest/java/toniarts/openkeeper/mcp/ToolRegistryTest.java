@@ -222,7 +222,7 @@ class ToolRegistryTest {
     void aProblemWithAnArgumentNamesTheArgumentsOfTheTool() {
         McpSchema.Tool drop = registry.all().stream().filter(t -> t.name().equals("level_drop")).findFirst().orElseThrow().definition();
         String usage = ToolRegistry.usage(drop);
-        assertEquals("id (integer), x (integer), y (integer)", usage);
+        assertEquals("x (integer), y (integer), [id (integer)], [ids (array)]", usage);
         ToolException missing = assertThrows(ToolException.class, () -> new ToolArgs(Map.of(), Set.of("id", "x", "y"), usage).integer("id", 0, 9));
         assertTrue(missing.getMessage().contains("missing argument 'id'") && missing.getMessage().endsWith("Arguments: " + usage), missing.getMessage());
         ToolException unknown = assertThrows(ToolException.class, () -> new ToolArgs(Map.of("type", 1), Set.of("id", "x", "y"), usage));

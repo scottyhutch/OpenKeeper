@@ -137,11 +137,11 @@ the three servers, their order, the tests that go through every tool and this ta
 | `level_available` | headless, game, read only | none |
 | `level_tag_tiles` | headless, game | `tag`, `x1`, `x2`, `y1`, `y2` |
 | `level_build_room` | headless, game | `dig`, `type`, `x1`, `x2`, `y1`, `y2` |
-| `level_pick_up` | headless, game | `id` |
-| `level_drop` | headless, game | `id`, `x`, `y` |
+| `level_pick_up` | headless, game | `id`, `ids` |
+| `level_drop` | headless, game | `id`, `ids`, `x`, `y` |
 | `level_drop_all` | headless, game | `fighters`, `x`, `y` |
-| `level_gather_fighters` | headless, game | `guard`, `minHealth`, `researchers`, `x`, `y` |
-| `level_push` | headless, game | `guard`, `imps`, `researchers`, `stop`, `x`, `y` |
+| `level_gather_fighters` | headless, game | `except`, `guard`, `minHealth`, `researchers`, `x`, `y` |
+| `level_push` | headless, game | `guard`, `imps`, `keepGoing`, `researchers`, `stop`, `x`, `y` |
 | `level_slap` | headless, game | `id` |
 | `level_camera` | headless, game | `auto`, `dx`, `dy`, `follow`, `height`, `view`, `x`, `y`, `zoom` |
 | `level_pause` | headless, game | none |
@@ -545,6 +545,7 @@ that are empty or zero are left out, apart from `gold`, `mana` and `heart`.
 | `satisfaction` | The fighters that are not content: `angry`, `unhappy` and `close` (not unhappy yet, a reason at 50 % of the unhappy threshold or over), each `{n, and the number of them per reason: hunger, lair, work, pay, other, general}`. A creature with two reasons counts in both. Left out while all are content |
 | `unreachableTasks` | Open tasks that no idle imp can get to (of the oldest 100) |
 | `rooms` | Type to the tiles of each room |
+| `workshop` | Only while an ordered door or trap waits and nobody makes it: why. No Workshop, crates all over it, no creature that likes the work, or what each of them does instead (hungry, asleep, in the hand, under Call to Arms, making its lair) |
 | `portal` | `creatures/limit` |
 | `portalSearch` | Left out once the keeper has three Portals, or has one and nothing tells where another may lie. `mirrored`: for a keeper with one or two Portals the places `{tile, distance, tag}` where the next one may lie when the map is laid out alike on both sides, as many of the maps for several keepers are: the mirror images of its own ones within 40 tiles of its Heart, not on the enemy's side, nearer than any unclaimed one in sight, not seen and not ordered yet. Only the size of the map and what the keeper has go into it. `tag` has the rectangles of the way for `level_tag_tiles`. `wayOrdered`: the way to the nearest one seen is tagged or open already. `yours` (how many Portals the keeper has), `seen` (the unclaimed ones it has seen, the nearest first: `tile`, `distance` from the Heart) and, only while it has none and has seen none, or the nearest one seen is more than 10 tiles from the Heart, `tunnels`: up to three straight tunnels to dig next, `tag` (`[x1, y1, x2, y2]` for `level_tag_tiles`) and `tiles` (to dig). A Portal is 3 x 3, so it can only lie where such a block was never seen; the tunnels clear the ground near the Heart first and lie so that none can hide between them. Tagged tiles count as dug: `ordered` says how many search already, `far` how many of those lead away while ground near the Heart is unsearched. `sightOfEvil`: where the spell shows the most of what is left, when it can be cast. `searched: true`: the imps can dig to nothing more. It is worked out from what the keeper has seen, it never says what lies in the dark |
 | `enemies` | `near`: enemies on or within 6 tiles of our land, by type and owner; `elsewhere`: how many others are in sight |
@@ -561,7 +562,7 @@ with its fog, so it can show what this summary does not count.
 
 **Numbers a player reads off the screen.** `goldCapacity` is what the Treasuries and the Dungeon Heart hold; gold over it stays on the floor. `roomUse` is `{"Lair lair": "3/9", "Treasury gold": "3000/16000"}`: used and capacity of each kind of room, summed over the keeper's rooms. Those who research are counted from their tasks, on their way or at it: the game's Library does not count them. `prison` is only there while the Prison door is closed (it then takes no prisoners; `level_status` and `level_tile` say `open` for a Prison of the keeper). `nextCreatureIn` is the game seconds until each of the keeper's Portals lets its next creature in, the soonest first: the wait is the level's pause plus the square of the creatures that Portal has brought. It is left out when the creature limit is reached, and a creature only comes if one of the pool has what it needs (`level_portal_creatures`).
 
-**`todo`.** At most four lines, only when true, the most urgent first: an attack at home that nobody answers, or that the fighters there are too weak for (fighters that fight elsewhere do not count, one that stands within 4 tiles of the attacker between two blows does); enemies on their way that the fighters at home are not stronger than; fighters that lie knocked out, with the seconds left and what helps (imps carry those on own land to their lairs, the hand can't); six or more fit fighters and a known enemy Dungeon Heart (attack it with `level_push`, or what to tag first), or a tunnel about to break through with fewer; a Call to Arms banner with no enemy in sight of it; angry or unhappy creatures with the reasons; a Library, Training Room or Workshop too small for its furniture, where nobody can work; fewer than three free beds while the Portals still bring creatures (nobody comes while one creature has no bed), with the floor that takes a Lair (floor near enemies in sight is never offered); no Portal, with where one is or which tunnels to dig (not while such a tunnel is ordered and imps are on it); three or more tiles of the keeper's land that an enemy claimed in the last 3 minutes, and how to get them back; full Treasuries (and for how long), or 20000 or more of gold or mana unspent, with what they buy: for mana the one best spell now with its price and place; the next room of the order that won the most scripted games (Lair, Hatchery, Combat Pit of 5 x 5, more Lair, Library, Training Room, then more of them; a Treasury first when the room costs more than the Treasuries hold), as a whole `level_build_room` order with `dig` on the ground that takes the least digging, while fewer than two rooms are ordered ahead; fewer than 4 gold tiles tagged, with the next gold to tag; a Library where nobody researches; two or more idle imps with orders they can't reach, or with nothing ordered; a second and third Portal, right after the beds, with where one lies or may lie; 5000 gold or more unspent; three or more fighters and none of them at home; something attacked away from home. It is what a player would see at a glance. It only reads what the keeper sees or has seen, so it gives no knowledge that the screen does not.
+**`todo`.** At most four lines, only when true, the most urgent first: an attack at home that nobody answers, or that the fighters there are too weak for (fighters that fight elsewhere do not count, one that stands within 4 tiles of the attacker between two blows does); enemies on their way that the fighters at home are not stronger than; fighters that lie knocked out, with the seconds left and what helps (imps carry those on own land to their lairs, the hand can't); six or more fit fighters and a known enemy Dungeon Heart (attack it with `level_push`, or what to tag first), or a tunnel about to break through with fewer; a Call to Arms banner with no enemy in sight of it; angry or unhappy creatures with the reasons; a Library, Training Room or Workshop too small for its furniture, where nobody can work; fewer than three free beds while the Portals still bring creatures (nobody comes while one creature has no bed), with the floor that takes a Lair (floor near enemies in sight is never offered, nor the only way between two own areas); no Portal, with where one is or which tunnels to dig (not while such a tunnel is ordered and imps are on it); three or more tiles of the keeper's land that an enemy claimed in the last 3 minutes, and how to get them back; full Treasuries (and for how long), or 20000 or more of gold or mana unspent, with what they buy: for mana the one best spell now with its price and place; the next room of the order that won the most scripted games (Lair, Hatchery, Combat Pit of 5 x 5, more Lair, Library, Training Room, then more of them; a Treasury first when the room costs more than the Treasuries hold), as a whole `level_build_room` order with `dig` on the ground that takes the least digging, while fewer than two rooms are ordered ahead; fewer than 4 gold tiles tagged, with the next gold to tag; a Library where nobody researches; two or more idle imps with orders they can't reach, or with nothing ordered; a second and third Portal, right after the beds, with where one lies or may lie; 5000 gold or more unspent; three or more fighters and none of them at home; something attacked away from home. It is what a player would see at a glance. It only reads what the keeper sees or has seen, so it gives no knowledge that the screen does not.
 
 ### level_creatures
 
@@ -630,6 +631,7 @@ for the keeper, as a script does with `flashTiles`; it is true until the flash i
 the room and the things on a tile, as `tile_info` does. Every thing on the tile that has health (creatures, doors, traps
 and the Dungeon Heart object) has `health` and `maxHealth`; the Dungeon Heart object is also marked `heart: true`. The
 tile's own `health` is that of the terrain, not of the things on it. A door also has `locked` (see `level_lock_door`).
+A door or trap that is only ordered has `blueprint: true`: the Workshop has still to make it and an imp to put it up, and nobody is stopped by it. `level_map` with `details` says `door Barricade blueprint`.
 
 ### level_research
 
@@ -758,7 +760,7 @@ fog is the switch of `level_map` (off by default, unlike `level_can_dig`; with i
 already ours is not listed). Each rectangle of `tag` is a `level_tag_tiles` call as it is. `claimTiles` counts the floor to
 claim on the way; dug tiles are claimed afterwards too.
 
-Water, lava, rock, gems, another keeper's walls, locked doors and doors that are not ours are in the way. A way round them through the unexplored, however long, is taken first (`reachable: "unknown"`). Then the answer is
+Water, lava, rock, gems, another keeper's walls, locked doors, doors that are not ours and every Barricade, ours too, are in the way. A way round them through the unexplored, however long, is taken first (`reachable: "unknown"`). Then the answer is
 `reachable: false` with `reason` and `blocked` `[{why, rect}]` (at most 8), the obstacles of the way that has fewest of them;
 if water or lava alone block it, the reason says so (bridges are not planned).
 
@@ -950,6 +952,10 @@ floor), never solid ground, water, lava or a door. When the place takes no creat
 ring round the middle of the Dungeon Heart, say), it is dropped there and `moved` says so; else a refusal names the reason and the nearest tile where it works. Only
 the creature on top of the hand can be dropped (last in, first out); `level_status` lists the whole hand as `hand`, top first.
 
+Both take `ids` instead of `id` for several creatures in one call: `level_pick_up` as many as the hand holds, `level_drop` the topmost ones of the
+hand, in any order. The answer has `picked` or `dropped` `[{id, type, tile}]`, `refused` `[{id, why}]` and `hand` (what it holds now, the top first).
+It is a tool error only when none could be moved.
+
 A prisoner keeps the `owner` it had. Where it is dropped decides what happens to it, as for a click of the player.
 
 ### level_drop_all
@@ -965,6 +971,7 @@ One command for "all my fit fighters to this place" (`x`, `y`): it picks them up
 switch of `level_drop_all`: that one only empties the hand, its `fighters` flag means "keep the workers and prisoners in it", and it
 answers about the hand. Optional `minHealth` (percent, default 40): a fighter with that much health or less stays.
 Optional `guard` (default 0): that many fit fighters nearest to the Dungeon Heart stay where they are.
+Optional `except`: creature types that stay where they are (`["Troll"]`, so that the Workshop goes on).
 Creatures that are researching stay too (`leftOut.researching`, and `researchers` says how many and what to do), since
 research is many minutes of unbroken work; `researchers: true` takes them along. While the keeper's Dungeon Heart or one of its rooms is attacked they come without it, all but the best one
 (an attack on an imp or on land does not call them),
@@ -982,10 +989,10 @@ diagonal counting 2. A way round a corner will do, a wall between does not.
 ```
 
 `leftOut` reasons: `injured`, `unconscious`, `captive`, `fighting` (also fleeing), `alreadyInHand` (it stays in the
-hand), `homeGuard`, `researching`, `claimingLair` (it is just making its lair; while the Heart is attacked it comes), `noPlaceThere` (it can't stand there), `notPickedUp` `[{id, why}]` (the game did not let the hand take it) and `notTried` (after a stop).
+hand), `homeGuard`, `except`, `researching`, `claimingLair` (it is just making its lair; while the Heart is attacked it comes), `noPlaceThere` (it can't stand there), `notPickedUp` `[{id, why}]` (the game did not let the hand take it) and `notTried` (after a stop).
 When nobody was moved, `nobodyMoved` says why in words. Workers are only counted. The place is checked before anybody is picked up: when neither the tile nor one near it takes a
 drop, the call is refused and nobody was disturbed. `cutOff` is set when no way on foot leads from there to the keeper's
-Heart (in test mode: none that the keeper has seen). A drop the game refuses is tried at the nearest tile where it works, as `level_drop_all` does,
+Heart (in test mode: none that the keeper has seen). The keeper's own Barricades and locked doors shut a way too. A drop the game refuses is tried at the nearest tile where it works, as `level_drop_all` does,
 then where the creature was picked up; it is listed in `refused` with `nowAt` (`"hand"` if it is still held: use
 `level_drop`), and `stopped` says so. `fightersAtHome` is how many fighters are near the keeper's rooms now, with a `warning` when none is left.
 
@@ -1276,7 +1283,7 @@ nearest enemy Heart that the keeper has seen (it is remembered). While time runs
 - keeps `imps` (default 3, `0` for none) at work at the front while no enemy fighter is near it, one in 20 seconds at most: by Create Imp while more than 10000 mana is left after it and it costs no more than 10000 (or an eighth of the mana), else by moving own ones, the idle ones first, and of those that work never more than half. When the front has stood still for 40 seconds, as before a room of the enemy that has to be claimed, it wants twice as many. `impMana` is what the new ones cost so far.
 
 Once the keeper has Call to Arms and 10000 mana more than it costs (1000 for the last steps to the target of a banner that stands), the push leads them with the banner, over the enemy's land too and to the end of the way that is seen: five steps beyond the front (ten where no enemy is seen and more than 24 are left, since each move costs the spell again), and as far
-on whenever most of the group have caught up and no enemy fighter near it would then be more than 5 tiles from it, where nobody fights it. Then only those far behind are carried, and those that the banner calls but that have not moved for 20 seconds, wedged in a crowd. The banner calls every free creature,
+on whenever most of the group have caught up and no enemy fighter near it would then be more than 5 tiles from it, where nobody fights it (one behind a wall does not count). Then only those far behind are carried, and those that the banner calls but that have not moved for 20 seconds, wedged in a crowd. The banner calls every free creature,
 the guard too. A banner that the player has put up it leads on in the same way. It takes the banner down when it ends. `banner` is where it stands, `atBanner` how many of the group are there, `stepsFromBanner` how far it is from there to the target.
 
 It is the player's own hand and mana: every regather takes 2 game seconds, at least 4 pass between two, and in test mode the next call of the player waits
@@ -1290,7 +1297,7 @@ until the hand is free. With something in the hand it can carry nobody: `waits` 
 ```
 
 `stepsToTarget` is over open ground, or `no open way seen`. `fighters` is how many go now, `began` the most it had (only when that is more). A `warning` says when fewer than six fighters go. `level_summary.push` shows the same later. `stop: true` ends it; it ends by itself, with a
-`push_ended` event that says why, when the own Heart is attacked and the guard is not stronger, when less than 40 percent of the group can still fight, when there is no land to drop on, or with the level.
+`push_ended` event that says why, when the own Heart is attacked and the guard is not stronger, when less than 40 percent of the group can still fight, when there is no land to drop on, or with the level. With `keepGoing: true` an attack on the own Heart does not end it, and the banner stays up: for a race, when the army would come home too late anyway.
 
 #### The enemies_near events
 
@@ -1306,7 +1313,7 @@ until the hand is free. With something in the hand it can carry nobody: `waits` 
 
 #### The army_coming events
 
-`army_coming` is logged when at least four enemy fighters in sight have come at least five steps nearer to the Dungeon Heart within 8 game seconds: `count`, `types`, `tile` of the first, its `steps` to the Heart, about how many `seconds` that takes, `home` as in `approaching`, and `narrow`: a tile of the keeper's land on their way that is one tile wide, the place for a door or a trap. It looks farther than `enemies_near` (24 steps), but sees only what the keeper sees: its own tunnel shows them, the dark does not. It is told at most once in 90 seconds.
+`army_coming` is logged when at least four enemy fighters in sight have come at least five steps nearer to the Dungeon Heart within 8 game seconds: `count`, `types`, `tile` of the first, its `steps` to the Heart, about how many `seconds` that takes, `home` as in `approaching`, and `narrow`: a tile of the keeper's land on their way that is one tile wide, the place for a door or a trap. It looks farther than `enemies_near` (24 steps), but sees only what the keeper sees: its own tunnel shows them, the dark does not. A patrol is not told: heroes whose objective leads them round a circle of action points, or to one far from the Heart, come nearer for a while and turn away again. It is told at most once in 90 seconds.
 
 #### The floor_ready events
 

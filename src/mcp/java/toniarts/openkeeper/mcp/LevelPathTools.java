@@ -27,6 +27,7 @@ import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.Point;
 
@@ -171,7 +172,7 @@ final class LevelPathTools {
         return switch (cell) {
             case WATER -> "water";
             case LAVA -> "lava";
-            case DOOR -> "a door that is locked or not ours";
+            case DOOR -> "a door that is locked or not ours, or a Barricade";
             case UNSEEN -> "not explored";
             default -> "rock, gems or a wall that cannot be dug";
         };
@@ -196,6 +197,17 @@ final class LevelPathTools {
         };
     }
 
+    /** Whether a door keeps its own keeper's creatures out too: one that is locked, and every Barricade */
+    private static boolean shut(WorldSource w, DoorComponent door) {
+        return door.locked || w.level().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE);
+    }
+
+    /** Whether a door of the keeper on the tile keeps its own creatures out */
+    static boolean shutByOwnDoor(WorldSource w, Point p) {
+        return w.game().getEntityLookupService().getEntitiesInLocation(p).stream().anyMatch(id -> w.entityData().getComponent(id, DoorComponent.class) instanceof DoorComponent door
+                && !door.blueprint && w.ownerOf(id) == LevelWorld.KEEPER && shut(w, door));
+    }
+
     private static DigPathPlanner.Cell cell(WorldSource w, Vigil vigil, Point p) {
         if (vigil != null && !vigil.sees(p)) {
             return DigPathPlanner.Cell.UNSEEN;
@@ -208,7 +220,7 @@ final class LevelPathTools {
         boolean ours = tile.getOwnerId() == LevelWorld.KEEPER;
         for (EntityId id : w.game().getEntityLookupService().getEntitiesInLocation(p)) {
             DoorComponent door = w.entityData().getComponent(id, DoorComponent.class);
-            if (door != null && !door.blueprint && (door.locked || w.ownerOf(id) != LevelWorld.KEEPER)) {
+            if (door != null && !door.blueprint && (w.ownerOf(id) != LevelWorld.KEEPER || shut(w, door))) {
                 return DigPathPlanner.Cell.DOOR;
             }
         }

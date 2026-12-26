@@ -106,6 +106,15 @@ final class ToolArgs {
         return list.stream().map(v -> toLong(name, v)).toList();
     }
 
+    /** A non-empty array of texts */
+    java.util.List<String> strings(String name) {
+        declared(name);
+        if (!(values.get(name) instanceof java.util.List<?> list) || list.isEmpty() || !list.stream().allMatch(v -> v instanceof String text && !text.isBlank())) {
+            throw problem("'" + name + "' must be a non-empty array of texts");
+        }
+        return list.stream().map(v -> ((String) v).trim()).toList();
+    }
+
     double number(String name, double min, double max) {
         declared(name);
         Object value = values.get(name);

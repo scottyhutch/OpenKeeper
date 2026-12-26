@@ -108,6 +108,10 @@ final class LevelActionTools {
         return Map.of("type", "integer", "minimum", 0, "description", "The entity id of a creature");
     }
 
+    private static Map<String, Object> ids() {
+        return Map.of("type", "array", "items", Map.of("type", "integer"), "minItems", 1, "description", "Several creatures instead of 'id'");
+    }
+
     /** Registers the action tools, level_wait last: level_tag_tiles, level_build_room, level_pick_up, level_drop, level_drop_all, level_gather_fighters, level_slap, level_camera, level_pause, level_resume, level_call_to_arms, level_cancel_call_to_arms and level_wait */
     static void register(ToolRegistry r) {
         define(r);
@@ -136,12 +140,16 @@ final class LevelActionTools {
                         "x1", x(), "y1", y(), "x2", x(), "y2", y(), "dig", Map.of("type", "boolean", "description", "true: tag what is not dug and build by itself when it is ready, default false")),
                 List.of("type", "x1", "y1", "x2", "y2"), ToolRegistry.LEVEL, env -> env.actions()::buildRoom);
         r.tool("level_pick_up", "Picks a creature of the keeper, or a prisoner it holds, up with the keeper's hand, through the game's own "
-                + "pickUp. The creature stays in the hand, also while time runs, until level_drop. Returns the creature as level_creatures lists it", Map.of("id", id()), List.of("id"), ToolRegistry.LEVEL, env -> env.actions()::pickUp);
+                + "pickUp. The creature stays in the hand, also while time runs, until level_drop. Returns the creature as level_creatures lists it. "
+                + "With 'ids' several in one call, as many as the hand holds: picked [{id, type, tile}], refused [{id, why}] and hand (what it holds now, the top first)",
+                Map.of("id", id(), "ids", ids()), List.of(), ToolRegistry.LEVEL, env -> env.actions()::pickUp);
         r.tool("level_drop", "Drops a creature from the keeper's hand on a tile, by the rules of the hand: own claimed land (workers also on "
                 + "unclaimed floor), never on solid ground, water, lava, a door or (for a fighter) the middle 3x3 of the Dungeon Heart; only the creature on top of the hand can be dropped (last in, first out). "
                 + "A prisoner is tortured when dropped in a Torture Chamber and held again on the cage tiles of the Prison, "
-                + "anywhere else (but in the Combat Pit) it is free again. When the place takes no creature of yours but a tile at most " + DROP_BESIDE + " beside it does, it is dropped there and moved says so; else a refusal names the reason and the nearest tile where it works. Returns the creature as level_creatures lists it", Map.of("id", id(), "x", x(), "y", y()),
-                List.of("id", "x", "y"), ToolRegistry.LEVEL, env -> env.actions()::drop);
+                + "anywhere else (but in the Combat Pit) it is free again. When the place takes no creature of yours but a tile at most " + DROP_BESIDE + " beside it does, it is dropped there and moved says so; else a refusal names the reason and the nearest tile where it works. Returns the creature as level_creatures lists it. "
+                + "With 'ids' several in one call, in any order: they must be the topmost ones of the hand. Returns dropped [{id, type, tile}], refused [{id, why}] and hand (what is left)",
+                Map.of("id", id(), "ids", ids(), "x", x(), "y", y()),
+                List.of("x", "y"), ToolRegistry.LEVEL, env -> env.actions()::drop);
         r.tool("level_drop_all", "Drops everything in the keeper's hand, the top first (the order of the hand, see hand in level_status), on tile x, y. "
                 + "A creature that can't go there (the middle of the Dungeon Heart for a fighter, a door, land that is not the keeper's) goes to the "
                 + "nearest tile where a drop works, as the reason of level_drop names it. With 'fighters': true the workers (imps) and prisoners are not dropped; "
@@ -154,7 +162,7 @@ final class LevelActionTools {
         r.tool("level_gather_fighters", "Picks up all fit fighters of the keeper and drops them on tile x, y, through the same pickUp and drop "
                 + "as level_pick_up and level_drop, in as many rounds as the hand needs. Left out: imps (and other workers), fighters "
                 + "at or below minHealth percent of their health, unconscious, captive, fighting or fleeing ones, what is in the hand "
-                + "already (it stays there), and as a home guard the 'guard' fit fighters nearest to the Dungeon Heart. A drop the "
+                + "already (it stays there), the types in 'except', and as a home guard the 'guard' fit fighters nearest to the Dungeon Heart. A drop the "
                 + "game refuses is tried at the nearest tile where it works, then where the creature was picked up, and no further round "
                 + "starts. Returns moved [{id, type, tile}], rounds, leftOut {reason: [ids]}, workers (how many imps), refused "
                 + "[{id, type, why, nowAt: [x, y] or 'hand'}] and stopped (why it stopped early, null if all fit fighters were handled). "
@@ -167,7 +175,9 @@ final class LevelActionTools {
                         "minHealth", Map.of("type", "integer", "minimum", 0, "maximum", 100,
                                 "description", "Fighters with this percent of their health or less stay, default " + DEFAULT_MIN_HEALTH),
                         "guard", Map.of("type", "integer", "minimum", 0,
-                                "description", "How many fit fighters nearest to the Dungeon Heart stay as a home guard, default 0")),
+                                "description", "How many fit fighters nearest to the Dungeon Heart stay as a home guard, default 0"),
+                        "except", Map.of("type", "array", "items", Map.of("type", "string"), "minItems", 1,
+                                "description", "Creature types that stay where they are, e.g. [\"Troll\"] so that the Workshop goes on")),
                 List.of("x", "y"), ToolRegistry.LEVEL, env -> env.actions()::gatherFighters);
         r.tool("level_push", "One order for a whole attack: until it ends, whenever time runs, your fighters that have gone back to their jobs "
                 + "are picked up and dropped again on your foremost tile on the way to the target, all in one group, and that tile moves on as your imps claim. "
@@ -176,7 +186,7 @@ final class LevelActionTools {
                 + "the 'guard' nearest to your Heart and 'researchers' of those that like to research stay. While no enemy fighter is near the front, it keeps 'imps' imps "
                 + "at work there: new ones by Create Imp, one in " + (int) Push.IMP_SECONDS + " seconds at most, while one costs no more than " + Push.IMP_PRICE + " (or 1/" + Push.IMP_SHARE
                 + " of your mana) and " + Push.MANA_RESERVE + " mana is left after it, else some of yours. It ends when your Heart is attacked "
-                + "and the guard is not enough, when less than " + Push.BROKEN_PERCENT + " % of the group can still fight, or when the level is over: a push_ended event says why. "
+                + "and the guard is not enough (not with 'keepGoing': true), when less than " + Push.BROKEN_PERCENT + " % of the group can still fight, or when the level is over: a push_ended event says why. "
                 + "'stop': true ends it. Once you have Call to Arms and the mana (" + Push.MANA_RESERVE + " more than it costs) it leads them with the banner, over the enemy's land too, "
                 + Push.BANNER_STEPS + " steps on (" + Push.BANNER_FAR + " where you see no enemy and it is still far, each move costs the spell again) whenever most have caught up and no enemy is beside it (the banner calls the guard too). A banner that you put up it leads on in the same way, "
                 + "and it takes the banner down at the end. Returns target, front, stepsToTarget (over open ground you see), "
@@ -186,6 +196,7 @@ final class LevelActionTools {
                         "guard", Map.of("type", "integer", "minimum", 0, "description", "How many fit fighters nearest to the Dungeon Heart stay at home, default 2"),
                         "researchers", Map.of("type", "integer", "minimum", 0, "description", "How many of the creatures that like to research (Warlocks) stay at it, default " + Push.DEFAULT_RESEARCHERS + ": the others fight"),
                         "imps", Map.of("type", "integer", "minimum", 0, "maximum", 10, "description", "How many imps shall work at the front, default " + Push.DEFAULT_IMPS + ", 0 brings and makes none"),
+                        "keepGoing", Map.of("type", "boolean", "description", "true: an attack on your Dungeon Heart does not end it and the banner stays up, for a race to the enemy Heart. Default false"),
                         "stop", Map.of("type", "boolean", "description", "true ends the push")),
                 List.of(), ToolRegistry.LEVEL, env -> env.actions()::push);
         r.tool("level_slap", "Slaps a creature of the keeper with the keeper's hand, through the game's own slap, as a click of the player "
@@ -379,7 +390,11 @@ final class LevelActionTools {
     }
 
     private static EntityId creature(WorldSource w, ToolArgs args, String name) {
-        EntityId id = new EntityId(args.integer(name, 0, Long.MAX_VALUE));
+        return creature(w, args.integer(name, 0, Long.MAX_VALUE));
+    }
+
+    private static EntityId creature(WorldSource w, long number) {
+        EntityId id = new EntityId(number);
         // A creature the keeper does not see is none to it
         if (!w.read(() -> w.entityData().getComponent(id, CreatureComponent.class) != null && Sight.of(w).entity(id))) {
             throw new ToolException("no creature with id " + id.getId() + ", see level_creatures");
@@ -893,8 +908,36 @@ final class LevelActionTools {
         return w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER);
     }
 
+    /** The creatures of the argument 'ids', {@code null} when it is not given */
+    private static List<EntityId> creatures(WorldSource w, ToolArgs args) {
+        if (!args.has("ids")) {
+            return null;
+        }
+        if (args.has("id")) {
+            throw new ToolException("give 'id' or 'ids', not both");
+        }
+        return args.integers("ids").stream().distinct().map(id -> creature(w, id)).toList();
+    }
+
+    /** What a call for several creatures tells of one of them */
+    private static Map<String, Object> entry(WorldSource w, EntityId id, String why) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("id", id.getId());
+        entry.put("type", w.read(() -> type(w, id)));
+        if (why == null) {
+            entry.put("tile", tileList(w, id));
+        } else {
+            entry.put("why", why);
+        }
+        return entry;
+    }
+
     private Object pickUp(ToolArgs args) {
         WorldSource w = acting();
+        List<EntityId> several = creatures(w, args);
+        if (several != null) {
+            return pickUpAll(w, several);
+        }
         EntityId id = creature(w, args);
         Point from = w.read(() -> w.tileOf(id));
         String failure = act(() -> w.pickUp(id));
@@ -907,21 +950,83 @@ final class LevelActionTools {
         return w.read(() -> LevelReadTools.creatureInfo(w, id));
     }
 
+    private Object pickUpAll(WorldSource w, List<EntityId> ids) {
+        Point from = w.read(() -> w.tileOf(ids.get(0)));
+        List<Object> picked = new ArrayList<>();
+        List<Object> refused = new ArrayList<>();
+        for (EntityId id : ids) {
+            Map<String, Object> entry = entry(w, id, null);
+            String failure = act(() -> w.pickUp(id));
+            if (failure == null) {
+                picked.add(entry);
+            } else {
+                refused.add(entry(w, id, failure));
+            }
+        }
+        return handed(w, from, "picked", picked, refused);
+    }
+
+    /** The answer of a call that moved several creatures into the hand or out of it */
+    private Object handed(WorldSource w, Point at, String name, List<Object> done, List<Object> refused) {
+        if (done.isEmpty()) {
+            throw new ToolException(name + " none of them: " + refused.stream().map(r -> (String) ((Map<?, ?>) r).get("why")).distinct().collect(java.util.stream.Collectors.joining("; ")));
+        }
+        if (at != null) {
+            lookAt(w, at);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put(name, done);
+        if (!refused.isEmpty()) {
+            result.put("refused", refused);
+        }
+        result.put("hand", w.read(() -> LevelReadTools.hand(w)));
+        return result;
+    }
+
+    /** Drops several from the hand: it gives back the top one first, whatever order they are named in */
+    private Object dropAll(WorldSource w, List<EntityId> ids, Point p) {
+        List<EntityId> left = new ArrayList<>(ids);
+        List<Object> dropped = new ArrayList<>();
+        List<Object> refused = new ArrayList<>();
+        while (!left.isEmpty()) {
+            EntityId top = w.read(() -> handOf(w).getCount() == 0 ? null : handOf(w).peek());
+            EntityId id = left.contains(top) ? top : left.get(0);
+            left.remove(id);
+            // The rule of level_drop: only a tile beside the place is as good as the place
+            String failure = act(() -> w.drop(id, p.x, p.y));
+            if (failure != null && beside(w, id, p, failure)) {
+                failure = null;
+            }
+            (failure == null ? dropped : refused).add(entry(w, id, failure));
+        }
+        return handed(w, p, "dropped", dropped, refused);
+    }
+
+    /** Drops the creature on the tile that the refusal of a drop names, when that is one at most {@value #DROP_BESIDE} beside the place */
+    private static boolean beside(WorldSource w, EntityId id, Point p, String failure) {
+        int[] near = Rejections.nearestTile(failure);
+        // A click a step beside the place: the middle of the own Heart, say, takes no fighter, the ring around it does
+        return near != null && w.read(() -> w.ownerOf(id)) == LevelWorld.KEEPER && Math.abs(near[0] - p.x) <= DROP_BESIDE && Math.abs(near[1] - p.y) <= DROP_BESIDE
+                && act(() -> w.drop(id, near[0], near[1])) == null;
+    }
+
     private Object drop(ToolArgs args) {
         WorldSource w = acting();
+        List<EntityId> several = creatures(w, args);
+        if (several != null) {
+            return dropAll(w, several, seenTile(w, args, "x", "y"));
+        }
         EntityId id = creature(w, args);
         Point p = seenTile(w, args, "x", "y");
         String failure = act(() -> w.drop(id, p.x, p.y));
-        int[] near = failure == null ? null : Rejections.nearestTile(failure);
-        // A click a step beside the place: the middle of the own Heart, say, takes no fighter, the ring around it does
-        boolean moved = near != null && w.read(() -> w.ownerOf(id)) == LevelWorld.KEEPER && Math.abs(near[0] - p.x) <= DROP_BESIDE && Math.abs(near[1] - p.y) <= DROP_BESIDE
-                && act(() -> w.drop(id, near[0], near[1])) == null;
+        boolean moved = failure != null && beside(w, id, p, failure);
         if (failure != null && !moved) {
             throw new ToolException(failure);
         }
         lookAt(w, p);
         Map<String, Object> result = new LinkedHashMap<>(w.read(() -> LevelReadTools.creatureInfo(w, id)));
         if (moved) {
+            int[] near = Rejections.nearestTile(failure);
             result.put("moved", "dropped at [" + near[0] + ", " + near[1] + "], the nearest tile that takes it: " + failure);
         }
         return result;
@@ -1002,6 +1107,7 @@ final class LevelActionTools {
         Point p = seenTile(w, args, "x", "y");
         int minHealth = (int) args.integer("minHealth", 0, 100, DEFAULT_MIN_HEALTH);
         int guard = (int) args.integer("guard", 0, Integer.MAX_VALUE, 0);
+        List<Short> except = args.has("except") ? creatureTypes(w, args.strings("except")) : List.of();
         Map<String, List<Object>> leftOut = new LinkedHashMap<>();
         int[] workers = {0};
         // An attack on the Heart or a room is what the researchers are needed for, one on an imp is not worth the research
@@ -1019,6 +1125,11 @@ final class LevelActionTools {
                         fit.remove(id);
                         leftOut.computeIfAbsent("researching", k -> new ArrayList<>()).add(id.getId());
                     });
+        }
+        List<EntityId> stay = w.read(() -> fit.stream().filter(id -> except.contains(w.entityData().getComponent(id, CreatureComponent.class).creatureId)).toList());
+        if (!stay.isEmpty()) {
+            fit.removeAll(stay);
+            leftOut.put("except", new ArrayList<>(stay.stream().map(id -> (Object) id.getId()).toList()));
         }
         homeGuard(w, fit, guard, leftOut);
         checkDropPlace(w, fit, p, leftOut);
@@ -1116,6 +1227,12 @@ final class LevelActionTools {
         return result;
     }
 
+    /** The ids of the creature types with these names, spaces and case don't matter */
+    private static List<Short> creatureTypes(WorldSource w, List<String> names) {
+        return names.stream().map(name -> w.level().getCreatureList().stream().filter(c -> normalized(c.getName()).equals(normalized(name))).findFirst()
+                .orElseThrow(() -> new ToolException("no creature type '" + name + "', the names are those that level_creatures shows, e.g. Troll")).getCreatureId()).toList();
+    }
+
     /** Why a gather moved nobody, in words, with what helps */
     private static String nobodyMoved(Map<String, List<Object>> leftOut) {
         if (leftOut.isEmpty()) {
@@ -1129,6 +1246,7 @@ final class LevelActionTools {
             case "researching" -> "at research (researchers=true)";
             case "claimingLair" -> "on the way to a bed of their own (they come while your Dungeon Heart is attacked)";
             case "homeGuard" -> "kept as the guard you asked for (guard=0)";
+            case "except" -> "of the types that you excepted";
             case "captive" -> "captive";
             case "alreadyInHand" -> "in your hand already (level_drop_all)";
             case "noPlaceThere" -> "can't be dropped there";
@@ -1158,7 +1276,8 @@ final class LevelActionTools {
             throw new ToolException("you have seen no enemy Dungeon Heart yet: give x and y, or look for it first");
         }
         String refusal = w.read(() -> push.begin(target, (int) args.integer("guard", 0, Integer.MAX_VALUE, 2),
-                (int) args.integer("researchers", 0, Integer.MAX_VALUE, Push.DEFAULT_RESEARCHERS), (int) args.integer("imps", 0, 10, Push.DEFAULT_IMPS)));
+                (int) args.integer("researchers", 0, Integer.MAX_VALUE, Push.DEFAULT_RESEARCHERS), (int) args.integer("imps", 0, 10, Push.DEFAULT_IMPS),
+                args.has("keepGoing") && args.bool("keepGoing")));
         if (refusal != null) {
             throw new ToolException(refusal);
         }
@@ -1204,11 +1323,12 @@ final class LevelActionTools {
         if (home == null) {
             return null;
         }
-        Steps ways = Steps.from(w, Sight.of(w)::tile, home, Steps.WALKER, Integer.MAX_VALUE);
+        Sight sight = Sight.of(w);
+        Steps ways = Steps.from(w, p -> sight.tile(p) && !LevelPathTools.shutByOwnDoor(w, p), home, Steps.WALKER, Integer.MAX_VALUE);
         List<Long> there = dropped.stream().filter(id -> w.tileOf(id) != null && !ways.reaches(w.tileOf(id))
                 && !w.entityData().getComponent(id, Mobile.class).canFly).map(EntityId::getId).toList();
         return there.isEmpty() ? null : "no way on foot that you know leads from there to your Dungeon Heart: " + there.size()
-                + " of them can't walk back to eat, sleep or defend, pick them up again when they are done";
+                + " of them can't walk back to eat, sleep or defend (a Barricade of yours stops them too, and a locked door), pick them up again when they are done";
     }
 
     /**

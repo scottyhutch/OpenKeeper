@@ -91,6 +91,8 @@ final class Push {
     private int guard;
     private int researchers;
     private int imps;
+    /** Whether an attack on the own Heart does not end it */
+    private boolean keepGoing;
     private int most;
     private double began;
     private double acted;
@@ -221,12 +223,14 @@ final class Push {
     /**
      * Begins the push, the first drop comes with the next tick
      *
+     * @param keepGoing whether it goes on when the own Heart is attacked: in a race to the enemy Heart nobody can go home
      * @return why it can't, {@code null} if it has begun
      */
-    String begin(Point to, int guard, int researchers, int imps) {
+    String begin(Point to, int guard, int researchers, int imps, boolean keepGoing) {
         this.guard = guard;
         this.researchers = researchers;
         this.imps = imps;
+        this.keepGoing = keepGoing;
         List<EntityId> group = group();
         if (group.isEmpty()) {
             return "no fighter can go: " + (guard > 0 ? "all that are fit stay as the guard of " + guard : "you have none that is fit and free");
@@ -433,10 +437,15 @@ final class Push {
         return banner != null && group.stream().filter(id -> Vigil.distance(w.tileOf(id), banner) <= IMP_PEACE).count() * 10 >= group.size() * 6;
     }
 
-    /** Whether an enemy that is fought round the banner would be out of the reach of a fight with the banner at the next place */
+    /**
+     * Whether an enemy that is fought round the banner would be out of the reach of a fight with the banner at the next
+     * place. One in the next room, with a wall between, is not fought here, however near it is
+     */
     private boolean leavesEnemy(Point banner, Point next) {
         float reach = LevelReadTools.fightDistance(w);
-        return enemies().anyMatch(p -> Vigil.distance(p, banner) <= reach && Vigil.distance(p, next) > reach);
+        // Twice the reach is the way to the farthest corner of it over open floor
+        Steps ways = Steps.from(w, this::known, banner, Steps.FLIER, (int) (2 * reach));
+        return enemies().anyMatch(p -> Vigil.distance(p, banner) <= reach && Vigil.distance(p, next) > reach && ways.reaches(p));
     }
 
     /** Whether an enemy fighter is in sight of a place */
@@ -493,11 +502,15 @@ final class Push {
         if (heart && !standingHeart()) {
             return "the Dungeon Heart there has fallen. Its land is nobody's now and can be claimed. Heal and feed the fighters, and push on the next Heart";
         }
+        if (keepGoing) {
+            return null;
+        }
         List<EntityId> attackers = vigil.current().stream().filter(t -> t.what() == Vigil.What.HEART).flatMap(t -> t.attackers().stream())
                 .distinct().filter(id -> w.entityData().getComponent(id, Health.class) != null).toList();
         Approach home = vigil.approach();
         return attackers.isEmpty() || LevelAdviceTools.verdict(home.strength(home.fightersAtHome()), home.strength(attackers), true).equals("stronger")
-                ? null : "your Dungeon Heart is attacked and those at home are not enough. Gather the fighters there (level_gather_fighters)";
+                ? null : "your Dungeon Heart is attacked and those at home are not enough. Gather the fighters there (level_gather_fighters), "
+                + "or give the push again with keepGoing=true if their Heart falls first";
     }
 
     /** Lifts them as the hand can hold and drops them on the tile; {@code false} if none could be lifted */
@@ -549,6 +562,9 @@ final class Push {
         result.put("fighters", group.size());
         if (most > group.size()) {
             result.put("began", most);
+        }
+        if (keepGoing) {
+            result.put("keepGoing", true);
         }
         result.put("stay", Map.of("guard", guard, "researchers", atBooks().size()));
         result.put("atFront", group.stream().filter(id -> Vigil.distance(w.tileOf(id), front) <= AT_FRONT).count());
