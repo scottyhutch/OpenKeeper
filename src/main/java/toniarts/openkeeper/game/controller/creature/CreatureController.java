@@ -3565,7 +3565,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         stateMachine.changeState(CreatureState.HEART_CALL);
-        entityData.setComponent(entityId, new Navigation(enemyTile, null, SteeringUtils.pathToList(path)));
+        createNavigation(getCreatureCoordinates(), enemyTile, null);
         return true;
     }
 

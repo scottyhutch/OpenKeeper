@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.logic;
 
 import com.badlogic.gdx.ai.fsm.StateMachine;
 import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
+import com.badlogic.gdx.math.Vector2;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -45,6 +46,8 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.tools.convert.map.CombatCreatureFixtures;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -82,6 +85,7 @@ class ReaperGemWalkTest {
         Navigation navigation = entityData.getComponent(reaper, Navigation.class);
         assertNotNull(navigation);
         assertEquals(gemTile, navigation.target);
+        assertEquals(List.of(WorldUtils.pointToVector2(gemTile)), navigation.navigationPath, "Stops at every tile");
         assertEquals(CreatureState.REAPER_FETCH_GEM, state);
     }
 
@@ -293,6 +297,7 @@ class ReaperGemWalkTest {
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getStateMachine" -> stateMachine;
                     case "getEntityId" -> reaper;
+                    case "getCreature" -> CombatCreatureFixtures.fighter((short) 1, Creature.FightStyle.BLOCKER);
                     case "unassingCurrentTask" -> null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
@@ -318,6 +323,7 @@ class ReaperGemWalkTest {
                         path.add(tile(end));
                         yield path;
                     }
+                    case "smoothPath" -> List.of(((List<Vector2>) args[0]).getLast());
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }
