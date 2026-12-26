@@ -53,6 +53,11 @@ public final class CreatureSleepFixtures {
         return creature;
     }
 
+    public static Creature withTurningRate(Creature creature, int turningRate) {
+        creature.setTurningRate(turningRate);
+        return creature;
+    }
+
     public static void setShotDelay(Creature creature, float shotDelay) {
         creature.setShotDelay(shotDelay);
     }
@@ -97,6 +102,7 @@ public final class CreatureSleepFixtures {
         creature.setName("Imp");
         creature.setLairObjectId((short) 0);
         creature.setFightStyle(Creature.FightStyle.NON_FIGHTER);
+        creature.setJobClass(Creature.JobClass.SCOUT);
         creature.setFlags(EnumSet.of(Creature.CreatureFlag.IS_WORKER, Creature.CreatureFlag.ALWAYS_FLEE));
         return creature;
     }

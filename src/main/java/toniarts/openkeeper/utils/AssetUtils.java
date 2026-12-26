@@ -26,6 +26,7 @@ import com.jme3.asset.TextureKey;
 import com.jme3.asset.cache.AssetCache;
 import com.jme3.asset.cache.SimpleAssetCache;
 import com.jme3.asset.cache.WeakRefAssetCache;
+import com.jme3.material.MatParam;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.material.RenderState.BlendMode;
@@ -63,6 +64,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.animation.VertexTextureBackend;
 import toniarts.openkeeper.cinematics.CameraSweepData;
 import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
@@ -142,6 +144,7 @@ public final class AssetUtils {
     public static long getAnimationDataPrimitiveBytes(AssetManager manager) {
         return context(manager).animationData.getResidentPrimitiveBytes();
     }
+    private final static ColorRGBA BLUEPRINT_COLOR = new ColorRGBA(0, 0, 0.8f, 0.4f);
     private final static ColorRGBA FLASH_BASE = new ColorRGBA(1f, 0f, 0f, 1);
     private final static ColorRGBA FLASH_OVERLAY = new ColorRGBA(1f, 64 / 255f, 65 / 255f, 1);
     private static final int WORLD_TEXTURE_MIPMAP_MIN_DIMENSION = 128;
@@ -169,7 +172,23 @@ public final class AssetUtils {
      */
     public static Spatial loadModel(final AssetManager assetManager, String modelName,
             ArtResource artResource, final boolean useCache, final boolean useWeakCache) {
+        return loadModel(assetManager, modelName, artResource, useCache, useWeakCache, false);
+    }
 
+    /**
+     * Load a model with its converted, authored node translations intact.
+     * Worker drag poses and specials share an entity position in DKII; their
+     * mesh origins must supply the relative placement rather than an offset
+     * invented by the hauling code. This variant is cached apart from the
+     * models with reset translations.
+     */
+    public static Spatial loadModelWithAuthoredTranslations(AssetManager assetManager,
+            String modelName, ArtResource artResource) {
+        return loadModel(assetManager, modelName, artResource, true, false, true);
+    }
+
+    private static Spatial loadModel(AssetManager assetManager, String modelName, ArtResource artResource,
+            boolean useCache, boolean useWeakCache, boolean authoredTranslations) {
         String filename = AssetsConverter.MODELS_FOLDER + File.separator + modelName + ".j3o";
         ModelKey assetKey = new ModelKey(getCanonicalAssetKey(filename));
 
@@ -182,9 +201,9 @@ public final class AssetUtils {
             Spatial result;
             if (useCache) {
                 AssetCache cache = useWeakCache ? context.weak : context.strong;
-                result = loadCachedTemplate(assetManager, assetKey, context, cache).clone();
+                result = loadCachedTemplate(assetManager, assetKey, context, cache, authoredTranslations).clone();
             } else {
-                result = loadModelTemplate(assetManager, assetKey);
+                result = loadModelTemplate(assetManager, assetKey, authoredTranslations);
                 context.animationData.prepare(result);
             }
             applyTextureAnimation(result, assetManager, artResource);
@@ -194,7 +213,9 @@ public final class AssetUtils {
         }
     }
 
-    private static Spatial loadCachedTemplate(AssetManager manager, ModelKey key, CacheContext context, AssetCache cache) {
+    private static Spatial loadCachedTemplate(AssetManager manager, ModelKey assetKey, CacheContext context, AssetCache cache,
+            boolean authoredTranslations) {
+        ModelKey key = authoredTranslations ? new ModelKey(assetKey.getName() + "#authored") : assetKey;
         Spatial ready = cache.getFromCache(key);
         if (ready != null) return ready;
         var reservation = new LoadingModel(Thread.currentThread(), new CompletableFuture<>());
@@ -229,7 +250,7 @@ public final class AssetUtils {
         try {
             ready = cache.getFromCache(key);
             if (ready == null) {
-                ready = loadModelTemplate(manager, key);
+                ready = loadModelTemplate(manager, assetKey, authoredTranslations);
                 context.animationData.prepare(ready);
                 cache.addToCache(key, ready);
             }
@@ -243,9 +264,14 @@ public final class AssetUtils {
         }
     }
 
-    private static Spatial loadModelTemplate(final AssetManager assetManager, ModelKey assetKey) {
+    private static Spatial loadModelTemplate(final AssetManager assetManager, ModelKey assetKey, boolean authoredTranslations) {
         Spatial model = assetManager.loadModel(assetKey);
-        resetSpatial(model);
+        if (!authoredTranslations) {
+            resetSpatial(model);
+        }
+        if (assetKey.getName().matches(VertexTextureBackend.UNSMOOTHED)) {
+            model.depthFirstTraversal(node -> node.setUserData(VertexTextureBackend.UNSMOOTHED, true));
+        }
         
         // Assign maps
         assignMapsToMaterial(model, assetManager);
@@ -297,7 +323,7 @@ public final class AssetUtils {
         String filename = AssetsConverter.MODELS_FOLDER + File.separator + modelName + ".j3o";
         ModelKey assetKey = new ModelKey(getCanonicalAssetKey(filename));
 
-        Spatial result = loadModelTemplate(assetManager, assetKey);
+        Spatial result = loadModelTemplate(assetManager, assetKey, false);
         applyTextureAnimation(result, assetManager, artResource);
 
         return result;
@@ -329,13 +355,20 @@ public final class AssetUtils {
         return (CameraSweepData) asset;
     }
 
-    private static void assignMapsToMaterial(Spatial model, AssetManager assetManager) {
+    static void assignMapsToMaterial(Spatial model, AssetManager assetManager) {
         model.depthFirstTraversal(new SceneGraphVisitor() {
             @Override
             public void visit(Spatial spatial) {
                 if (spatial instanceof Geometry) {
                     Material material = ((Geometry) spatial).getMaterial();
                     assignMapsToMaterial(assetManager, material);
+                    if (material.getParam("EnvironmentMap") != null) {
+                        // The gem has every facet twice, once facing inwards.
+                        // Only the one facing the camera is drawn, the other
+                        // reflects something else. Its facets stay flat
+                        material.getAdditionalRenderState().setFaceCullMode(RenderState.FaceCullMode.Back);
+                        spatial.setUserData(VertexTextureBackend.UNSMOOTHED, true);
+                    }
                 }
             }
 
@@ -343,6 +376,12 @@ public final class AssetUtils {
     }
 
     public static final String VERTEX_MATDEF = "MatDefs/DkLighting/Vertex.j3md";
+    /** Adds a glowing sprite in the colours of the screen */
+    public static final String SCREEN_ADD_PARTICLE_MATERIAL = "MatDefs/ScreenAddParticle.j3md";
+    /** The Portal Gem's texture, on the ground and in the Horned Reaper's hand */
+    private static final String PORTAL_GEM_TEXTURE = AssetsConverter.TEXTURES_FOLDER + "/128gem1.png";
+    /** What the Portal Gem reflects, only used by the gem */
+    private static final String PORTAL_GEM_ENVIRONMENT = AssetsConverter.TEXTURES_FOLDER + "/EnvmapK.png";
 
     /**
      * Builds a {@code Vertex} material carrying {@code original}'s
@@ -462,6 +501,8 @@ public final class AssetUtils {
         // Object lights are attenuated from the model's center, not per vertex
         BoundingVolume bound = spatial.getWorldBound();
         Vector3f meshCenter = bound != null ? bound.getCenter().clone() : spatial.getWorldTranslation().clone();
+        // The terrain lights reach a creature by its place
+        Vector3f place = spatial.getWorldTranslation().clone();
         spatial.depthFirstTraversal(new SceneGraphVisitor() {
             @Override
             public void visit(Spatial s) {
@@ -479,11 +520,20 @@ public final class AssetUtils {
                     geometry.setMaterial(vertex);
                     material = vertex;
                 }
+                materials.add(material);
+                if (!useTileAmbient) {
+                    material.setVector3("CreaturePlace", place);
+                }
+                MatParam center = material.getParam("MeshCenter");
+                if (center != null) {
+                    // Lit before, only the place changes from frame to frame
+                    center.setValue(meshCenter);
+                    return;
+                }
                 material.setFloat("MinLight", 0f);
                 material.setBoolean("IgnoreObjectLights", ignoreObjectLights);
                 material.setVector3("MeshCenter", meshCenter);
                 material.setFloat("AmbientScale", useTileAmbient ? 1f : 0f);
-                materials.add(material);
             }
         });
         lightRules.bindMaterials(materials);
@@ -509,6 +559,7 @@ public final class AssetUtils {
                     // is the absolute one
                     material.setFloat("MinLight", 1f);
                     material.setFloat("RockFloor", 1f);
+                    material.clearParam("MeshCenter");
                     return;
                 }
                 if (material.getMaterialDef().getMaterialParam("FlatLight") == null) {
@@ -535,6 +586,11 @@ public final class AssetUtils {
         assignMapToMaterial(assetManager, material, "NormalMap", getNormalMapName(diffuseTexture));
         assignMapToMaterial(assetManager, material, "SpecularMap", getSpecularMapName(diffuseTexture));
         assignMapToMaterial(assetManager, material, "ParallaxMap", getDisplacementMapName(diffuseTexture));
+
+        // The converted materials don't have their environment map
+        if (PORTAL_GEM_TEXTURE.equals(diffuseTexture)) {
+            assignMapToMaterial(assetManager, material, "EnvironmentMap", PORTAL_GEM_ENVIRONMENT);
+        }
     }
 
     private static void assignMapToMaterial(AssetManager assetManager, Material material, String paramName, String textureName) {
@@ -679,7 +735,9 @@ public final class AssetUtils {
         Material mat = cache.getFromCache(assetKey);
 
         if (mat == null) {
-            mat = new Material(assetManager, "Common/MatDefs/Misc/Particle.j3md");
+            // A glowing sprite is added in the colours of the screen, as in DK II
+            mat = new Material(assetManager, resource.getType() == ArtResource.ArtResourceType.ADDITIVE_ALPHA
+                    ? SCREEN_ADD_PARTICLE_MATERIAL : "Common/MatDefs/Misc/Particle.j3md");
             try {
                 mat.setTexture("Texture", createArtResourceTexture(resource, assetManager));
             } catch (Exception e) {
@@ -774,9 +832,13 @@ public final class AssetUtils {
                 hasAlpha ? BufferedImage.TYPE_INT_ARGB : img.getType());
         Graphics2D g = text.createGraphics();
         
-        // If the source image doesn't have an alpha channel but the art resource wants one... Apply some opacity. See Water
-        if (hasAlpha && !img.getColorModel().hasAlpha())
-            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC, 0.4f));
+        // If the source image doesn't have an alpha channel but the art resource wants one... Apply some opacity. See water.
+        // DK II draws the water at 0.7 (DKII.EXE 0x5A2570, 0x5A2F10), blended in screen colours. In the linear colours we
+        // blend in 0.6 comes closest to that
+        if (hasAlpha && !img.getColorModel().hasAlpha()) {
+            AlphaComposite ac = AlphaComposite.getInstance(AlphaComposite.SRC, 0.6f);
+            g.setComposite(ac);
+        }
         
         g.drawImage(img, null, 0, 0);
         for (int x = 1; x < textures.size(); x++) {
@@ -1137,7 +1199,7 @@ public final class AssetUtils {
                 try {
                     Material mat = new Material(assetManager,
                             "Common/MatDefs/Misc/Unshaded.j3md");
-                    mat.setColor("Color", new ColorRGBA(0, 0, 0.8f, 0.4f));
+                    mat.setColor("Color", BLUEPRINT_COLOR.clone());
                     mat.getAdditionalRenderState().setBlendMode(BlendMode.Alpha);
                     if (spatial.getUserData(USER_DATA_KEY_MATERIAL_BEFORE_BLUEPRINT) == null) {
                         spatial.setUserData(USER_DATA_KEY_MATERIAL_BEFORE_BLUEPRINT, ((Geometry) spatial).getMaterial());
@@ -1150,6 +1212,16 @@ public final class AssetUtils {
         });
         // Draw the held pose again for the new material, a GPU animated pose can't be drawn with it
         toniarts.openkeeper.view.animation.AnimationLoader.resamplePoses(spatial);
+    }
+
+    /** Changes only this instance's blueprint materials; original built materials stay saved. */
+    public static void setBlueprintHighlight(Spatial spatial, ColorRGBA highlightColor, boolean enabled) {
+        spatial.depthFirstTraversal(child -> {
+            if (child instanceof Geometry geometry
+                    && child.getUserData(USER_DATA_KEY_MATERIAL_BEFORE_BLUEPRINT) != null) {
+                geometry.getMaterial().setColor("Color", (enabled ? highlightColor : BLUEPRINT_COLOR).clone());
+            }
+        });
     }
 
     /**

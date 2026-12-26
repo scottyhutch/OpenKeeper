@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller.object;
 
+import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
@@ -34,6 +35,12 @@ public interface IObjectController extends IEntityController {
      * @return the object definition ID
      */
     public short getObjectId();
+
+    /** Starts actual use, idempotently for this creature. Not a reservation. */
+    public void beginUse(EntityId creatureId);
+
+    /** Ends only this creature's use; other users retain their interaction. */
+    public void endUse(EntityId creatureId);
 
     public GameObject getObject();
 

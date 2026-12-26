@@ -78,7 +78,7 @@ class PlayerCameraTest {
         playerCamera.setLookAt(20.5f, 30.5f);
         playerCamera.rotateAround(1.234f);
         float yaw = MinimapCoordinates.cameraYawRadians(camera);
-        float height = camera.getLocation().y;
+        assertEquals(10f, zoom(playerCamera), 1e-3f);
 
         playerCamera.switchTo(far, 0f);
 
@@ -87,7 +87,7 @@ class PlayerCameraTest {
         assertEquals(yaw, MinimapCoordinates.cameraYawRadians(camera), 1e-3f);
         assertEquals(FastMath.PI * 240 / 1024, FastMath.acos(-camera.getDirection().y), 1e-3f);
         // Zoom scales with the lens, 2 -> 10
-        assertEquals(height * 5f, camera.getLocation().y, 1e-2f);
+        assertEquals(50f, zoom(playerCamera), 1e-2f);
 
         playerCamera.switchTo(overhead, 0f);
 
@@ -95,8 +95,47 @@ class PlayerCameraTest {
         assertEquals(30.5f, playerCamera.getLookAt().z, 1e-3f);
         assertEquals(0f, playerCamera.getLookAt().y, 1e-6f);
         assertEquals(-1f, camera.getDirection().y, 1e-3f);
-        // 5 * height / 5 back to the original, but the range is 4 - 13
-        assertEquals(Math.min(13f, height), camera.getLocation().y, 1e-2f);
+        assertEquals(yaw, MinimapCoordinates.cameraYawRadians(camera), 1e-3f, "Straight down the minimap keeps its heading");
+        // Back to the original, straight above the point now
+        assertEquals(10f, zoom(playerCamera), 1e-2f);
+        assertEquals(10f, camera.getLocation().y, 1e-2f);
+    }
+
+    private static float zoom(PlayerCamera playerCamera) {
+        return playerCamera.getLookAt().distance(playerCamera.getCamera().getLocation());
+    }
+
+    @Test
+    void showsAsMuchAsDk2DoesOnItsOwnScreen() throws ReflectiveOperationException {
+
+        // DKII.EXE 0x598880 on 640 x 480: the zoom is the distance to the point looked at, and the focal length is
+        // 320 times the lens, so at the lens of 2 as many tiles as the zoom fit across the screen at that point
+        Camera camera = new Camera(640, 480);
+        PlayerCamera playerCamera = new PlayerCamera(camera, mode(220, 10f, 4f, 13f, 2f, 1f));
+
+        assertEquals(10f, zoom(playerCamera), 1e-3f);
+        assertEquals(10f, 2 * zoom(playerCamera) * camera.getFrustumRight() / camera.getFrustumNear(), 1e-3f);
+        assertEquals(41.11f, 2 * FastMath.atan(camera.getFrustumTop() / camera.getFrustumNear()) * FastMath.RAD_TO_DEG, 0.01f);
+
+        // A wider screen keeps the height and shows more to the sides
+        camera = new Camera(1920, 1080);
+        playerCamera = new PlayerCamera(camera, mode(220, 10f, 4f, 13f, 2f, 1f));
+        assertEquals(7.5f, 2 * zoom(playerCamera) * camera.getFrustumTop() / camera.getFrustumNear(), 1e-3f);
+    }
+
+    @Test
+    void zoomStopsAtTheDistancesOfTheMode() throws ReflectiveOperationException {
+        PlayerCamera playerCamera = new PlayerCamera(new Camera(640, 480), mode(220, 10f, 4f, 13f, 2f, 1f));
+
+        for (int i = 0; i < 100; i++) {
+            playerCamera.zoom(1f);
+        }
+        assertEquals(4f, zoom(playerCamera), 1e-3f);
+
+        for (int i = 0; i < 100; i++) {
+            playerCamera.zoom(-1f);
+        }
+        assertEquals(13f, zoom(playerCamera), 1e-3f);
     }
 
     @Test
@@ -170,23 +209,23 @@ class PlayerCameraTest {
         Thing.Camera standard = mode(220, 10f, 4f, 13f, 2f, 1f);
         Camera camera = new Camera(800, 600);
         PlayerCamera playerCamera = new PlayerCamera(camera, standard);
-        playerCamera.setHeight(-3f);
-        float zoomed = playerCamera.getHeight();
+        playerCamera.zoom(1f);
+        float zoomed = zoom(playerCamera);
 
         // DK II 0x44ACE0 saves the live zoom when leaving a normal view and restores it on return
         playerCamera.saveZoom();
         camera.setLocation(new Vector3f(5f, 1.5f, 5f));
         playerCamera.initialize();
 
-        assertEquals(zoomed, playerCamera.getHeight(), 1e-3f);
+        assertEquals(zoomed, zoom(playerCamera), 1e-3f);
 
         // The saved zoom is used once, and stays inside the view's range
         playerCamera.initialize();
-        assertEquals(10f, playerCamera.getHeight(), 1e-3f);
+        assertEquals(10f, zoom(playerCamera), 1e-3f);
         playerCamera.setHeight(30f);
         playerCamera.saveZoom();
         playerCamera.initialize();
-        assertEquals(13f, playerCamera.getHeight(), 1e-3f);
+        assertEquals(13f, zoom(playerCamera), 1e-3f);
     }
 
     @Test
@@ -219,6 +258,19 @@ class PlayerCameraTest {
 
             assertEquals(1f, FastMath.cos(MinimapCoordinates.cameraYawRadians(camera)), 1e-4f, "after turning by " + angle);
         }
+    }
+
+    @Test
+    void resetYawToNorthWorksLookingStraightDown() throws ReflectiveOperationException {
+        Camera camera = new Camera(800, 600);
+        PlayerCamera playerCamera = playerCamera(camera);
+        playerCamera.rotateAround(1.234f);
+        playerCamera.switchTo(mode(0, 6f, 4f, 13f, 2f, 0f), 0f);
+
+        playerCamera.resetYawToNorth();
+
+        assertEquals(-1f, camera.getDirection().y, 1e-3f);
+        assertEquals(1f, FastMath.cos(MinimapCoordinates.cameraYawRadians(camera)), 1e-4f);
     }
 
     @Test
@@ -284,16 +336,8 @@ class PlayerCameraTest {
     void aSecondGlideTakesOverFromTheFirst() throws ReflectiveOperationException {
         PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
         playerCamera.setLookAt(10f, 10f);
-        PlayerCameraState state = new PlayerCameraState(null, null);
-        Field cameraField = PlayerCameraState.class.getDeclaredField("camera");
-        cameraField.setAccessible(true);
-        cameraField.set(state, playerCamera);
-        Field initializedField = AbstractAppState.class.getDeclaredField("initialized");
-        initializedField.setAccessible(true);
-        initializedField.set(state, true);
-        Field containerField = PlayerCameraState.class.getDeclaredField("container");
-        containerField.setAccessible(true);
-        Container container = (Container) containerField.get(state);
+        PlayerCameraState state = cameraState(playerCamera);
+        Container container = container(state);
 
         // A long glide, then 0.1 s later a click on a place next to the camera
         state.zoomToPoint(new Vector3f(10f, 0, 40f));
@@ -306,6 +350,59 @@ class PlayerCameraTest {
 
         assertEquals(nearby.x, playerCamera.getLookAt().x, 1e-3f);
         assertEquals(nearby.z, playerCamera.getLookAt().z, 1e-3f);
+    }
+
+    @Test
+    void aGlideStartedAgainEveryFrameStillArrives() throws ReflectiveOperationException {
+        PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
+        playerCamera.setLookAt(10f, 10f);
+        PlayerCameraState state = cameraState(playerCamera);
+        Container container = container(state);
+
+        // The mouse moves on the minimap with the button held: 2 seconds at 60 fps, across 60 tiles
+        for (int i = 0; i < 120; i++) {
+            state.zoomToPoint(new Vector3f(10f, 0, 70f));
+            container.update(1 / 60f);
+        }
+
+        assertEquals(10f, playerCamera.getLookAt().x, 1e-3f);
+        assertEquals(70f, playerCamera.getLookAt().z, 1e-3f);
+    }
+
+    @Test
+    void aJumpEndsARunningGlide() throws ReflectiveOperationException {
+        PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
+        playerCamera.setLookAt(10f, 10f);
+        PlayerCameraState state = cameraState(playerCamera);
+        Container container = container(state);
+
+        // A click on the minimap, then one on the full-screen map before the view is there
+        state.zoomToPoint(new Vector3f(10f, 0, 40f));
+        container.update(0.1f);
+        state.setCameraLookAt(new Vector3f(20f, 0, 5f));
+        container.update(1f);
+
+        assertEquals(20f, playerCamera.getLookAt().x, 1e-3f);
+        assertEquals(5f, playerCamera.getLookAt().z, 1e-3f);
+    }
+
+    private static PlayerCameraState cameraState(PlayerCamera playerCamera) throws ReflectiveOperationException {
+        PlayerCameraState state = new PlayerCameraState(null, null);
+        Field cameraField = PlayerCameraState.class.getDeclaredField("camera");
+        cameraField.setAccessible(true);
+        cameraField.set(state, playerCamera);
+
+        // Camera moves wait until the state is initialized
+        Field initialized = AbstractAppState.class.getDeclaredField("initialized");
+        initialized.setAccessible(true);
+        initialized.set(state, true);
+        return state;
+    }
+
+    private static Container container(PlayerCameraState state) throws ReflectiveOperationException {
+        Field containerField = PlayerCameraState.class.getDeclaredField("container");
+        containerField.setAccessible(true);
+        return (Container) containerField.get(state);
     }
 
     private static PlayerCameraControl glide(PlayerCamera playerCamera, Vector3f to, List<IControl> removed) {

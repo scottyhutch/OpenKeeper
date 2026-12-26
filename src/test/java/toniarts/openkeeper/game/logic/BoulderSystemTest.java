@@ -48,6 +48,8 @@ import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -61,6 +63,7 @@ import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -74,6 +77,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * It runs over the creatures it touches and smashes doors, traps and the
  * objects boulders destroy (0x4A0930). Lava and water wear it (0x4A10E0).
  * It scares the enemies that see it (0x4B32A0)
+ * Each of these is heard.
  */
 class BoulderSystemTest {
 
@@ -96,6 +100,8 @@ class BoulderSystemTest {
     private final Set<Point> waterTiles = new HashSet<>();
     private final Map<Point, List<EntityId>> entitiesByTile = new HashMap<>();
     private final List<EntityId> knockedDown = new ArrayList<>();
+    private final Map<EntityId, List<GameEventType>> heard = new HashMap<>();
+    private final List<String> effects = new ArrayList<>();
     private final BoulderSystem system = createSystem();
 
     @Test
@@ -108,6 +114,7 @@ class BoulderSystemTest {
         assertEquals(5 + 3684f / 4096, position.x, DELTA);
         assertEquals(5, position.z, DELTA);
         assertNull(entityData.getComponent(boulder, Damage.class));
+        assertEquals(List.of(GameEventType.BOULDER_ROLLED), heard.get(boulder));
     }
 
     @Test
@@ -136,6 +143,8 @@ class BoulderSystemTest {
         assertEquals(0, rolling.directionX, DELTA);
         assertEquals(-1, rolling.directionY, DELTA);
         assertEquals(HEALTH / 10, entityData.getComponent(boulder, Damage.class).damage);
+        assertEquals(List.of(GameEventType.BOULDER_ROLLED, GameEventType.BOULDER_ROLLED, GameEventType.BOULDER_TURNED),
+                heard.get(boulder));
 
         // Then it rolls on up the open side, a little slower
         system.processTick(TICK);
@@ -211,6 +220,7 @@ class BoulderSystemTest {
         assertEquals(300, entityData.getComponent(goblin, Damage.class).damage);
         assertEquals(200, entityData.getComponent(boulder, Damage.class).damage);
         assertEquals(List.of(goblin), knockedDown);
+        assertEquals(List.of(GameEventType.BOULDER_CRUSHED_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
     }
 
     @Test
@@ -222,6 +232,9 @@ class BoulderSystemTest {
 
         assertEquals(120, entityData.getComponent(goblin, Damage.class).damage);
         assertEquals(120, entityData.getComponent(boulder, Damage.class).damage);
+
+        // The goblin is still on its feet, that sounds different
+        assertEquals(List.of(GameEventType.BOULDER_HIT_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
     }
 
     @Test
@@ -258,6 +271,7 @@ class BoulderSystemTest {
         assertNull(entityData.getComponent(blueprint, Damage.class));
         assertNull(entityData.getComponent(doorAhead, Damage.class));
         assertEquals(500, entityData.getComponent(boulder, Damage.class).damage);
+        assertEquals(List.of(GameEventType.BOULDER_HIT_DOOR, GameEventType.BOULDER_ROLLED), heard.get(boulder));
     }
 
     @Test
@@ -305,6 +319,37 @@ class BoulderSystemTest {
         assertEquals(HEALTH / 6, entityData.getComponent(onLava, Damage.class).damage);
         assertEquals(HEALTH / 10, entityData.getComponent(inWater, Damage.class).damage);
         assertNull(entityData.getComponent(onDryGround, Damage.class));
+        assertEquals(List.of(GameEventType.BOULDER_ROLLED, GameEventType.BOULDER_ON_LAVA), heard.get(onLava));
+        assertEquals(List.of(GameEventType.BOULDER_ROLLED, GameEventType.BOULDER_IN_WATER), heard.get(inWater));
+        assertEquals(List.of(GameEventType.BOULDER_ROLLED), heard.get(onDryGround));
+    }
+
+    @Test
+    void leavesDustWhereItIsAfterItsMove() {
+        createBoulder(5, 5, 1, 0, HEALTH);
+
+        system.processTick(TICK);
+        system.processTick(TICK);
+
+        assertEquals(List.of("272 at " + new Vector3f(5 + 3684f / 4096, 1, 5),
+                "272 at " + new Vector3f(5 + 2 * 3684f / 4096, 1, 5)), effects);
+    }
+
+    @Test
+    void splashesInWaterAndHalfATickAheadOnLava() {
+        waterTiles.add(new Point(5, 9));
+        EntityId inWater = createBoulder(5, 8, 0, 1, HEALTH);
+        system.processTick(TICK);
+        assertEquals(List.of("256 at " + new Vector3f(5, WorldUtils.WATER_LEVEL, 8 + 3684f / 4096),
+                "272 at " + new Vector3f(5, 1, 8 + 3684f / 4096)), effects);
+
+        effects.clear();
+        entityData.removeEntity(inWater);
+        lavaTiles.add(new Point(6, 5));
+        createBoulder(5, 5, 1, 0, HEALTH);
+        system.processTick(TICK);
+        assertEquals(List.of("270 at " + new Vector3f(5 + 1.5f * 3684 / 4096, WorldUtils.WATER_LEVEL, 5),
+                "272 at " + new Vector3f(5 + 3684f / 4096, 1, 5)), effects);
     }
 
     @Test
@@ -438,7 +483,15 @@ class BoulderSystemTest {
                         MiscType.BOULDER_TO_CREATURE_DAMAGE_PERCENTAGE, VariableFixtures.miscVariable(MiscType.BOULDER_TO_CREATURE_DAMAGE_PERCENTAGE, 50),
                         MiscType.BOULDER_FEAR_AMOUNT, VariableFixtures.miscVariable(MiscType.BOULDER_FEAR_AMOUNT, 701),
                         MiscType.BOULDER_FEAR_RANGE, VariableFixtures.miscVariable(MiscType.BOULDER_FEAR_RANGE, 4)),
-                mapController, positionLookup, creaturesController, Map.of(KEEPER, playerController));
+                mapController, positionLookup, creaturesController, Map.of(KEEPER, playerController),
+                proxy(GameEventService.class, (method, args) -> {
+                    if (method.equals("emitEffect")) {
+                        effects.add(args[0] + " at " + args[1]);
+                        return null;
+                    }
+                    heard.computeIfAbsent((EntityId) args[1], key -> new ArrayList<>()).add((GameEventType) args[0]);
+                    return null;
+                }));
     }
 
     @SuppressWarnings("unchecked")

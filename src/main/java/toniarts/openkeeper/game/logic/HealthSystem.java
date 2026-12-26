@@ -26,10 +26,13 @@ import com.simsilica.es.filter.FieldFilter;
 import com.simsilica.event.EventBus;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.ChickenAi;
+import toniarts.openkeeper.game.component.CombatPitBody;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureDeathCredit;
 import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureMood;
@@ -77,6 +80,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.TempleController;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.PlayerCreature;
@@ -86,6 +90,7 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameTimeCounter;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -122,6 +127,12 @@ public final class HealthSystem extends GameTimeCounter {
      */
     private static final int PRISON_HEALTH_SECONDS = 4;
 
+    /**
+     * How long a Dungeon Heart's opening sequence takes, the heart doesn't
+     * heal before it is over (DK II 0x4D9A60)
+     */
+    private static final int DUNGEON_HEART_OPENING_SECONDS = 9;
+
     private final EntityData entityData;
     private final IGameTimer gameTimer;
     private final SafeArrayList<EntityId> entityIds;
@@ -133,7 +144,9 @@ public final class HealthSystem extends GameTimeCounter {
     private final int healthRegeneratePerSecondImprisoned;
     private final int healthWhilePrayingPerSecond;
     private final int deathWhenPossessingManaReduction;
+    private final int prisonAnger;
     private final int stunTimeIncreaseWhenHit;
+    private final double dungeonHeartHealingStartTime;
     private final ILevelInfo levelInfo;
     private final Map<Short, IPlayerController> playerControllersById;
     private final IMapController mapController;
@@ -177,8 +190,12 @@ public final class HealthSystem extends GameTimeCounter {
         healthWhilePrayingPerSecond = healthWhilePraying != null ? (int) healthWhilePraying.getValue() : 0;
         Variable.MiscVariable manaReduction = gameSettings.get(Variable.MiscVariable.MiscType.DEATH_WHEN_POSSESSING_MANA_REDUCTION);
         deathWhenPossessingManaReduction = manaReduction != null ? (int) manaReduction.getValue() : 0;
+        Variable.MiscVariable hatedCompanyAnger = gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND);
+        prisonAnger = hatedCompanyAnger != null ? (int) hatedCompanyAnger.getValue() : 0;
         Variable.MiscVariable stunTimeIncrease = gameSettings.get(Variable.MiscVariable.MiscType.STUN_TIME_PERCENTAGE_INCREASE_WHEN_HIT);
         stunTimeIncreaseWhenHit = stunTimeIncrease != null ? (int) stunTimeIncrease.getValue() : 0;
+        Variable.MiscVariable heartConstructionDelay = gameSettings.get(Variable.MiscVariable.MiscType.TIME_BEFORE_DUNGEON_HEART_CONSTRUCTION_BEGINS);
+        dungeonHeartHealingStartTime = (heartConstructionDelay != null ? heartConstructionDelay.getValue() : 0) + DUNGEON_HEART_OPENING_SECONDS;
 
         healthEntities = entityData.getEntities(Health.class);
         processAddedEntities(healthEntities);
@@ -232,13 +249,19 @@ public final class HealthSystem extends GameTimeCounter {
 
             // From unconsciousness we start the countdown to death. Like DK II, it
             // stops while the creature is carried (DKII.EXE 0x4599D0 skips the
-            // tick when 0x4B5DE0 says it is being dragged)
+            // tick when 0x4B5DE0 says it is being dragged), and while it sinks into
+            // the floor of a Combat Pit and rises again
             if (unconscious != null) {
-
-                // Nothing hurts or heals a knocked out creature, a heal cast on it is not kept for when it is
-                // imprisoned or carried to its lair. DK II leaves the health of a dying creature alone (0x4B2CE0)
-                entityData.removeComponent(entityId, Damage.class);
-                if (entityData.getComponent(entityId, HauledBy.class) != null) {
+                Entity damaged = damageEntities.getEntity(entityId);
+                if (damaged != null) {
+                    // DK II updates attribution even when unconsciousness prevents
+                    // a health change (0x4B2CF3 / 0x4B2DEF). Consume the adjustment
+                    // now so it cannot be replayed after rescue.
+                    setCreatureDeathCredit(entityId, damaged.get(Damage.class).playerId);
+                    entityData.removeComponent(entityId, Damage.class);
+                }
+                if (entityData.getComponent(entityId, HauledBy.class) != null
+                        || entityData.getComponent(entityId, CombatPitBody.class) != null) {
                     entityData.setComponent(entityId, new Unconscious(unconscious.startTime + tpf, unconscious.killerId));
                 } else if (timeElapsed - unconscious.startTime >= timeToDeath) {
                     processDeath(entityId);
@@ -263,6 +286,10 @@ public final class HealthSystem extends GameTimeCounter {
             if (health == null) {
                 continue;
             }
+            // Recovery cancels credit for a previous knockout.
+            if (health.health > 0) {
+                entityData.removeComponent(entityId, CreatureDeathCredit.class);
+            }
             delayAttacksWhenBadlyHurt(entityId, health, tpf);
 
             int healthChange = calculateHealthChange(entityId, health, timeElapsed, gameTime);
@@ -272,6 +299,11 @@ public final class HealthSystem extends GameTimeCounter {
 
             // Set new health or death
             if (health.health + healthChange <= 0) {
+                Entity damaged = damageEntities.getEntity(entityId);
+                Damage damage = damaged == null ? null : damaged.get(Damage.class);
+                if (damage != null && damage.damage > 0) {
+                    setCreatureDeathCredit(entityId, damage.playerId);
+                }
                 processHealthDepleted(entityId, health);
             } else {
                 int newHealth = Math.min(health.health + healthChange, health.maxHealth);
@@ -362,7 +394,7 @@ public final class HealthSystem extends GameTimeCounter {
 
         // No body, just vanish from the world
         if (!isLeaveDeadBody(entityId)) {
-            countDeath(entityId, findKiller(entityId));
+            countDeath(entityId);
             ObjectComponent object = entityData.getComponent(entityId, ObjectComponent.class);
             if (object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID) {
                 gameEventService.emit(GameEventType.CHICKEN_KILLED, entityId);
@@ -372,6 +404,9 @@ public final class HealthSystem extends GameTimeCounter {
             }
             shatter(entityId);
             triggerDestroyedEffect(entityId);
+            if (entityData.getComponent(entityId, CreatureComponent.class) != null) {
+                gameEventService.emit(GameEventType.CREATURE_DIE, entityId);
+            }
             entityPositionLookup.getEntityController(entityId).remove();
             return;
         }
@@ -394,8 +429,13 @@ public final class HealthSystem extends GameTimeCounter {
             Owner owner = entityData.getComponent(entityId, Owner.class);
             Short creatureId = getRoomCreatureId(entityId);
             if (creatureId != null && !damageEntities.containsId(entityId) && canRiseAsSkeleton(owner, creatureId)) {
-                countDeath(entityId, findKiller(entityId));
-                creaturesController.turnCreatureIntoAnother(entityId, owner.controlId, creatureId);
+                // The prisoner still cries out as it dies (0x487C70)
+                gameEventService.emit(GameEventType.CREATURE_DIE, entityId);
+                countDeath(entityId);
+                Position position = entityData.getComponent(entityId, Position.class);
+                gameEventService.emitEffect(ShotsController.RAISE_DEAD_EFFECT_ID, position.position, position.rotation);
+                creaturesController.turnCreatureIntoAnother(entityId, owner.controlId, creatureId,
+                        ICreaturesController.SpawnType.RISE_IN_PRISON);
 
                 // The mentor tells the keeper of the Prison, like DK II (CRoom_sub_4E30F0, message 0x41)
                 gameEventService.emitToPlayer(GameEventType.PRISON_SKELETON_RISEN, owner.controlId);
@@ -435,14 +475,21 @@ public final class HealthSystem extends GameTimeCounter {
     /**
      * The keeper a creature's kill goes to. DK II gives it to the player who
      * hit the creature last (creature +0x36) or, failing that, to the owner of
-     * a creature fighting it (+0x504 and +0x514, 0x487C70). The hits don't
-     * keep who dealt them here yet, so it goes to the keeper of a creature
-     * fighting it
+     * a creature fighting it (+0x504 and +0x514, 0x487C70)
      *
      * @param entityId the creature
      * @return the keeper, 0 for nobody
      */
     private short findKiller(EntityId entityId) {
+        CreatureDeathCredit credit = entityData.getComponent(entityId, CreatureDeathCredit.class);
+        if (credit != null) {
+            return credit.playerId;
+        }
+        Unconscious unconscious = entityData.getComponent(entityId, Unconscious.class);
+        return unconscious != null ? unconscious.killerId : findAttacker(entityId);
+    }
+
+    private short findAttacker(EntityId entityId) {
         for (EntityId attacker : entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", entityId), AttackTarget.class, Owner.class)) {
             return entityData.getComponent(attacker, Owner.class).ownerId;
         }
@@ -455,22 +502,23 @@ public final class HealthSystem extends GameTimeCounter {
     /**
      * Counts a creature's death for the Player Information window as DK II's
      * 0x487C70 does: a loss to its owner, and a kill to the keeper that killed
-     * it, unless that is its owner and it isn't a hero
+     * it
      *
      * @param entityId the creature
-     * @param killerId the keeper the kill goes to, 0 for nobody
      */
-    private void countDeath(EntityId entityId, short killerId) {
+    private void countDeath(EntityId entityId) {
         CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
         Owner owner = entityData.getComponent(entityId, Owner.class);
         if (creatureComponent == null || owner == null || entityData.getComponent(entityId, Death.class) != null) {
             return;
         }
         Creature creature = levelInfo.getLevelData().getCreature(creatureComponent.creatureId);
+        short killerId = findKiller(entityId);
         IPlayerController killer = playerControllersById.get(killerId);
-        if (killer != null && (killerId != owner.ownerId || creature.getFlags().contains(Creature.CreatureFlag.IS_GOOD))) {
-            killer.getStatsControl().creatureKilled(creature);
+        if (killer != null) {
+            killer.getStatsControl().creatureKilled(killerId, owner.ownerId, creature.getFlags().contains(Creature.CreatureFlag.IS_GOOD));
         }
+        entityData.removeComponent(entityId, CreatureDeathCredit.class);
         IPlayerController ownerPlayer = playerControllersById.get(owner.ownerId);
         if (ownerPlayer != null) {
             ownerPlayer.getStatsControl().ownCreatureKilled();
@@ -607,9 +655,16 @@ public final class HealthSystem extends GameTimeCounter {
             }
         }
         entityData.setComponent(entityId, new Health(0, health.maxHealth));
-        entityData.setComponent(entityId, new Unconscious(timeElapsed, findKiller(entityId)));
+        entityData.setComponent(entityId, new Unconscious(timeElapsed,
+                entityData.getComponent(entityId, CreatureDeathCredit.class) == null ? findAttacker(entityId) : 0));
         //entityData.setComponent(entityId, new CreatureAi(gameTime, CreatureState.UNCONSCIOUS, creatureComponent.creatureId)); // Hmm
-        creaturesController.createController(entityId).getStateMachine().changeState(CreatureState.UNCONSCIOUS);
+        var creature = creaturesController.createController(entityId);
+        var party = creature.getParty();
+        if (party != null) {
+            // The next hit may already be against the newly promoted leader.
+            party.onMemberUnconscious(creature);
+        }
+        creature.getStateMachine().changeState(CreatureState.UNCONSCIOUS);
         entityData.removeComponent(entityId, Navigation.class);
     }
 
@@ -642,6 +697,13 @@ public final class HealthSystem extends GameTimeCounter {
     }
 
     private int getDestroyedEffectId(EntityId entityId) {
+        CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+        if (creatureComponent != null) {
+
+            // The bones of a Skeleton for one. A frozen creature shatters instead (0x487C70)
+            return entityData.getComponent(entityId, Frozen.class) != null ? 0
+                    : levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getDeathEffectId();
+        }
         TrapComponent trapComponent = entityData.getComponent(entityId, TrapComponent.class);
         if (trapComponent != null) {
             return levelInfo.getLevelData().getTrapById(trapComponent.trapId).getDeathEffectId();
@@ -726,6 +788,12 @@ public final class HealthSystem extends GameTimeCounter {
                 entityData.setComponent(entity.getId(), new CreatureImprisoned(imprisoned.startTime, imprisoned.healthCheckTime + interval));
                 delta += PRISON_HEALTH_SECONDS * healthRegeneratePerSecondImprisoned;
 
+                // The same step angers the prisoner with the hated company value, taken as it is
+                CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
+                if (mood != null) {
+                    CreatureAnger.set(entityData, entityId, mood, mood.add(CreatureMood.REASON_GENERAL, prisonAnger));
+                }
+
                 return delta; // Assume no other states can be
             }
         }
@@ -748,8 +816,16 @@ public final class HealthSystem extends GameTimeCounter {
         int heroLairHealing = health.health != health.maxHealth ? getHeroLairHealing(entityId) : 0;
         delta += heroLairHealing;
 
-        // Regeneration (with little bit optimization if already at full health)
-        if (health.health != health.maxHealth && heroLairHealing == 0) {
+        // The terrain under a creature hurts or heals it every turn. The Horned Reaper can't be hurt (DK II 0x4B2CE0)
+        int terrainDamage = getTerrainDamage(entityId);
+        if ((terrainDamage < 0 && health.health != health.maxHealth) || (terrainDamage > 0 && !isHorny(entityId))) {
+            delta -= terrainDamage;
+        }
+
+        // Regeneration (with little bit optimization if already at full health). A Dungeon Heart doesn't heal until
+        // its opening sequence is over (DK II 0x4D9A60)
+        if (health.health != health.maxHealth && heroLairHealing == 0
+                && (gameTime > dungeonHeartHealingStartTime || !DungeonHeartTarget.isDungeonHeart(entityData, entityId))) {
             entity = regeneratedEntities.getEntity(entityId);
             if (entity != null) {
                 Regeneration regeneration = entity.get(Regeneration.class);
@@ -893,9 +969,38 @@ public final class HealthSystem extends GameTimeCounter {
         return -(short) levelInfo.getLevelData().getTerrain(HERO_LAIR_TERRAIN_ID).getDamage();
     }
 
+    /**
+     * Gets the damage the terrain under a creature does to it in a turn (DK II
+     * 0x488930). Water and lava spare the creatures that can walk on them, a
+     * flying creature is out of reach and a creature still falling takes half.
+     * The Hero Lair's damage is negative, it heals whoever stands on it, on
+     * top of what a hero gets there
+     *
+     * @param entityId the entity
+     * @return the damage, negative for healing, 0 if the terrain does nothing
+     */
+    private int getTerrainDamage(EntityId entityId) {
+        CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+        if (creatureComponent == null || entityData.getComponent(entityId, Position.class) == null) {
+            return 0;
+        }
+        IMapTileInformation tile = entityPositionLookup.getEntityLocation(entityId);
+        Terrain terrain = tile != null ? levelInfo.getLevelData().getTerrain(tile.getTerrainId()) : null;
+        int damage = terrain != null ? (short) terrain.getDamage() : 0;
+        if (damage == 0 || entityData.getComponent(entityId, InHand.class) != null) {
+            return 0;
+        }
+        Set<Creature.CreatureFlag> flags = levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getFlags();
+        if (flags.contains(Creature.CreatureFlag.CAN_FLY)
+                || (terrain.getFlags().contains(Terrain.TerrainFlag.LAVA) && flags.contains(Creature.CreatureFlag.CAN_WALK_ON_LAVA))
+                || (terrain.getFlags().contains(Terrain.TerrainFlag.WATER) && flags.contains(Creature.CreatureFlag.CAN_WALK_ON_WATER))) {
+            return 0;
+        }
+        return entityData.getComponent(entityId, CreatureFall.class) != null ? damage / 2 : damage;
+    }
+
     private void processDeath(EntityId entityId) {
-        Unconscious unconscious = entityData.getComponent(entityId, Unconscious.class);
-        countDeath(entityId, unconscious != null ? unconscious.killerId : findKiller(entityId));
+        countDeath(entityId);
         if (entityData.getComponent(entityId, Death.class) == null
                 && entityData.getComponent(entityId, CreatureComponent.class) != null) {
             gameEventService.emit(GameEventType.CREATURE_DIE, entityId);
@@ -920,6 +1025,14 @@ public final class HealthSystem extends GameTimeCounter {
         entityData.removeComponent(entityId, CreatureMood.class);
         entityData.removeComponent(entityId, Poisoned.class);
         entityData.setComponent(entityId, new Death(timeElapsed));
+    }
+
+    private void setCreatureDeathCredit(EntityId entityId, Short playerId) {
+        if (playerId == null) {
+            entityData.removeComponent(entityId, CreatureDeathCredit.class);
+        } else {
+            entityData.setComponent(entityId, new CreatureDeathCredit(playerId));
+        }
     }
 
     /**

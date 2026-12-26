@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
@@ -155,9 +156,19 @@ class PossessedAbilityTest {
         assertFalse(entityData.getComponent(us, Mobile.class).canFly);
     }
 
+    /**
+     * A creature like the Dark Elf: a sniper zoom of 4 and a spell from level
+     * 1, without the first person ability
+     */
+    private void makeSniper(int zoom, int spellLevel) {
+        PossessionFixtures.setSniperZoom(creature, zoom);
+        PossessionFixtures.setSpells(creature, List.of(PossessionFixtures.spell((short) 12, spellLevel, 0)));
+        entityData.setComponent(us, new CreatureExperience(1, 0, 0, 0, 0));
+    }
+
     @Test
     void sniperTurnsSniperModeOnAndOffWithItsOwnKey() {
-        PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.SNIPER_MODE, Creature.SpecialAbility.NONE);
+        makeSniper(4, 1);
         CreatureController controller = createController();
 
         controller.usePossessedAbility(ICreatureController.POSSESSED_SNIPER_MODE_KEY);
@@ -171,7 +182,19 @@ class PossessedAbilityTest {
     }
 
     @Test
-    void creatureWithoutSniperModeIgnoresItsKey() {
+    void creatureWithoutSniperZoomIgnoresTheKey() {
+        makeSniper(1, 1);
+        PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.SNIPER_MODE, Creature.SpecialAbility.NONE);
+
+        createController().usePossessedAbility(ICreatureController.POSSESSED_SNIPER_MODE_KEY);
+
+        assertNull(entityData.getComponent(us, PossessedAbility.class));
+    }
+
+    @Test
+    void creatureWithoutASpellAtItsLevelIgnoresTheKey() {
+        makeSniper(4, 2);
+
         createController().usePossessedAbility(ICreatureController.POSSESSED_SNIPER_MODE_KEY);
 
         assertNull(entityData.getComponent(us, PossessedAbility.class));
@@ -179,7 +202,7 @@ class PossessedAbilityTest {
 
     @Test
     void sniperModeEndsWithThePossession() {
-        PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.NONE, Creature.SpecialAbility.SNIPER_MODE);
+        makeSniper(6, 1);
         CreatureController controller = createController();
         controller.usePossessedAbility(ICreatureController.POSSESSED_SNIPER_MODE_KEY);
 
@@ -239,7 +262,8 @@ class PossessedAbilityTest {
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getGameLevel".equals(name) ? ShotFixtures.gameLevel(4) : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? kwdFile : null);
         double[] time = {0};
-        HealthSystem healthSystem = new HealthSystem(entityData, null, gameSettings, null, null, levelInfo, List.of(), null, () -> time[0], null);
+        HealthSystem healthSystem = new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), gameSettings, null, null, levelInfo,
+                List.of(), null, () -> time[0], null);
 
         time[0] += 0.5;
         healthSystem.processTick(0.5f);
@@ -472,8 +496,8 @@ class PossessedAbilityTest {
         entityData.setComponent(knight, new Unconscious(0));
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getCreature".equals(name) ? creatures.getOrDefault((Short) args[0], creature) : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? kwdFile : null);
-        new HealthSystem(entityData, null, gameSettings, null, null, levelInfo, List.of(), null, () -> gameTime,
-                stub(GameEventService.class, (name, args) -> null)).processTick(0.25f);
+        new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), gameSettings, null, null, levelInfo,
+                List.of(), null, () -> gameTime, stub(GameEventService.class, (name, args) -> null)).processTick(0.25f);
 
         assertNull(entityData.getComponent(knight, Hypnotised.class));
         assertNull(entityData.getComponent(knight, Mana.class));

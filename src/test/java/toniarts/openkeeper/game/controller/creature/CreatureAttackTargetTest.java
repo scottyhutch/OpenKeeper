@@ -17,13 +17,20 @@
 package toniarts.openkeeper.game.controller.creature;
 
 import com.jme3.math.Vector3f;
+import com.simsilica.es.ComponentFilter;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import com.simsilica.event.EventBus;
+import com.simsilica.event.EventListener;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
@@ -32,14 +39,18 @@ import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -52,7 +63,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  */
 class CreatureAttackTargetTest {
 
-    private final EntityData entityData = new DefaultEntityData();
+    private final AtomicInteger attackerCounts = new AtomicInteger();
+    private final EntityData entityData = new DefaultEntityData() {
+
+        @Override
+        public Set<EntityId> findEntities(ComponentFilter filter, Class... types) {
+            attackerCounts.incrementAndGet();
+            return super.findEntities(filter, types);
+        }
+    };
 
     @Test
     void aTargetWithNoWayToItIsDropped() {
@@ -74,6 +93,17 @@ class CreatureAttackTargetTest {
         createController(attacker, target, true).getAttackTarget();
 
         assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId);
+    }
+
+    @Test
+    void pickingATargetCountsItsAttackersOnce() {
+        EntityId target = createCreature((short) 3, 14, 23);
+        EntityId attacker = createCreature((short) 1, 13, 22);
+
+        createController(attacker, target, true).getAttackTarget();
+
+        assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId);
+        assertEquals(1, attackerCounts.get());
     }
 
     @Test
@@ -109,6 +139,30 @@ class CreatureAttackTargetTest {
         assertNull(entityData.getComponent(attacker, AttackTarget.class));
     }
 
+    @Test
+    void aVictimGetsItsAttackedEventOnceForEveryAttacker() {
+        EntityId victim = createCreature((short) 3, 13.3f, 22);
+        entityData.setComponent(victim, new Trigger(1));
+        List<TargetType> fired = new ArrayList<>();
+        EventListener<CreatureScriptEvent> listener = (type, event) -> {
+            if (event.data() == entityData && event.entityId().equals(victim)) {
+                fired.add(event.type());
+            }
+        };
+        EventBus.addListener(ServerEvents.CREATURE_SCRIPT_EVENT, listener);
+        try {
+            for (int attackers = 1; attackers <= 2; attackers++) {
+                CreatureController attacker = createController(createCreature((short) 1, 13, 22), victim, true);
+                for (int i = 0; i < 3; i++) {
+                    attacker.getAttackTarget();
+                }
+                assertEquals(Collections.nCopies(attackers, TargetType.CREATURE_ATTACKED), fired);
+            }
+        } finally {
+            EventBus.removeListener(ServerEvents.CREATURE_SCRIPT_EVENT, listener);
+        }
+    }
+
     private EntityId createCreature(short owner, float x, float y) {
         EntityId entity = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
@@ -127,7 +181,11 @@ class CreatureAttackTargetTest {
             case "createController" -> stub(ICreatureController.class, (method, params) -> null);
             default -> null;
         });
-        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getCreature".equals(name) ? creature : null);
+        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
+            case "getCreature" -> creature;
+            case "getGameLevel" -> ShotFixtures.gameLevel(4);
+            default -> null;
+        });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
             case "getPlayer" -> new Keeper(false, (short) args[0]);
             case "getLevelData" -> kwdFile;
@@ -135,7 +193,7 @@ class CreatureAttackTargetTest {
         });
         return new CreatureController(entity, entityData, creature, navigationService, null, () -> 0, Map.of(),
                 creaturesController, stub(IEntityPositionLookup.class,
-                        (name, args) -> "getSensedEntities".equals(name) ? Set.of(enemy) : null),
+                        (name, args) -> "getSensedEntities".equals(name) ? Set.of(enemy) : "hasLineOfSight".equals(name) ? true : null),
                 null, levelInfo, null, null, null);
     }
 

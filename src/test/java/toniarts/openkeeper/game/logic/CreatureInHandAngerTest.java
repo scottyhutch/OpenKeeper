@@ -126,7 +126,7 @@ class CreatureInHandAngerTest {
                         speeches.add((Integer) args[0]);
                     }
                     return null;
-                }), () -> 0.0, 4), id -> {}, null);
+                }), () -> 0.0, 4), null);
     }
 
     private int tick(CreatureMoodSystem system, EntityId creature, double time) {

@@ -253,9 +253,10 @@ class LevelSetupToolsTest {
         assertEquals(60.0, status.get("time"));
         assertEquals(1234, player(3).get("gold"));
         // A save leaves out what only the picture needs and the tasks that were handed out, a loaded game numbers
-        // the moves anew and makes two entities for its keepers; all the rest is the same
+        // the moves anew and makes two entities for its keepers; all the rest is the same. The game also makes a
+        // second GameSpeed, and notes the creature types that a Portal can attract by now when the systems start
         Map<String, Object> loadedParts = get(ok("level_hash", "detail", true), "parts");
-        for (String part : List.of("CreatureMotion", "SimulationTime", "TaskComponent", "Position", "Owner")) {
+        for (String part : List.of("CreatureMotion", "SimulationTime", "TaskComponent", "Position", "Owner", "GameSpeed", "CreatureTypeAttraction")) {
             parts.remove(part);
             loadedParts.remove(part);
         }

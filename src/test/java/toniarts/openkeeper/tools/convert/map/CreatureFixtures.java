@@ -61,6 +61,13 @@ public final class CreatureFixtures {
         return creature;
     }
 
+    public static Creature workerWithDragAnimation() {
+        Creature creature = creatureWithAnimation(Creature.AnimationType.DRINKING,
+                ArtResource.ArtResourceType.ANIMATING_MESH);
+        creature.setFlags(java.util.EnumSet.of(Creature.CreatureFlag.IS_WORKER));
+        return creature;
+    }
+
     /**
      * Fills an animation slot of the creature
      *
@@ -125,6 +132,18 @@ public final class CreatureFixtures {
     public static Creature creatureWithAnimation(Creature.AnimationType animation, int frames, int fps, int startDistance) {
         Creature creature = creatureWithAnimation(animation, frames, fps);
         creature.getAnimation(animation).setData(ArtResource.KEY_START_DIST, startDistance);
+        return creature;
+    }
+
+    /**
+     * A creature with both a dig and a melee animation, like the Imp
+     *
+     * @return the creature
+     */
+    public static Creature creatureWithDigAndMeleeAnimation() {
+        Creature creature = creatureWithAnimation(Creature.AnimationType.DIG, ArtResource.ArtResourceType.ANIMATING_MESH);
+        creature.setAnimation(Creature.AnimationType.MELEE_ATTACK,
+                new ArtResource("Test-melee", ArtResource.ArtResourceType.ANIMATING_MESH));
         return creature;
     }
 

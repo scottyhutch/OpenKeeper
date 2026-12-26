@@ -38,24 +38,33 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.InHand;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.JobPicked;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Placeable;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.EntityController;
+import toniarts.openkeeper.game.controller.object.ObjectController;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.worker.ClaimTileTask;
+import toniarts.openkeeper.game.task.worker.ClaimWallTileTask;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -86,7 +95,9 @@ class WorkerTaskAssignmentTest {
     });
     private final IMapController mapController = stub(IMapController.class, (name, args) -> switch (name) {
         case "getMapData" -> map;
-        case "isClaimableTile" -> true;
+        case "isClaimableTile", "isClaimableWall" -> true;
+        case "isSolid" -> !land.contains((Point) args[0]);
+        case "isWater" -> false;
         default -> null;
     });
     private final INavigationService navigationService = stub(INavigationService.class, (name, args) -> switch (name) {
@@ -453,6 +464,160 @@ class WorkerTaskAssignmentTest {
         assertNull(entityData.getComponent(miner.getEntityId(), JobPicked.class).goldTile);
     }
 
+    @Test
+    void objectTheKeeperMovedIsFetchedFromItsNewPlace() {
+        addLand(0, 20, 10);
+        TaskManager taskManager = taskManager();
+        EntityId object = entityData.createEntity();
+        entityData.setComponents(object, new ObjectComponent((short) 1, ObjectType.GOLD), new Placeable(),
+                new Position(0, new Vector3f(5, 1, 10)));
+        taskManager.processTick(0.25f);
+
+        // Picked up, and dropped somewhere else
+        entityData.removeComponent(object, Position.class);
+        entityData.setComponent(object, new InHand());
+        taskManager.processTick(0.25f);
+        entityData.removeComponent(object, InHand.class);
+        entityData.setComponent(object, new Position(0, new Vector3f(15, 1, 10)));
+        taskManager.processTick(0.25f);
+        AtomicReference<Task> work = new AtomicReference<>();
+        taskManager.addToUnemployedWorkerQueue(walkingImp(new Point(10, 10), work), gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(new Point(15, 10), work.get().getTaskLocation());
+    }
+
+    @Test
+    void objectDroppedOnTheWayIsFetchedFromThere() {
+        addLand(0, 20, 10);
+        TaskManager taskManager = taskManager();
+        EntityId object = entityData.createEntity();
+        entityData.setComponents(object, new ObjectComponent((short) 1, ObjectType.GOLD), new Placeable(),
+                new Position(0, new Vector3f(5, 1, 10)));
+        taskManager.processTick(0.25f);
+
+        // An imp carried it a while and let go of it, it never left the map
+        entityData.setComponent(object, new Position(0, new Vector3f(15, 1, 10)));
+        taskManager.processTick(0.25f);
+        AtomicReference<Task> work = new AtomicReference<>();
+        taskManager.addToUnemployedWorkerQueue(walkingImp(new Point(10, 10), work), gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(new Point(15, 10), work.get().getTaskLocation());
+    }
+
+    @Test
+    void workerDroppedAtAWallReinforcesItInsteadOfOneFarAway() {
+        addLand(0, 7, 10);
+        TaskManager taskManager = taskManager();
+        taskManager.addTask(PLAYER_ID, new ClaimWallTileTask(navigationService, mapController, new Point(8, 10), PLAYER_ID));
+        AtomicReference<Task> farWork = new AtomicReference<>();
+        ICreatureController far = walkingImp(new Point(0, 10), farWork);
+        taskManager.addToUnemployedWorkerQueue(far, gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+        Task wall = farWork.get();
+        AtomicReference<Task> droppedWork = new AtomicReference<>();
+        ICreatureController dropped = walkingImp(new Point(7, 10), droppedWork);
+        entityData.setComponent(dropped.getEntityId(), new JobPicked(null, new Point(7, 10)));
+
+        taskManager.addToUnemployedWorkerQueue(dropped, gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(wall, droppedWork.get());
+        assertNull(farWork.get());
+
+        // The one that lost the wall doesn't take it back on the next search
+        List<Boolean> results = new ArrayList<>();
+        taskManager.addToUnemployedWorkerQueue(far, results::add);
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(List.of(Boolean.FALSE), results);
+        assertEquals(wall, droppedWork.get());
+    }
+
+    @Test
+    void droppedWorkerWorksFasterUntilItFindsNoMoreOfThatWork() {
+        addLand(0, 30, 10);
+        TaskManager taskManager = taskManager();
+        ICreatureController imp = imp(new Point(5, 10));
+        entityData.setComponent(imp.getEntityId(), new CreatureEfficiency(80));
+        entityData.setComponent(imp.getEntityId(), new JobPicked(null, new Point(5, 10)));
+        taskManager.addTask(PLAYER_ID, task(TaskType.CLAIM_WALL, new Point(6, 10)));
+
+        // The wall next to the drop (DKII.EXE 0x46407F)
+        findWork(taskManager, imp);
+        assertEquals(TaskType.CLAIM_WALL, entityData.getComponent(imp.getEntityId(), JobPicked.class).droppedWork);
+        assertEquals(90, efficiency(imp));
+
+        // It keeps to the walls although there is digging nearer by (0x463EC2). Repairing is the same work
+        taskManager = taskManager();
+        taskManager.addTask(PLAYER_ID, task(TaskType.REPAIR_WALL, new Point(20, 10)));
+        taskManager.addTask(PLAYER_ID, task(TaskType.DIG_TILE, new Point(8, 10)));
+        findWork(taskManager, imp);
+        assertEquals(TaskType.REPAIR_WALL, entityData.getComponent(imp.getEntityId(), JobPicked.class).work);
+        assertEquals(90, efficiency(imp), "The bonus doesn't stack");
+
+        // No more walls (0x463EEC)
+        taskManager = taskManager();
+        taskManager.addTask(PLAYER_ID, task(TaskType.DIG_TILE, new Point(8, 10)));
+        findWork(taskManager, imp);
+        assertEquals(TaskType.DIG_TILE, entityData.getComponent(imp.getEntityId(), JobPicked.class).work);
+        assertNull(entityData.getComponent(imp.getEntityId(), JobPicked.class).droppedWork);
+        assertEquals(80, efficiency(imp));
+    }
+
+    @Test
+    void workFoundAwayFromTheDropGivesNoBonus() {
+        addLand(0, 30, 10);
+        TaskManager taskManager = taskManager();
+        ICreatureController imp = imp(new Point(5, 10));
+        entityData.setComponent(imp.getEntityId(), new CreatureEfficiency(80));
+        entityData.setComponent(imp.getEntityId(), new JobPicked(null, new Point(5, 10)));
+        taskManager.addTask(PLAYER_ID, task(TaskType.DIG_TILE, new Point(8, 10)));
+
+        findWork(taskManager, imp);
+
+        assertEquals(TaskType.DIG_TILE, entityData.getComponent(imp.getEntityId(), JobPicked.class).work);
+        assertEquals(80, efficiency(imp));
+    }
+
+    @Test
+    void workerKeepsTheBonusWhenItClaimsFloorOnTheWay() {
+        addLand(0, 20, 10);
+        TaskManager taskManager = taskManager();
+        taskManager.addTask(PLAYER_ID, new ClaimTileTask(navigationService, mapController, new Point(5, 10), PLAYER_ID, 4, true));
+        ICreatureController imp = walkingImp(new Point(5, 10), new AtomicReference<>(work(TaskType.DIG_TILE, new Point(12, 10))));
+        entityData.setComponent(imp.getEntityId(), new CreatureEfficiency(90));
+        JobPicked digging = new JobPicked(TaskType.DIG_TILE, null);
+        digging.droppedWork = TaskType.DIG_TILE;
+        entityData.setComponent(imp.getEntityId(), digging);
+
+        assertTrue(taskManager.assignDugFloorOnTheWay(imp));
+
+        assertEquals(TaskType.DIG_TILE, entityData.getComponent(imp.getEntityId(), JobPicked.class).droppedWork);
+        assertEquals(90, efficiency(imp));
+    }
+
+    private static void findWork(TaskManager taskManager, ICreatureController imp) {
+        taskManager.addToUnemployedWorkerQueue(imp, gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+    }
+
+    private int efficiency(ICreatureController creature) {
+        return entityData.getComponent(creature.getEntityId(), CreatureEfficiency.class).efficiencyPercentage;
+    }
+
+    private Task task(TaskType taskType, Point location) {
+        Task task = task(location, creature -> true);
+        ((TestTask) Proxy.getInvocationHandler(task)).taskType = taskType;
+        return task;
+    }
+
     private void addLand(int fromX, int toX, int y) {
         for (int x = fromX; x <= toX; x++) {
             land.add(new Point(x, y));
@@ -491,7 +656,11 @@ class WorkerTaskAssignmentTest {
             case "createController" -> knockedOutCreature((EntityId) args[0]);
             default -> null;
         });
-        return new TaskManager(entityData, gameWorldController, mapController, null, creaturesController, navigationService, List.of(player), levelInfo, null, Map.of());
+        IObjectsController objectsController = stub(IObjectsController.class, (name, args) -> switch (name) {
+            case "createController" -> new ObjectController((EntityId) args[0], entityData, new GameObject(), null, mapController, null, 4);
+            default -> null;
+        });
+        return new TaskManager(entityData, gameWorldController, mapController, objectsController, creaturesController, navigationService, List.of(player), levelInfo, null, Map.of());
     }
 
     private IMapTileInformation tile(Point location) {
@@ -502,6 +671,7 @@ class WorkerTaskAssignmentTest {
             case "getLocation" -> location;
             case "getX" -> location.x;
             case "getY" -> location.y;
+            case "getOwnerId" -> PLAYER_ID;
             case "isSelected" -> false;
             case "getGold" -> gold.contains(location) ? 1000 : 0;
             default -> null;
@@ -526,16 +696,24 @@ class WorkerTaskAssignmentTest {
      */
     private ICreatureController walkingImp(Point location, AtomicReference<Task> work) {
         var entityId = entityData.createEntity();
+        var stateMachine = new DefaultStateMachine<ICreatureController, CreatureState>(null, CreatureState.IDLE);
         return stub(ICreatureController.class, (name, args) -> switch (name) {
+            case "getStateMachine" -> stateMachine;
             case "getCreatureCoordinates" -> location;
             case "getPosition" -> new Vector3f(location.x + 0.3f, 0, location.y);
             case "getOwnerId" -> PLAYER_ID;
             case "getEntityId" -> entityId;
+            case "isTooMuchGold" -> false;
             case "getAssignedTask" -> work.get();
             case "setAssignedTask" -> {
                 work.set((Task) args[0]);
                 yield null;
             }
+            case "unassingCurrentTask" -> {
+                work.set(null);
+                yield null;
+            }
+            case "isAtAssignedTaskTarget" -> false;
             default -> null;
         });
     }

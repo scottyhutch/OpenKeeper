@@ -47,6 +47,8 @@ import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.TempleController;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -55,6 +57,7 @@ import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * Rolls the boulders of the Boulder Traps, every game tick like the original
@@ -95,6 +98,12 @@ import toniarts.openkeeper.utils.Utils;
  * amount, by the health it has left, is split between the enemy creatures
  * that are within the boulder fear range and in its line of sight, and those
  * a tile nearer than that get their share as a threat (0x4A0E30, 0x4B32A0).
+ * <br>
+ * All of it is heard, from the Boulder's own sounds: the rolling every tick
+ * (0x4A0E30), a turn at what blocks it, a creature it runs over, with a
+ * sound of its own when that takes all the creature's health, a door it hits
+ * (0x4A0930), and the water and the lava it is in (0x4A10E0). Each tick it
+ * leaves dust, and a splash in water and on lava (0x4A10E0).
  */
 public final class BoulderSystem implements IGameLogicUpdatable {
 
@@ -104,6 +113,9 @@ public final class BoulderSystem implements IGameLogicUpdatable {
      */
     private static final int TILE = 4096;
     private static final int HALF_TILE = TILE / 2;
+    private static final int WATER_SPLASH_EFFECT_ID = 256;
+    private static final int LAVA_SPLASH_EFFECT_ID = 270;
+    private static final int DUST_EFFECT_ID = 272;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
@@ -113,6 +125,7 @@ public final class BoulderSystem implements IGameLogicUpdatable {
     private final Map<Short, IPlayerController> playerControllers;
     private final int fearAmount;
     private final int fearRange;
+    private final GameEventService gameEventService;
     private final int speed;
     private final int speedToHealthRatio;
     private final int creatureDamagePercentage;
@@ -129,10 +142,11 @@ public final class BoulderSystem implements IGameLogicUpdatable {
      * @param entityPositionLookup finds the things on a tile
      * @param creaturesController knocks the creatures down
      * @param playerControllers the players, for their enemies
+     * @param gameEventService for the boulder's sounds
      */
     public BoulderSystem(EntityData entityData, IKwdFile kwdFile, Map<MiscType, Variable.MiscVariable> gameSettings,
             IMapController mapController, IEntityPositionLookup entityPositionLookup, ICreaturesController creaturesController,
-            Map<Short, IPlayerController> playerControllers) {
+            Map<Short, IPlayerController> playerControllers, GameEventService gameEventService) {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.mapController = mapController;
@@ -141,6 +155,7 @@ public final class BoulderSystem implements IGameLogicUpdatable {
         this.playerControllers = playerControllers;
         fearAmount = (int) gameSettings.get(MiscType.BOULDER_FEAR_AMOUNT).getValue();
         fearRange = (int) gameSettings.get(MiscType.BOULDER_FEAR_RANGE).getValue();
+        this.gameEventService = gameEventService;
         speed = (int) (gameSettings.get(MiscType.BOULDER_SPEED_TILES_PER_SECOND).getValue() * TILE)
                 / kwdFile.getGameLevel().getTicksPerSec();
         speedToHealthRatio = (int) gameSettings.get(MiscType.BOULDER_SPEED_TO_HEALTH_RATIO).getValue();
@@ -205,6 +220,7 @@ public final class BoulderSystem implements IGameLogicUpdatable {
 
         private void roll() {
             hitThings();
+            gameEventService.emit(GameEventType.BOULDER_ROLLED, entityId, position.position);
             move();
             scare();
             wearOnTheGround();
@@ -246,6 +262,7 @@ public final class BoulderSystem implements IGameLogicUpdatable {
             } else if (door != null) {
                 if (!door.blueprint && isTouching(thing, 0)) {
                     smash(thing, thingHealth, kwdFile.getDoorById(door.doorId).getHealth());
+                    gameEventService.emit(GameEventType.BOULDER_HIT_DOOR, entityId, position.position);
                 }
             } else if (trap != null) {
                 Trap trapType = kwdFile.getTrapById(trap.trapId);
@@ -284,9 +301,12 @@ public final class BoulderSystem implements IGameLogicUpdatable {
             }
 
             int damage = Math.min(creatureHealth.maxHealth / 2 * 100 / Math.max(1, creatureDamagePercentage), healthLeft - wear);
-            EntityController.setDamage(entityData, thing, damage);
+            Owner owner = entityData.getComponent(entityId, Owner.class);
+            EntityController.setDamage(entityData, thing, damage, owner == null ? null : owner.ownerId);
             wear += Math.min(damage, creatureHealth.health);
             creaturesController.createController(thing).knockDown();
+            gameEventService.emit(damage < creatureHealth.health ? GameEventType.BOULDER_HIT_CREATURE
+                    : GameEventType.BOULDER_CRUSHED_CREATURE, entityId, position.position);
         }
 
         private boolean isTouching(EntityId thing, float thingWidth) {
@@ -345,10 +365,18 @@ public final class BoulderSystem implements IGameLogicUpdatable {
 
         private void wearOnTheGround() {
             Point tile = new Point(Math.floorDiv(x, TILE), Math.floorDiv(y, TILE));
+            Vector3f middle = new Vector3f((float) (x - HALF_TILE) / TILE, position.position.y, (float) (y - HALF_TILE) / TILE);
             if (mapController.isLava(tile)) {
                 wear += health / 6;
+
+                // Half a tick ahead of the boulder
+                Vector3f ahead = middle.subtract(position.position).multLocal(0.5f).addLocal(middle);
+                gameEventService.emitEffect(LAVA_SPLASH_EFFECT_ID, ahead.setY(WorldUtils.WATER_LEVEL), 0);
+                gameEventService.emit(GameEventType.BOULDER_ON_LAVA, entityId, position.position);
             } else if (mapController.isWater(tile)) {
                 wear += health / 10;
+                gameEventService.emitEffect(WATER_SPLASH_EFFECT_ID, middle.clone().setY(WorldUtils.WATER_LEVEL), 0);
+                gameEventService.emit(GameEventType.BOULDER_IN_WATER, entityId, position.position);
             } else {
                 IRoomController room = mapController.getRoomControllerByCoordinates(tile);
                 if ((room instanceof TempleController temple && temple.isSacrificePool(tile))
@@ -356,6 +384,7 @@ public final class BoulderSystem implements IGameLogicUpdatable {
                     wear += health / 3;
                 }
             }
+            gameEventService.emitEffect(DUST_EFFECT_ID, middle, 0);
         }
 
         private void move() {
@@ -396,6 +425,11 @@ public final class BoulderSystem implements IGameLogicUpdatable {
                 x = targetX;
                 y = targetY;
                 if (crossedOnX != null && turnIfBlocked(crossedOnX, crossedOnX ? signX : signY)) {
+
+                    // Heard only while the boulder is still whole, and not for a turn before it sets off
+                    if (wear < healthLeft) {
+                        gameEventService.emit(GameEventType.BOULDER_TURNED, entityId, position.position);
+                    }
                     break;
                 }
             }

@@ -48,6 +48,14 @@ public final class SpecialObjectViewControl extends ObjectViewControl {
         super(entityId, entityData, data, state, assetManager, textParser, mapData, uniqueCreatureBed, ticksPerSecond);
     }
 
+    public SpecialObjectViewControl(EntityId entityId, EntityData entityData, GameObject data, ObjectViewState state,
+            AssetManager assetManager, EntityTextParser<GameObject> textParser,
+            IMapDataInformation<? extends IMapTileInformation> mapData, boolean uniqueCreatureBed, int ticksPerSecond,
+            HauledObjectPositionProvider hauledObjectPositionProvider) {
+        super(entityId, entityData, data, state, assetManager, textParser, mapData, uniqueCreatureBed, ticksPerSecond,
+                hauledObjectPositionProvider);
+    }
+
     @Override
     protected Collection<Class<? extends EntityComponent>> getWatchedComponents() {
         Collection<Class<? extends EntityComponent>> components = super.getWatchedComponents();

@@ -32,10 +32,12 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 
 /**
- * Holds out the prisoners populating a room. When the room is lost (sold,
- * destroyed or captured) the prisoners are set free. As in DKII (DKII.EXE
+ * Holds out the prisoners populating a room. When the room is lost (sold or
+ * destroyed) the prisoners are set free. As in DKII (DKII.EXE
  * 0x4E39C0, the room clearing) they are taken out of the room, put to their
- * default state and keep their own owner.
+ * default state and keep their own owner. The prisoners still standing in a
+ * Prison after a part of it was sold or it was joined with another one stay
+ * prisoners (DKII.EXE 0x4E2B30, 0x473920), the game world hands them over.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
@@ -77,9 +79,18 @@ public abstract class RoomPrisonerControl extends AbstractRoomObjectControl<Enti
         super.destroy();
     }
 
+    /**
+     * Like in DK II, the new owner of the Prison holds the prisoners from now
+     * on, only its own creatures break out (DKII.EXE 0x4E2C30, 0x4E2E70). A
+     * jail break that was going on is over
+     */
     @Override
     public void captured(short playerId) {
-        releasePrisoners();
+        for (EntityId prisoner : getItems()) {
+            entityData.removeComponent(prisoner, PrisonEscape.class);
+            changeEntityOwner(prisoner, playerId, false);
+        }
+        breakOut(prisoner -> entityData.getComponent(prisoner, Owner.class).ownerId == playerId);
     }
 
     /**
@@ -88,13 +99,17 @@ public abstract class RoomPrisonerControl extends AbstractRoomObjectControl<Enti
      * free once it is through the door
      *
      * @param filter tells which prisoners break out
+     * @return true if a prisoner set off
      */
-    public void breakOut(Predicate<EntityId> filter) {
+    public boolean breakOut(Predicate<EntityId> filter) {
+        boolean brokeOut = false;
         for (EntityId prisoner : getItems()) {
             if (entityData.getComponent(prisoner, CreatureImprisoned.class) != null && filter.test(prisoner)) {
+                brokeOut |= entityData.getComponent(prisoner, PrisonEscape.class) == null;
                 entityData.setComponent(prisoner, new PrisonEscape());
             }
         }
+        return brokeOut;
     }
 
     /**

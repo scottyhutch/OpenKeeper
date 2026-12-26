@@ -297,7 +297,7 @@ public final class KeeperActions {
         if (land != DropValidator.LandRefusal.NONE) {
             return Rejections.dropLand(land);
         }
-        String blocker = Rejections.dropBlocker(((GameWorldController) source.game().getGameWorldController()).dropBlocker(creature, tile));
+        String blocker = Rejections.dropBlocker(((GameWorldController) source.game().getGameWorldController()).dropBlocker(creature, tile, LevelWorld.KEEPER));
         if (blocker != null) {
             return blocker;
         }
@@ -473,7 +473,7 @@ public final class KeeperActions {
         }
         Keeper keeper = source.game().getLevelInfo().getPlayer(LevelWorld.KEEPER);
         int cost = castCost(source, spellId);
-        int mana = keeper.getMana();
+        int mana = source.mana(LevelWorld.KEEPER);
         if (cost > mana) {
             return "not enough mana: " + name + " costs " + cost + ", the keeper has " + mana;
         }
@@ -569,7 +569,7 @@ public final class KeeperActions {
                 return castRefusal;
             }
             lastCast[0] = lastCastTime(spellId);
-            manaBefore[0] = source.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana();
+            manaBefore[0] = source.mana(LevelWorld.KEEPER);
             return null;
         });
         if (refusal != null) {
@@ -583,7 +583,7 @@ public final class KeeperActions {
         return source.read(() -> {
             Double now = lastCastTime(spellId);
             boolean noted = now != null && !now.equals(lastCast[0]);
-            boolean paid = source.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana() < manaBefore[0];
+            boolean paid = source.mana(LevelWorld.KEEPER) < manaBefore[0];
             return noted || paid ? null : "the game did not take the cast";
         });
     }

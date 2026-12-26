@@ -171,7 +171,7 @@ final class RunRecorder implements AutoCloseable {
         for (Map.Entry<Short, Keeper> entry : new TreeMap<>(world.game().getLevelInfo().getPlayers()).entrySet()) {
             short player = entry.getKey();
             int gold = world.gold(player);
-            int mana = entry.getValue().getMana();
+            int mana = world.mana(player);
             Integer goldBefore = lastGold.put(player, gold);
             Integer manaBefore = lastMana.put(player, mana);
             if (goldBefore != null && gold != goldBefore) {
@@ -208,7 +208,7 @@ final class RunRecorder implements AutoCloseable {
         for (Map.Entry<Short, Keeper> entry : world.game().getLevelInfo().getPlayers().entrySet()) {
             Map<String, Long> player = metrics.computeIfAbsent(entry.getKey(), p -> new TreeMap<>());
             player.put("gold", (long) world.gold(entry.getKey()));
-            player.put("mana", (long) entry.getValue().getMana());
+            player.put("mana", (long) world.mana(entry.getKey()));
             player.put("cr_total", 0L);
             player.put("tiles_owned", 0L);
             for (String flow : new String[]{"gold_in", "gold_out", "mana_in", "mana_out"}) {

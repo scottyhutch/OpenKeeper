@@ -63,11 +63,48 @@ public final class TriggerGeneric extends Trigger {
         TIMER(2),
         CREATURE_CREATED(3), // Event, This creature is
         CREATURE_KILLED(4), // Event, This creature is
-        CREATURE_SLAPPED(5), // Event, This creature is
-        CREATURE_ATTACKED(6), // Event, This creature is
+        /**
+         * Event: this creature takes an accepted hand slap.
+         * <p>
+         * Example: a scripted creature reacts with a message on its first slap.
+         * A repeating branch can react to later slaps too, without firing every
+         * tick while the efficiency bonus remains active.
+         */
+        CREATURE_SLAPPED(5),
+        /**
+         * Event: an attacker picks this creature as its target. DK II notifies
+         * the victim when the target is set, before any strike lands. Fighting
+         * on with the same target, or losing health, doesn't fire it again;
+         * another attacker, or one that comes back, does.
+         * <p>
+         * Example: an enemy selects a scripted hero as its attack target, and the
+         * hero's warning or objective branch runs.
+         */
+        CREATURE_ATTACKED(6),
         CREATURE_IMPRISONED(7), // Event, This creature is
         CREATURE_TORTURED(8), // Event, This creature is
-        CREATURE_CONVERTED(9), // Event, This creature is
+        /**
+         * Event: this creature completes an explicit conversion, such as being
+         * converted to a keeper by torture. DK II emits from its torture-room
+         * conversion routine after the new owner has been stored. This is not
+         * a persistent test against the player who authored the creature script.
+         * <p>
+         * Generic ownership changes and recruiting a neutral creature do not
+         * emit this event. DK II's explicit conversion routine emits even if
+         * called with the creature already owned by that room's keeper; the
+         * normal torture path only invokes conversion for a different owner.
+         * <p>
+         * Matching creature-root branches run at conversion time and their
+         * nested conditions observe the new owner. Ordinary polling stays false,
+         * and an event nested beneath another condition is not independently
+         * dispatched. OpenKeeper delivers from its server-side conversion path
+         * and retains its existing script repeat counters.
+         * <p>
+         * Example: when a scripted hero converts in a keeper's Torture Chamber,
+         * play a message or advance an objective once. Merely loading that hero
+         * with a different owner, or later polling it, does not count.
+         */
+        CREATURE_CONVERTED(9),
         CREATURE_CLAIMED(10), // Event, This creature is
         /**
          * Fires when a positive mood change moves this creature into the fully
@@ -81,15 +118,59 @@ public final class TriggerGeneric extends Trigger {
          * when a particular Warlock becomes fully angry for the first time.
          */
         CREATURE_ANGRY(11),
-        CREATURE_AFRAID(12), // Event, This creature is
+        /**
+         * Fires when this creature passes a qualifying fear evaluation, before
+         * the game attempts an escape. It is an immediate creature-script
+         * event, not a poll of the current fleeing state. The event can occur
+         * even when escape is subsequently suppressed or unavailable.
+         * <p>
+         * For example, a weak creature confronted by an overwhelming enemy
+         * can trigger a warning or reinforcement script. Level4 contains
+         * two uses of this event. An active escape suppresses further events;
+         * later eligible fear checks can deliver it again, subject to the
+         * branch's repeat limit.
+         * <p>
+         * DKII dispatches matching active root branches synchronously and
+         * tests their child conditions at event time. The ordinary script
+         * walk does not match this enum, and nested event conditions are not
+         * searched recursively. OpenKeeper uses its existing fear evaluation;
+         * this condition does not replace fear scoring or flee navigation.
+         */
+        CREATURE_AFRAID(12),
         CREATURE_STEALS(13), // Event, This creature is
         CREATURE_LEAVES(14), // Event, This creature is
-        CREATURE_STUNNED(15), // Event, This creature is
+        /**
+         * Event: this creature is stunned or knocked down, by Lightning or by a
+         * hard landing after a drop. Another accepted knockdown while it is still
+         * down fires again, a rejected one doesn't
+         * <p>
+         * Example: a scripted hero struck by Lightning can advance a branch when
+         * knocked down; another accepted hit can emit again while it is down.
+         */
+        CREATURE_STUNNED(15),
         CREATURE_DYING(16), // Event, This creature is
         DOOR_DESTROYED(17), // Event, This door is
         OBJECT_CLAIMED(18), // Event, This object is
         PLAYER_CREATURES(19), // Player
-        PLAYER_HAPPY_CREATURES(20), // Player
+        /**
+         * Compares the current number of this player's happy non-worker
+         * creatures with the script's numeric value. Happy means native mood
+         * state 0: the largest individual anger reason is strictly below that
+         * creature type's unhappy threshold. Some anger is allowed; unhappy
+         * and fully angry creatures do not count.
+         * <p>
+         * Creature type 0 selects all types; a nonzero selector restricts the
+         * count to that type. Workers are excluded even when selected directly.
+         * Ownership is used rather than a prisoner's captor, and unconscious
+         * creatures still in the living roster can count. The count updates as
+         * creatures recover, become unhappy, change owner or leave the roster.
+         * <p>
+         * A map can reward keeping five creatures happy. Level15a checks for
+         * at least one happy creature of type 22. This is a polled count, not
+         * a happiness-change event. DKII uses the stored numeric threshold and
+         * ignores the authored value/player flag and other-player selector.
+         */
+        PLAYER_HAPPY_CREATURES(20),
         /**
          * Compares the number of this player's fully angry non-worker creatures
          * with a fixed threshold. A creature type of zero includes all types;
@@ -118,8 +199,47 @@ public final class TriggerGeneric extends Trigger {
          * This measures room area, not its furniture count or creature capacity.
          */
         PLAYER_ROOM_SIZE(26),
-        PLAYER_DOORS(27), // Player
-        PLAYER_TRAPS(28), // Player
+        /**
+         * Compares the number of this player's placed doors with the script's
+         * numeric value. The default count includes built doors and blueprints;
+         * type 0 selects all types and a nonzero selector restricts the type.
+         * Stored Workshop crates are not placed doors and do not count.
+         * <p>
+         * Flag bit 8 counts only blueprints and bit 16 only built doors. These
+         * two modes count all types regardless of the authored type selector;
+         * bit 8 takes precedence if both are set. Other-player comparison
+         * options are ignored in favor of the stored numeric threshold.
+         * <p>
+         * With comparison NONE, this tests whether the selected door type is
+         * available and discovered, rather than counting doors. Type 0 means
+         * any available, discovered door type in this mode.
+         * <p>
+         * For example, a map can wait until a door is built before continuing.
+         * Level3 uses flag 17 (built-only) with a threshold of at least one.
+         * This is a live condition, not a door-construction event.
+         */
+        PLAYER_DOORS(27),
+        /**
+         * Compares this player's placed trap count with the script's numeric
+         * value. The ordinary count includes built traps and blueprints;
+         * type 0 selects all types and a nonzero selector restricts the type.
+         * Stored Workshop crates and door-mounted traps do not count.
+         * <p>
+         * Flag bit 8 counts only blueprints and bit 16 only built traps. Both
+         * modes ignore the type selector; bit 8 takes precedence when both
+         * are set. Other-player options do not replace the numeric operand.
+         * <p>
+         * Ordinary typed counts for traps firing shot 26 also include owned
+         * rolling boulder objects (object 74). All-type and blueprint/built
+         * counts do not include those objects. For example, Secret1 and
+         * Secret4 wait until no boulder traps or rolling boulders remain.
+         * <p>
+         * Comparison NONE tests availability and discovery instead of a count;
+         * type 0 means any available, discovered trap type. This is a live
+         * condition, not a construction or trap-firing event. Level3 uses
+         * blueprint-only and built-only counts to guide trap construction.
+         */
+        PLAYER_TRAPS(28),
         PLAYER_KEEPER_SPELL(29), // Player
         PLAYER_GOLD(30), // Player
         PLAYER_GOLD_MINED(31), // Player
@@ -143,7 +263,12 @@ public final class TriggerGeneric extends Trigger {
         AP_SLAB_TYPES(42), // Action point
         PARTY_CREATED(43), // Party
         PARTY_MEMBERS_KILLED(44), // Party
-        PARTY_MEMBERS_CAPTURED(45), // Party
+        /**
+         * Defined party size minus the living heroes still carrying its ID.
+         * A follower loses the ID on knockout. Imprisonment alone has no effect.
+         * Overlapping spawns can produce a negative count.
+         */
+        PARTY_MEMBERS_CAPTURED(45),
         LEVEL_PAY_DAY(46), // Event, This level's...
         PLAYER_KILLED(47), // Event, This player's...
         CREATURE_EXPERIENCE_LEVEL(49), // Attribute, This creature's...
@@ -165,8 +290,37 @@ public final class TriggerGeneric extends Trigger {
          * a level-2 Imp does not. Comparison NONE does not match.
          */
         PLAYER_CREATURES_AT_LEVEL(52),
-        GUI_BUTTON_PRESSED(53), // GUI
-        CREATURE_HUNGER_SATED(54), // Event, This creature is
+        /**
+         * Event: this player clicks a HUD button with exactly the authored
+         * category and ID. Categories are misc (0), room (1), creature (2), door
+         * (3), trap (4), and keeper spell (5). ID zero is an exact ID, not "any".
+         * Misc IDs use {@link TriggerAction.ButtonType}; other IDs identify the
+         * corresponding room, creature, door, trap, or spell definition.
+         * <p>
+         * DK II dispatches matching root branches at event time, checking nested
+         * conditions then. This is neither a persistent selection test nor a
+         * historical counter: ordinary polling stays false, and events nested
+         * beneath another condition are not independently dispatched. The
+         * numeric value field is ignored. OpenKeeper queues client input for
+         * the server's simulation tick and dispatches through the shared trigger walk.
+         * <p>
+         * Example: category 1, ID 7 advances a tutorial when the Training Room
+         * button is clicked, even before the player builds a room. Refreshing
+         * the HUD or restoring its selection does not emit this event.
+         * <p>
+         * Buttons for missing gameplay (Horny's talisman and MPD tools/invasions)
+         * have no input producer yet. DK II additionally invokes a special
+         * callback for misc ID 241 (continuous invasion); that gameplay callback
+         * is not implemented by this event dispatcher.
+         */
+        GUI_BUTTON_PRESSED(53),
+        /**
+         * Fires when the last required chicken brings hunger to zero. A creature
+         * needing three chickens fires on the third meal. Feeding it again while
+         * full leaves the script alone. DK II checks hunger before calling its
+         * reducer (0x463A1C), and ordinary script polling always returns false.
+         */
+        CREATURE_HUNGER_SATED(54),
         CREATURE_PICKS_UP_PORTAL_GEM(55), // Event, This creature is
         /**
          * Fires for the wall's owner when another player's tile work destroys
@@ -197,8 +351,27 @@ public final class TriggerGeneric extends Trigger {
          * OpenKeeper's missing creature wall-attack path does not reproduce it.
          */
         PLAYER_ENEMY_BREACHED(57),
-        PLAYER_CREATURE_PICKED_UP(58), // Event, This player's...
-        PLAYER_CREATURE_DROPPED(59), // Event, This player's...
+        /**
+         * A successful keeper-hand pickup fires for the picking player, even for
+         * a captive enemy. DK II ignores the authored creature and room filters.
+         * OpenKeeper delivers pickups and drops in order on the simulation tick,
+         * so nested conditions see the state at delivery.
+         */
+        PLAYER_CREATURE_PICKED_UP(58),
+        /**
+         * Fires when this player releases a creature from the hand or when one
+         * of this player's carriers releases a hauled creature. The dropping
+         * player receives the event, even when the creature belongs to an enemy.
+         * Objects do not generate this creature event.
+         * <p>
+         * This is an event, not a persistent test that any drop has happened.
+         * Matching root branches run their children together at delivery time;
+         * nested conditions and repeat limits still apply. DKII ignores the
+         * authored creature-type and room-type filters for this event.
+         * For example, a one-shot branch can explain creature drops after the
+         * player's first drop, without firing again on every following tick.
+         */
+        PLAYER_CREATURE_DROPPED(59),
         PLAYER_CREATURE_SLAPPED(60), // Event, This player's...
         PLAYER_CREATURE_SACKED(61), // Event, This player's...
         AP_TAG_PART_OF(62), // Action point
@@ -236,7 +409,24 @@ public final class TriggerGeneric extends Trigger {
         PLAYER_ROOM_FURNITURE(68),
         AP_TAG_ALL_OF(69), // Action point
         AP_POSESSED_CREATURE_ENTERS(70), // Action point
-        PLAYER_SLAPS(71), // Player
+        /**
+         * Compares this player's cumulative slap counter with the script's
+         * numeric value. Accepted creature and object hand slaps increase the
+         * counter; the target's owner receives credit, including when another
+         * keeper slaps a prisoner. Repeated slaps count separately even while
+         * the target still has an active slap effect.
+         * <p>
+         * For example, a map can show a warning after ten slaps. Secret1 uses
+         * this condition with a threshold of at least eleven. This is a polled
+         * numeric condition, not the creature-specific PLAYER_CREATURE_SLAPPED
+         * condition or an event that fires once per slap.
+         * <p>
+         * DKII always compares against the stored numeric value, ignoring the
+         * authored value/player flag and other-player selector. Its manual
+         * trap activation paths also write this counter; those interactions
+         * still need their own gameplay implementation in OpenKeeper.
+         */
+        PLAYER_SLAPS(71),
         GUI_TRANSITION_ENDS(72), // GUI
         PLAYER_CREATURES_GROUPED(73), // Player
         /**

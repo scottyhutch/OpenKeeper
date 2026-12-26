@@ -155,12 +155,12 @@ public abstract class RoomTortureeControl extends AbstractRoomObjectControl<Enti
     }
 
     /**
-     * The victims of a loaded game are creatures, not objects, so the base class
-     * does not find them. Put them back on the devices they were on.
+     * The victims of a loaded game go back on the devices they were on
      */
     @Override
     public void restore() {
         super.restore();
+        objectsByCoordinate.clear();
         for (EntityId victim : entityData.findEntities(new FieldFilter(Stored.class, "room", parent.getEntityId()),
                 Stored.class, CreatureTortured.class)) {
             EntityId device = entityData.getComponent(victim, CreatureTortured.class).device;
@@ -211,6 +211,24 @@ public abstract class RoomTortureeControl extends AbstractRoomObjectControl<Enti
                     new Vector3f(devicePosition.position.x, WorldUtils.FLOOR_HEIGHT, devicePosition.position.z)));
             setDevice(victim, device);
             killIfNotElectrocutable(victim, device);
+        }
+    }
+
+    /**
+     * Takes the victims of a Torture Chamber that is joined to this one. They
+     * get their new devices when the joined room is constructed
+     *
+     * @param source the victims of the other chamber
+     */
+    public void takeVictims(RoomTortureeControl source) {
+        Map<Point, Collection<EntityId>> victims = new HashMap<>(source.objectsByCoordinate);
+        source.detachAllItems();
+        objectsByCoordinate.putAll(victims);
+        for (Collection<EntityId> tileVictims : victims.values()) {
+            for (EntityId victim : tileVictims) {
+                setRoomStorageToItem(victim, false);
+                addCurrentCapacity(1);
+            }
         }
     }
 

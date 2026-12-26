@@ -37,11 +37,15 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SeparationPush;
 import toniarts.openkeeper.game.component.StandingVelocity;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.ObjectsController;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.steering.FurnitureCollision;
@@ -125,6 +129,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
     private final FurnitureCollision furnitureCollision;
     private final IEntityPositionLookup positionLookup;
     private final ICreaturesController creaturesController;
+    private final GameEventService gameEventService;
+    private boolean playNextChickenFlap;
     private final CreatureMovementCollision movementCollision = new CreatureMovementCollision();
 
     public MovementSystem(EntityData entityData, IMapInformation mapInformation) {
@@ -137,11 +143,17 @@ public final class MovementSystem implements IGameLogicUpdatable {
 
     public MovementSystem(EntityData entityData, IMapInformation mapInformation, IKwdFile level,
             IEntityPositionLookup positionLookup, ICreaturesController creaturesController) {
+        this(entityData, mapInformation, level, positionLookup, creaturesController, null);
+    }
+
+    public MovementSystem(EntityData entityData, IMapInformation mapInformation, IKwdFile level,
+            IEntityPositionLookup positionLookup, ICreaturesController creaturesController, GameEventService gameEventService) {
         this.entityData = entityData;
         this.mapInformation = mapInformation;
         this.positionLookup = positionLookup;
         this.creaturesController = creaturesController;
         this.level = level;
+        this.gameEventService = gameEventService;
         furnitureCollision = level == null ? null : new FurnitureCollision(entityData, level);
         movableEntities = entityData.getEntities(Position.class, Mobile.class, Navigation.class);
         creatures = entityData.getEntities(CreatureComponent.class, Position.class);
@@ -213,8 +225,10 @@ public final class MovementSystem implements IGameLogicUpdatable {
                     holdOffHeart(steerableEntity, steeringOutput.linear, tpf);
                 }
             }
+
+            // A walk that is over isn't pushed on along the furniture it ends at, DK II stops the creature there (0x470C80)
             if (furnitureCollision != null && entityData.getComponent(entityId, CreatureComponent.class) != null
-                    && navigation.navigationPath.size() > 1 && !pathFollowing.isThroughObstacles()) {
+                    && navigation.navigationPath.size() > 1 && !pathFollowing.isFinished() && !pathFollowing.isThroughObstacles()) {
                 furnitureCollision.constrain(steerableEntity, steeringOutput,
                         navigation.endInObstacle && steeringBehavior.isOnFinalPathSegment()
                                 ? navigation.navigationPath.getLast() : null, tpf);
@@ -470,6 +484,14 @@ public final class MovementSystem implements IGameLogicUpdatable {
         return room.getRoomInstance().getCenter();
     }
 
+    /**
+     * Whether a waypoint is inside an obstacle, a piece of furniture or the
+     * Dungeon Heart Obstacle, which hold the creature off it (0x4D2850)
+     */
+    private boolean isInObstacle(Vector2 point) {
+        return furnitureCollision != null && furnitureCollision.isInside(point) || isInHeartObstacle(point);
+    }
+
     private boolean isInHeartObstacle(Vector2 point) {
         Point center = getIntactHeartCenter(point.x, point.y);
         return center != null && point.dst2(center.x, center.y) <= HEART_OBSTACLE_RADIUS * HEART_OBSTACLE_RADIUS;
@@ -520,7 +542,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
             steerableEntity.setMaxAngularSpeed(SteeringUtils.angularSpeed(creature.getTurningRate(), level.getGameLevel().getTicksPerSec()));
         }
         EntitySteeringBehavior steeringBehavior = EntitySteeringFactory.navigateToPoint(navigation.navigationPath, navigation.faceTarget, steerableEntity, navigation.target,
-                this::getCrowd, this::isInHeartObstacle, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER));
+                this::getCrowd, this::isInObstacle, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER));
         if (steeringBehavior == null) {
 
             // The fug, can't navigate, are we there already??
@@ -669,8 +691,25 @@ public final class MovementSystem implements IGameLogicUpdatable {
                     steerableEntity.getPosition().x, oldPosition.position.y, steerableEntity.getPosition().y));
         }
         if (arrived && aligned) {
-            removeNavigation(entityId, movableEntities.getEntity(entityId).get(Navigation.class));
+            Navigation navigation = movableEntities.getEntity(entityId).get(Navigation.class);
+            removeNavigation(entityId, navigation);
+            if (navigation != null && navigation.navigationPath != null && navigation.navigationPath.size() > 1) {
+                chickenArrived(entityId);
+            }
         }
+    }
+
+    private void chickenArrived(EntityId entityId) {
+        ObjectComponent object = entityData.getComponent(entityId, ObjectComponent.class);
+        if (gameEventService == null || object == null || object.objectId != ObjectsController.OBJECT_CHICKEN_ID) {
+            return;
+        }
+
+        // DK II skips the first arrival and sounds every second arrival across all chickens.
+        if (playNextChickenFlap) {
+            gameEventService.emit(GameEventType.CHICKEN_FLAPPED, entityId);
+        }
+        playNextChickenFlap = !playNextChickenFlap;
     }
 
     /**
@@ -705,7 +744,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
     /**
      * Adds the separation push the logic tick worked out (see
      * {@link SeparationSystem}) to the path following. Near the end of its path
-     * a pushed creature stops where it is, since the end point is taken.
+     * a pushed creature stops where it is, since the end point is taken. In a
+     * piece of furniture it goes on, or it would work standing in it.
      *
      * @param entityId the creature
      * @param steerable its steering state
@@ -721,7 +761,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
 
         Navigation navigation = entityData.getComponent(entityId, Navigation.class);
         if (navigation != null && !navigation.navigationPath.isEmpty()
-                && steerable.getPosition().dst(navigation.navigationPath.getLast()) <= END_TOLERANCE) {
+                && steerable.getPosition().dst(navigation.navigationPath.getLast()) <= END_TOLERANCE
+                && (furnitureCollision == null || !furnitureCollision.isInsideOnTheWayOut(steerable, navigation.navigationPath.getLast()))) {
             linear.setZero();
             steerable.getLinearVelocity().setZero();
             if (pathFollowing != null) {

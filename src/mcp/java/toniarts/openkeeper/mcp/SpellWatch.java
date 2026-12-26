@@ -75,7 +75,7 @@ final class SpellWatch {
         if (w.game().getPlayerController(LevelWorld.KEEPER) == null) {
             return;
         }
-        int mana = w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana();
+        int mana = w.mana(LevelWorld.KEEPER);
         List<KeeperSpell> own = own(w);
         List<KeeperSpell> fresh = known == null ? List.of() : own.stream().filter(s -> !known.contains(s.getKeeperSpellId())).toList();
         for (KeeperSpell spell : own) {

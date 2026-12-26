@@ -235,17 +235,18 @@ public final class SyntheticWorld {
         logic.add(new DecaySystem(entityData));
         logic.add(new CreatureExperienceSystem(entityData, level, w.settings, creatures));
         logic.add(new CreatureSleepSystem(entityData, level, timer));
-        logic.add(new CreatureMoodSystem(entityData, level, players.values(), timer, w.settings, messages, game::onCreatureAngry, map));
+        logic.add(new CreatureMoodSystem(entityData, level, players.values(), timer, w.settings, messages, map));
         logic.add(new CreatureDisturbanceSystem(entityData, level, map, creatures, timer));
         logic.add(new PayDaySystem(entityData, level, timer, players.values(), w.settings, messages, events));
         logic.add(new SlapSystem(entityData, level, players.values(), w.settings, world.getObjectsController(),
-                messages, game::onCreatureAngry));
+                messages));
         logic.add(new HealthSystem(entityData, positions, w.settings, creatures, messages, levelInfo, players.values(), map, timer, events));
         logic.add(new DeathSystem(entityData, w.settings, positions));
         logic.add(new GraveyardSystem(entityData, level, w.settings, map, creatures, events));
         logic.add(game);
-        logic.add(new ManaCalculatorLogic(players.values(), entityData));
-        logic.add(new CreatureLandingSystem(entityData, map, game.getLevelVariable(MiscType.GRAVITY_CONSTANT), timer, events, creatures));
+        logic.add(new ManaCalculatorLogic(players.values(), entityData, 1));
+        logic.add(new CreatureLandingSystem(entityData, map, game.getLevelVariable(MiscType.GRAVITY_CONSTANT), timer, events, creatures,
+                world.getSacrificeController()));
         logic.add(new CreatureAiSystem(entityData, creatures, taskManager));
         logic.add(new CasinoSystem(entityData, creatures, map, positions, timer, events, w.settings));
         logic.add(new ChickenAiSystem(entityData, world.getObjectsController()));
@@ -442,7 +443,8 @@ public final class SyntheticWorld {
             }
         }
         CreatureComponent creatureComponent = w.entityData.getComponent(creature, CreatureComponent.class);
-        String blocker = Rejections.dropBlocker(DropValidator.blockRefusal(w.kwd, world().getMapController().getMapData(), doorTiles, tile, !creatureComponent.worker));
+        String blocker = Rejections.dropBlocker(DropValidator.blockRefusal(w.kwd, world().getMapController().getMapData(), doorTiles, tile,
+                w.kwd.getCreature(creatureComponent.creatureId).getFlags(), false));
         if (blocker != null) {
             return blocker;
         }
@@ -450,7 +452,7 @@ public final class SyntheticWorld {
         if (w.entityData.getComponent(creature, InHand.class) == null) {
             return "the keeper can't pick the creature up (busy, incapacitated or not on its own land)";
         }
-        world().drop(creature, tile, WorldUtils.pointToVector2f(tile), null, keeper);
+        world().drop(creature, tile, WorldUtils.pointToVector2f(tile), null, 0, keeper);
         if (w.entityData.getComponent(creature, InHand.class) != null) {
             // Not expected after the checks above, put it back where it was taken from
             return "the drop was refused, the creature is still in the hand";

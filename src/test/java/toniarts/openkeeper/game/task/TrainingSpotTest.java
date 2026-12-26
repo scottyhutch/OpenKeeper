@@ -81,6 +81,9 @@ class TrainingSpotTest {
     private final List<EntityId> casts = new ArrayList<>();
     private ICreatureController creature;
     private boolean rangedAttackReady;
+    private int paidSeconds;
+    private int unpaidGold;
+    private final List<Integer> goldShown = new ArrayList<>();
 
     @Test
     void aTraineeWithoutARangedAttackGoesToTheDummyEvenWithAWallTargetCloser() {
@@ -136,6 +139,30 @@ class TrainingSpotTest {
         assertFalse(task.isValid(creature));
     }
 
+    /**
+     * DK II counts the seconds the keeper pays for, and on every fourth shows
+     * the gold of the four over the trainee (0x47B2D0)
+     */
+    @Test
+    void theGoldOfFourPaidSecondsIsShownAtOnce() {
+        Task task = assignTraining(new Point(2, 1), false, List.of(DUMMY_TILE));
+        for (int second = 1; second <= 3; second++) {
+            task.executeTask(creature, second);
+        }
+        assertEquals(List.of(), goldShown);
+
+        // A second the keeper can't pay doesn't count
+        unpaidGold = 1;
+        task.executeTask(creature, 4);
+        assertEquals(List.of(), goldShown);
+
+        unpaidGold = 0;
+        for (int second = 5; second <= 9; second++) {
+            task.executeTask(creature, second);
+        }
+        assertEquals(List.of(4 * 6, 4 * 6), goldShown);
+    }
+
     private Task assignTraining(Point creatureTile, boolean ranged, List<Point> freeSpots) {
         AtomicReference<Task> assigned = new AtomicReference<>();
         rangedAttackReady = ranged;
@@ -144,6 +171,7 @@ class TrainingSpotTest {
             case "getOwnerId" -> PLAYER_ID;
             case "hasRangedAttackReady" -> rangedAttackReady;
             case "getLevel" -> 1;
+            case "countPaidTraining" -> ++paidSeconds % (int) args[0] == 0;
             case "castTrainingShot" -> {
                 casts.add((EntityId) args[0]);
                 yield null;
@@ -211,7 +239,14 @@ class TrainingSpotTest {
         Map<MiscType, MiscVariable> gameSettings = Map.of(
                 MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, ChickenSpawnFixtures.miscVariable(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, 4),
                 MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, ChickenSpawnFixtures.miscVariable(MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, -6));
-        return new TaskManager(entityData, stub(IGameWorldController.class, (name, args) -> null), mapController, null, null,
+        return new TaskManager(entityData, stub(IGameWorldController.class, (name, args) -> switch (name) {
+            case "substractGold" -> unpaidGold;
+            case "showGoldCollected" -> {
+                goldShown.add((Integer) args[1]);
+                yield null;
+            }
+            default -> null;
+        }), mapController, null, null,
                 navigationService, List.of(player), stub(ILevelInfo.class, (name, args) -> null), entityPositionLookup, gameSettings);
     }
 

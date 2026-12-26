@@ -1487,7 +1487,7 @@ final class LevelActionTools {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("tile", List.of(p.x, p.y));
         result.put("cost", cost);
-        result.put("mana", w.read(() -> keeper(w).getMana()));
+        result.put("mana", w.read(() -> w.mana(LevelWorld.KEEPER)));
         result.put("moved", moved);
         result.put("note", "the free creatures walk to the banner when time runs and begin a fight only within " + (int) (float) w.read(() -> LevelReadTools.fightDistance(w))
                 + " tiles of it: with enemies on the way set it on those first. level_cancel_call_to_arms takes it down"
@@ -1546,7 +1546,7 @@ final class LevelActionTools {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("spell", spell.getName());
         result.put("cost", cost);
-        result.put("mana", w.read(() -> keeper(w).getMana()));
+        result.put("mana", w.read(() -> w.mana(LevelWorld.KEEPER)));
         result.put("tile", at == null ? null : List.of(at.x, at.y));
         result.put("target", creature ? target.getId() : null);
         if (spell.getRechargeTime() > 0) {
@@ -1585,7 +1585,7 @@ final class LevelActionTools {
         result.put("spell", spell.getName());
         result.put("cast", cast);
         result.put("refused", refused);
-        result.put("mana", w.read(() -> keeper(w).getMana()));
+        result.put("mana", w.read(() -> w.mana(LevelWorld.KEEPER)));
         return result;
     }
 

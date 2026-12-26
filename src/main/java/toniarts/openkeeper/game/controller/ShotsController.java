@@ -125,7 +125,23 @@ public final class ShotsController implements IShotsController {
     /**
      * The effect of a dead body that rises, "Prisoner to Skel Effect"
      */
-    private static final int RAISE_DEAD_EFFECT_ID = 324;
+    public static final int RAISE_DEAD_EFFECT_ID = 324;
+
+    /**
+     * The earth that bursts open where a shot creates a Skeleton, "Rising Earth
+     * Effect". DKII.EXE names both by number (0x4AD7A0, 0x4AFE50)
+     */
+    private static final int RISING_EARTH_EFFECT_ID = 147;
+    private static final short SKELETON_CREATURE_ID = 9;
+    private static final short DARK_ANGEL_CREATURE_ID = 23;
+
+    /** Keeper-spell definition selected by DK II when a tremor starts. */
+    private static final short TREMOR_KEEPER_SPELL_ID = 8;
+
+    /**
+     * The effect of the gold the Create Gold spell makes, "Create Gold Effect"
+     */
+    private static final int CREATE_GOLD_EFFECT_ID = 104;
 
     /**
      * Jack, the creature in the Jack in the Box. DKII.EXE names it by number
@@ -205,15 +221,21 @@ public final class ShotsController implements IShotsController {
         result.put(CREATE_CREATURE, request -> {
 
             // The shot's second value is how many creatures to create, each at level 1 (0x4AD7A0)
+            boolean spawned = false;
             for (int i = 0; i < request.shotData2(); i++) {
-                creaturesController.spawnCreature((short) request.shotData1(), request.playerId(), 1,
-                        WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
+                spawned |= createCreature(request, 1) != null;
+            }
+            // The Dark Angel's Skeleton Army cue uses the parent shot's bank (DK II 0x4ADA39).
+            if (spawned && request.shotData1() == SKELETON_CREATURE_ID && request.parentShotId() != 0 && request.shooter() != null) {
+                CreatureComponent caster = entityData.getComponent(request.shooter(), CreatureComponent.class);
+                if (caster != null && caster.creatureId == DARK_ANGEL_CREATURE_ID) {
+                    gameEventService.emit(GameEventType.SKELETON_ARMY_CREATED, ThingFlag.SHOT, request.parentShotId(), request.position());
+                }
             }
         });
 
         // One creature of type data 1 at level data 2 (0x4AFE50), the upgraded Create Imp's Imp at level 4
-        result.put(CREATE_SINGLE_CREATURE, request -> creaturesController.spawnCreature((short) request.shotData1(), request.playerId(),
-                request.shotData2(), WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE));
+        result.put(CREATE_SINGLE_CREATURE, request -> createCreature(request, request.shotData2()));
         result.put(CREATE_OBJECT, request -> {
             GameObject object = kwdFile.getObject(request.shotData1());
             if (object != null && object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_GOLD)) {
@@ -221,6 +243,9 @@ public final class ShotsController implements IShotsController {
                 // Create Gold: the shot's second value is the amount of gold
                 Point tile = WorldUtils.vectorToPoint(request.position());
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), tile.x, tile.y, request.shotData2(), null, null);
+
+                // Like in DK II (0x4ADE10), the new gold appears with an effect of its own
+                gameEventService.emitEffect(CREATE_GOLD_EFFECT_ID, WorldUtils.pointToVector3f(tile).setY(WorldUtils.FLOOR_HEIGHT), 0);
             } else {
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), request.position(), 0);
             }
@@ -230,7 +255,7 @@ public final class ShotsController implements IShotsController {
 
             // Healing does nothing without a creature to heal, or to a Horned Reaper (0x4ADB30)
             if (request.target() != null && !isHornedReaper(request.target())) {
-                EntityController.setDamage(entityData, request.target(), -request.shotData1());
+                EntityController.setDamage(entityData, request.target(), -request.shotData1(), request.playerId());
             }
         });
         // Haste and Slow: the first value is the new speed as a percentage of the current one, the second how many
@@ -243,15 +268,21 @@ public final class ShotsController implements IShotsController {
             if (mobile == null || creature == null) {
                 return;
             }
+
+            // The influence of a possessed creature goes on top of the changed speed (0x488930), it is divided out again
+            // when it ends
+            float influence = EntityController.getInfluencePercentage(entityData, kwdFile, request.target(),
+                    Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100;
+            float speed = mobile.maxSpeed / influence;
             if (entityData.getComponent(request.target(), SpeedChange.class) == null) {
-                float speed = FastMath.clamp(mobile.maxSpeed * request.shotData1() / 100, creature.speed / 4, kwdFile.getGameLevel().getTicksPerSec());
-                mobile = new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, speed);
-                entityData.setComponents(request.target(), mobile, new SpeedChange(gameTimer.getGameTime() + request.shotData2()));
+                speed = FastMath.clamp(speed * request.shotData1() / 100, creature.speed / 4, kwdFile.getGameLevel().getTicksPerSec());
+                entityData.setComponents(request.target(), new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, speed * influence),
+                        new SpeedChange(gameTimer.getGameTime() + request.shotData2()));
             }
-            if (mobile.maxSpeed > creature.speed) {
+            if (speed > creature.speed) {
                 entityData.setComponent(request.target(), new SpeedBlur(gameTimer.getGameTime()
                         + request.shotData2() / (double) kwdFile.getGameLevel().getTicksPerSec()));
-            } else if (mobile.maxSpeed < creature.speed) {
+            } else if (speed < creature.speed) {
                 entityData.removeComponent(request.target(), SpeedBlur.class);
             }
         });
@@ -281,6 +312,7 @@ public final class ShotsController implements IShotsController {
             // Shot data 1 is the duration in seconds, shot data 2 the radius in tiles
             double now = gameTimer.getGameTime();
             entityData.setComponent(entityData.createEntity(), new Tremor(WorldUtils.vectorToPoint(request.position()), request.shotData2(), now, now + request.shotData1()));
+            gameEventService.emit(GameEventType.TREMOR_STARTED, ThingFlag.KEEPER_SPELL, TREMOR_KEEPER_SPELL_ID, request.position());
         });
         result.put(TURNCOAT, request -> {
             if (request.target() != null && creaturesController.isValidEntity(request.target())) {
@@ -288,7 +320,7 @@ public final class ShotsController implements IShotsController {
             }
         });
         result.put(SUMMON_REAPER, request -> new ReaperSummoner(kwdFile, entityData, gameTimer, creaturesController).summon(request.shot().getShotId(),
-                request.shotData1(), request.playerId(), WorldUtils.vector3fToVector2f(request.position())));
+                request.shotData1(), request.playerId(), WorldUtils.vector3fToVector2f(request.position()), gameEventService));
         result.put(LIGHTNING, new LightningShotProcessor(entityData, gameTimer, kwdFile, mapController, creaturesController));
         // The shot is at its target at once and dies there, its death shot goes on with the same values
         result.put(INSTANTANEOUS_HIT, request -> {
@@ -305,8 +337,8 @@ public final class ShotsController implements IShotsController {
             Health shooterHealth = request.shooter() != null ? entityData.getComponent(request.shooter(), Health.class) : null;
             if (health != null && shooterHealth != null) {
                 int amount = Math.min(health.health, shooterHealth.maxHealth * request.shotData1() / 100);
-                EntityController.setDamage(entityData, request.target(), amount);
-                EntityController.setDamage(entityData, request.shooter(), -amount);
+                EntityController.setDamage(entityData, request.target(), amount, request.playerId());
+                EntityController.setDamage(entityData, request.shooter(), -amount, request.playerId());
             }
         });
         result.put(INFERNO, new InfernoShotProcessor(entityData, gameTimer, () -> kwdFile.getGameLevel().getTicksPerSec()));
@@ -362,6 +394,15 @@ public final class ShotsController implements IShotsController {
         }
     }
 
+    private EntityId createCreature(ShotRequest request, int level) {
+        EntityId creature = creaturesController.spawnCreature((short) request.shotData1(), request.playerId(), level,
+                WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
+        if (creature != null && request.shotData1() == SKELETON_CREATURE_ID) {
+            gameEventService.emitEffect(RISING_EARTH_EFFECT_ID, request.position(), 0);
+        }
+        return creature;
+    }
+
     /**
      * Raise Dead: every dead body on the tile of the one the shot hit rises
      * as the creature of the shot's first value, for the owner of the shot
@@ -378,7 +419,8 @@ public final class ShotsController implements IShotsController {
         for (EntityId entity : gameController.getEntityLookupService().getEntitiesInLocation(WorldUtils.vectorToPoint(targetPosition))) {
             if (entityData.getComponent(entity, Death.class) != null && entityData.getComponent(entity, CreatureComponent.class) != null) {
                 gameEventService.emitEffect(RAISE_DEAD_EFFECT_ID, EntityController.getPosition(entityData, entity), 0);
-                creaturesController.turnCreatureIntoAnother(entity, request.playerId(), (short) request.shotData1());
+                creaturesController.turnCreatureIntoAnother(entity, request.playerId(), (short) request.shotData1(),
+                        ICreaturesController.SpawnType.PLACE);
             }
         }
     }
@@ -435,7 +477,7 @@ public final class ShotsController implements IShotsController {
     private void damage(ShotRequest request) {
         Shot.DamageType damageType = request.shot().getDamageType();
         if (damageType == Shot.DamageType.HIT_THING && request.target() != null) {
-            EntityController.setDamage(entityData, request.target(), request.shotData1());
+            EntityController.setDamage(entityData, request.target(), request.shotData1(), request.playerId());
         } else if (damageType == Shot.DamageType.CONSTANT) {
             damageCreatures(request);
         } else if (damageType == Shot.DamageType.RANGE_FROM_ORIGIN && request.shotData2() > 0) {
@@ -468,7 +510,7 @@ public final class ShotsController implements IShotsController {
 
                     // One picked up this tick is still in the lookup, but not on the map
                     if (EntityController.getPosition(entityData, entityId) != null) {
-                        EntityController.setDamage(entityData, entityId, request.shotData1());
+                        EntityController.setDamage(entityData, entityId, request.shotData1(), request.playerId());
                     }
                 }
             }
@@ -512,7 +554,7 @@ public final class ShotsController implements IShotsController {
                     if (damage == 0) {
                         return;
                     }
-                    EntityController.setDamage(entityData, entityId, damage);
+                    EntityController.setDamage(entityData, entityId, damage, request.playerId());
                 }
             }
         }
@@ -654,7 +696,9 @@ public final class ShotsController implements IShotsController {
                     float dz = position.z - origin.z;
                     if (dx * dx + dz * dz < radius * radius) {
                         entityData.setComponents(entityId,
-                                new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, creatureComponent.speed / 4),
+                                new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava,
+                                        creatureComponent.speed / 4 * EntityController.getInfluencePercentage(entityData, kwdFile, entityId,
+                                                Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100),
                                 new SpeedChange(gameTimer.getGameTime() + request.shotData1()));
                     }
                 }
@@ -721,7 +765,7 @@ public final class ShotsController implements IShotsController {
         if (owner == null || keeper == null || !keeper.isEnemy(owner.ownerId)) {
             return;
         }
-        EntityController.setDamage(entityData, request.target(), request.shotData1());
+        EntityController.setDamage(entityData, request.target(), request.shotData1(), request.playerId());
         scare(request);
 
         IEntityPositionLookup entityPositionLookup = gameController.getEntityLookupService();
@@ -879,7 +923,7 @@ public final class ShotsController implements IShotsController {
         // every turn (0x4ABD60)
         if (shot.getShotProcessFlags().contains(Shot.ShotProcessFlag.HIT_COLLIDE_THING)) {
             process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
-                    EntityController.getPosition(entityData, shotEntity), thing, flight.shooter));
+                    EntityController.getPosition(entityData, shotEntity), thing, flight.shooter, flight.parentShotId));
         }
     }
 
@@ -919,7 +963,51 @@ public final class ShotsController implements IShotsController {
             return;
         }
 
-        damage(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId, position, null));
+        ShotRequest request = new ShotRequest(kwdFile.getShotById(flight.shotId), flight.shotData1, flight.shotData2, flight.ownerId,
+                EntityController.getPosition(entityData, shotEntity), null);
+        if (request.shot().getDamageType() == Shot.DamageType.RING_CONSTANT) {
+            damageRing(request, flight.health);
+        } else {
+            damage(request);
+        }
+    }
+
+    /**
+     * An expanding shot (0x4ACAF0) hurts, with the full damage, every creature,
+     * door and object of another player in a square of tiles twice its reach
+     * wide, laid out as in {@link #damageCreatures(ShotRequest)}. The reach
+     * grows from nothing to shot data 2 as the shot's health runs out. An
+     * invulnerable creature is spared.
+     *
+     * @param request the shot
+     * @param health the shot's health now
+     */
+    private void damageRing(ShotRequest request, int health) {
+        IEntityPositionLookup entityPositionLookup = gameController.getEntityLookupService();
+        Point tile = WorldUtils.vectorToPoint(request.position());
+        int reach = ShotFlightRules.getRingReach(request.shot().getHealth(), health, request.shotData2());
+        for (int x = tile.x - reach; x < tile.x + reach; x++) {
+            for (int y = tile.y - reach; y < tile.y + reach; y++) {
+                for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(x, y)) {
+                    Owner owner = entityData.getComponent(entityId, Owner.class);
+                    if (owner == null || owner.ownerId == request.playerId()
+                            || entityData.getComponent(entityId, Health.class) == null) {
+                        continue;
+                    }
+                    boolean creature = entityData.getComponent(entityId, CreatureComponent.class) != null;
+                    if (creature ? entityData.getComponent(entityId, Invulnerable.class) != null
+                            : entityData.getComponent(entityId, DoorComponent.class) == null
+                            && entityData.getComponent(entityId, ObjectComponent.class) == null) {
+                        continue;
+                    }
+
+                    // One picked up this tick is still in the lookup, but not on the map
+                    if (EntityController.getPosition(entityData, entityId) != null) {
+                        EntityController.setDamage(entityData, entityId, request.shotData1(), request.playerId());
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -950,7 +1038,7 @@ public final class ShotsController implements IShotsController {
                     // One picked up this tick is still in the lookup, but not on the map
                     if (isHitByLifetime(entityId, flight.ownerId)
                             && EntityController.getPosition(entityData, entityId) != null) {
-                        EntityController.setDamage(entityData, entityId, damage);
+                        EntityController.setDamage(entityData, entityId, damage, flight.ownerId);
                     }
                 }
             }
@@ -981,13 +1069,13 @@ public final class ShotsController implements IShotsController {
         // where it is left. Nothing processes a flying shot's end yet
         if (childShot.getShotProcessFlags().contains(Shot.ShotProcessFlag.AT_END)) {
             process(new ShotRequest(childShot, flight.shotData1, flight.shotData2, flight.ownerId, new Vector3f(position),
-                    flight.target));
+                    flight.target, flight.shooter, flight.shotId));
             return;
         }
 
         // The new shot keeps the old one's values and target, not its own (0x4AB180)
         addShot(new ShotFlight(shotTypeId, flight.ownerId, flight.shooter, flight.target, flight.shotData1, flight.shotData2,
-                new Vector3f(), new Vector3f(position), 0, childShot.getHealth()));
+                new Vector3f(), new Vector3f(position), 0, childShot.getHealth(), flight.shotId));
     }
 
     @Override
@@ -1001,8 +1089,14 @@ public final class ShotsController implements IShotsController {
             return;
         }
 
-        process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
-                EntityController.getPosition(entityData, shotEntity), null, flight.shooter));
+        if (!isProcessedAtStartOnly(shot)) {
+            process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
+                    EntityController.getPosition(entityData, shotEntity), null, flight.shooter, flight.parentShotId));
+        }
+    }
+
+    private static boolean isProcessedAtStartOnly(Shot shot) {
+        return shot.getShotProcessFlags().equals(EnumSet.of(Shot.ShotProcessFlag.AT_START));
     }
 
     @Override
@@ -1018,7 +1112,7 @@ public final class ShotsController implements IShotsController {
             }
             int damage = damageTaken(thing, shot, flight);
             if (damage > 0) {
-                EntityController.setDamage(entityData, thing, damage);
+                EntityController.setDamage(entityData, thing, damage, flight.ownerId);
             }
         }
     }

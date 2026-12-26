@@ -396,7 +396,7 @@ final class Push {
             return;
         }
         KeeperSpell create = SpellWatch.own(w).stream().filter(s -> s.getName().equalsIgnoreCase("Create Imp")).findFirst().orElse(null);
-        int mana = w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana();
+        int mana = w.mana(LevelWorld.KEEPER);
         int cost = create == null ? 0 : KeeperActions.castCost(w, create.getKeeperSpellId());
         at[0] = front;
         brought = w.time();
@@ -466,7 +466,7 @@ final class Push {
      */
     private Point ahead(Point from) {
         KeeperSpell call = SpellWatch.own(w).stream().filter(s -> s.getKeeperSpellId() == KeeperActions.CALL_TO_ARMS_SPELL_ID).findFirst().orElse(null);
-        int left = w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana() - KeeperActions.callToArmsCost(w);
+        int left = w.mana(LevelWorld.KEEPER) - KeeperActions.callToArmsCost(w);
         if (from == null || call == null || left < LAST_RESERVE) {
             return null;
         }

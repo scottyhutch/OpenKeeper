@@ -18,8 +18,16 @@ package toniarts.openkeeper.game.trigger.creature;
 
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.event.EventBus;
+import com.simsilica.event.EventListener;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.event.CreatureAnger;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
+import toniarts.openkeeper.game.event.ServerEvents;
+import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -31,9 +39,11 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerControl;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerLogicController;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 
 /**
  * A state for handling creature triggers
@@ -42,6 +52,10 @@ import toniarts.openkeeper.tools.convert.map.Thing;
  */
 public final class CreatureTriggerLogicController extends AbstractThingTriggerLogicController<ICreatureController> {
 
+    private final EventListener<CreatureScriptEvent> scriptListener = (type, event) -> onScriptEvent(event);
+    private final EventListener<CreatureAnger> angerListener = (type, event) -> onAngerIncreased(event);
+    private final ConcurrentLinkedQueue<CreatureScriptEvent> pendingEvents = new ConcurrentLinkedQueue<>();
+    private final IKwdFile levelData;
     private final EntityData entityData;
     private final ICreaturesController creaturesController;
 
@@ -51,19 +65,71 @@ public final class CreatureTriggerLogicController extends AbstractThingTriggerLo
                 creaturesController, playerService, entityData),
                 entityData.getEntities(CreatureComponent.class, Trigger.class),
                 creaturesController);
+        this.levelData = levelInfo.getLevelData();
         this.entityData = entityData;
         this.creaturesController = creaturesController;
+        EventBus.addListener(ServerEvents.CREATURE_ANGER_INCREASED, angerListener);
+        EventBus.addListener(ServerEvents.CREATURE_SCRIPT_EVENT, scriptListener);
     }
 
-    /** Runs the event now, independently of the ordinary trigger traversal. */
-    public void onAngry(EntityId entityId) {
+    @Override
+    public void processTick(float tpf) {
+        CreatureScriptEvent event;
+        while ((event = pendingEvents.poll()) != null) {
+            if (entityData.getComponent(event.entityId(), CreatureComponent.class) != null) {
+                dispatch(event.entityId(), event.type());
+            }
+        }
+        super.processTick(tpf);
+    }
+
+    @Override
+    public void stop() {
+        pendingEvents.clear();
+        EventBus.removeListener(ServerEvents.CREATURE_ANGER_INCREASED, angerListener);
+        EventBus.removeListener(ServerEvents.CREATURE_SCRIPT_EVENT, scriptListener);
+        super.stop();
+    }
+
+    private void onAngerIncreased(CreatureAnger event) {
+        if (event.data() != entityData) {
+            return;
+        }
+        CreatureComponent component = entityData.getComponent(event.entityId(), CreatureComponent.class);
+        if (component == null) {
+            return;
+        }
+        Creature creature = levelData.getCreature(component.creatureId);
+        if (creature == null || CreatureMoodSystem.isEmotionless(creature)) {
+            return;
+        }
+        int threshold = CreatureMood.toRuntimeThreshold(creature.getAttributes().getUnhappyThreshold());
+        if (event.previous().getState(threshold) != 2 && event.updated().getState(threshold) == 2) {
+            dispatch(event.entityId(), TargetType.CREATURE_ANGRY);
+        }
+    }
+
+    private void onScriptEvent(CreatureScriptEvent event) {
+        if (event.data() == entityData && entityData.getComponent(event.entityId(), CreatureComponent.class) != null) {
+
+            // The Lightning of a keeper's hand strikes on the session's thread, the scripts belong to the logic thread.
+            // And a script must not change an attacker in the middle of picking its target
+            if (event.type() == TargetType.CREATURE_STUNNED || event.type() == TargetType.CREATURE_ATTACKED) {
+                pendingEvents.add(event);
+                return;
+            }
+            dispatch(event.entityId(), event.type());
+        }
+    }
+
+    private void dispatch(EntityId entityId, TargetType type) {
         Trigger binding = entityData.getComponent(entityId, Trigger.class);
-        if (binding == null || entityData.getComponent(entityId, CreatureComponent.class) == null) {
+        if (binding == null) {
             return;
         }
         CreatureTriggerControl control = (CreatureTriggerControl) getTriggerControl(binding.triggerId);
         if (control != null) {
-            control.onAngry(creaturesController.createController(entityId));
+            control.onEvent(type, creaturesController.createController(entityId));
         }
     }
 

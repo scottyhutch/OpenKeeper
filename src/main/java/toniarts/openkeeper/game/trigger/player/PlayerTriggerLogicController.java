@@ -20,6 +20,7 @@ import com.jme3.util.SafeArrayList;
 import com.simsilica.es.EntityData;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -29,6 +30,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 
 /**
  * Handles player triggers
@@ -38,6 +40,10 @@ import toniarts.openkeeper.tools.convert.map.Player;
 public final class PlayerTriggerLogicController implements IGameLogicUpdatable {
 
     private final SafeArrayList<PlayerTriggerControl> playerTriggerControls = new SafeArrayList<>(PlayerTriggerControl.class);
+
+    private record ButtonPress(short playerId, short category, short buttonId) { }
+
+    private final ConcurrentLinkedQueue<ButtonPress> buttonPresses = new ConcurrentLinkedQueue<>();
 
     public PlayerTriggerLogicController(final IGameController gameController, final ILevelInfo levelInfo, final IGameTimer gameTimer, final IMapController mapController,
             final ICreaturesController creaturesController, final PlayerService playerService, final EntityData entityData) {
@@ -59,6 +65,27 @@ public final class PlayerTriggerLogicController implements IGameLogicUpdatable {
      */
     public List<PlayerTriggerControl> getTriggerControls() {
         return playerTriggerControls;
+    }
+
+    /** Called by session threads; never reads or mutates script trees here. */
+    public void onGuiButtonPressed(short playerId, short category, short buttonId) {
+        if (category >= 0 && category <= 5 && buttonId >= 0 && buttonId <= 255) {
+            buttonPresses.add(new ButtonPress(playerId, category, buttonId));
+        }
+    }
+
+    /** Route the release to the dropping player, regardless of creature ownership. */
+    public void onCreatureDropped(short playerId) {
+        onCreatureEvent(playerId, TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED);
+    }
+
+    /** Dispatch only on the simulation thread; producers must use the input queue. */
+    public void onCreatureEvent(short playerId, TriggerGeneric.TargetType type) {
+        for (PlayerTriggerControl control : playerTriggerControls.getArray()) {
+            if (control.getPlayerId() == playerId) {
+                control.onCreatureEvent(type);
+            }
+        }
     }
 
     /** Routes the event to the player whose tile work broke the wall. */
@@ -86,11 +113,19 @@ public final class PlayerTriggerLogicController implements IGameLogicUpdatable {
 
     @Override
     public void stop() {
-
+        buttonPresses.clear();
     }
 
     @Override
     public void processTick(float tpf) {
+        ButtonPress press;
+        while ((press = buttonPresses.poll()) != null) {
+            for (PlayerTriggerControl control : playerTriggerControls.getArray()) {
+                if (control.getPlayerId() == press.playerId()) {
+                    control.onGuiButtonPressed(press.category(), press.buttonId());
+                }
+            }
+        }
         for (PlayerTriggerControl playerTriggerControl : playerTriggerControls.getArray()) {
             playerTriggerControl.update(tpf);
         }

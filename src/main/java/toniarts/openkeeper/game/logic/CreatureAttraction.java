@@ -70,7 +70,7 @@ public final class CreatureAttraction {
             boolean met = switch (attraction.getType()) {
                 case ROOM -> isRoomRequirementMet(attraction, player, kwdFile);
                 case GOLD -> player.getGoldControl().getGold() >= attraction.getAmount();
-                case MANA -> player.getKeeper().getMana() >= attraction.getAmount();
+                case MANA -> player.getManaControl().getMana() >= attraction.getAmount();
                 default -> true; // No requirement
             };
             if (!met) {

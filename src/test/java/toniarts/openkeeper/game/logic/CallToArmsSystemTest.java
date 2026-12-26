@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.InHand;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
@@ -46,6 +47,8 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.PlayerSpell;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -62,6 +65,7 @@ import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -83,13 +87,17 @@ class CallToArmsSystemTest {
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
     private final List<EntityId> answered = new ArrayList<>();
     private final List<Object[]> events = new ArrayList<>();
+    private final List<Object[]> effects = new ArrayList<>();
     private double gameTime;
+    private PlayerManaControl manaControl;
     private IKwdFile kwdFile;
     private CallToArmsSystem system;
 
     @BeforeEach
     void setUp() {
-        keeper.setMana(100_000);
+        entityData.setComponent(entityData.createEntity(), new KeeperComponent(PLAYER_ID));
+        manaControl = PlayerManaFixtures.manaControl(entityData, keeper, 1000);
+        manaControl.addMana(100_000);
         PlayerSpell spell = new PlayerSpell(SPELL_ID, true);
         keeper.getAvailableSpells().add(spell);
 
@@ -104,14 +112,15 @@ class CallToArmsSystemTest {
                     ChickenSpawnFixtures.miscVariable(MiscType.UPGRADED_CALL_TO_ARMS_COST_PERCENTAGE, 70));
             default -> throw new UnsupportedOperationException(name);
         });
-        IPlayerController playerController = stub(IPlayerController.class, name -> keeper);
+        IPlayerController playerController = stub(IPlayerController.class, name -> name.equals("getManaControl") ? manaControl : keeper);
         ICreaturesController creaturesController = (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
                 new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> {
                     EntityId creature = (EntityId) args[0];
                     return stub(ICreatureController.class, name -> answered.add(creature));
                 });
         GameEventService gameEventService = (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
-                new Class<?>[]{GameEventService.class}, (proxy, method, args) -> events.add(args));
+                new Class<?>[]{GameEventService.class}, (proxy, method, args) ->
+                        method.getName().equals("emitEffect") ? effects.add(args) : events.add(args));
         system = new CallToArmsSystem(entityData, kwdFile, List.of(playerController), creaturesController, () -> gameTime,
                 gameEventService);
     }
@@ -132,6 +141,22 @@ class CallToArmsSystemTest {
         system.processTick(0.25f);
 
         assertEquals(List.of(idle, working, sleeping), answered.stream().sorted().toList());
+    }
+
+    @Test
+    void aCreatureRisingFromTheDeadDoesNotAnswer() {
+
+        // The call can't interrupt the rising (state 0xC6, 0x476D30), it answers once it has risen
+        EntityId risen = creature(PLAYER_ID, false, CreatureState.RISING);
+        banner();
+
+        system.processTick(0.25f);
+        assertEquals(List.of(), answered);
+
+        entityData.setComponent(risen, new CreatureAi(0, CreatureState.IDLE, FIGHTER_ID));
+        gameTime = 1;
+        system.processTick(0.25f);
+        assertEquals(List.of(risen), answered);
     }
 
     @Test
@@ -220,7 +245,7 @@ class CallToArmsSystemTest {
         EntityId banner = banner();
         system.processTick(0.25f);
 
-        keeper.setMana(89);
+        manaControl.addMana(89 - manaControl.getMana());
         gameTime = 111;
         system.processTick(0.25f);
         assertEquals(GameObjectAnimState.ADDITIONAL_RESOURCE_3, entityData.getComponent(banner, ObjectViewState.class).animState);
@@ -294,6 +319,17 @@ class CallToArmsSystemTest {
     }
 
     @Test
+    void aNewBannerShowsItsCreationEffectOnce() {
+        banner();
+        system.processTick(0.25f);
+        gameTime = 1;
+        system.processTick(0.25f);
+
+        assertEquals(1, effects.size());
+        assertArrayEquals(new Object[]{38, new Vector3f(5, 0, 5), 0f}, effects.getFirst());
+    }
+
+    @Test
     void theBannerInTheHandStaysWhenCastingAgain() {
         EntityId first = banner();
         system.processTick(0.25f);
@@ -305,6 +341,7 @@ class CallToArmsSystemTest {
 
         assertNotNull(entityData.getComponent(first, CallToArms.class));
         assertNull(entityData.getComponent(second, ObjectComponent.class));
+        assertEquals(1, effects.size());
     }
 
     @Test

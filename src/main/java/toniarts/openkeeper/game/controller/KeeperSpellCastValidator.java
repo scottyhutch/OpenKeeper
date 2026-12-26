@@ -152,6 +152,8 @@ public final class KeeperSpellCastValidator {
      * torture device or in a Combat Pit
      * @param fullHealth whether the targeted creature is at its full health
      * @param manaCost the mana the cast costs, see {@link KeeperSpellCost}
+     * @param availableMana the keeper's mana. Only the mana itself counts, the
+     * loss already holds the mana spent this second (as DK II)
      * @return whether the cast is allowed
      */
     public static boolean isValidCast(
@@ -165,8 +167,9 @@ public final class KeeperSpellCastValidator {
             boolean chicken,
             boolean captive,
             boolean fullHealth,
-            int manaCost) {
-        return castRefusal(keeperSpell, kwdFile, mapInformation, mapTile, player, creature, owner, chicken, captive, fullHealth, manaCost) == Refusal.NONE;
+            int manaCost,
+            int availableMana) {
+        return castRefusal(keeperSpell, kwdFile, mapInformation, mapTile, player, creature, owner, chicken, captive, fullHealth, manaCost, availableMana) == Refusal.NONE;
     }
 
     /**
@@ -186,10 +189,9 @@ public final class KeeperSpellCastValidator {
             boolean chicken,
             boolean captive,
             boolean fullHealth,
-            int manaCost) {
-
-        // Only the mana itself counts, the loss already holds the mana spent this second (as DK II)
-        if (manaCost > player.getMana()) {
+            int manaCost,
+            int availableMana) {
+        if (manaCost > availableMana) {
             return Refusal.MANA;
         }
         Refusal ground = checkCastRule(kwdFile, mapInformation, mapTile, keeperSpell, player);

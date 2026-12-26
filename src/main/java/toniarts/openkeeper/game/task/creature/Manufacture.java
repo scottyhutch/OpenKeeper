@@ -36,9 +36,10 @@ import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.data.FurnitureAnimationPolicy;
 import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.navigation.INavigationService;
-import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
+import toniarts.openkeeper.game.task.AbstractFurnitureTask;
 import toniarts.openkeeper.game.task.TaskManager;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -50,34 +51,50 @@ import toniarts.openkeeper.utils.WorldUtils;
  * Manufacture traps and doors for the keeper's blueprints in the workshop. The
  * finished trap or door is a crate in the workshop.
  */
-public final class Manufacture extends AbstractCapacityCriticalRoomTask {
+public final class Manufacture extends AbstractFurnitureTask {
 
     private final PlayerManufactureControl manufactureControl;
     private final IObjectsController objectsController;
     private final PlayerStatsControl statsControl;
     private final GameEventService gameEventService;
     private final int manufactureRounds = 6 + Utils.getRandom().nextInt(7);
+    private final boolean beside;
     private Vector2f workPosition;
 
+    /**
+     * @param beside whether the creature stands beside the piece, where
+     * another creature works at it (0x4F5BE0)
+     */
     public Manufacture(final INavigationService navigationService, final IMapController mapController, Point p, short playerId, IRoomController room,
             TaskManager taskManager, PlayerManufactureControl manufactureControl, IObjectsController objectsController,
             PlayerStatsControl statsControl,
-            GameEventService gameEventService) {
-        super(navigationService, mapController, p, playerId, room, taskManager);
+            GameEventService gameEventService, boolean beside) {
+        super(navigationService, mapController, p, playerId, room, taskManager, objectsController);
 
         this.manufactureControl = manufactureControl;
         this.objectsController = objectsController;
         this.statsControl = statsControl;
         this.gameEventService = gameEventService;
+        this.beside = beside;
+    }
+
+    /**
+     * Does the creature stand beside the piece, not at it
+     *
+     * @return {@code true} if beside
+     */
+    public boolean isBeside() {
+        return beside;
     }
 
     @Override
     public boolean isValid(ICreatureController creature) {
 
-        // The workshop is there and has room for another crate, without a creature only that is asked
+        // The workshop is there and has room for another crate, without a creature only that is asked. The heroes
+        // manufacture nothing
         return super.isValid(creature)
                 && (creature == null || creature.getManufacturePerTick() > 0)
-                && manufactureControl.getOrder() != null;
+                && manufactureControl != null && manufactureControl.getOrder() != null;
     }
 
     @Override
@@ -106,6 +123,11 @@ public final class Manufacture extends AbstractCapacityCriticalRoomTask {
             } else {
                 float angle = isOnWall(furniture) ? getAngleIntoRoom(furniture) - FastMath.PI / 8
                         : AbstractRoomController.getTileRandom(getTaskLocation(), 2048) * FastMath.TWO_PI / 2048;
+                // A creature beside the piece takes the other side from the one at it, half a turn round on the
+                // floor and an eighth of a turn along the wall
+                if (beside) {
+                    angle += isOnWall(furniture) ? FastMath.PI / 4 : FastMath.PI;
+                }
                 workPosition = getPositionAt(furniture.getPosition(), angle, getDistanceToFurniture(furniture, creature));
             }
         }
@@ -129,7 +151,7 @@ public final class Manufacture extends AbstractCapacityCriticalRoomTask {
     }
 
     @Override
-    public void executeTask(ICreatureController creature, float executionDuration) {
+    protected void executeFurnitureTask(ICreatureController creature, float executionDuration) {
 
         // Like in DK II the worker counts in the workshop once it is in the room (0x4E5A70)
         getRoom().getObjectControl(ObjectType.MANUFACTURER).addItem(creature.getEntityId(), null);
@@ -172,6 +194,11 @@ public final class Manufacture extends AbstractCapacityCriticalRoomTask {
     public void unassign(ICreatureController creature) {
         getRoom().getObjectControl(ObjectType.MANUFACTURER).removeItem(creature.getEntityId());
         super.unassign(creature);
+    }
+
+    @Override
+    protected boolean acceptsFurniture(IObjectController object) {
+        return object.getObject().getObjectId() == FurnitureAnimationPolicy.WORKBENCH_OBJECT_ID;
     }
 
     @Override

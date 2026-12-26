@@ -87,7 +87,7 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
      * @param campaignLevel the campaign level, or {@code null} for non-campaign
      */
     public static void createLocalGame(IKwdFile kwdFile, boolean campaign, AppStateManager stateManager, Main app, @Nullable CampaignLevel campaignLevel) {
-        createLocalGame(kwdFile, stateManager, campaign, app, campaignLevel);
+        createLocalGame(kwdFile, getDefaultPlayers(campaign), stateManager, app, campaignLevel);
     }
 
     /**
@@ -105,20 +105,55 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
         // Try to load the file
         IKwdFile kwdFile = KwdFile.load(level);
 
-        createLocalGame(kwdFile, stateManager, campaign, app, campaignLevel);
+        createLocalGame(kwdFile, getDefaultPlayers(campaign), stateManager, app, campaignLevel);
     }
 
-    private static void createLocalGame(IKwdFile kwdFile, AppStateManager stateManager, boolean campaign, Main app, @Nullable CampaignLevel campaignLevel) {
+    /**
+     * Starts the level of a game that has ended again, with the same players
+     *
+     * @param kwdFile the level
+     * @param players the players of the ended game
+     * @param stateManager state manager instance for setting up the game
+     * @param app the main app
+     * @param campaignLevel the campaign level, or {@code null} for non-campaign
+     */
+    public static void restartLocalGame(IKwdFile kwdFile, Collection<Keeper> players, AppStateManager stateManager, Main app, @Nullable CampaignLevel campaignLevel) {
+        createLocalGame(kwdFile, campaignLevel != null ? null : getNewPlayers(players), stateManager, app, campaignLevel);
+    }
+
+    /**
+     * The same keepers without anything they got in their game. The good and
+     * the neutral player come with every level.
+     */
+    static List<Keeper> getNewPlayers(Collection<Keeper> players) {
+        List<Keeper> newPlayers = new ArrayList<>(players.size());
+        for (Keeper player : players) {
+            if (player.getId() >= Player.KEEPER1_ID) {
+                Keeper keeper = new Keeper(player.isAi(), player.getId());
+                keeper.setAiType(player.getAiType());
+                newPlayers.add(keeper);
+            }
+        }
+        return newPlayers;
+    }
+
+    /**
+     * A campaign level brings its own players
+     */
+    private static List<Keeper> getDefaultPlayers(boolean campaign) {
+        return campaign ? null : List.of(new Keeper(false, PLAYER_ID));
+    }
+
+    private static void createLocalGame(IKwdFile kwdFile, @Nullable List<Keeper> players, AppStateManager stateManager, Main app, @Nullable CampaignLevel campaignLevel) {
 
         // Player and server
         LocalGameSession gameSession = new LocalGameSession();
-        Keeper keeper = new Keeper(false, PLAYER_ID);
 
         // The client
-        stateManager.attach(new GameClientState(kwdFile, PLAYER_ID, List.of(createClientInfo(keeper)), gameSession, app, campaignLevel, null));
+        stateManager.attach(new GameClientState(kwdFile, PLAYER_ID, List.of(createClientInfo(new Keeper(false, PLAYER_ID))), gameSession, app, campaignLevel, null));
 
         // The game server
-        GameServerState gameServerState = new GameServerState(kwdFile, campaign ? null : List.of(keeper), campaign, gameSession, campaignLevel);
+        GameServerState gameServerState = new GameServerState(kwdFile, players, players == null, gameSession, campaignLevel);
         stateManager.attach(gameServerState);
     }
 
@@ -266,10 +301,10 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
-    public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic) {
+    public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
         if (playerId == PLAYER_ID) {
             for (GameSessionListener listener : listeners.getArray()) {
-                listener.onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic);
+                listener.onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic, entityId);
             }
         }
     }
@@ -440,9 +475,9 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity) {
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation) {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
-            listener.onDrop(entity, tile, coordinates, dropOnEntity, PLAYER_ID);
+            listener.onDrop(entity, tile, coordinates, dropOnEntity, rotation, PLAYER_ID);
         }
     }
 
@@ -457,6 +492,13 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     public void giveGold(short receiverId, int amount) {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
             listener.onGiveGold(receiverId, amount, PLAYER_ID);
+        }
+    }
+
+    @Override
+    public void guiButtonPressed(short category, short buttonId) {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onGuiButtonPressed(category, buttonId, PLAYER_ID);
         }
     }
 
@@ -565,9 +607,23 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void dismissPossessedGroup() {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onDismissPossessedGroup(PLAYER_ID);
+        }
+    }
+
+    @Override
     public void endPossession() {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
             listener.onEndPossession(PLAYER_ID);
+        }
+    }
+
+    @Override
+    public void breakPrisonOpen() {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onBreakPrisonOpen(PLAYER_ID);
         }
     }
 
@@ -614,13 +670,6 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
             int researchCompleted, int goldSpentOnBuilding) {
         for (GameSessionListener listener : listeners.getArray()) {
             listener.onStatsChange(keeperId, enemyCreaturesKilled, heroesDestroyed, ownCreaturesKilled, researchCompleted, goldSpentOnBuilding);
-        }
-    }
-
-    @Override
-    public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-        for (GameSessionListener listener : listeners.getArray()) {
-            listener.onManaChange(keeperId, mana, manaLoose, manaGain);
         }
     }
 
@@ -678,9 +727,11 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
-    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
-        for (GameSessionListener listener : listeners.getArray()) {
-            listener.onEffect(effectId, entity, controlPointId, position, yaw);
+    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, Short playerId) {
+        if (playerId == null || playerId == PLAYER_ID) {
+            for (GameSessionListener listener : listeners.getArray()) {
+                listener.onEffect(effectId, entity, controlPointId, position, yaw);
+            }
         }
     }
 

@@ -53,6 +53,7 @@ class TortureTest {
     private final List<EntityId> victims = new ArrayList<>();
     private final EntityId device = entityData.createEntity();
     private boolean full;
+    private boolean onWall;
 
     TortureTest() {
         entityData.setComponent(device, new Position(0, new Vector3f(5, 1, 6)));
@@ -85,6 +86,31 @@ class TortureTest {
 
         victims.clear();
         assertFalse(torture.isValid(null));
+    }
+
+    @Test
+    void creatureWhipsFromOneSpotBesideTheVictim() {
+        victims.add(entityData.createEntity());
+        full = true;
+        Torture torture = torture();
+
+        Vector2f spot = torture.getWorkPosition(null);
+
+        assertEquals(0.6f, spot.distance(new Vector2f(5, 6)), 0.001f);
+        assertEquals(spot, torture.getWorkPosition(null), "It stays the same spot");
+        assertEquals(WorldUtils.pointToVector2f(WorldUtils.vectorToPoint(spot)), torture.getTarget(null));
+    }
+
+    @Test
+    void creatureWhipsAVictimOnTheWallFromTheTileOfTheVictim() {
+        onWall = true;
+        entityData.setComponent(device, new Position(0, new Vector3f(5.48f, 1, 6)));
+        victims.add(entityData.createEntity());
+        full = true;
+        Torture torture = torture();
+
+        assertEquals(new Vector2f(4.75f, 6), torture.getWorkPosition(null));
+        assertEquals(new Vector2f(5, 6), torture.getTarget(null));
     }
 
     @Test
@@ -129,9 +155,9 @@ class TortureTest {
                 case "getObjectControl" ->
                     control;
                 case "getFloorFurniture" ->
-                    Set.of(device);
+                    onWall ? Set.of() : Set.of(device);
                 case "getWallFurniture" ->
-                    Set.of();
+                    onWall ? Set.of(device) : Set.of();
                 default ->
                     throw new UnsupportedOperationException(method.getName());
             };

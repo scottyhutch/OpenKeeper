@@ -20,12 +20,28 @@ import com.jme3.anim.AnimClip;
 import com.jme3.anim.AnimComposer;
 import com.jme3.anim.TransformTrack;
 import com.jme3.asset.AssetManager;
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.asset.ModelKey;
+import com.jme3.asset.TextureKey;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.texture.Image;
+import com.jme3.texture.Texture;
+import com.jme3.texture.Texture2D;
+import com.jme3.texture.image.ColorSpace;
+import com.jme3.util.BufferUtils;
+import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.TrapRecharging;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
@@ -43,7 +59,10 @@ class TrapViewControlTest {
             TrapFiringFixtures.trap(TRAP_ID, Trap.TriggerType.PRESSURE, 1, 6, (short) 1),
             new ArtResource(IDLE, ArtResource.ArtResourceType.ANIMATING_MESH));
     private final Node root = new Node("trap");
+    private final DefaultEntityData lightningData = new DefaultEntityData();
+    private final EntityId lightningTrap = lightningData.createEntity();
     private TrapViewControl control;
+    private String frameFactorFunction = "WRAP";
 
     private void start(boolean blueprint) {
         var data = new DefaultEntityData();
@@ -53,7 +72,7 @@ class TrapViewControlTest {
                     if (method.getName().equals("loadModel")) {
                         Node container = new Node("model-root");
                         Node model = new Node("model");
-                        model.setUserData(KmfModelLoader.FRAME_FACTOR_FUNCTION, "WRAP");
+                        model.setUserData(KmfModelLoader.FRAME_FACTOR_FUNCTION, frameFactorFunction);
                         AnimClip clip = new AnimClip(KmfModelLoader.DUMMY_ANIM_CLIP_NAME);
                         clip.setTracks(new TransformTrack[]{new TransformTrack(model, new float[]{0, 1},
                             new Vector3f[]{new Vector3f(), new Vector3f(0.25f, 0, 0)}, null, null)});
@@ -102,6 +121,22 @@ class TrapViewControlTest {
     }
 
     @Test
+    void clampedAnimationStartsAgainFromItsFirstFrame() {
+        // Loaded models are cached by their name
+        String idle = "synthetic-clamped-idle";
+        TrapFiringFixtures.withIdleAnimation(trap, new ArtResource(idle, ArtResource.ArtResourceType.ANIMATING_MESH));
+        frameFactorFunction = "CLAMP";
+        start(false);
+        for (int round = 0; round < 3; round++) {
+            advance(0.5f);
+            double before = composer(idle).getTime();
+            advance(0.2f);
+            assertEquals(before + 0.2, composer(idle).getTime(), 0.001, "Played backwards in round " + round);
+            advance(0.3f);
+        }
+    }
+
+    @Test
     void visibilityUpdateDoesNotRestartIdle() {
         start(false);
         advance(0.4f);
@@ -110,6 +145,21 @@ class TrapViewControlTest {
         control.setTargetState(new TrapViewState(TRAP_ID, false, true));
         assertSame(idle, root.getChild(IDLE));
         assertEquals(phase, composer(IDLE).getTime(), 0.001);
+    }
+
+    @Test
+    void aTurningTrapKeepsItsModelAndAnimation() {
+        start(false);
+        var idle = root.getChild(IDLE);
+        advance(0.4f);
+        double time = composer(IDLE).getTime();
+
+        // A turning trap sends its unchanged view state with every new position
+        root.setLocalRotation(new Quaternion().fromAngles(0, 1, 0));
+        control.setTargetState(new TrapViewState(TRAP_ID, false));
+        assertSame(idle, root.getChild(IDLE));
+        assertEquals(time, composer(IDLE).getTime(), 0.001);
+        assertEquals(new Quaternion().fromAngles(0, 1, 0), root.getLocalRotation());
     }
 
     @Test
@@ -128,6 +178,81 @@ class TrapViewControlTest {
         control.setTargetState(new TrapViewState(TRAP_ID, false));
         assertTrue(composer(IDLE).isEnabled());
         assertFalse(control.isStopAnimation());
+    }
+
+    /**
+     * A trap whose mesh has the given control points, like the Lightning Trap
+     * with its arc points 4000, 4002, 4004 and 4005
+     */
+    private void startWithPoints(boolean blueprint, int... ids) {
+        TrapFiringFixtures.withIdleAnimation(trap, new ArtResource("synthetic-trap-points-" + ids.length,
+                ArtResource.ArtResourceType.MESH));
+        Map<Integer, List<Vector3f>> points = new HashMap<>();
+        for (int id : ids) {
+            points.put(id, new ArrayList<>(List.of(new Vector3f(id % 10, id % 7, 0))));
+        }
+        AssetManager assets = new DesktopAssetManager(true) {
+            @Override
+            public Spatial loadModel(ModelKey key) {
+                Node container = new Node("model-root");
+                Node mesh = new Node("mesh");
+                mesh.setUserData(KmfModelLoader.MESH_CONTROL_POINTS, points);
+                container.attachChild(mesh);
+                return container;
+            }
+
+            @Override
+            public Texture loadTexture(TextureKey key) {
+                return new Texture2D(new Image(Image.Format.RGBA8, 1, 1,
+                        BufferUtils.createByteBuffer(new byte[]{-1, -1, -1, -1}), ColorSpace.Linear));
+            }
+        };
+        control = new TrapViewControl(lightningTrap, lightningData, trap, new TrapViewState(TRAP_ID, blueprint), assets, null);
+        control.setUnfinishedExtras(true);
+        root.addControl(control);
+        root.updateLogicalState(0.05f);
+    }
+
+    private Spatial arcs() {
+        return root.getChild("Lightning Trap arcs");
+    }
+
+    @Test
+    void readyLightningTrapShowsItsArcsUntilItFires() {
+        startWithPoints(false, 4000, 4002, 4004, 4005);
+        assertNotNull(arcs());
+
+        lightningData.setComponent(lightningTrap, new TrapRecharging());
+        root.updateLogicalState(0.05f);
+        assertNull(arcs());
+
+        lightningData.removeComponent(lightningTrap, TrapRecharging.class);
+        root.updateLogicalState(0.05f);
+        assertNotNull(arcs());
+    }
+
+    @Test
+    void noArcsWithTheUnfinishedExtrasOff() {
+        startWithPoints(false, 4000, 4002, 4004, 4005);
+        control.setUnfinishedExtras(false);
+        root.updateLogicalState(0.05f);
+        assertNull(arcs());
+    }
+
+    @Test
+    void blueprintShowsNoArcsUntilArmed() {
+        startWithPoints(true, 4000, 4002, 4004, 4005);
+        assertNull(arcs());
+
+        control.setTargetState(new TrapViewState(TRAP_ID, false));
+        root.updateLogicalState(0.05f);
+        assertNotNull(arcs());
+    }
+
+    @Test
+    void trapWithoutArcPointsShowsNoArcs() {
+        startWithPoints(false, 2000);
+        assertNull(arcs());
     }
 
 }

@@ -16,12 +16,14 @@
  */
 package toniarts.openkeeper.game.controller;
 
+import com.jme3.math.Vector2f;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -31,17 +33,22 @@ import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MapControllerTest {
 
     private static final short ROCK = 2;
     private static final short CLAIMED_PATH = 8;
     private static final short REINFORCED_WALL = 9;
+    private static final short LIBRARY = 15;
     private static final short KEEPER = Player.KEEPER1_ID;
     private static final short NEUTRAL = Player.NEUTRAL_PLAYER_ID;
 
@@ -100,6 +107,46 @@ class MapControllerTest {
         assertEquals(1, events.size(), "Repair and further work on the finished wall do not repeat completion");
     }
 
+    @Test
+    void tagOfTheFifthKeeperGoesOnceTheTileIsNoLongerThereToDig() {
+        MapController controller = mapController(TerrainFixtures.map(new short[][]{{ROCK}}, new short[][]{{NEUTRAL}}));
+        Point location = new Point(0, 0);
+        IMapTileController tile = controller.getMapData().getTile(location);
+        controller.selectTiles(new Vector2f(0, 0), new Vector2f(0, 0), true, Player.KEEPER5_ID);
+        assertTrue(tile.isSelected(Player.KEEPER5_ID));
+
+        // The rock is dug out and another keeper claims the floor
+        controller.alterTerrain(location, CLAIMED_PATH, KEEPER);
+
+        assertFalse(tile.isSelected(Player.KEEPER5_ID));
+    }
+
+    @Test
+    void roomHasTheHealthOfItsTilesTogetherAsTilesAndRoomsJoinIt() {
+        MapController controller = mapController(TerrainFixtures.map(new short[][]{
+            {ROCK, ROCK, ROCK, ROCK, ROCK, ROCK},
+            {ROCK, LIBRARY, CLAIMED_PATH, LIBRARY, LIBRARY, ROCK},
+            {ROCK, ROCK, ROCK, ROCK, ROCK, ROCK}
+        }, new short[][]{
+            {NEUTRAL, NEUTRAL, NEUTRAL, NEUTRAL, NEUTRAL, NEUTRAL},
+            {NEUTRAL, KEEPER, KEEPER, KEEPER, KEEPER, NEUTRAL},
+            {NEUTRAL, NEUTRAL, NEUTRAL, NEUTRAL, NEUTRAL, NEUTRAL}
+        }));
+        IRoomController room = controller.getRoomControllerByCoordinates(new Point(1, 1));
+        IRoomController joiningRoom = controller.getRoomControllerByCoordinates(new Point(3, 1));
+        controller.getMapData().getTile(1, 1).setHealth(3000);
+
+        controller.addRoomCoordinate(room.getEntityId(), List.of(new Point(2, 1)));
+
+        assertEquals(3660, room.getHealth());
+        assertEquals(10660, room.getMaxHealth());
+
+        controller.addRoomCoordinate(room.getEntityId(), joiningRoom.getRoomInstance().getCoordinates());
+
+        assertEquals(23660, room.getHealth());
+        assertEquals(30660, room.getMaxHealth());
+    }
+
     private static void assertWall(MapController mapController, int x, int y, short terrainId, short ownerId) {
         IMapTileController tile = mapController.getMapData().getTile(x, y);
         assertEquals(terrainId, tile.getTerrainId(), "terrain at " + x + "," + y);
@@ -117,19 +164,26 @@ class MapControllerTest {
                 CLAIMED_PATH, TerrainFixtures.terrain(CLAIMED_PATH, TerrainFixtures.flags(Terrain.TerrainFlag.OWNABLE),
                         0, 660, 660, ROCK),
                 REINFORCED_WALL, TerrainFixtures.terrain(REINFORCED_WALL, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
-                        Terrain.TerrainFlag.OWNABLE, Terrain.TerrainFlag.TAGGABLE), 0, 900, 900, REINFORCED_WALL));
+                        Terrain.TerrainFlag.OWNABLE, Terrain.TerrainFlag.TAGGABLE), 0, 900, 900, REINFORCED_WALL),
+                LIBRARY, TerrainFixtures.terrain(LIBRARY, TerrainFixtures.flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.OWNABLE),
+                        0, 10000, 10000, LIBRARY));
+        Room library = RoomFixtures.room("", LIBRARY, LIBRARY, Room.TileConstruction.NORMAL);
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getMap" -> map;
             case "getTerrain" -> terrains.get((Short) args[0]);
             case "getThings" -> List.of();
+            case "getRoomByTerrain" -> library;
+            case "getDungeonHeart" -> null;
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
             default -> throw new UnsupportedOperationException(method.getName());
         });
-        Map<Short, Keeper> players = Map.of(NEUTRAL, new Keeper(false, NEUTRAL), KEEPER, new Keeper(false, KEEPER));
+        Map<Short, Keeper> players = Map.of(NEUTRAL, new Keeper(false, NEUTRAL), KEEPER, new Keeper(false, KEEPER),
+                Player.KEEPER5_ID, new Keeper(false, Player.KEEPER5_ID));
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(), new Class<?>[]{ILevelInfo.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getPlayers" -> players;
+            case "getPlayer" -> players.get((Short) args[0]);
             default -> throw new UnsupportedOperationException(method.getName());
         });
         GameEventService eventService = (GameEventService) Proxy.newProxyInstance(

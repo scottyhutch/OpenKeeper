@@ -81,6 +81,7 @@ class ManufactureTest {
                 trap.getManufCrateObjectId()));
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getOwnerId" -> (short) 1;
                     case "getManufacturePerTick" -> BILE_DEMON;
                     case "getEntityId" -> new EntityId(99);
                     case "hashCode" -> System.identityHashCode(proxy);
@@ -90,8 +91,14 @@ class ManufactureTest {
         IRoomObjectControl<?> workers = (IRoomObjectControl<?>) Proxy.newProxyInstance(
                 IRoomObjectControl.class.getClassLoader(), new Class<?>[]{IRoomObjectControl.class}, (proxy, method, args) -> null);
         IRoomController workshop = (IRoomController) Proxy.newProxyInstance(
-                IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> workers);
-        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null);
+                IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "isRemoved", "isDestroyed" -> false;
+                    case "getOwnerId" -> (short) 1;
+                    case "getFloorFurniture" -> Set.of();
+                    case "getObjectControl" -> workers;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null, false);
         task.assign(creature, false);
 
         for (int tick = 1; tick <= ticks; tick++) {
@@ -102,11 +109,17 @@ class ManufactureTest {
 
     @Test
     void taskManagerChecksTheTaskWithoutACreature() {
-        assertFalse(manufactureInWorkshop(false).isRemovable());
-        assertTrue(manufactureInWorkshop(true).isRemovable());
+        Trap trap = TrapFixtures.trapToManufacture((short) 1, Integer.MAX_VALUE);
+        PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
+        manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
+                trap.getManufCrateObjectId()));
+
+        assertFalse(manufactureInWorkshop(false, manufactureControl).isRemovable());
+        assertTrue(manufactureInWorkshop(true, manufactureControl).isRemovable());
+        assertTrue(manufactureInWorkshop(false, null).isRemovable()); // The heroes manufacture nothing
     }
 
-    private static Manufacture manufactureInWorkshop(boolean full) {
+    private static Manufacture manufactureInWorkshop(boolean full, PlayerManufactureControl manufactureControl) {
         IRoomObjectControl<?> crates = (IRoomObjectControl<?>) Proxy.newProxyInstance(
                 IRoomObjectControl.class.getClassLoader(), new Class<?>[]{IRoomObjectControl.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "isFullCapacity" -> full;
@@ -119,11 +132,7 @@ class ManufactureTest {
                     case "getObjectControl" -> crates;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        Trap trap = TrapFixtures.trapToManufacture((short) 1, Integer.MAX_VALUE);
-        PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
-        manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
-                trap.getManufCrateObjectId()));
-        return new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null);
+        return new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null, false);
     }
 
     @Test
@@ -147,6 +156,9 @@ class ManufactureTest {
                     case "getObjectControl" -> fullWorkshop;
                     case "getRoom" -> RoomFixtures.roomWithEffects(0, 0);
                     case "getRoomInstance" -> new RoomInstance(new Room());
+                    case "isRemoved", "isDestroyed" -> false;
+                    case "getOwnerId" -> (short) 1;
+                    case "getFloorFurniture" -> Set.of();
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         Trap trap = TrapFixtures.trapToManufacture((short) 1, BILE_DEMON);
@@ -157,13 +169,14 @@ class ManufactureTest {
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getManufacturePerTick" -> BILE_DEMON;
                     case "getEntityId" -> new EntityId(99);
+                    case "getOwnerId" -> (short) 1;
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         PlayerStatsControl stats = new PlayerStatsControl(new Keeper());
         Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, objectsController, stats,
-                events(new ArrayList<>()));
+                events(new ArrayList<>()), false);
 
         // Not removed, the objects controller would be asked for the crate's controller
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
@@ -186,6 +199,7 @@ class ManufactureTest {
                     case "getEntityId" -> roomEntity;
                     case "getOwnerId" -> keeper;
                     case "getRoomInstance" -> roomInstance;
+                    case "isRemoved", "isDestroyed" -> false;
                     case "isTileAccessible" -> true;
                     case "getFloorFurniture" -> Set.of();
                     case "getFloorFurnitureCount" -> 0;
@@ -223,13 +237,14 @@ class ManufactureTest {
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getManufacturePerTick" -> BILE_DEMON;
                     case "getEntityId" -> new EntityId(99);
+                    case "getOwnerId" -> keeper;
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         PlayerStatsControl stats = new PlayerStatsControl(new Keeper());
-        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, room[0], null, manufactureControl, objectsController, stats,
-                events(new ArrayList<>()));
+        Manufacture task = new Manufacture(null, null, new Point(3, 4), keeper, room[0], null, manufactureControl, objectsController, stats,
+                events(new ArrayList<>()), false);
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
         int itemsAfterOneTick = stats.getItemsManufactured();
@@ -259,6 +274,9 @@ class ManufactureTest {
         }
         IRoomController workshop = (IRoomController) Proxy.newProxyInstance(
                 IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "isRemoved", "isDestroyed" -> false;
+                    case "getOwnerId" -> (short) 1;
+                    case "getFloorFurniture" -> Set.of();
                     case "getObjectControl" -> fullWorkshop;
                     case "getRoom" -> RoomFixtures.roomWithEffects(12, 49, 50, 51, 93, 0, 0, 0);
                     case "getRoomInstance" -> roomInstance;
@@ -271,13 +289,14 @@ class ManufactureTest {
         manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(), (short) 5));
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getOwnerId" -> (short) 1;
                     case "getManufacturePerTick" -> BILE_DEMON;
                     case "getEntityId" -> new EntityId(98);
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         List<List<Object>> emitted = new ArrayList<>();
         Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, objectsController,
-                new PlayerStatsControl(new Keeper()), events(emitted));
+                new PlayerStatsControl(new Keeper()), events(emitted), false);
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
 

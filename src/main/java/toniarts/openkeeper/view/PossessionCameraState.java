@@ -47,6 +47,8 @@ import toniarts.openkeeper.game.state.AbstractPauseAwareState;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.control.CreatureViewControl;
@@ -71,9 +73,21 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
      */
     private static final float ROTATION_SEND_INTERVAL = 0.1f;
     /**
-     * How far the possessed creature can see, in tiles
+     * The tangent of half the field of view at a lens of 1. DK II's focal
+     * length is 320 times the lens in pixels (0x598880), whatever the screen,
+     * so its view gets wider with the resolution. This is half the height of
+     * its 640 x 480 screen, the one the lens is made for. Wider screens keep
+     * the height.
      */
-    public static final float VIEW_DISTANCE_TILES = 15f;
+    private static final float LENS_FOV_SCALE = 240f / 320f;
+    /**
+     * The lens and how far the possessed creature can see, in tiles, of DK
+     * II's own levels, for a level without a first person camera
+     */
+    private static final float LENS = 1f;
+    private static final float VIEW_DISTANCE_TILES = 12f;
+    // The smallest sniper zoom in the creature data (Dark Elf, Elven Archer), the widest view of sniper mode
+    private static final float SNIPER_LENS = 4f;
     /**
      * Tunable, the original's unit is unknown: how many degrees of turn roll a
      * unit of mouse analog input adds, the roll is clamped by the walk cycle
@@ -84,12 +98,6 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
      * the camera down its positive z axis with x to the left
      */
     private static final Quaternion SWIPE_ROTATION = new Quaternion().fromAngleAxis(FastMath.PI, Vector3f.UNIT_Y);
-    /**
-     * The field of view, in degrees, normally and in sniper mode. The zoom
-     * isn't in the data, the sniper one is tunable.
-     */
-    private static final float FIELD_OF_VIEW = 45f;
-    private static final float SNIPER_FIELD_OF_VIEW = 20f;
     /**
      * How far to the side of the head a footstep is heard, in tiles, walking
      * and running (0x40E910)
@@ -107,13 +115,17 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
 
     private PossessionCamera camera;
     private PossessionWalkCycle walkCycle;
+
+    /**
+     * In degrees, without the zoom of sniper mode
+     */
+    private float fieldOfView;
     private boolean inputRegistered = false;
     private WatchedEntity watchedTarget;
     private CreatureViewState shownViewState;
     private Spatial swipe;
     private float swipeTimeLeft;
     private boolean secondSwipe;
-    private float fieldOfView = FIELD_OF_VIEW;
 
     private boolean moveForward;
     private boolean moveBackward;
@@ -208,12 +220,86 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     }
 
     /**
+     * The level's first person camera. Like in DK II (0x449A30), a later
+     * record of the same mode replaces the earlier one.
+     */
+    private static Thing.Camera getCameraPresets(IKwdFile kwdFile) {
+        Thing.Camera result = null;
+        for (Thing.Camera thing : kwdFile.getThings(Thing.Camera.class)) {
+            if (thing.getId() == Thing.Camera.CameraMode.POSSESSION) {
+                result = thing;
+            }
+        }
+
+        return result;
+    }
+
+    /**
+     * How far the possessed creature can see. It is the view distance of the
+     * level's first person camera, beyond it DK II draws nothing.
+     *
+     * @param kwdFile the level
+     * @return the distance in tiles
+     */
+    public static float getViewDistance(IKwdFile kwdFile) {
+        Thing.Camera presets = getCameraPresets(kwdFile);
+
+        return presets != null ? presets.getViewDistanceValue() : VIEW_DISTANCE_TILES;
+    }
+
+    /**
+     * How far away the furthest thing in the first person view can be. That
+     * is a corner of the view at the view distance: the wider the screen, the
+     * further off it is.
+     *
+     * @param kwdFile the level
+     * @param aspect the width of the screen divided by its height
+     * @return the distance in tiles
+     */
+    public static float getViewReach(IKwdFile kwdFile, float aspect) {
+        return getViewReach(kwdFile, aspect, 1, getViewDistance(kwdFile));
+    }
+
+    /**
+     * How far away the furthest thing in the view of sniper mode can be, it is
+     * narrower and goes further
+     *
+     * @param kwdFile the level
+     * @param aspect the width of the screen divided by its height
+     * @return the distance in tiles
+     */
+    public static float getSniperViewReach(IKwdFile kwdFile, float aspect) {
+        return getViewReach(kwdFile, aspect, SNIPER_LENS, getViewDistance(kwdFile) + PossessionCamera.ZOOM_VIEW_DISTANCE_TILES);
+    }
+
+    private static float getViewReach(IKwdFile kwdFile, float aspect, float lens, float viewDistance) {
+        float tan = FastMath.tan(getFieldOfView(kwdFile) * FastMath.DEG_TO_RAD / 2) / lens;
+
+        return viewDistance * FastMath.sqrt(1 + tan * tan * (1 + aspect * aspect));
+    }
+
+    /**
+     * The field of view of the first person view, from the lens of the
+     * level's first person camera
+     *
+     * @param kwdFile the level
+     * @return the angle from the bottom to the top of the screen, in degrees
+     */
+    static float getFieldOfView(IKwdFile kwdFile) {
+        Thing.Camera presets = getCameraPresets(kwdFile);
+
+        return 2 * FastMath.atan(LENS_FOV_SCALE / (presets != null ? presets.getLensValue() : LENS)) * FastMath.RAD_TO_DEG;
+    }
+
+    /**
      * Load the initial camera position, looking the way the creature faces
      */
     private void loadCameraStartLocation() {
         Camera cam = app.getCamera();
-        fieldOfView = FIELD_OF_VIEW;
-        cam.setFrustumPerspective(fieldOfView, (float) cam.getWidth() / cam.getHeight(), 0.01f, VIEW_DISTANCE_TILES * WorldUtils.TILE_WIDTH);
+        IKwdFile kwdFile = stateManager.getState(GameClientState.class).getLevelData();
+        fieldOfView = getFieldOfView(kwdFile);
+        cam.setFrustumPerspective(fieldOfView, (float) cam.getWidth() / cam.getHeight(), 0.01f,
+                getViewDistance(kwdFile) * WorldUtils.TILE_WIDTH);
         if (targetSpatial != null) {
             updateCameraLocation();
             Vector3f facing = targetSpatial.getWorldRotation().mult(Vector3f.UNIT_Z);
@@ -261,6 +347,20 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     @Override
     public boolean isPauseable() {
         return false;
+    }
+
+    /**
+     * Stops looking around and walking while the game is paused
+     *
+     * @param paused true when the game is paused
+     */
+    public void setPaused(boolean paused) {
+        if (paused) {
+            unregisterInput();
+            releaseKeys();
+        } else if (isEnabled()) {
+            registerInput();
+        }
     }
 
     @Override
@@ -340,7 +440,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
             playFootsteps(walkCycle.takeSteps());
             camera.setRoll(walkCycle.getRollDegrees());
             sendMovement(tpf);
-            updateZoom();
+            updateZoom(tpf);
         }
         updateSwipe(tpf);
 
@@ -379,15 +479,16 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
 
     /**
      * Shows the swipe of the melee attack in front of the camera when the
-     * possessed creature swings. DKII.EXE (0x4100F0) takes turns between the
-     * two melee swipes of the creature, if it has the second one.
+     * possessed creature hits or digs. DKII.EXE (0x4100F0) takes turns between
+     * the two melee swipes of the creature, if it has the second one.
      */
     private void updateSwipe(float tpf) {
         if (watchedTarget != null && watchedTarget.applyChanges()) {
             CreatureViewState viewState = watchedTarget.get(CreatureViewState.class);
             boolean newViewState = viewState != shownViewState;
             shownViewState = viewState;
-            if (newViewState && viewState != null && viewState.state == Creature.AnimationType.MELEE_ATTACK) {
+            if (newViewState && viewState != null && (viewState.state == Creature.AnimationType.MELEE_ATTACK
+                    || viewState.state == Creature.AnimationType.DIG)) {
                 boolean second = secondSwipe && creature.getMelee2Swipe() != Creature.Swipe.NONE;
                 secondSwipe = !second && creature.getMelee2Swipe() != Creature.Swipe.NONE;
                 showSwipe(second ? creature.getMelee2Swipe() : creature.getMelee1Swipe());
@@ -413,6 +514,8 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         }
 
         swipe = AssetUtils.loadModel(app.getAssetManager(), type.getModelName(), null);
+        // It hangs outside the lit world, and its additive texture shows nothing without light
+        AssetUtils.applyFullLight(swipe);
         swipeTimeLeft = 0;
         swipe.depthFirstTraversal(spatial -> {
             AnimComposer animComposer = spatial.getControl(AnimComposer.class);
@@ -433,18 +536,14 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     }
 
     /**
-     * Zooms the view in while the creature is in sniper mode, the server tells
-     * whether it is
+     * Zooms the view in by the creature's sniper zoom while it is in sniper
+     * mode (0x40FDF0), the server tells whether it is. Only the whole part of
+     * the 20.12 fixed point zoom counts.
      */
-    private void updateZoom() {
+    private void updateZoom(float tpf) {
         PossessedAbility possessedAbility = watchedTarget != null ? watchedTarget.get(PossessedAbility.class) : null;
-        float wanted = possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.SNIPER_MODE
-                ? SNIPER_FIELD_OF_VIEW : FIELD_OF_VIEW;
-        if (wanted != fieldOfView) {
-            fieldOfView = wanted;
-            Camera cam = app.getCamera();
-            cam.setFrustumPerspective(fieldOfView, (float) cam.getWidth() / cam.getHeight(), cam.getFrustumNear(), cam.getFrustumFar());
-        }
+        camera.zoom(fieldOfView, possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.SNIPER_MODE
+                ? (int) creature.getSniperZoomMultiplier() : 1, tpf);
     }
 
     private boolean isPraying() {
@@ -550,13 +649,17 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         return FastMath.asin(FastMath.clamp(app.getCamera().getDirection().y, -1, 1));
     }
 
-    private void resetMovement() {
+    private void releaseKeys() {
         moveForward = false;
         moveBackward = false;
         moveLeft = false;
         moveRight = false;
         run = false;
         creep = false;
+    }
+
+    private void resetMovement() {
+        releaseKeys();
         sentDirection.set(0, 0);
         sentSpeedMode = PossessedMovement.SPEED_WALK;
         timeSinceSend = 0;

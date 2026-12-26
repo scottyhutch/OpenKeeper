@@ -24,16 +24,20 @@ import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.utils.Point;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.List;
+import java.util.Set;
 import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.KeeperDefeated;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.StayThere;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -41,6 +45,8 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.EntityController;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController;
+import toniarts.openkeeper.game.controller.room.DoubleQuadController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -102,6 +108,28 @@ public final class ChickenController extends EntityController implements IChicke
         final Stored roomStorage = entityData.getComponent(entityId, Stored.class);
         if (position != null && mobile != null && owner != null) {
             Point start = WorldUtils.vectorToPoint(position.position);
+
+            // A Hatchery chicken that is off a Hatchery dies (DKII.EXE 0x4A2705)
+            if (roomStorage != null) {
+                IRoomController room = mapController.getRoomControllerByCoordinates(start);
+                if (room == null || !room.hasObjectControl(AbstractRoomController.ObjectType.FOOD)) {
+                    setDamage(getHealth());
+                    return;
+                }
+            }
+
+            // A chicken that a creature has picked to eat stays where it is (DKII.EXE 0x49CEA0)
+            if (entityData.getComponent(entityId, StayThere.class) != null) {
+                return;
+            }
+
+            // A free-range chicken dies before it steps when its keeper is beaten (DKII.EXE 0x4A2734) or when it is
+            // on ground that does any damage, the healing Hero Lair too (0x4A275D)
+            if (roomStorage == null && (entityData.findEntity(new FieldFilter<>(KeeperDefeated.class, "playerId", owner.ownerId), KeeperDefeated.class) != null
+                    || mapController.getTerrain(mapController.getMapData().getTile(start)).getDamage() != 0)) {
+                setDamage(getHealth());
+                return;
+            }
             Point destination = roomStorage != null ? getHatcheryStep(start, roomStorage) : getFreeRangeStep(start, owner.ownerId);
             if (destination != null) {
                 createNavigation(start, destination, null);
@@ -135,8 +163,9 @@ public final class ChickenController extends EntityController implements IChicke
     /**
      * A free-range chicken steps to one of the four tiles beside it on its
      * keeper's own land, trying them in turn from a random one. It keeps off
-     * rock and the tiles with a door or a trap, and refuses a room tile unless
-     * it is the last one it tries (DKII.EXE 0x4A26D0)
+     * rock and the tiles with a door or a trap, stays on the same kind of
+     * ground, and refuses a room tile unless it is the last one it tries
+     * (DKII.EXE 0x4A26D0)
      *
      * @param start where the chicken is
      * @param ownerId the chicken's keeper
@@ -150,6 +179,7 @@ public final class ChickenController extends EntityController implements IChicke
             IMapTileInformation tile = mapController.getMapData().getTile(p);
             if (tile == null || tile.getOwnerId() != ownerId || mapController.isSolid(p)
                     || (i < SIDE_TILES.length - 1 && mapController.getRoomControllerByCoordinates(p) != null)
+                    || !isSameGround(start, p)
                     || entityPositionLookup.getEntitiesInLocation(p).stream().anyMatch(entity
                             -> entityData.getComponent(entity, DoorComponent.class) != null || entityData.getComponent(entity, TrapComponent.class) != null)) {
                 continue;
@@ -158,6 +188,25 @@ public final class ChickenController extends EntityController implements IChicke
         }
 
         return null;
+    }
+
+    /**
+     * DK II marks the inside of a Combat Pit, a Prison and a Temple as ground
+     * of its own, and a chicken doesn't step over that edge, not even at the
+     * door (DKII.EXE 0x455000)
+     *
+     * @param start where the chicken is
+     * @param p the tile beside it
+     * @return true if the chicken can step from one to the other
+     */
+    private boolean isSameGround(Point start, Point p) {
+        IRoomController room = mapController.getRoomControllerByCoordinates(p);
+        if (room instanceof DoubleQuadController doubleQuad) {
+            Set<Point> inside = doubleQuad.getInsideCoordinates();
+            return inside.contains(start) == inside.contains(p);
+        }
+
+        return room == null || room.isTileAccessible(start, p);
     }
 
     @Override
@@ -338,6 +387,16 @@ public final class ChickenController extends EntityController implements IChicke
 
     @Override
     public boolean isStateTimeExceeded() {
+
+        // A chicken picked to eat pecks until its time runs out, then it may go again (DKII.EXE 0x4A24A0)
+        StayThere stayThere = entityData.getComponent(entityId, StayThere.class);
+        if (stayThere != null && stateMachine.getCurrentState() == ChickenState.PECKING) {
+            if (gameTimer.getGameTime() < stayThere.endTime) {
+                return false;
+            }
+            entityData.removeComponent(entityId, StayThere.class);
+            return true;
+        }
         double timeSpent = gameTimer.getGameTime() - entityData.getComponent(entityId, ChickenAi.class).stateStartTime;
 
         switch (stateMachine.getCurrentState()) {

@@ -29,27 +29,30 @@ class CreaturePursuitAnimationTest {
                 new CreatureAi(0, CreatureState.FIGHT, (short) 7), navigation(3, true));
         var system = new CreatureViewSystem(data, null, null);
         try {
+            step(creature);
             system.processTick(.1f);
             var running = data.getComponent(creature, CreatureViewState.class);
             assertEquals(AnimationType.RUN, running.state);
             data.setComponent(creature, navigation(4, true));
+            step(creature);
             system.processTick(.1f);
             assertSame(running, data.getComponent(creature, CreatureViewState.class),
                     "Refreshing pursuit must not restart the RUN/start sequence");
 
             data.removeComponent(creature, Navigation.class);
-            data.setComponent(creature, new CreatureAi(0, CreatureState.MELEE_ATTACK, (short) 7));
+            data.setComponent(creature, new CreatureAi(1, CreatureState.MELEE_ATTACK, (short) 7));
             system.processTick(.1f);
             assertEquals(AnimationType.MELEE_ATTACK, data.getComponent(creature, CreatureViewState.class).state);
-            data.setComponent(creature, new CreatureAi(0, CreatureState.CAST_SPELL, (short) 7));
+            data.setComponent(creature, new CreatureAi(1, CreatureState.CAST_SPELL, (short) 7));
             system.processTick(.1f);
             assertEquals(AnimationType.CAST_SPELL, data.getComponent(creature, CreatureViewState.class).state);
 
             data.setComponent(creature, navigation(5, false));
+            step(creature);
             system.processTick(.1f);
             assertEquals(AnimationType.WALK, data.getComponent(creature, CreatureViewState.class).state);
             data.removeComponent(creature, Navigation.class);
-            data.setComponent(creature, new CreatureAi(0, CreatureState.IDLE, (short) 7));
+            data.setComponent(creature, new CreatureAi(1, CreatureState.IDLE, (short) 7));
             system.processTick(.1f);
             assertEquals(AnimationType.IDLE_1, data.getComponent(creature, CreatureViewState.class).state);
         } finally {
@@ -70,6 +73,11 @@ class CreaturePursuitAnimationTest {
         } finally {
             system.stop();
         }
+    }
+
+    private void step(EntityId creature) {
+        Vector3f position = data.getComponent(creature, Position.class).position;
+        data.setComponent(creature, new Position(0, position.add(1, 0, 0)));
     }
 
     private Navigation navigation(int x, boolean pursuit) {

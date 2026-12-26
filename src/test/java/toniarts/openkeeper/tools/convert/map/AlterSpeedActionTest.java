@@ -81,7 +81,7 @@ class AlterSpeedActionTest {
                 List.of(new Vector2(0, 0), new Vector2(0, 100)));
         f.data.setComponents(f.actor, new Position(0, new Vector3f()), navigation);
         var map = new FakeMapInformation(new FakeMapData(1, 1), Map.of());
-        MovementSystem movement = new MovementSystem(f.data, map);
+        MovementSystem movement = new MovementSystem(f.data, map, null);
         try {
             advance(movement, 180);
             assertEquals(1 / 60f, frameDistance(f, movement), 0.001f);
@@ -118,10 +118,12 @@ class AlterSpeedActionTest {
         CreatureViewSystem views = new CreatureViewSystem(f.data, kwd);
         try {
             f.action(1, true);
+            f.data.setComponent(f.actor, new Position(0, new Vector3f(0, 0, 1)));
             views.processTick(0.25f);
             assertEquals(hasRun ? Creature.AnimationType.RUN : Creature.AnimationType.WALK,
                     f.data.getComponent(f.actor, CreatureViewState.class).state);
             f.action(0, true);
+            f.data.setComponent(f.actor, new Position(0, new Vector3f(0, 0, 2)));
             views.processTick(0.25f);
             assertEquals(Creature.AnimationType.WALK,
                     f.data.getComponent(f.actor, CreatureViewState.class).state);
@@ -196,7 +198,7 @@ class AlterSpeedActionTest {
             definition.getAttributes().setSpeed(0.5f);
             definition.getAttributes().setRunSpeed(0.75f);
             controller = new CreatureController(actor, data, definition, null, null,
-                    () -> 0, Map.of(), null, null, null, null, null, null, null);
+                    () -> 0, Map.of(), null, null, null, proxy(ILevelInfo.class, (method, args) -> null), null, null, null);
         }
 
         Mobile mobile() {

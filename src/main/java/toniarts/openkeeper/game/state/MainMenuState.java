@@ -156,9 +156,7 @@ public final class MainMenuState extends AbstractAppState {
             throws IOException {
 
         listener = new MainMenuInteraction(this);
-
-        // Not shown before setEnabled(true), the intro comes first
-        super.setEnabled(false);
+        super.setEnabled(enabled);
 
         if (enabled) {
             loadMenuScene(null, assetManager, app);
@@ -283,11 +281,6 @@ public final class MainMenuState extends AbstractAppState {
         assetManager = this.app.getWorldAssetManager();
         this.stateManager = this.app.getStateManager();
         inputManager = this.app.getInputManager();
-
-        // The start of the game can come before the first update after we were attached
-        if (isEnabled()) {
-            setEnabled(true);
-        }
     }
 
     /**
@@ -1007,7 +1000,7 @@ public final class MainMenuState extends AbstractAppState {
         }
 
         @Override
-        public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic) {
+        public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
             throw new UnsupportedOperationException("Not supported yet.");
         }
 
@@ -1057,7 +1050,7 @@ public final class MainMenuState extends AbstractAppState {
         }
 
         @Override
-        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, Short playerId) {
             // The main menu has no running map effect generators.
         }
 

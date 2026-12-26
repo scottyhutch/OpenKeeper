@@ -20,6 +20,7 @@ import com.jme3.app.Application;
 import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
+import com.jme3.input.KeyInput;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.math.Quaternion;
@@ -37,6 +38,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.controller.ReaperSummoner;
 import toniarts.openkeeper.game.controller.TrapPlacementValidator;
@@ -52,6 +54,7 @@ import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.listener.PlayerListener;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.state.session.AutoSave;
 import toniarts.openkeeper.game.state.session.LocalGameSession;
 import toniarts.openkeeper.game.state.session.SaveGame;
@@ -63,11 +66,14 @@ import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.PlayerCamera;
 import toniarts.openkeeper.view.CameraTargetCycler;
+import toniarts.openkeeper.view.ObjectiveIndicators;
 import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerInteractionState;
@@ -97,6 +103,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     private static final System.Logger logger = System.getLogger(PlayerState.class.getName());
 
+    private static final short TORTURE_CHAMBER_ROOM_ID = 12;
+
     protected final Main app;
 
     protected AssetManager assetManager;
@@ -114,6 +122,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final LateNightNarration lateNightNarration = new LateNightNarration(Clock.systemDefaultZone());
     private EntitySet heartEntities;
     private CameraTargetCycler cameraTargetCycler;
+    private ObjectiveIndicators objectiveIndicators;
     private boolean paused = false;
     private GameResult gameResult;
     private volatile LevelEndExit levelEndExit;
@@ -122,12 +131,16 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     protected PlayerInteractionState interactionState;
     private PossessionInteractionState possessionState;
 
-    // A loaded game may start in possession, before our states are up
+    // A loaded game or the level script may start in possession, before our states are up
     private EntityId pendingPossession;
     protected PlayerCameraState cameraState;
     private PossessionCameraState possessionCameraState;
 
     private boolean transitionEnd = true;
+    /**
+     * How many want the wide screen right now: camera paths, the level's script and the end of the level.
+     */
+    private int wideScreenRequests = 0;
     private PlayerScreenController screen;
     private boolean pauseKeyRegistered = false;
     private final AutoSave autoSave = new AutoSave(new SaveGameFolder());
@@ -136,6 +149,13 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final ActionListener pauseKeyListener = this::onPauseKey;
     private static final String ZOOM_TO_NEXT_FIGHT_KEY_MAPPING = Settings.Setting.ZOOM_TO_NEXT_FIGHT.name();
     private final ActionListener zoomToNextFightKeyListener = this::onZoomToNextFightKey;
+    private static final String ZOOM_TO_DUNGEON_HEART_KEY_MAPPING = Settings.Setting.ZOOM_TO_DUNGEON_HEART.name();
+    private static final String ZOOM_TO_PORTAL_KEY_MAPPING = Settings.Setting.ZOOM_TO_PORTAL.name();
+    private final ActionListener zoomKeyListener = this::onZoomKey;
+    private static final String RESTART_LEVEL_KEY_MAPPING = Settings.Setting.RESTART_LEVEL.name();
+    private static final String RESTART_LEVEL_CONTROL_KEY_MAPPING = "RESTART_LEVEL_CONTROL";
+    private final ActionListener restartLevelKeyListener = this::onRestartLevelKey;
+    private boolean restartLevelControlPressed = false;
 
     /**
      * The player state
@@ -157,7 +177,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         this.entityData = entityData;
         this.app = app;
         this.campaignLevel = campaignLevel;
-        keeperEntity = entityData.getEntities(new FieldFilter(KeeperComponent.class, "playerId", this.playerId), KeeperComponent.class, Gold.class);
+        keeperEntity = entityData.getEntities(new FieldFilter(KeeperComponent.class, "playerId", this.playerId), KeeperComponent.class, Gold.class, PlayerMana.class);
         this.savedGame = savedGame;
 
         screen = new PlayerScreenController(this, app.getNifty());
@@ -188,7 +208,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         if (screen == null) return;
         unregisterPauseKey();
         keeperEntity.release();
-        releaseCameraTargetCycler();
+        releaseViewQueries();
         heartEntities.release();
         heartEntities = null;
 
@@ -235,6 +255,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
             if (cameraTargetCycler == null) {
                 cameraTargetCycler = new CameraTargetCycler(entityData, playerId);
+                objectiveIndicators = new ObjectiveIndicators(entityData, assetManager, app.getGuiNode());
             }
 
             // Get the game state
@@ -248,6 +269,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             // Set the pause state
             paused = false;
             screen.setPause(paused);
+            wideScreenRequests = 0;
 
             appStates.add(new ConsoleState());
 
@@ -312,6 +334,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             // FIXME add to appStates or directly to stateManager
             appStates.add(new SystemMessageState(screen.getMessages()));
             appStates.add(new ManufactureProgressState(entityData, playerId));
+            appStates.add(new IdleKeeperState(playerId, entityData, app.getInputManager()::getCursorPosition,
+                    this::isWatchingTortureChamber, gameState::showMentorHint, this::showRandomRoom));
             // Load the state
             for (AbstractAppState state : appStates) {
                 stateManager.attach(state);
@@ -319,7 +343,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             registerPauseKey();
         } else {
             unregisterPauseKey();
-            releaseCameraTargetCycler();
+            releaseViewQueries();
 
             detachPlayerStates();
             screen.cleanup();
@@ -331,14 +355,23 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     public void update(float tpf) {
         if (keeperEntity.applyChanges()) {
             screen.setGold(getGold());
+            PlayerMana mana = getPlayerMana();
+            screen.setMana(mana.mana, mana.manaLoose, mana.manaGain);
         }
         heartEntities.applyChanges();
-        if (pendingPossession != null && cameraState.isInitialized()) {
+        if (pendingPossession != null && cameraState.isInitialized() && possessionState.isInitialized()) {
             startPossession(pendingPossession);
             pendingPossession = null;
         }
         if (cameraTargetCycler != null) {
             cameraTargetCycler.update();
+            var current = app.getNifty().getCurrentScreen();
+            boolean hud = current != null && IPlayerScreenController.SCREEN_HUD_ID.equals(current.getScreenId());
+            objectiveIndicators.update(app.getCamera(), stateManager.getState(GameClientState.class).getFogOfWarInformation(),
+                    hud && !paused && transitionEnd);
+        }
+        if (interactionState != null) {
+            interactionState.updateConstructionBlockingTiles();
         }
         screen.update(tpf);
         autoSave();
@@ -389,8 +422,26 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         states.clear();
     }
 
-    private void releaseCameraTargetCycler() {
+    private boolean isWatchingTortureChamber() {
+        IMapTileInformation tile = stateManager.getState(GameClientState.class).getMapClientService().getMapData()
+                .getTile(WorldUtils.vectorToPoint(cameraState.getCamera().getLookAt()));
+        Room room = tile != null ? kwdFile.getRoomByTerrain(tile.getTerrainId()) : null;
+        return room != null && room.getRoomId() == TORTURE_CHAMBER_ROOM_ID;
+    }
+
+    private void showRandomRoom() {
+
+        // The interaction is off while the level shows a scene, the view isn't the keeper's then
+        Vector3f position = interactionState.isEnabled() ? cameraTargetCycler.randomRoom() : null;
+        if (position != null) {
+            zoomToPosition(position, true);
+        }
+    }
+
+    private void releaseViewQueries() {
         if (cameraTargetCycler != null) {
+            objectiveIndicators.close();
+            objectiveIndicators = null;
             cameraTargetCycler.close();
             cameraTargetCycler = null;
         }
@@ -398,8 +449,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     /**
      * The pause key opens and closes the game menu. This state stays enabled
-     * during the pause, so the same key also resumes. The zoom to next fight
-     * key is registered with it.
+     * during the pause, so the same key also resumes. The zoom keys and the
+     * restart level key are registered with it.
      */
     private void registerPauseKey() {
         if (!pauseKeyRegistered) {
@@ -409,6 +460,16 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             app.getInputManager().addMapping(ZOOM_TO_NEXT_FIGHT_KEY_MAPPING,
                     new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.ZOOM_TO_NEXT_FIGHT)));
             app.getInputManager().addListener(zoomToNextFightKeyListener, ZOOM_TO_NEXT_FIGHT_KEY_MAPPING);
+            app.getInputManager().addMapping(ZOOM_TO_DUNGEON_HEART_KEY_MAPPING,
+                    new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.ZOOM_TO_DUNGEON_HEART)));
+            app.getInputManager().addMapping(ZOOM_TO_PORTAL_KEY_MAPPING,
+                    new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.ZOOM_TO_PORTAL)));
+            app.getInputManager().addListener(zoomKeyListener, ZOOM_TO_DUNGEON_HEART_KEY_MAPPING, ZOOM_TO_PORTAL_KEY_MAPPING);
+            app.getInputManager().addMapping(RESTART_LEVEL_KEY_MAPPING,
+                    new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.RESTART_LEVEL)));
+            app.getInputManager().addMapping(RESTART_LEVEL_CONTROL_KEY_MAPPING,
+                    new KeyTrigger(KeyInput.KEY_LCONTROL), new KeyTrigger(KeyInput.KEY_RCONTROL));
+            app.getInputManager().addListener(restartLevelKeyListener, RESTART_LEVEL_KEY_MAPPING, RESTART_LEVEL_CONTROL_KEY_MAPPING);
             pauseKeyRegistered = true;
         }
     }
@@ -419,9 +480,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             return;
         }
 
-        // Only from the regular game view, not e.g. while possessing or in the end screens
-        if (isPressed && screen != null
-                && PlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId())) {
+        // From the regular game view or, once the camera is in the creature, while possessing, not e.g. in the end screens
+        String screenId = app.getNifty().getCurrentScreen().getScreenId();
+        if (isPressed && screen != null && (PlayerScreenController.SCREEN_HUD_ID.equals(screenId)
+                || (PlayerScreenController.SCREEN_POSSESSION_ID.equals(screenId) && possessionCameraState.isEnabled()))) {
             screen.pauseMenu();
         }
     }
@@ -434,12 +496,46 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
     }
 
+    private void onZoomKey(String name, boolean isPressed, float tpf) {
+        // Like DK II (0x405010) from the regular game view only, not in the menu or while typing in the console
+        ConsoleState console = stateManager.getState(ConsoleState.class);
+        if (!isPressed || screen == null || paused || (console != null && console.isEnabled())
+                || !PlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId())) {
+            return;
+        }
+
+        if (ZOOM_TO_DUNGEON_HEART_KEY_MAPPING.equals(name)) {
+            // Same as the right click on the Dungeon Heart's health (0x416680)
+            zoomToDungeon();
+        } else if (kwdFile.getPortal() != null) {
+            // Same as the right click on the Portal's icon, each press goes to the next Portal (0x415F00)
+            cycleRoom(kwdFile.getPortal().getRoomId());
+        }
+    }
+
+    private void onRestartLevelKey(String name, boolean isPressed, float tpf) {
+        if (RESTART_LEVEL_CONTROL_KEY_MAPPING.equals(name)) {
+            restartLevelControlPressed = isPressed;
+        } else if (isPressed && restartLevelControlPressed && !paused) {
+
+            // Like DK II (0x405010) at once, from any view, but not while the menu is open
+            restartLevel();
+        }
+    }
+
     private void unregisterPauseKey() {
         if (pauseKeyRegistered) {
             app.getInputManager().deleteMapping(PAUSE_KEY_MAPPING);
             app.getInputManager().removeListener(pauseKeyListener);
             app.getInputManager().deleteMapping(ZOOM_TO_NEXT_FIGHT_KEY_MAPPING);
             app.getInputManager().removeListener(zoomToNextFightKeyListener);
+            app.getInputManager().deleteMapping(ZOOM_TO_DUNGEON_HEART_KEY_MAPPING);
+            app.getInputManager().deleteMapping(ZOOM_TO_PORTAL_KEY_MAPPING);
+            app.getInputManager().removeListener(zoomKeyListener);
+            app.getInputManager().deleteMapping(RESTART_LEVEL_KEY_MAPPING);
+            app.getInputManager().deleteMapping(RESTART_LEVEL_CONTROL_KEY_MAPPING);
+            app.getInputManager().removeListener(restartLevelKeyListener);
+            restartLevelControlPressed = false;
             pauseKeyRegistered = false;
         }
     }
@@ -496,6 +592,15 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         return keeperEntity.isEmpty() ? 0 : keeperEntity.iterator().next().get(Gold.class).gold;
     }
 
+    /**
+     * Get the mana of this player, from the player's entity
+     *
+     * @return the mana of this player, its maximum, gain and loose
+     */
+    public PlayerMana getPlayerMana() {
+        return keeperEntity.isEmpty() ? new PlayerMana() : keeperEntity.iterator().next().get(PlayerMana.class);
+    }
+
     public PlayerCreatureControl getCreatureControl() {
         Keeper keeper = getPlayer();
 //        if (keeper != null) {
@@ -528,7 +633,20 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         return transitionEnd;
     }
 
+    /**
+     * Asks for the wide screen, or gives it back. Like in DK II (0x44D320) the requests are counted, so a camera
+     * path that ends doesn't bring the HUD back while the level's script still wants the wide screen.
+     *
+     * @param enable {@code true} to ask for the wide screen, {@code false} when done with it
+     */
     public void setWideScreen(boolean enable) {
+        int requests = Math.max(0, wideScreenRequests + (enable ? 1 : -1));
+        boolean changed = (requests == 0) != (wideScreenRequests == 0);
+        wideScreenRequests = requests;
+        if (!changed) {
+            return;
+        }
+
         if (interactionState.isInitialized()) {
             interactionState.setEnabled(!enable);
         }
@@ -546,6 +664,12 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     public void setGeneralText(int textId) {
         screen.setCinematicText(textId);
+    }
+
+    /** Send input to the authoritative session; never evaluate scripts on the client. */
+    public void guiButtonPressed(TriggerAction.MakeType category, int buttonId) {
+        stateManager.getState(GameClientState.class).getGameClientService()
+                .guiButtonPressed((short) category.getValue(), (short) buttonId);
     }
 
     public void flashButton(TriggerAction.MakeType buttonType, short targetId, TriggerAction.ButtonType targetButtonType, boolean enabled, int time) {
@@ -602,16 +726,56 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         // Delegate to the screen
         screen.onPaused(paused);
 
-        for (AbstractPauseAwareState state : appStates) {
-            if (state.isPauseable()) {
-                state.setEnabled(!paused);
+        if (possessionState != null && possessionState.isEnabled()) {
+
+            // The keeper's own states stay disabled until the possession ends
+            possessionState.setPaused(paused);
+        } else {
+            for (AbstractPauseAwareState state : appStates) {
+                if (state.isPauseable()) {
+                    state.setEnabled(!paused);
+                }
             }
         }
+
         // Disabling gameplay interaction resets its cursor. The menu owns it after that.
         if (paused) {
             app.getInputManager().setMouseCursor(Main.getUserSettings().getBoolean(Settings.Setting.USE_CURSORS)
                     ? CursorFactory.getCursor(CursorFactory.CursorType.POINTER, app.getAssetManager()) : null);
         }
+    }
+
+    /**
+     * Leaves this game and starts its level again from the beginning, with the
+     * same players. Like in DK II (0x513870) nothing of this game is kept, it
+     * doesn't count as an attempt either, and a multiplayer game goes on.
+     */
+    public void restartLevel() {
+        GameClientState gameState = stateManager.getState(GameClientState.class);
+        if (gameState.isMultiplayer()) {
+            return;
+        }
+
+        // Stop the game first, so that nothing comes in from it any more
+        stateManager.getState(GameServerState.class).detach();
+        cameraState.skipScriptedCamera();
+        SoundState soundState = stateManager.getState(SoundState.class);
+        soundState.clearSpeechQueue();
+        soundState.stopSpeech();
+        soundState.changeBackground(SoundState.Background.AMBIENCE);
+
+        List<Keeper> players = List.copyOf(gameState.getPlayers());
+        setEnabled(false);
+        gameState.detach();
+
+        // States are cleaned up before new ones are initialized, so nothing of this game is left when the new one starts
+        stateManager.attach(new AbstractAppState() {
+            @Override
+            public void initialize(AppStateManager stateManager, Application application) {
+                stateManager.detach(this);
+                LocalGameSession.restartLocalGame(kwdFile, players, stateManager, app, campaignLevel);
+            }
+        });
     }
 
     public void quitToMainMenu() {
@@ -710,7 +874,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void zoomToDungeon() {
-        cameraState.setCameraLookAt(stateManager.getState(GameClientState.class).getPlayer(playerId).getDungeonHeartLocation());
+        Point heart = stateManager.getState(GameClientState.class).getPlayer(playerId).getDungeonHeartLocation();
+        zoomToPosition(WorldUtils.pointToVector3f(heart), true);
     }
 
     /**
@@ -923,11 +1088,6 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     @Override
-    public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-        screen.setMana(mana, manaLoose, manaGain);
-    }
-
-    @Override
     public void onBuild(short keeperId, List<Point> tiles) {
         throw new UnsupportedOperationException("Not supported yet."); //To change body of generated methods, choose Tools | Templates.
     }
@@ -991,7 +1151,9 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             if (possessionState == null) {
                 return;
             }
-            if (target != null && !cameraState.isInitialized()) {
+            if (!cameraState.isInitialized() || !possessionState.isInitialized()) {
+
+                // The level script can possess on the first tick, the states start with the next update
                 pendingPossession = target;
             } else if (target != null) {
                 startPossession(target);

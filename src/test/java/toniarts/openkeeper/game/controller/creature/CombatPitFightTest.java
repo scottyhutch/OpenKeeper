@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.CombatPitFighter;
@@ -43,13 +44,17 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.ShotsController;
+import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.CombatPitVictorySystem;
@@ -66,8 +71,10 @@ import toniarts.openkeeper.tools.convert.map.CreatureSpell.AlternativeShot;
 import toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
@@ -90,6 +97,7 @@ class CombatPitFightTest {
     private Map<Short, Creature> creatures;
     private Map<MiscType, MiscVariable> gameSettings;
     private Map<EntityId, Set<EntityId>> sensed;
+    private CombatPitController pitController;
     private EntityId pit;
     private Map<EntityId, CreatureController> controllers;
     private double gameTime;
@@ -106,7 +114,8 @@ class CombatPitFightTest {
         gameSettings.put(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, CombatPitFixtures.pitVariable(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, MAX_PIT_LEVEL));
         gameSettings.put(MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE, CombatPitFixtures.pitVariable(MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE, 100));
         sensed = new HashMap<>();
-        pit = entityData.createEntity();
+        pitController = buildPit();
+        pit = pitController.getEntityId();
         controllers = new HashMap<>();
         gameTime = 10.0;
     }
@@ -118,6 +127,14 @@ class CombatPitFightTest {
         EntityId enemy = createFighter(ENEMY, 1, 8, pit);
 
         assertEquals(enemy, createController(us).getAttackTarget().getEntityId());
+    }
+
+    @Test
+    void pitFighterLeavesTheFightersOfTheNextPitAlone() {
+        EntityId us = createFighter(KEEPER, 1, 5, pit);
+        createFighter(ENEMY, 1, 12, pit);
+
+        assertNull(createController(us).getAttackTarget());
     }
 
     @Test
@@ -195,6 +212,20 @@ class CombatPitFightTest {
         createController(us).executeAttack(other);
 
         assertEquals(29, entityData.getComponent(other, Damage.class).damage);
+    }
+
+    @Test
+    void influenceOfAPossessedCreatureReplacesThePitMeleeModifier() {
+        gameSettings.put(MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE, CombatPitFixtures.pitVariable(MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE, 150));
+        EntityId us = createFighter(KEEPER, 1, 5, pit);
+        EntityId other = createFighter(KEEPER, 1, 6, pit);
+        faceToFace(other);
+        entityData.setComponent(us, new PossessionInfluence());
+
+        createController(us).executeAttack(other);
+
+        // 80 % of 100, and a pit fighter takes 25 of 128 of it
+        assertEquals(15, entityData.getComponent(other, Damage.class).damage);
     }
 
     @Test
@@ -286,7 +317,7 @@ class CombatPitFightTest {
     }
 
     private HealthSystem createHealthSystem() {
-        return new HealthSystem(entityData, null, Map.of(
+        return new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), Map.of(
                 MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CombatPitFixtures.pitVariable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60),
                 MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CombatPitFixtures.pitVariable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, 0),
                 MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, CombatPitFixtures.pitVariable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 0)),
@@ -379,6 +410,26 @@ class CombatPitFightTest {
         entityData.setComponent(entity, new Position(FastMath.PI, entityData.getComponent(entity, Position.class).position));
     }
 
+    /**
+     * One room with two pits in it, the creatures fight on 4..6, 4..8 and on
+     * 4..6, 12..13
+     */
+    private CombatPitController buildPit() {
+        RoomInstance roomInstance = new RoomInstance(CombatPitFixtures.pitRoom());
+        for (int x = 3; x <= 7; x++) {
+            for (int y = 3; y <= 14; y++) {
+                if (y != 10 || x == 3) {
+                    roomInstance.addCoordinate(new Point(x, y));
+                }
+            }
+        }
+        IObjectsController objectsController = stub(IObjectsController.class,
+                (name, args) -> "loadObject".equals(name) ? entityData.createEntity() : null);
+        CombatPitController controller = new CombatPitController(entityData.createEntity(), entityData, null, roomInstance, objectsController, Map.of(), null);
+        controller.construct();
+        return controller;
+    }
+
     private EntityId createFighter(short ownerId, int level, int z, EntityId pitId) {
         EntityId entity = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
@@ -412,6 +463,8 @@ class CombatPitFightTest {
             case "getCreatureSpellById" -> ShotFixtures.creatureSpell(FIREBALL_SPELL, EnumSet.of(CreatureSpellFlag.IS_ATTACKING, CreatureSpellFlag.CAST_ON_OTHERS),
                     AlternativeShot.NONE, ShotFixtures.FIREBALL_ID, 300);
             case "getShotById" -> spellShot;
+            case "getCreatureFirstPersonStats" -> Map.of(StatType.MELEE_DAMAGE, PossessionFixtures.firstPersonStat(StatType.MELEE_DAMAGE, 60),
+                    StatType.MELEE_RECHARGE_TIME_SECONDS, PossessionFixtures.firstPersonStat(StatType.MELEE_RECHARGE_TIME_SECONDS, 25));
             default -> null;
         });
         return stub(ILevelInfo.class, (name, args) -> switch (name) {
@@ -425,6 +478,8 @@ class CombatPitFightTest {
         IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? gameTime : null);
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class,
                 (name, args) -> "getSensedEntities".equals(name) ? sensed.getOrDefault((EntityId) args[0], Set.of()) : null);
+        IMapController mapController = stub(IMapController.class,
+                (name, args) -> "getRoomController".equals(name) ? pitController : null);
         INavigationService navigationService = stub(INavigationService.class, (name, args) -> switch (name) {
             case "findPath" -> new DefaultGraphPath<>();
             case "isReachable" -> true;
@@ -432,7 +487,7 @@ class CombatPitFightTest {
         });
 
         return new CreatureController(entity, entityData, creatures.get(FIGHTER), navigationService,
-                null, gameTimer, gameSettings, creaturesController(), positionLookup, null, levelInfo(), null, shotsController,
+                null, gameTimer, gameSettings, creaturesController(), positionLookup, mapController, levelInfo(), null, shotsController,
                 stub(GameEventService.class, (name, args) -> null));
     }
 

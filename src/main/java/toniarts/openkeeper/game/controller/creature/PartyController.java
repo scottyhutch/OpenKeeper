@@ -18,6 +18,8 @@ package toniarts.openkeeper.game.controller.creature;
 
 import com.simsilica.es.EntityId;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,9 +35,8 @@ import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Thing;
 
 /**
- * Represents a party, a group of creatures. When the Leader is incapacitated, a
- * new Leader is chosen at random. Any triggers and actions which hung off the
- * old Leader are transferred to the new.
+ * A spawned group of heroes. The original roster is retained even when a
+ * member loses its party identity through knockout or conversion.
  *
  * @author ArchDemon
  */
@@ -48,6 +49,9 @@ public final class PartyController implements IPartyController {
     private final int triggerId;
     private final String name;
     private final SequencedMap<Thing.GoodCreature, ICreatureController> members;
+    // A former leader keeps its role even after another follower takes over.
+    private final Set<ICreatureController> leaders = new HashSet<>();
+    private final Map<ICreatureController, Short> changedPartyIds = new HashMap<>();
     private PartyType type;
     private ICreatureController leader;
     private boolean created = false;
@@ -76,11 +80,17 @@ public final class PartyController implements IPartyController {
      * @param members the member instances, in the order of the party members
      * in the level
      * @param leader the leader
+     * @param leaders the members that lead or have led the party
+     * @param changedPartyIds the map party ID of the members that don't carry
+     * the party's own ID any more
      */
-    public void restore(long id, PartyType type, List<ICreatureController> members, ICreatureController leader) {
+    public void restore(long id, PartyType type, List<ICreatureController> members, ICreatureController leader,
+            Collection<ICreatureController> leaders, Map<ICreatureController, Short> changedPartyIds) {
         this.id = id;
         this.type = type;
         this.leader = leader;
+        this.leaders.addAll(leaders);
+        this.changedPartyIds.putAll(changedPartyIds);
         created = true;
         PARTY_ID_GENERATOR.accumulateAndGet(id + 1, Math::max);
 
@@ -135,9 +145,52 @@ public final class PartyController implements IPartyController {
     public void addMemberInstance(Thing.GoodCreature creature, ICreatureController entity) {
         members.put(creature, entity);
 
-        if (leader == null && creature.getFlags().contains(Thing.Creature.CreatureFlag.LEADER)) {
-            leader = entity;
+        if (creature.getFlags().contains(Thing.Creature.CreatureFlag.LEADER)) {
+            leaders.add(entity);
+            if (leader == null) {
+                leader = entity;
+            }
         }
+    }
+
+    @Override
+    public int countHeroMembers(short targetPartyId) {
+        int count = 0;
+        for (ICreatureController member : members.values()) {
+            if (member != null && changedPartyIds.getOrDefault(member, partyId) == targetPartyId
+                    && !member.isDead() && member.getOwnerId() == Player.GOOD_PLAYER_ID) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @Override
+    public void onMemberUnconscious(ICreatureController member) {
+        if (partyId == 0 || changedPartyIds.containsKey(member) || member.getOwnerId() != Player.GOOD_PLAYER_ID) {
+            return;
+        }
+        if (!leaders.contains(member)) {
+            // DK II clears the party byte to zero even if the hero later recovers.
+            changedPartyIds.put(member, (short) 0);
+        } else if (member.equals(leader)) {
+            checkPartyLeader();
+        }
+    }
+
+    @Override
+    public void onMemberConverted(ICreatureController member) {
+        changedPartyIds.put(member, (short) 0xff);
+    }
+
+    @Override
+    public Set<ICreatureController> getLeaders() {
+        return leaders;
+    }
+
+    @Override
+    public Map<ICreatureController, Short> getChangedPartyIds() {
+        return changedPartyIds;
     }
 
     @Override
@@ -173,16 +226,17 @@ public final class PartyController implements IPartyController {
     }
 
     /**
-     * The party leader is incapacitated or has left the party. The first member
-     * in party order that has the follower flag and is still standing takes
-     * over the duties and objectives (DKII.EXE 0x4B2CE0). Without such a member
-     * the party stays leaderless.
+     * The party leader is incapacitated or has left the party. DK II inserts
+     * each creature at the head of its owner's list (0x4B4C61). The first
+     * eligible follower in that list (0x4B302D) is the last spawned. Without
+     * such a member the party stays leaderless.
      */
     private void checkPartyLeader() {
-        if (leader != null && !isStanding(leader)) {
-            for (Map.Entry<Thing.GoodCreature, ICreatureController> member : members.entrySet()) {
+        if (partyId != 0 && leader != null && !isStanding(leader)) {
+            for (Map.Entry<Thing.GoodCreature, ICreatureController> member : members.reversed().entrySet()) {
                 ICreatureController candidate = member.getValue();
                 if (candidate != null && member.getKey().getFlags().contains(Thing.Creature.CreatureFlag.FOLLOWER)
+                        && !leaders.contains(candidate) && !changedPartyIds.containsKey(candidate)
                         && isStanding(candidate)) {
 
                     // Swap duties. A leader that has left has none to hand over, the new one keeps its own
@@ -191,6 +245,7 @@ public final class PartyController implements IPartyController {
                         candidate.setObjectiveTargetActionPointId(leader.getObjectiveTargetActionPointId());
                         candidate.setObjective(leader.getObjective());
                     }
+                    leaders.add(candidate);
                     leader = candidate;
                     return;
                 }

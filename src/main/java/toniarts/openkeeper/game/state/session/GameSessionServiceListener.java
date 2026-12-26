@@ -92,10 +92,11 @@ public interface GameSessionServiceListener {
      * @param tile the tile 2D coordinates to drop to
      * @param coordinates the real world coordinates on the tile
      * @param dropOnEntity if there is an entity to which we drop this one to
+     * @param rotation the way the player's camera looks, around the y-axis
      * @param playerId the player who drops
      */
     @Asynchronous
-    public void onDrop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId);
+    public void onDrop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation, short playerId);
 
     /**
      * Player wants to make a withdrawal of funds
@@ -115,6 +116,17 @@ public interface GameSessionServiceListener {
      */
     @Asynchronous
     public void onGiveGold(short receiverId, int amount, short playerId);
+
+    /**
+     * A session reports a HUD click. Only enqueue it here; script trees belong
+     * to the simulation thread.
+     *
+     * @param category button category
+     * @param buttonId button ID within that category
+     * @param playerId player obtained from the server-side session
+     */
+    @Asynchronous
+    public void onGuiButtonPressed(short category, short buttonId, short playerId);
 
     /**
      * Player wants to take down the Call to Arms banner
@@ -244,12 +256,29 @@ public interface GameSessionServiceListener {
     public void onAddPossessedFollower(short playerId);
 
     /**
+     * Player wants the group of the possessed creature to stop following it
+     *
+     * @param playerId the player who is possessing
+     */
+    @Asynchronous
+    public void onDismissPossessedGroup(short playerId);
+
+    /**
      * Player wants to stop possessing
      *
      * @param playerId the player who is possessing
      */
     @Asynchronous
     public void onEndPossession(short playerId);
+
+    /**
+     * Player wants the possessed creature to break open the Prison it stands
+     * in
+     *
+     * @param playerId the player who is possessing
+     */
+    @Asynchronous
+    public void onBreakPrisonOpen(short playerId);
 
     /**
      * Player wants to cast a spell

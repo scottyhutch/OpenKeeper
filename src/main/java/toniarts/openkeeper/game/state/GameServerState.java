@@ -56,6 +56,7 @@ import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.state.session.GameSessionServiceListener;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 
 /**
  * The game state that actually runs the game. Has no relation to visuals.
@@ -65,6 +66,8 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 public final class GameServerState extends AbstractAppState {
 
     private static final Logger logger = System.getLogger(GameServerState.class.getName());
+
+    private static final short CHICKEN_SPELL_ID = 11;
 
     private Main app;
 
@@ -168,6 +171,19 @@ public final class GameServerState extends AbstractAppState {
 
     public boolean isMultiplayer() {
         return multiplayer;
+    }
+
+    /**
+     * Sets the game speed, for all the players
+     *
+     * @param speed the speed, 1 is the speed the level is made for
+     */
+    public void setGameSpeed(float speed) {
+        withGame(() -> {
+            if (game instanceof GameLoopManager manager) {
+                manager.setSpeed(speed);
+            }
+        });
     }
 
     /**
@@ -282,8 +298,17 @@ public final class GameServerState extends AbstractAppState {
     private void publishGame() {
         gameWorldController = game.getGameController().getGameWorldController();
         mapController = gameWorldController.getMapController();
+
+        // Like DK II (0x50C800), the gold density option counts in skirmish and multiplayer games only. A saved game
+        // has the gold it had
+        if (!campaign && saveGame == null) {
+            mapController.setGoldDensity(Settings.getInstance().getInteger(Settings.Setting.GOLD_DENSITY));
+        }
         gameWorldController.addListener(playerActionListener);
         gameWorldController.addSpecialListener(specialListener);
+        if (saveGame == null) {
+            giveSecretLevelReward();
+        }
         cheatController = multiplayer ? new NoopCheatController() : new CheatController(kwdFile, game.getGameController(), gameService.getServerEntityData(),
                 game instanceof GameLoopManager manager ? manager.getPayDaySystem() : null);
         mapController.addListener(mapListener);
@@ -300,6 +325,13 @@ public final class GameServerState extends AbstractAppState {
         if (isInitialized() && gameLoaded && startRequested.get() && !gameStarted && !closing.get()) {
             gameStarted = true;
             game.start();
+
+            // Like DK II (0x50C800), the fog of war option counts in skirmish and multiplayer games only. A saved game
+            // has the fog of war it had
+            if (!campaign && saveGame == null) {
+                boolean fogOfWar = Settings.getInstance().getBoolean(Settings.Setting.FOG_OF_WAR);
+                runPlayerAction(() -> mapController.setFogOfWar(fogOfWar));
+            }
         }
     }
 
@@ -373,6 +405,19 @@ public final class GameServerState extends AbstractAppState {
     public CompletionStage<Void> whenStopped() { return stopped.minimalCompletionStage(); }
 
     /**
+     * Gives the player the Chicken spell on a campaign or a secret level when
+     * the finished secret levels have earned it, whatever the level says about
+     * the spell
+     */
+    private void giveSecretLevelReward() {
+        if (levelObject != null && levelObject.getType() != CampaignLevel.LevelType.MPD
+                && SecretLevels.isChickenSpellEarned(Main.getUserSettings()::getSecredLevelStatus)) {
+            game.getGameController().getPlayerController(Player.KEEPER1_ID).getSpellControl()
+                    .setTypeAvailable(kwdFile.getKeeperSpellById(CHICKEN_SPELL_ID), true, true);
+        }
+    }
+
+    /**
      * Listen for basically clients' requests
      */
     private final class GameSessionServiceListenerImpl implements GameSessionServiceListener {
@@ -426,10 +471,10 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
-        public void onDrop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId) {
+        public void onDrop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation, short playerId) {
             Point dropTile = copy(tile);
             Vector2f dropCoordinates = copy(coordinates);
-            runPlayerAction(() -> gameWorldController.drop(entity, dropTile, dropCoordinates, dropOnEntity, playerId));
+            runPlayerAction(() -> gameWorldController.drop(entity, dropTile, dropCoordinates, dropOnEntity, rotation, playerId));
         }
 
         @Override
@@ -449,6 +494,13 @@ public final class GameServerState extends AbstractAppState {
         public void onPlaceTrap(short trapId, Point tile, short playerId) {
             Point trapTile = copy(tile);
             runPlayerAction(() -> gameWorldController.placeTrap(trapId, trapTile, playerId));
+        }
+
+        @Override
+        public void onGuiButtonPressed(short category, short buttonId, short playerId) {
+            if (gameLoaded) {
+                game.getGameController().onGuiButtonPressed(playerId, category, buttonId);
+            }
         }
 
         @Override
@@ -565,11 +617,31 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
+        public void onDismissPossessedGroup(short playerId) {
+            runPlayerAction(() -> {
+                EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
+                if (possessed != null) {
+                    gameWorldController.getCreaturesController().createController(possessed).dismissPossessedGroup();
+                }
+            });
+        }
+
+        @Override
         public void onEndPossession(short playerId) {
             runPlayerAction(() -> {
                 EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
                 if (possessed != null) {
                     gameWorldController.getCreaturesController().createController(possessed).setPossession(false);
+                }
+            });
+        }
+
+        @Override
+        public void onBreakPrisonOpen(short playerId) {
+            runPlayerAction(() -> {
+                EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
+                if (possessed != null) {
+                    gameWorldController.getCreaturesController().createController(possessed).breakPrisonOpen();
                 }
             });
         }

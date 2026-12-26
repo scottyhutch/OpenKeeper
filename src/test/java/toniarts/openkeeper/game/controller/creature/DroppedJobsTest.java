@@ -23,6 +23,7 @@ import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -91,8 +92,11 @@ class DroppedJobsTest {
     }
 
     @Test
-    void workersHaveTheirOwnDrop() {
-        assertNull(DroppedJobs.getDroppedJob(DroppedJobFixtures.room(7), KEEPER, DroppedJobFixtures.creatureHating(), KEEPER, true));
+    void onlyAKeepersWorkersHaveTheirOwnDrop() {
+        Creature worker = DroppedJobFixtures.creatureHating();
+
+        assertNull(DroppedJobs.getDroppedJob(DroppedJobFixtures.room(9), KEEPER, worker, KEEPER, true));
+        assertEquals(JobType.GUARD, DroppedJobs.getDroppedJob(DroppedJobFixtures.room(9), Player.GOOD_PLAYER_ID, worker, Player.GOOD_PLAYER_ID, true));
     }
 
     @Test
@@ -156,6 +160,24 @@ class DroppedJobsTest {
         DroppedJobs.rememberDroppedJob(entityData, kwdFile(), room(10, KEEPER), warlock);
 
         assertNull(entityData.getComponent(warlock, DroppedJob.class));
+    }
+
+    @Test
+    void creatureWorksFasterWhileItHasADroppedJob() {
+        EntityId warlock = warlock();
+        entityData.setComponent(warlock, new CreatureEfficiency(80));
+
+        DroppedJobs.rememberDroppedJob(entityData, kwdFile(), room(7, KEEPER), warlock);
+        assertEquals(90, entityData.getComponent(warlock, CreatureEfficiency.class).efficiencyPercentage);
+
+        // Dropped again, into another room
+        DroppedJobs.rememberDroppedJob(entityData, kwdFile(), room(6, KEEPER), warlock);
+        assertEquals(90, entityData.getComponent(warlock, CreatureEfficiency.class).efficiencyPercentage, "The bonus doesn't stack");
+
+        DroppedJobs.forgetDroppedJob(entityData, warlock);
+        assertEquals(80, entityData.getComponent(warlock, CreatureEfficiency.class).efficiencyPercentage);
+        DroppedJobs.forgetDroppedJob(entityData, warlock);
+        assertEquals(80, entityData.getComponent(warlock, CreatureEfficiency.class).efficiencyPercentage, "Only taken away once");
     }
 
     private EntityId warlock() {

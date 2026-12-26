@@ -87,7 +87,7 @@ class PossessedMovementSystemTest {
                     default -> null;
                 });
         ICreatureController creatureController = (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
-                new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> "getCost".equals(method.getName()) ? 1f : null);
+                new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> "getMovementCost".equals(method.getName()) ? 1f : null);
         ICreaturesController creaturesController = (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
                 new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> creatureController);
         system = new PossessedMovementSystem(entityData, mapController, null, creaturesController);
@@ -223,7 +223,7 @@ class PossessedMovementSystemTest {
         IMapDataInformation<?> mapData = stub(IMapDataInformation.class, (name, args) -> tile);
         IMapController map = stub(IMapController.class, (name, args) -> "getMapData".equals(name) ? mapData
                 : "getRoomControllerByCoordinates".equals(name) && ROOM_TILE.equals(args[0]) ? roomController : null);
-        ICreatureController navigable = stub(ICreatureController.class, (name, args) -> "getCost".equals(name) ? (Object) 1f : null);
+        ICreatureController navigable = stub(ICreatureController.class, (name, args) -> "getMovementCost".equals(name) ? (Object) 1f : null);
         ICreaturesController creatures = stub(ICreaturesController.class, (name, args) -> navigable);
 
         EntityId creature = entityData.createEntity();

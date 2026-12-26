@@ -251,8 +251,16 @@ public final class Rejections {
                 null;
             case DOOR ->
                 "something on the tile blocks the drop: a door stands on it";
+            case NEUTRAL_ROOM ->
+                "something on the tile blocks the drop: it is a room that belongs to nobody, claim it first";
             case HEART_MIDDLE ->
-                "something on the tile blocks the drop: it is in the middle 3x3 of the Dungeon Heart, only a worker (imp) is dropped there, a fighter goes on the ring around it";
+                "something on the tile blocks the drop: it is in the middle 3x3 of the Dungeon Heart, only an imp is dropped there, a fighter goes on the ring around it";
+            case COMBAT_PIT_MIDDLE ->
+                "something on the tile blocks the drop: it is in the middle of a Combat Pit, no worker (imp) is dropped there";
+            case PORTAL_MIDDLE ->
+                "something on the tile blocks the drop: it is the middle tile of a Portal, no imp and nobody else's creature is dropped there";
+            case NO_IMP_MIDDLE ->
+                "something on the tile blocks the drop: it is in the middle of a Prison or a Hero Portal, no imp is dropped there, take a tile at its edge";
         };
     }
 

@@ -25,7 +25,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import java.util.Set;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -47,8 +46,11 @@ import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
+import toniarts.openkeeper.game.event.CreatureAnger;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameTimeCounter;
 import toniarts.openkeeper.utils.Point;
@@ -61,7 +63,6 @@ import toniarts.openkeeper.utils.WorldUtils;
  */
 public final class SlapSystem extends GameTimeCounter {
 
-    private final static int EFFICIENCY_BONUS = 10;
     /**
      * The anger all of the keeper's creatures get when his Casino's big winner
      * is slapped again, as in DK II
@@ -87,7 +88,6 @@ public final class SlapSystem extends GameTimeCounter {
     private final EntitySet speedChangeEntities;
     private final EntityData entityData;
     private final IObjectsController objectsController;
-    private final Consumer<EntityId> onAngry;
     private final int maxSlapDuration;
     private final int maxGoldPile;
     private final Map<Short, PlayerStatsControl> statControls;
@@ -96,12 +96,11 @@ public final class SlapSystem extends GameTimeCounter {
 
     public SlapSystem(EntityData entityData, IKwdFile kwdFile, Collection<IPlayerController> playerControllers,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IObjectsController objectsController,
-            RoomAttackMessages messages, Consumer<EntityId> onAngry) {
+            RoomAttackMessages messages) {
         this.kwdFile = kwdFile;
         this.messages = messages;
         this.entityData = entityData;
         this.objectsController = objectsController;
-        this.onAngry = onAngry;
         statControls = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
             statControls.put(playerController.getKeeper().getId(), playerController.getStatsControl());
@@ -130,7 +129,7 @@ public final class SlapSystem extends GameTimeCounter {
         for (Map.Entry<EntityId, Double> entry : slapStartTimesByEntityId.entrySet()) {
             double slapped = timeElapsed - entry.getValue();
             if (slapped >= workFasterSeconds && slapped - tpf < workFasterSeconds) {
-                addEfficiency(entry.getKey(), -EFFICIENCY_BONUS);
+                EntityController.addEfficiency(entityData, entry.getKey(), -CreatureEfficiency.WORK_BONUS);
             }
         }
 
@@ -168,14 +167,7 @@ public final class SlapSystem extends GameTimeCounter {
             handleCreatureSlap(entity, creatureId, ownerId);
 
             // Efficiency, this doesn't stack, so only when added
-            addEfficiency(entity.getId(), EFFICIENCY_BONUS);
-        }
-    }
-
-    private void addEfficiency(EntityId entityId, int bonus) {
-        CreatureEfficiency efficiency = entityData.getComponent(entityId, CreatureEfficiency.class);
-        if (efficiency != null) {
-            entityData.setComponent(entityId, new CreatureEfficiency(efficiency.efficiencyPercentage + bonus));
+            EntityController.addEfficiency(entityData, entity.getId(), CreatureEfficiency.WORK_BONUS);
         }
     }
 
@@ -210,11 +202,11 @@ public final class SlapSystem extends GameTimeCounter {
 
         // Mood
         short moodChange = creature.getAttributes().getAngerSlap();
-        if (moodChange != 0) {
+        if (moodChange != 0 && !CreatureMoodSystem.isEmotionless(creature)) {
             CreatureMood mood = entityData.getComponent(entity.getId(), CreatureMood.class);
             if (mood != null) {
                 CreatureMood updatedMood = applySlapAnger(mood, moodChange);
-                CreatureMoodUpdates.set(entityData, entity.getId(), creature, mood, updatedMood, moodChange, onAngry);
+                CreatureAnger.set(entityData, entity.getId(), mood, updatedMood);
                 if (messages != null) {
                     messages.creatureMoodWorsened(entity.getId(), ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_SLAPPED);
                 }
@@ -246,6 +238,8 @@ public final class SlapSystem extends GameTimeCounter {
         }
 
         // TODO: Apply the force
+
+        CreatureScriptEvent.publish(entityData, entity.getId(), TargetType.CREATURE_SLAPPED);
     }
 
     private void processSpeedChanges() {
@@ -254,7 +248,8 @@ public final class SlapSystem extends GameTimeCounter {
             if (timeElapsed >= entity.get(SpeedChange.class).endTime) {
                 Mobile mobile = entity.get(Mobile.class);
                 entityData.setComponent(entity.getId(), new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava,
-                        entity.get(CreatureComponent.class).speed));
+                        entity.get(CreatureComponent.class).speed * EntityController.getInfluencePercentage(entityData, kwdFile, entity.getId(),
+                                Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100));
                 entityData.removeComponent(entity.getId(), SpeedChange.class);
             }
         }
@@ -296,7 +291,7 @@ public final class SlapSystem extends GameTimeCounter {
         // Its own mood
         CreatureMood mood = entityData.getComponent(entity.getId(), CreatureMood.class);
         if (mood != null) {
-            entityData.setComponent(entity.getId(), mood.add(CreatureMood.REASON_OTHER, mood.other / 4));
+            CreatureAnger.set(entityData, entity.getId(), mood, mood.add(CreatureMood.REASON_OTHER, mood.other / 4));
         }
 
         // Slapped again, all of the keeper's creatures get angry
@@ -304,7 +299,7 @@ public final class SlapSystem extends GameTimeCounter {
             for (EntityId creature : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", ownerId), Owner.class, CreatureMood.class)) {
                 if (!creature.equals(entity.getId())) {
                     CreatureMood creatureMood = entityData.getComponent(creature, CreatureMood.class);
-                    entityData.setComponent(creature, creatureMood.add(CreatureMood.REASON_OTHER, BIG_WINNER_SLAPPED_AGAIN_ANGER));
+                    CreatureAnger.set(entityData, creature, creatureMood, creatureMood.add(CreatureMood.REASON_OTHER, BIG_WINNER_SLAPPED_AGAIN_ANGER));
                 }
             }
         }
@@ -327,7 +322,7 @@ public final class SlapSystem extends GameTimeCounter {
         for (Entity entity : entities) {
             Double startTime = slapStartTimesByEntityId.remove(entity.getId());
             if (startTime != null && timeElapsed - startTime < getWorkFasterSeconds()) {
-                addEfficiency(entity.getId(), -EFFICIENCY_BONUS);
+                EntityController.addEfficiency(entityData, entity.getId(), -CreatureEfficiency.WORK_BONUS);
             }
         }
     }
@@ -343,7 +338,7 @@ public final class SlapSystem extends GameTimeCounter {
 
                     // The work bonus starts again, it is given again if it had run out
                     if (timeElapsed - previousStartTime >= getWorkFasterSeconds()) {
-                        addEfficiency(entity.getId(), EFFICIENCY_BONUS);
+                        EntityController.addEfficiency(entityData, entity.getId(), CreatureEfficiency.WORK_BONUS);
                     }
 
                     short creatureId = entity.get(CreatureComponent.class).creatureId;

@@ -109,9 +109,10 @@ public interface GameSession {
      * @param tile tile to drop to
      * @param coordinates real world coordinates inside
      * @param dropOnEntity if there is already an entity at the position
+     * @param rotation the way the player's camera looks, around the y-axis
      */
     @Asynchronous
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity);
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation);
 
     /**
      * Get gold... Rather instantly pick up a lump sum of gold deducted from
@@ -130,6 +131,16 @@ public interface GameSession {
      */
     @Asynchronous
     public void giveGold(short receiverId, int amount);
+
+    /**
+     * Report an actual HUD click. The server obtains the player from this
+     * session; clients never supply a script or player identity.
+     *
+     * @param category button category, as in TriggerAction.MakeType
+     * @param buttonId button ID within that category
+     */
+    @Asynchronous
+    public void guiButtonPressed(short category, short buttonId);
 
     /**
      * Take down the player's Call to Arms banner
@@ -242,10 +253,22 @@ public interface GameSession {
     public void addPossessedFollower();
 
     /**
+     * Let the whole group of the possessed creature go
+     */
+    @Asynchronous
+    public void dismissPossessedGroup();
+
+    /**
      * Stop possessing the currently possessed creature
      */
     @Asynchronous
     public void endPossession();
+
+    /**
+     * Break open the Prison the possessed creature stands in
+     */
+    @Asynchronous
+    public void breakPrisonOpen();
 
     /**
      * Cast a keeper spell

@@ -4,6 +4,10 @@
 #import "Shaders/DkLighting/DkFalloff.glsllib"
 #import "Shaders/VertexAnimation.glsllib"
 #import "Shaders/DkLighting/VertexLighting.glsllib"
+#ifdef ENVIRONMENT_MAP
+#import "Shaders/DkLighting/EnvironmentMap.glsllib"
+varying vec2 environmentCoord;
+#endif
 
 #if defined(ANIMATED_TILES) || defined(LAVA_WAVES)
 uniform float g_Time;
@@ -65,6 +69,10 @@ void main() {
     embmEnvironmentTexCoord = sphereDenominator > 0.0001
             ? viewReflection.xy / sphereDenominator + vec2(0.5)
             : vec2(0.5);
+#endif
+
+#ifdef ENVIRONMENT_MAP
+    environmentCoord = environmentTexCoord(worldPos, worldNormal, g_ViewMatrix);
 #endif
 
     float explored;

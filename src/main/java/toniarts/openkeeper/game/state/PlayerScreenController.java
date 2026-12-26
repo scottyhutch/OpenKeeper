@@ -57,7 +57,9 @@ import toniarts.openkeeper.game.controller.ReaperSummoner;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.data.ResearchableEntity;
+import toniarts.openkeeper.game.data.Settings.Setting;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.state.session.SaveGameFolder;
 import toniarts.openkeeper.game.sound.GlobalCategory;
@@ -123,7 +125,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private static final String ABILITY_ACTIVE_EFFECT_KEY = "active";
 
     private static final String FLASH_EFFECT_KEY = "flash";
-    
+
     private static final Logger logger = System.getLogger(PlayerScreenController.class.getName());
 
     public static final float SCREEN_UPDATE_INTERVAL = 0.250f;
@@ -162,12 +164,21 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int cinematicTextScroll;
     private EntityData entityData;
     private EntitySet battles;
+    private Element battleButton;
+    private final BattleAlarm battleAlarm = new BattleAlarm();
+    private EntitySet crownHolders;
     private int battleIndex = -1;
     private CreatureCardManager creatureCardManager;
     private EntitySet payDayClocks;
     private ResearchEffectControl payDayRing;
     private float payDayTimeLeft;
     private int payDayCost;
+    private PayDayClock payDayClock;
+    private boolean payDayWarned;
+    private boolean payDayCostShown;
+    private float payDayBlinkTime;
+    private Color goldColor;
+    private int gold;
     private EntitySet callToArmsBanners;
     private EntitySet keeperCreatures;
     private boolean reaperOwned;
@@ -181,7 +192,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int possessedCreatureLevelShown;
     private int lastImpCount = -1;
     private EntitySet spellCasts;
+    private EntitySet gameSpeeds;
     private final Map<Short, Float> spellRechargeLeft = new HashMap<>();
+    private EntitySet storedSpecials;
+    private final List<EntityId> specialButtons = new ArrayList<>();
     private PossessionInteractionState.Action possessionAction = PossessionInteractionState.Action.MELEE;
 
     private final TrapIconTextParser trapIconTextParser = new TrapIconTextParser();
@@ -206,6 +220,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         updateCinematicTextScroll(tpf);
         updateSpellRecharge(tpf);
+        updatePayDayWarning(tpf);
         lastUpdate += tpf;
 
         if (lastUpdate >= SCREEN_UPDATE_INTERVAL) {
@@ -216,7 +231,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 // into the icon tooltips, so rebuild the tab, which also updates
                 // the affordability
                 int impCount = creatureCardManager.getImpCount();
-                if (impCount != lastImpCount) {
+                boolean specialsChanged = updateSpecialButtons();
+                if (impCount != lastImpCount || specialsChanged) {
                     lastImpCount = impCount;
                     populateSpellTab();
                 }
@@ -230,6 +246,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             if (battles != null && battles.applyChanges()) {
                 showBattleButton();
+            }
+            if (crownHolders != null && crownHolders.applyChanges()) {
+                showCrownHolder();
             }
             updatePossessedCreature();
             updateCallToArms();
@@ -245,6 +264,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             lastUpdate = 0;
         }
+        battleAlarm.update(tpf, battleButton != null && battleButton.isVisible()
+                && screen != null && SCREEN_HUD_ID.equals(screen.getScreenId()) && !state.isPaused());
     }
 
     /**
@@ -271,12 +292,49 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     private void updatePayDay() {
         for (Entity entity : payDayClocks) {
-            PayDayClock payDayClock = entity.get(PayDayClock.class);
+            payDayClock = entity.get(PayDayClock.class);
             payDayTimeLeft = payDayClock.getTimeLeftFraction();
             payDayCost = payDayClock.cost;
         }
         if (payDayRing != null) {
             payDayRing.setResearch(payDayTimeLeft);
+        }
+    }
+
+    /**
+     * The gold figure warns about the pay day (DKII.EXE 0x414BC0). While the
+     * pay day is near, and for 10 seconds after it, the figure shows minus
+     * the cost of the pay day every other half second: red when the gold
+     * doesn't cover it, blue when it does.
+     */
+    private void updatePayDayWarning(float tpf) {
+        if (payDayClock == null || state == null) {
+            return;
+        }
+        payDayBlinkTime = (payDayBlinkTime + tpf) % 1f;
+
+        // The level's cut off time, in ticks. DK II takes 100 when the level has none
+        float cutOff = state.getKwdFile().getVariables().get(Variable.MiscVariable.MiscType.PAY_DAY_CUT_OFF_TIME_SECONDS).getValue();
+        boolean warning = payDayClock.isWarning((cutOff == 0 ? 100 : cutOff) / state.getKwdFile().getGameLevel().getTicksPerSec(),
+                payDayWarned);
+        payDayWarned |= warning;
+        if (payDayCostShown != (warning && payDayBlinkTime >= 0.5f)) {
+            payDayCostShown = !payDayCostShown;
+            showGold();
+        }
+    }
+
+    private void showGold() {
+        Label label = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("gold", Label.class);
+        if (goldColor == null) {
+            goldColor = label.getColor();
+        }
+        if (payDayCostShown) {
+            label.setText(Integer.toString(-payDayCost));
+            label.setColor(new Color(gold < payDayCost ? "#FF4B4B" : "#00B2EB"));
+        } else {
+            label.setText(Integer.toString(gold));
+            label.setColor(goldColor);
         }
     }
 
@@ -347,7 +405,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
      */
     boolean isPossessionAbilityActive(Entity creature, Set<Entity> hypnotised, Creature.SpecialAbility ability) {
         return switch (ability) {
-            case TURN_TO_BAT, PRAY, PICK_UP_WORKERS -> {
+            case TURN_TO_BAT, PRAY, PICK_UP_WORKERS, SNIPER_MODE -> {
                 PossessedAbility active = creature.get(PossessedAbility.class);
                 yield active != null && active.ability == ability;
             }
@@ -429,9 +487,16 @@ public final class PlayerScreenController implements IPlayerScreenController {
         if (spellCasts != null) {
             spellCasts.release();
             spellCasts = null;
+            gameSpeeds.release();
+            gameSpeeds = null;
         }
         spellRechargeLeft.clear();
         stopPossessionGamma();
+        if (storedSpecials != null) {
+            storedSpecials.release();
+            storedSpecials = null;
+        }
+        specialButtons.clear();
         if (creatureCardManager != null) {
             creatureCardManager.cleanup();
             creatureCardManager = null;
@@ -446,9 +511,15 @@ public final class PlayerScreenController implements IPlayerScreenController {
             payDayClocks = null;
         }
         payDayRing = null;
+        battleAlarm.stop();
+        battleButton = null;
         if (battles != null) {
             battles.release();
             battles = null;
+        }
+        if (crownHolders != null) {
+            crownHolders.release();
+            crownHolders = null;
         }
         if (callToArmsBanners != null) {
             callToArmsBanners.release();
@@ -545,6 +616,30 @@ public final class PlayerScreenController implements IPlayerScreenController {
         return hud.findElementById(id);
     }
 
+    /**
+     * Picks the creature of the lowest or the highest level. DK II (0x418080)
+     * goes through the keeper's creatures from the one that joined last to the
+     * one that joined first and takes the first of that level, so of several
+     * creatures of the same level the one that joined last is picked.
+     *
+     * @param creatures the creatures to pick from, in the order they joined
+     * @param highest {@code true} for the highest level, {@code false} for
+     * the lowest
+     * @return the picked creature, {@code null} if there are none
+     */
+    static Entity getCreatureByLevel(Collection<? extends Entity> creatures, boolean highest) {
+        Entity picked = null;
+        int pickedLevel = 0;
+        for (Entity entity : creatures) {
+            int level = entity.get(CreatureExperience.class).level;
+            if (picked == null || (highest ? level >= pickedLevel : level <= pickedLevel)) {
+                picked = entity;
+                pickedLevel = level;
+            }
+        }
+        return picked;
+    }
+
     private static Element getCreatureTabButton(Screen hud) {
         CustomTabGroupControl tabs = hud.findNiftyControl("tabs-hud", CustomTabGroupControl.class);
         return tabs != null ? tabs.getTabButton(0) : null;
@@ -568,7 +663,36 @@ public final class PlayerScreenController implements IPlayerScreenController {
         } else if (type == Type.QUERY) {
             this.playButtonSound(GlobalCategory.GUI_BUTTON_INFO);
         }
-        state.interactionState.setInteractionState(type, Integer.parseInt(id));
+        int itemId = Integer.parseInt(id);
+        state.interactionState.setInteractionState(type, itemId);
+        switch (type) {
+            case ROOM -> state.guiButtonPressed(TriggerAction.MakeType.ROOM, itemId);
+            case SPELL -> state.guiButtonPressed(TriggerAction.MakeType.KEEPER_SPELL, itemId);
+            case DOOR -> state.guiButtonPressed(TriggerAction.MakeType.DOOR, itemId);
+            case TRAP -> state.guiButtonPressed(TriggerAction.MakeType.TRAP, itemId);
+            case SELL -> guiButtonPressed(TriggerAction.ButtonType.SELL_ROOM);
+            default -> { }
+        }
+    }
+
+    @Override
+    public void creatureButtonPressed(short creatureId) {
+        state.guiButtonPressed(TriggerAction.MakeType.CREATURE, creatureId);
+    }
+
+    private void guiButtonPressed(TriggerAction.ButtonType button) {
+        state.guiButtonPressed(TriggerAction.MakeType.MISC_BUTTON, button.getValue());
+    }
+
+    /** Nifty click handler for miscellaneous HUD buttons without a selection. */
+    public void guiButtonPressed(String buttonId) {
+        state.guiButtonPressed(TriggerAction.MakeType.MISC_BUTTON, Integer.parseInt(buttonId));
+    }
+
+    // Listen to the click itself, not TabSelectedEvent (also emitted during setup).
+    @NiftyEventSubscriber(id = "tabs-hud#tab-button-panel#tabButton-0")
+    public void onCreatureTabClick(String id, de.lessvoid.nifty.controls.ButtonClickedEvent event) {
+        guiButtonPressed(TriggerAction.ButtonType.CREATURE_TAB);
     }
 
     public void toggleGui() {
@@ -580,6 +704,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void togglePanel() {
+        guiButtonPressed(TriggerAction.ButtonType.GUI_MIN_MAX);
         buttonFlasher.stop("toggleButton");
         // FIXME work but not properly. Map should not move with other things. Need HUD redesign
         Element element = nifty.getScreen(SCREEN_HUD_ID).findElementById("bottomPanel");
@@ -638,10 +763,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void onPaused(boolean paused) {
-
         // Set the menuButton
         Element menuButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("menuButton");
         if (paused) {
+            battleAlarm.stop();
             menuButton.startEffect(EffectEventId.onCustom, null, "select");
         } else {
             menuButton.stopEffect(EffectEventId.onCustom);
@@ -650,8 +775,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 pauseMenuSettings = null;
             }
         }
-        // skipcq: JAVA-W1062
-        nifty.getScreen(SCREEN_HUD_ID).findElementById("optionsMenu").setVisible(paused);
+        setPause(paused);
         if (paused) {
             this.playButtonSound("GUI_BUTTON_OPTIONS");
             if (askQuickLoad) {
@@ -668,7 +792,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void pauseMenuNavigate(String menu, String backMenu, String confirmationTitle, String confirmMethod) {
-        Element optionsMenu = nifty.getScreen(SCREEN_HUD_ID).findElementById("optionsMenu");
+        Element optionsMenu = getPauseMenuScreen().findElementById("optionsMenu");
         MenuPage page = new MenuPage(optionsMenu.findNiftyControl("#title", Label.class),
                 optionsMenu.findElementById("#columnOne"), optionsMenu.findElementById("#columnTwo"),
                 optionsMenu.findElementById("#navigationColumnOne"), optionsMenu.findElementById("#navigationColumnTwo"));
@@ -721,7 +845,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         page.items.add(new GameMenu("i-quit", "${menu.1266}", String.format("pauseMenuNavigate(%s,%s,null,null)",
                 PauseMenuState.QUIT.name(), PauseMenuState.MAIN.name()), page.columnTwo));
-        page.items.add(new GameMenu("i-restart", "${menu.1269}", "pauseMenu()", page.columnTwo));
+        GameClientState gameState = state.stateManager.getState(GameClientState.class);
+        if (gameState == null || !gameState.isMultiplayer()) {
+            page.items.add(new GameMenu("i-restart", "${menu.1269}", String.format("pauseMenuNavigate(%s,%s,${menu.1269},restartLevel())",
+                    PauseMenuState.CONFIRMATION.name(), PauseMenuState.MAIN.name()), page.columnTwo));
+        }
         page.items.add(new GameMenu("i-accept", "${menu.142}", "pauseMenu()", page.navigationOne));
     }
 
@@ -774,7 +902,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             addDeleteSavedGame(page, PauseMenuState.SAVE);
         }
 
-        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, nifty.getScreen(SCREEN_HUD_ID));
+        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, getPauseMenuScreen());
         pauseMenuSettings.buildAutoSave(page.columnTwo);
         addContinueAndBack(page, PauseMenuState.MAIN);
     }
@@ -789,7 +917,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private void buildGraphicsPage(MenuPage page) {
         page.title.setText("${menu.96}");
 
-        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, nifty.getScreen(SCREEN_HUD_ID));
+        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, getPauseMenuScreen());
         pauseMenuSettings.buildGraphics(page.columnOne, page.columnTwo);
         page.items.add(new GameMenu("i-accept", "${menu.201}", "applyGraphicsSettings()", page.columnTwo));
         addContinueAndBack(page, PauseMenuState.GAME);
@@ -798,7 +926,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private void buildSoundPage(MenuPage page) {
         page.title.setText("${menu.95}");
 
-        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, nifty.getScreen(SCREEN_HUD_ID));
+        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, getPauseMenuScreen());
         pauseMenuSettings.buildSound(page.columnOne);
         page.items.add(new GameMenu("i-accept", "${menu.201}", "applySoundSettings()", page.columnTwo));
         addContinueAndBack(page, PauseMenuState.GAME);
@@ -807,8 +935,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private void buildControlsPage(MenuPage page) {
         page.title.setText("${menu.98}");
 
-        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, nifty.getScreen(SCREEN_HUD_ID));
+        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, getPauseMenuScreen());
         pauseMenuSettings.buildControls(page.columnOne, page.columnTwo);
+        page.items.add(new GameMenu("i-accept", "${menu.201}", "applyControlSettings()", page.columnTwo));
         addContinueAndBack(page, PauseMenuState.GAME);
     }
 
@@ -916,7 +1045,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
         }.build(parent);
         ListBoxScrollbarControl.enableFor(savedGamesList);
-        ListBox<TableRow> listBox = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("savedGames", ListBox.class);
+        ListBox<TableRow> listBox = getPauseMenuScreen().findNiftyControl("savedGames", ListBox.class);
         DateTimeFormatter dateFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault());
         for (int i = 0; i < savedGames.size(); i++) {
             SaveGameFolder.Entry save = savedGames.get(i);
@@ -928,7 +1057,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     public void onSavedGameSelected(final String id, final ListBoxSelectionChangedEvent<TableRow> event) {
 
         // On the save page, a save to overwrite
-        Element saveName = nifty.getScreen(SCREEN_HUD_ID).findElementById("saveGameName");
+        Element saveName = getPauseMenuScreen().findElementById("saveGameName");
         if (saveName != null && !event.getSelectionIndices().isEmpty()) {
             saveName.getNiftyControl(TextField.class).setText(savedGames.get(event.getSelectionIndices().get(0)).name());
         }
@@ -936,7 +1065,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void loadSavedGame() {
-        List<Integer> selection = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("savedGames", ListBox.class).getSelectedIndices();
+        List<Integer> selection = getPauseMenuScreen().findNiftyControl("savedGames", ListBox.class).getSelectedIndices();
         if (selection.isEmpty() || getSinglePlayerServer() == null) {
             return;
         }
@@ -999,7 +1128,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void deleteSavedGame(String listPage) {
-        List<Integer> selection = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("savedGames", ListBox.class).getSelectedIndices();
+        List<Integer> selection = getPauseMenuScreen().findNiftyControl("savedGames", ListBox.class).getSelectedIndices();
         if (selection.isEmpty()) {
             return;
         }
@@ -1021,7 +1150,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void saveGame() {
-        String name = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("saveGameName", TextField.class).getRealText().strip();
+        String name = getPauseMenuScreen().findNiftyControl("saveGameName", TextField.class).getRealText().strip();
         if (!saveGameFolder.isValidName(name)) {
             return;
         }
@@ -1107,7 +1236,15 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     @Override
+    public void applyControlSettings() {
+        if (pauseMenuSettings != null) {
+            pauseMenuSettings.applyControls();
+        }
+    }
+
+    @Override
     public void grabGold() {
+        guiButtonPressed(TriggerAction.ButtonType.GOLD_VALUE);
         state.grabGold(100);
         buttonFlasher.stop("goldButton");
     }
@@ -1121,6 +1258,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * "Resize Map" button, left click zoom in one level (or into zoomed mode from fit).
      */
     public void resizeMap() {
+        guiButtonPressed(TriggerAction.ButtonType.ZOOM_IN_OUT);
         buttonFlasher.stop("zoomButton");
         playButtonSound("GUI_BUTTON_ZOOM");
         MinimapPanelState minimapPanelState = state.stateManager.getState(GameClientState.class).getMinimapPanelState();
@@ -1133,6 +1271,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * "Resize Map" button, right click: zoom out one level (or back to fit mode).
      */
     public void resizeMapDown() {
+        guiButtonPressed(TriggerAction.ButtonType.ZOOM_IN_OUT);
         MinimapPanelState minimapPanelState = state.stateManager.getState(GameClientState.class).getMinimapPanelState();
         if (minimapPanelState != null) {
             minimapPanelState.zoomOut();
@@ -1181,12 +1320,32 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
+     * The crown holder panel shows the name of the player that the level
+     * script named, for as long as there is one (DKII.EXE 0x427BA0, 0x4274C0)
+     */
+    private void showCrownHolder() {
+        Element panel = nifty.getScreen(SCREEN_HUD_ID).findElementById("crownHolder");
+        if (panel == null) {
+            return;
+        }
+        for (Entity entity : crownHolders) {
+            short holderId = entity.get(CrownHolder.class).playerId;
+            GameClientState gameState = state.stateManager.getState(GameClientState.class);
+            Keeper keeper = holderId < Player.KEEPER1_ID ? null : gameState.getPlayer(holderId);
+            panel.findNiftyControl("crownHolderName", Label.class).setText(keeper != null
+                    ? gameState.getPlayerName(keeper) : state.getKwdFile().getPlayer(holderId).getName());
+        }
+        if (panel.isVisible() == crownHolders.isEmpty()) {
+            panel.setVisible(!crownHolders.isEmpty());
+        }
+    }
+
+    /**
      * The Battle tab, the flashing crossed blades, shows while our creatures
      * fight. DK II flies an icon to the tab with two sounds when the first of
      * our creatures joins a battle, we just play the sounds.
      */
     private void showBattleButton() {
-        Element battleButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("battleButton");
         boolean visible = !getPlayerBattles().isEmpty();
         if (battleButton != null && battleButton.isVisible() != visible) {
             battleButton.setVisible(visible);
@@ -1245,12 +1404,12 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void zoomToEntity(EntityId entityId) {
-        state.zoomToEntity(entityId, false);
+        state.zoomToEntity(entityId, true);
     }
 
     @Override
     public void zoomToPosition(Vector3f position) {
-        state.zoomToPosition(position, false);
+        state.zoomToPosition(position, true);
     }
 
     @Override
@@ -1279,6 +1438,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 element.getControl(CreatureCardControl.class).setState(controlState);
             }
         }
+    }
+
+    @Override
+    public void restartLevel() {
+        state.restartLevel();
     }
 
     @Override
@@ -1338,8 +1502,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             case SCREEN_POSSESSION_ID:
                 initPossessionScreen(state.getPossessionCreature());
-                showMana(screen, state.getPlayer().getMana(), state.getPlayer().getManaLoose(),
-                        state.getPlayer().getManaGain());
+                showMana(screen, state.getPlayerMana().mana, state.getPlayerMana().manaLoose,
+                        state.getPlayerMana().manaGain);
                 break;
 
             case SCREEN_CINEMATIC_ID:
@@ -1465,6 +1629,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void onEndScreen() {
+        battleAlarm.stop();
     }
 
     @NiftyEventSubscriber(id = "tabs-hud")
@@ -1515,8 +1680,20 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     public void setPause(boolean paused) {
-        // skipcq: JAVA-W1062
-        nifty.getScreen(SCREEN_HUD_ID).findElementById("optionsMenu").setVisible(paused);
+        for (String screenId : new String[]{SCREEN_HUD_ID, SCREEN_POSSESSION_ID}) {
+            Screen menuScreen = nifty.getScreen(screenId);
+            // skipcq: JAVA-W1062
+            menuScreen.findElementById("optionsMenu").setVisible(paused && menuScreen == getPauseMenuScreen());
+        }
+    }
+
+    /**
+     * The pause menu opens over the view the player is in, like in DK II
+     * (0x405010) that can be the view out of a possessed creature
+     */
+    private Screen getPauseMenuScreen() {
+        Screen current = nifty.getCurrentScreen();
+        return SCREEN_POSSESSION_ID.equals(current.getScreenId()) ? current : nifty.getScreen(SCREEN_HUD_ID);
     }
 
     public Element getGuiConstraint() {
@@ -1644,15 +1821,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
         panel.getRenderer(ImageRenderer.class).getImage().setImageMode(
                 new CompoundImageMode(new FullImageAreaProvider(), new FitHeightRepeatStrategy()));
 
-//        PlayerManaControl manaControl = state.getPlayer().getManaControl();
-//        if (manaControl != null) {
-        //manaControl.addListener(hud.findNiftyControl("mana", Label.class), PlayerManaControl.Type.CURRENT);
-        // manaControl.addListener(hud.findNiftyControl("manaGet", Label.class), PlayerManaControl.Type.GAIN);
-        //manaControl.addListener(hud.findNiftyControl("manaLose", Label.class), PlayerManaControl.Type.LOSE);
-//        }
-        hud.findNiftyControl("mana", Label.class).setText(Integer.toString(state.getPlayer().getMana()));
-        hud.findNiftyControl("manaGet", Label.class).setText(Integer.toString(state.getPlayer().getManaGain()));
-        hud.findNiftyControl("manaLose", Label.class).setText(Integer.toString(state.getPlayer().getManaLoose()));
+        hud.findNiftyControl("mana", Label.class).setText(Integer.toString(state.getPlayerMana().mana));
+        hud.findNiftyControl("manaGet", Label.class).setText(Integer.toString(state.getPlayerMana().manaGain));
+        hud.findNiftyControl("manaLose", Label.class).setText(Integer.toString(state.getPlayerMana().manaLoose));
 
         hud.findNiftyControl("gold", Label.class).setText(Integer.toString(state.getGold()));
 
@@ -1685,8 +1856,14 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         payDayClocks = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()),
                 PayDayClock.class, Owner.class);
+        battleButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("battleButton");
         battles = entityData.getEntities(Battle.class);
         showBattleButton();
+        if (crownHolders != null) {
+            crownHolders.release();
+        }
+        crownHolders = entityData.getEntities(CrownHolder.class);
+        showCrownHolder();
         callToArmsBanners = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()),
                 CallToArms.class, ObjectViewState.class, Position.class, Owner.class);
         keeperCreatures = entityData.getEntities(CreatureComponent.class, CreatureExperience.class, CreatureMood.class, Owner.class);
@@ -1695,6 +1872,12 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
         // Keeper spell recharge, a cast that is already in the set is not tracked, the changes are
         spellCasts = entityData.getEntities(new FieldFilter(KeeperSpellCast.class, "keeperId", state.getPlayer().getId()), KeeperSpellCast.class);
+        gameSpeeds = entityData.getEntities(GameSpeed.class);
+
+        // The specials stored in the Libraries, the keeper's own get a button on the spell tab
+        storedSpecials = entityData.getEntities(new FieldFilter(ObjectComponent.class, "objectType", AbstractRoomController.ObjectType.SPECIAL),
+                ObjectComponent.class, Stored.class, Owner.class);
+        updateSpecialButtons();
 
         // Rooms, and the room the level script wants built next
         if (nextRoomHints != null) {
@@ -1746,9 +1929,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     public void setGold(int gold) {
-        Screen hud = nifty.getScreen(SCREEN_HUD_ID);
-        hud.findNiftyControl("gold", Label.class).setText(Integer.toString(gold));
         updateRoomAffordability(gold);
+        showGold();
         if (state != null) {
             updateWorkshopAvailability();
         }
@@ -1761,6 +1943,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * @param gold the gold the player has
      */
     private void updateRoomAffordability(int gold) {
+        this.gold = gold;
         if (state == null) {
             // The HUD has been taken down, the level has ended
             return;
@@ -1845,10 +2028,14 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 }
             }
         }
+
+        // It recharges as fast as the game runs
+        gameSpeeds.applyChanges();
+        float gameSpeed = gameSpeeds.isEmpty() ? 1 : gameSpeeds.iterator().next().get(GameSpeed.class).speed;
         boolean paused = state.isPaused();
         for (Iterator<Map.Entry<Short, Float>> it = spellRechargeLeft.entrySet().iterator(); it.hasNext();) {
             Map.Entry<Short, Float> entry = it.next();
-            float left = paused ? entry.getValue() : entry.getValue() - tpf;
+            float left = paused ? entry.getValue() : entry.getValue() - tpf * gameSpeed;
             setSpellRecharge(entry.getKey(), left);
             if (left <= 0) {
                 it.remove();
@@ -1976,7 +2163,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             row[1] = formatPlayerStat(keeper.getEnemyCreaturesKilled() + keeper.getHeroesDestroyed());
             row[2] = formatPlayerStat(keeper.getOwnCreaturesKilled());
             row[3] = formatPlayerStat(getKeeperGold(keeper.getId()) + keeper.getGoldSpentOnBuilding());
-            row[4] = formatPlayerStat(keeper.getMaxMana());
+            row[4] = formatPlayerStat(gameState.getPlayerMana(keeper.getId()).maxMana);
             row[5] = formatPlayerStat(creatures);
             row[6] = formatPlayerStat(imps);
             row[7] = formatPlayerStat(traps);
@@ -2088,7 +2275,12 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 }
             }
         }
-        updateSpellAffordability(state.getPlayer().getMana());
+
+        // After the spells, like DK II (0x412FC0, 0x416BB0)
+        for (EntityId special : specialButtons) {
+            contentPanel.addElement(createSpecialIcon(storedSpecials.getEntity(special)));
+        }
+        updateSpellAffordability(state.getPlayerMana().mana);
         updateSelectedItem(state.getInteractionState());
         updateReaperTalisman();
     }
@@ -2168,6 +2360,46 @@ public final class PlayerScreenController implements IPlayerScreenController {
             selectedButton = element;
             selectedButton.findElementById("#selector").setVisible(true);
         }
+    }
+
+    /**
+     * Keeps the list of the specials that lie in the player's own Libraries.
+     * Each box has a button of its own on the spell tab, and the box stored
+     * last comes first, like in DK II (0x416BB0 counts them, 0x4E5FF0 puts a
+     * stored object in front of the room's list). A box in the hand, on the
+     * floor or on its way with an Imp is not stored, so it has no button
+     *
+     * @return {@code true} if the buttons need to be made again
+     */
+    private boolean updateSpecialButtons() {
+        if (storedSpecials == null) {
+            return false;
+        }
+        storedSpecials.applyChanges();
+        List<EntityId> old = List.copyOf(specialButtons);
+        specialButtons.removeIf(special -> !isOwnSpecial(storedSpecials.getEntity(special)));
+        for (Entity special : storedSpecials) {
+            if (isOwnSpecial(special) && !specialButtons.contains(special.getId())) {
+                specialButtons.add(0, special.getId());
+            }
+        }
+        return !old.equals(specialButtons);
+    }
+
+    private boolean isOwnSpecial(Entity special) {
+        return special != null && special.get(Owner.class).ownerId == state.getPlayer().getId();
+    }
+
+    /**
+     * A click on a special's button uses it, with the same request as a click
+     * on the box itself, so the server checks that it lies on the player's
+     * land (DKII.EXE 0x411140). Kill Creatures goes to the hand, to be dropped
+     * on a creature
+     *
+     * @param entityId the special's entity id
+     */
+    public void useSpecial(String entityId) {
+        state.stateManager.getState(GameClientState.class).getGameClientService().pickUp(new EntityId(Long.parseLong(entityId)));
     }
 
     /**
@@ -2436,6 +2668,20 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 "spell", "gui\\spells\\s-tba", null, null, false, false);
     }
 
+    /**
+     * A special has its own picture, its name as the hint and its own
+     * description as the tooltip. It has no cost and is never dark (DKII.EXE
+     * 0x412FC0, 0x42D820)
+     */
+    private ControlBuilder createSpecialIcon(Entity special) {
+        GameObject object = state.getKwdFile().getObject(special.get(ObjectComponent.class).objectId);
+        ResourceBundle texts = Utils.getMainTextResourceBundle();
+        return createIcon("special_" + special.getId().getId(), "spell", object.getGuiIconResource().getName(),
+                object.getTooltipStringId() != 0 ? texts.getString(Integer.toString(object.getTooltipStringId())) : null,
+                object.getNameStringId() != 0 ? texts.getString(Integer.toString(object.getNameStringId())) : null,
+                "useSpecial(" + special.getId().getId() + ")", false);
+    }
+
     /** Right-click navigation is separate from selecting an item for placement. */
     public void cycleDoor(String doorId) {
         state.cycleDoor(Short.parseShort(doorId));
@@ -2481,17 +2727,21 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     public ControlBuilder createIcon(final int id, final String type, final String guiIcon, final String tooltip, final String hint, final boolean allowSelect, final boolean hilightGold) {
-        ControlBuilder cb = new GuiIconBuilder(type + "_" + id,
+        ControlBuilder cb = createIcon(type + "_" + id, type, guiIcon, tooltip, hint, "select(" + type + ", " + id + ")", hilightGold);
+        if (!allowSelect) {
+            cb.parameter("enabled", Boolean.toString(false));
+        }
+        return cb;
+    }
+
+    private ControlBuilder createIcon(final String elementId, final String type, final String guiIcon, final String tooltip, final String hint, final String onClick, final boolean hilightGold) {
+        return new GuiIconBuilder(elementId,
                 AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER + File.separator + guiIcon + ".png"),
                 AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER + File.separator + (hilightGold ? "GUI/Icons/Hilight-2.png" : "GUI/Icons/hilight.png")),
                 AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER + File.separator + "GUI/Icons/selected-" + type + ".png"),
                 hint != null ? hint : "",
                 tooltip != null ? tooltip : "",
-                "select(" + type + ", " + id + ")");
-        if (!allowSelect) {
-            cb.parameter("enabled", Boolean.toString(false));
-        }
-        return cb;
+                onClick);
     }
 
     @Override
@@ -2587,9 +2837,18 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
 
         private void processAddedPlayerCreatureEntities(Set<Entity> entities) {
+            Set<Entity> added = new LinkedHashSet<>();
             for (Entity entity : entities) {
-                creatureEntities.put(entity.getId(), entityData.watchEntity(entity.getId(), new Class[]{CreatureAi.class, CreatureComponent.class,
-                    AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class}));
+                WatchedEntity watchedEntity = entityData.watchEntity(entity.getId(), new Class[]{CreatureAi.class, CreatureComponent.class,
+                    AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class,
+                    CreatureExperience.class});
+                creatureEntities.put(entity.getId(), watchedEntity);
+                added.add(watchedEntity);
+            }
+
+            // Count them right away, a creature that stands still does not change
+            if (!added.isEmpty()) {
+                processChangedPlayerCreatureEntities(added);
             }
         }
 
@@ -2823,6 +3082,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
             @Override
             public void zoomTo(short creatureId, CreatureUIState uiState) {
+                creatureButtonPressed(creatureId);
                 Entity entity = getNextCreature(creatureId, uiState);
                 if (entity != null) {
                     state.zoomToPosition(entity.get(Position.class).position, true);
@@ -2831,10 +3091,32 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
             @Override
             public void pickUp(short creatureId, CreatureUIState uiState) {
-                Entity entity = getNextCreature(creatureId, uiState);
+                creatureButtonPressed(creatureId);
+
+                // Like DK II (0x418080), with a key held the click takes the lowest or the highest level creature
+                Entity entity;
+                if (state.interactionState.isKeyHeld(Setting.PICKUP_LOW_LEVEL_CREATURE)) {
+                    entity = getCreatureByLevel(getCreatures(creatureId, uiState), false);
+                } else if (state.interactionState.isKeyHeld(Setting.PICKUP_HIGH_LEVEL_CREATURE)) {
+                    entity = getCreatureByLevel(getCreatures(creatureId, uiState), true);
+                } else {
+                    entity = getNextCreature(creatureId, uiState);
+                }
                 if (entity != null) {
                     pickUpEntity(entity.getId());
                 }
+            }
+
+            private List<Entity> getCreatures(short creatureId, CreatureUIState state) {
+                List<Entity> creatures = new ArrayList<>();
+                for (EntityId entityId : creaturesByTypes.getOrDefault(creatureId, Set.of())) {
+                    Entity entity = creatureEntities.get(entityId);
+                    if (entity.get(Position.class) != null
+                            && (state == null || state.matches(entity, unhappyThreshold(creatureId)))) {
+                        creatures.add(entity);
+                    }
+                }
+                return creatures;
             }
 
             /**

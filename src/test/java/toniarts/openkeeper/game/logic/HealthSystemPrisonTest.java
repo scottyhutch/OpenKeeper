@@ -28,6 +28,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -65,9 +66,11 @@ class HealthSystemPrisonTest {
     private static final short SKELETON_ID = 9;
 
     private final EntityData entityData = new DefaultEntityData();
-    private final List<Short> skeletonsFor = new ArrayList<>();
+    private final List<List<Object>> skeletons = new ArrayList<>();
+    private final List<List<Object>> effects = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
     private final Keeper keeper = new Keeper(false, KEEPER);
+    private final List<List<Object>> events = new ArrayList<>();
 
     @Test
     void prisonerThatRisesAsASkeletonIsToldToTheKeeperOfThePrison() {
@@ -75,7 +78,7 @@ class HealthSystemPrisonTest {
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = PRISONER_ID;
         entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(1, 100),
-                new CreatureImprisoned(0, 0), new Position(0, new Vector3f()));
+                new CreatureImprisoned(0, 0), new Position(2, new Vector3f(3, 1, 4)));
         HealthSystem healthSystem = createHealthSystem();
 
         // The Prison takes its health every 4 seconds and a tick
@@ -83,8 +86,12 @@ class HealthSystemPrisonTest {
             healthSystem.processTick(0.25f);
         }
 
-        assertEquals(List.of(KEEPER), skeletonsFor);
+        assertEquals(List.of(List.of(prisoner, KEEPER, SKELETON_ID, ICreaturesController.SpawnType.RISE_IN_PRISON)), skeletons);
+        assertEquals(List.of(List.of(324, new Vector3f(3, 1, 4), 2f)), effects);
         assertEquals(List.of(List.of(GameEventType.PRISON_SKELETON_RISEN, KEEPER)), playerEvents);
+
+        // The prisoner dies like any other creature, with its cry (0x487C70)
+        assertEquals(List.of(List.of(GameEventType.CREATURE_DIE, prisoner)), events);
 
         // The Prison's damage isn't the keeper's in DK II, so the kill goes to nobody (0x47B7C0, 0x487C70)
         assertEquals(0, keeper.getEnemyCreaturesKilled());
@@ -115,6 +122,30 @@ class HealthSystemPrisonTest {
         assertEquals(460, entityData.getComponent(prisoner, Health.class).health);
     }
 
+    /**
+     * DKII.EXE 0x47B7C0: the step that takes the health adds the hated
+     * company anger to the general anger of the prisoner
+     */
+    @Test
+    void prisonAngersThePrisonerWithEachHealthStep() {
+        EntityId prisoner = entityData.createEntity();
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = PRISONER_ID;
+        entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(500, 1000),
+                new CreatureImprisoned(0, 0), new Position(0, new Vector3f()), new CreatureMood());
+        HealthSystem healthSystem = createHealthSystem();
+
+        for (int tick = 0; tick < 16; tick++) {
+            healthSystem.processTick(0.25f);
+        }
+        assertEquals(0, entityData.getComponent(prisoner, CreatureMood.class).general);
+
+        healthSystem.processTick(0.25f);
+        CreatureMood mood = entityData.getComponent(prisoner, CreatureMood.class);
+        assertEquals(150, mood.general);
+        assertEquals(0, mood.other);
+    }
+
     private HealthSystem createHealthSystem() {
         Creature prisoner = ShotFixtures.creature(PRISONER_ID, EnumSet.of(Creature.CreatureFlag.GENERATE_DEAD_BODY),
                 EnumSet.noneOf(Creature.CreatureFlag3.class));
@@ -140,7 +171,8 @@ class HealthSystemPrisonTest {
         });
         ICreaturesController creaturesController = proxy(ICreaturesController.class, (method, args) -> {
             if (method.equals("turnCreatureIntoAnother")) {
-                skeletonsFor.add((Short) args[1]);
+                entityData.removeEntity((EntityId) args[0]);
+                skeletons.add(List.of(args));
             }
             return null;
         });
@@ -156,12 +188,19 @@ class HealthSystemPrisonTest {
             if (method.equals("emitToPlayer")) {
                 playerEvents.add(List.of(args));
             }
+            if (method.equals("emitEffect")) {
+                effects.add(List.of(args));
+            }
+            if (method.equals("emit")) {
+                events.add(List.of(args));
+            }
             return null;
         });
 
         return new HealthSystem(entityData, positionLookup,
                 Map.of(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 10),
                         MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CreatureSleepFixtures.variable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, -5),
+                        MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150),
                         MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 10)),
                 creaturesController, null, levelInfo, List.of(player), mapController, () -> 0.0, gameEventService);
     }

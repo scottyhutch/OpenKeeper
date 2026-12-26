@@ -76,7 +76,7 @@ final class LevelAvailable {
 
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("gold", w.gold(LevelWorld.KEEPER));
-            result.put("mana", keeper.getMana());
+            result.put("mana", w.mana(LevelWorld.KEEPER));
             result.put("workshop", player.getRoomControl()
                     .getTypeCount(w.level().getRoomById(TrapPlacementValidator.WORKSHOP_ROOM_ID)) > 0);
             result.put("rooms", rooms(w));
@@ -136,7 +136,7 @@ final class LevelAvailable {
                 Map<String, Object> entry = named(spell.getName());
                 entry.put("mana", cost);
                 // As the cast checks it, see KeeperActions.castRefusal
-                entry.put("affordable", cost <= keeper.getMana());
+                entry.put("affordable", cost <= w.mana(LevelWorld.KEEPER));
                 // A spell with a recharge time can't be cast again before it has passed
                 double left = SpellWatch.rechargeLeft(w, spell);
                 if (left > 0) {
@@ -144,7 +144,7 @@ final class LevelAvailable {
                 }
                 effect(w, player, spell, entry);
                 if (ReaperWatch.summons(spell)) {
-                    entry.put("stays", ReaperWatch.stay(spell, Math.max(0, keeper.getMana() - cost)));
+                    entry.put("stays", ReaperWatch.stay(spell, Math.max(0, w.mana(LevelWorld.KEEPER) - cost)));
                 }
                 result.add(entry);
             }

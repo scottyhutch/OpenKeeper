@@ -89,6 +89,7 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     private ScheduledExecutorService peerWatcher;
     private static final String ATTRIBUTE_PEER = "game.peer";
     private final PeerTimeoutSystem peerTimeouts = new PeerTimeoutSystem();
+    private volatile GameStartSynchronizer startSync;
 
     /**
      * Creates a new lobby service that will use the default reliable channel
@@ -168,6 +169,10 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     public void startHostingOnConnection(HostedConnection conn, ClientInfo clientInfo) {
         logger.log(Level.DEBUG, "startHostingOnConnection({0})", conn);
 
+        if (startSync == null) {
+            startSync = new GameStartSynchronizer(getServerEntityData(), System::currentTimeMillis,
+                    NetworkConstants.GAME_START_SYNC_TIMEOUT_MS);
+        }
         GameSessionImpl session = new GameSessionImpl(conn, clientInfo);
         conn.setAttribute(ATTRIBUTE_SESSION, session);
         players.put(clientInfo, session);
@@ -206,7 +211,19 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
                 conn.setAttribute(ATTRIBUTE_PEER, null);
                 peerTimeouts.remove(peer);
             }
+
+            // The others may have been waiting for this player only
+            synchronized (loadLock) {
+                if (!player.clientInfo.isLoaded() && !players.isEmpty() && isEveryoneLoaded()
+                        && startSync.tryStart(true)) {
+                    startGame();
+                }
+            }
         }
+    }
+
+    private boolean isEveryoneLoaded() {
+        return players.keySet().stream().allMatch(ClientInfo::isLoaded);
     }
 
     @Override
@@ -241,11 +258,21 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
     }
 
+    private void startIfTimedOut() {
+        synchronized (loadLock) {
+            if (startSync.tryStart(false)) {
+                startGame();
+            }
+        }
+    }
+
     @Override
     public void startGame() {
         peerTimeouts.resetAll(nowMs());
         for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onGameStarted();
+            if (gameSession.clientInfo.isLoaded()) {
+                gameSession.onGameStarted();
+            }
         }
 
         // Start the simulation
@@ -322,10 +349,10 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
-    public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic) {
+    public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
-                gameSession.getValue().onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic);
+                gameSession.getValue().onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic, entityId);
                 break;
             }
         }
@@ -469,13 +496,6 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
-    public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-        for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onManaChange(keeperId, mana, manaLoose, manaGain);
-        }
-    }
-
-    @Override
     public void onBuild(short keeperId, List<Point> tiles) {
         for (GameSessionImpl gameSession : players.values()) {
             gameSession.onBuild(keeperId, tiles);
@@ -531,9 +551,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
-    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
-        for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onEffect(effectId, entity, controlPointId, position, yaw);
+    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, Short playerId) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            if (playerId == null || gameSession.getKey().getKeeper().getId() == playerId) {
+                gameSession.getValue().onEffect(effectId, entity, controlPointId, position, yaw);
+            }
         }
     }
 
@@ -608,18 +630,22 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
 
         @Override
         public void loadComplete() {
-            clientInfo.setLoaded(true);
-            boolean allLoaded = true;
             for (GameSessionImpl gameSession : players.values()) {
-                if (!gameSession.clientInfo.isLoaded()) {
-                    allLoaded = false;
-                }
                 gameSession.onLoadComplete(clientInfo.getKeeper().getId());
             }
 
-            // Start the game if everyone has loaded
-            if (allLoaded) {
-                startGame();
+            // Start the game if everyone has loaded, or when the wait for the
+            // slowest player runs out. Nothing else may arrive if one hangs.
+            synchronized (loadLock) {
+                clientInfo.setLoaded(true);
+                if (startSync.tryStart(isEveryoneLoaded())) {
+                    startGame();
+                } else if (startSync.isStarted()) {
+                    onGameStarted(); // Late, the others are already playing
+                } else {
+                    entityUpdater.schedule(GameHostedService.this::startIfTimedOut,
+                            NetworkConstants.GAME_START_SYNC_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                }
             }
         }
 
@@ -706,9 +732,9 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity) {
+        public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
-                listener.onDrop(entity, tile, coordinates, dropOnEntity, clientInfo.getKeeper().getId());
+                listener.onDrop(entity, tile, coordinates, dropOnEntity, rotation, clientInfo.getKeeper().getId());
             }
         }
 
@@ -723,6 +749,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         public void giveGold(short receiverId, int amount) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onGiveGold(receiverId, amount, clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
+        public void guiButtonPressed(short category, short buttonId) {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onGuiButtonPressed(category, buttonId, clientInfo.getKeeper().getId());
             }
         }
 
@@ -826,9 +859,23 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void dismissPossessedGroup() {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onDismissPossessedGroup(clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
         public void endPossession() {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onEndPossession(clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
+        public void breakPrisonOpen() {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onBreakPrisonOpen(clientInfo.getKeeper().getId());
             }
         }
 
@@ -862,11 +909,6 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         public void onStatsChange(short keeperId, int enemyCreaturesKilled, int heroesDestroyed, int ownCreaturesKilled,
                 int researchCompleted, int goldSpentOnBuilding) {
             getCallback().onStatsChange(keeperId, enemyCreaturesKilled, heroesDestroyed, ownCreaturesKilled, researchCompleted, goldSpentOnBuilding);
-        }
-
-        @Override
-        public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-            getCallback().onManaChange(keeperId, mana, manaLoose, manaGain);
         }
 
         @Override
@@ -926,8 +968,8 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic) {
-            getCallback().onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic);
+        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
+            getCallback().onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic, entityId);
         }
 
         @Override

@@ -49,7 +49,7 @@ public final class HornyReadinessSystem implements IGameLogicUpdatable {
             if (keeper.isAi() || keeper.isDestroyed() || keeper.hasResult() || keeper.isHornyReadyAnnounced()
                     || keeper.getAvailableSpells().stream().noneMatch(spell ->
                             spell.getId() == SUMMON_HORNY_SPELL_ID && spell.isDiscovered())
-                    || keeper.getMana() < summonHorny.getManaCost()) {
+                    || player.getManaControl() == null || player.getManaControl().getMana() < summonHorny.getManaCost()) {
                 continue;
             }
             // Readiness is announced once per game, including across saves and spell availability changes.

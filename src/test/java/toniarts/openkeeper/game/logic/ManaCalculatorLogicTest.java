@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
@@ -41,10 +42,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ManaCalculatorLogicTest {
 
     private static final short PLAYER_ID = 3;
+    private static final int LOW = 0;
+    private static final int NORMAL = 1;
+    private static final int HIGH = 2;
 
     private final EntityData entityData = new DefaultEntityData();
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
-    private final PlayerManaControl manaControl = new PlayerManaControl(keeper, settings());
+    private final PlayerManaControl manaControl = PlayerManaFixtures.manaControl(entityData, keeper, 500);
 
     @Test
     void manaVaultRaisesTheGainLimitByItsMaximumGain() {
@@ -53,12 +57,12 @@ class ManaCalculatorLogicTest {
         addManaSource(100, 100); // Claimed mana vault
         addManaSource(-7, 0); // Imp
 
-        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, NORMAL);
         logic.processTick(1f);
 
-        assertEquals(600, keeper.getManaGain());
-        assertEquals(7, keeper.getManaLoose());
-        assertEquals(593, keeper.getMana());
+        assertEquals(600, manaControl.getPlayerMana().manaGain);
+        assertEquals(7, manaControl.getPlayerMana().manaLoose);
+        assertEquals(593, manaControl.getMana());
     }
 
     @Test
@@ -66,11 +70,11 @@ class ManaCalculatorLogicTest {
         addManaSource(600, 0);
         EntityId vault = addManaSource(100, 100);
 
-        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, NORMAL);
         entityData.setComponent(vault, new Owner((short) 4, (short) 4));
         logic.processTick(1f);
 
-        assertEquals(500, keeper.getManaGain());
+        assertEquals(500, manaControl.getPlayerMana().manaGain);
     }
 
     @Test
@@ -78,63 +82,63 @@ class ManaCalculatorLogicTest {
         addManaSource(600, 0);
         EntityId tile = addManaSource(0, 0);
 
-        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, NORMAL);
         entityData.setComponent(tile, new Mana(100, 100));
         logic.processTick(1f);
 
-        assertEquals(600, keeper.getManaGain());
+        assertEquals(600, manaControl.getPlayerMana().manaGain);
     }
 
     @Test
     void possessedCreatureCostsOnlyWhatGoesOverTheGainLimit() {
-        keeper.setMana(1000);
+        manaControl.addMana(1000);
         addManaSource(200, 0); // Claimed tiles
         addManaSource(30, 0); // Dungeon heart
         EntityId vampire = addManaSource(-600, 0); // CreatureController puts the cost in its Mana when possessed
         entityData.setComponent(vampire, new Possessed(600, 0));
 
-        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, NORMAL);
         logic.processTick(1f);
 
-        assertEquals(500, keeper.getManaGain());
-        assertEquals(600, keeper.getManaLoose());
-        assertEquals(900, keeper.getMana());
+        assertEquals(500, manaControl.getPlayerMana().manaGain);
+        assertEquals(600, manaControl.getPlayerMana().manaLoose);
+        assertEquals(900, manaControl.getMana());
     }
 
     @Test
     void callToArmsUpkeepUnderTheGainLimitCostsNothing() {
-        keeper.setMana(1000);
+        manaControl.addMana(1000);
         addManaSource(200, 0);
         addManaSource(30, 0);
         addCallToArms(150);
 
-        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, NORMAL);
         logic.processTick(1f);
 
-        assertEquals(380, keeper.getManaGain());
-        assertEquals(150, keeper.getManaLoose());
-        assertEquals(1230, keeper.getMana());
+        assertEquals(380, manaControl.getPlayerMana().manaGain);
+        assertEquals(150, manaControl.getPlayerMana().manaLoose);
+        assertEquals(1230, manaControl.getMana());
     }
 
     @Test
     void callToArmsUpkeepCostsWhatGoesOverTheGainLimit() {
-        keeper.setMana(1000);
+        manaControl.addMana(1000);
         addManaSource(450, 0);
         addManaSource(-7, 0); // Imp, paid after the limit
         addCallToArms(150);
 
-        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, NORMAL);
         logic.processTick(1f);
 
-        assertEquals(500, keeper.getManaGain());
-        assertEquals(157, keeper.getManaLoose());
-        assertEquals(7, keeper.getManaUpkeep());
-        assertEquals(1343, keeper.getMana());
+        assertEquals(500, manaControl.getPlayerMana().manaGain);
+        assertEquals(157, manaControl.getPlayerMana().manaLoose);
+        assertEquals(7, manaControl.getPlayerMana().manaUpkeep);
+        assertEquals(1343, manaControl.getMana());
     }
 
     @Test
     void summonedReapersUpkeepCostsWhatGoesOverTheGainLimit() {
-        keeper.setMana(5000);
+        manaControl.addMana(5000);
         addManaSource(100, 0);
         addManaSource(-7, 0); // Imp, paid after the limit
 
@@ -142,13 +146,13 @@ class ManaCalculatorLogicTest {
         EntityId reaper = addManaSource(-2000, 0);
         entityData.setComponent(reaper, new SummonedReaper(0, 0, 2000, 50, SummonedReaper.NOT_YET));
 
-        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, NORMAL);
         logic.processTick(1f);
 
-        assertEquals(500, keeper.getManaGain());
-        assertEquals(2007, keeper.getManaLoose());
-        assertEquals(7, keeper.getManaUpkeep());
-        assertEquals(3493, keeper.getMana());
+        assertEquals(500, manaControl.getPlayerMana().manaGain);
+        assertEquals(2007, manaControl.getPlayerMana().manaLoose);
+        assertEquals(7, manaControl.getPlayerMana().manaUpkeep);
+        assertEquals(3493, manaControl.getMana());
     }
 
     @Test
@@ -157,11 +161,11 @@ class ManaCalculatorLogicTest {
         EntityId reaper = entityData.createEntity();
         entityData.setComponents(reaper, new SummonedReaper(0, 0, 2000), new Owner(PLAYER_ID, PLAYER_ID));
 
-        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, NORMAL);
         logic.processTick(1f);
 
-        assertEquals(100, keeper.getManaGain());
-        assertEquals(100, keeper.getMana());
+        assertEquals(100, manaControl.getPlayerMana().manaGain);
+        assertEquals(100, manaControl.getMana());
     }
 
     @Test
@@ -171,11 +175,44 @@ class ManaCalculatorLogicTest {
         EntityId enemyVampire = entityData.createEntity();
         entityData.setComponents(enemyVampire, new Mana(-600), new Possessed(600, 0), new Owner((short) 4, (short) 4));
 
-        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, NORMAL);
         logic.processTick(1f);
 
-        assertEquals(230, keeper.getManaGain());
-        assertEquals(0, keeper.getManaLoose());
+        assertEquals(230, manaControl.getPlayerMana().manaGain);
+        assertEquals(0, manaControl.getPlayerMana().manaLoose);
+    }
+
+    @Test
+    void manaRegenerationOptionScalesTheChangeOfTheSecond() {
+        assertEquals(1003, manaAfterASecond(NORMAL, 3));
+        assertEquals(997, manaAfterASecond(NORMAL, -3));
+
+        // Half, rounded towards zero
+        assertEquals(1001, manaAfterASecond(LOW, 3));
+        assertEquals(999, manaAfterASecond(LOW, -3));
+
+        assertEquals(1006, manaAfterASecond(HIGH, 3));
+        assertEquals(994, manaAfterASecond(HIGH, -3));
+    }
+
+    @Test
+    void manaRegenerationOptionScalesGainsLessLosses() {
+
+        // 4 - 1 = 3 halves to 1, halving the gain and the loss apart would give 2
+        assertEquals(1001, manaAfterASecond(LOW, 4, -1));
+        assertEquals(1006, manaAfterASecond(HIGH, 4, -1));
+    }
+
+    private static int manaAfterASecond(int manaRegeneration, int... manaGenerations) {
+        ManaCalculatorLogicTest game = new ManaCalculatorLogicTest();
+        game.manaControl.addMana(1000);
+        for (int manaGeneration : manaGenerations) {
+            game.addManaSource(manaGeneration, 0);
+        }
+
+        new ManaCalculatorLogic(List.of(game.playerController()), game.entityData, manaRegeneration).processTick(1);
+
+        return game.manaControl.getMana();
     }
 
     private EntityId addManaSource(int manaGeneration, int maxManaGeneration) {

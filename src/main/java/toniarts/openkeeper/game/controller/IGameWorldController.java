@@ -187,6 +187,14 @@ public interface IGameWorldController {
     public void interact(EntityId entity, short playerId);
 
     /**
+     * Limits how many times a player may slap from now on, the
+     * SET_SLAPS_LIMIT script action
+     *
+     * @param limit the number of slaps, 0 for no limit
+     */
+    public void setSlapsLimit(int limit);
+
+    /**
      * Pick up the given entity
      *
      * @param entity the entity to pick up
@@ -201,9 +209,11 @@ public interface IGameWorldController {
      * @param tile tile to drop to
      * @param coordinates real world coordinates inside
      * @param dropOnEntity if there is already an entity at the position
+     * @param rotation the way the player's camera looks, around the y-axis.
+     * A dropped creature faces that way
      * @param playerId the player dropping this entity
      */
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId);
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation, short playerId);
 
     /**
      * Get gold, substract the amount of gold and places it to the keeper's hand
@@ -219,6 +229,13 @@ public interface IGameWorldController {
      * @return creatures controller
      */
     public ICreaturesController getCreaturesController();
+
+    /**
+     * Get the sacrifice controller
+     *
+     * @return sacrifice controller
+     */
+    public SacrificeController getSacrificeController();
 
     /**
      * Get the objects controller
@@ -240,6 +257,32 @@ public interface IGameWorldController {
      * @return the game event service
      */
     public GameEventService getGameEventService();
+
+    /**
+     * A keeper offers an alliance to another keeper, or takes its offer back
+     *
+     * @param playerId the keeper making the offer
+     * @param otherPlayerId the keeper it is offered to
+     * @param offer {@code false} takes the offer back
+     */
+    void offerAlliance(short playerId, short otherPlayerId, boolean offer);
+
+    /**
+     * A keeper accepts the alliance another keeper has offered to it. The two
+     * become allies of each other
+     *
+     * @param playerId the keeper accepting
+     * @param otherPlayerId the keeper who made the offer
+     */
+    void acceptAlliance(short playerId, short otherPlayerId);
+
+    /**
+     * A keeper breaks its alliance with another keeper, it ends both ways
+     *
+     * @param playerId the keeper breaking the alliance
+     * @param otherPlayerId the keeper it was allied with
+     */
+    void breakAlliance(short playerId, short otherPlayerId);
 
     /**
      * Get the traps controller

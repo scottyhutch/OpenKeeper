@@ -46,12 +46,14 @@ import toniarts.openkeeper.game.map.MapInformation;
 import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.game.sound.GameEventSoundPlayer;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.SoundState;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.modelviewer.Debug;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.effect.EffectManagerState;
+import toniarts.openkeeper.view.effect.VisualEffect;
 import toniarts.openkeeper.view.fogofwar.FogOfWarController;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.map.FlashTileViewState;
@@ -107,6 +109,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     // Tile updates (the fog seeding, fog changes from the server) that came
     // while the map was still loading. Render thread only
     private final Set<Point> pendingTileUpdates = new HashSet<>();
+    private final List<Consumer<Point[]>> tileChangeListeners = new ArrayList<>();
 
     // Scripted reveals/conceals (action point triggers) that arrive before the fog has been seeded
     // would be wiped by the seeding, so they wait for it and are applied right after
@@ -145,10 +148,13 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         }
 
         // Load and update rooms
-        mapRoomContainer = new MapRoomContainer(entityData, kwdFile, this::updateTiles);
+        mapRoomContainer = new MapRoomContainer(entityData, kwdFile, this::updateRuin);
 
         // Make sure we load the whole map before we continue
-        mapTileContainer = new MapTileContainer(entityData, kwdFile, this::updateTiles) {
+        mapTileContainer = new MapTileContainer(entityData, kwdFile, points -> {
+            updateTiles(points);
+            tileChangeListeners.forEach(listener -> listener.accept(points));
+        }) {
 
             @Override
             protected void onLoadComplete() {
@@ -221,6 +227,12 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                 return PlayerMapViewState.this.isRoomDestroyed(tile);
             }
 
+            @Override
+            protected Point getRoomWallAlignment(IMapTileInformation tile) {
+                IRoomInformation room = mapRoomContainer.getRoomInformation(tile.getRoomId());
+                return room != null ? room.getWallAlignment() : null;
+            }
+
         };
 
 
@@ -237,8 +249,11 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                                 messages.addMessage(SystemMessageState.MessageType.INFO,
                                         String.format("${speech.%d}", speech - 1));
                             }
-                        }));
-        discoViewState = new DiscoViewState(kwdFile, fogOfWarController::isExplored);
+                        }), () -> {
+                            GameClientState gameState = stateManager.getState(GameClientState.class);
+                            return gameState != null && gameState.isSystemMessagesEnabled();
+                        });
+        discoViewState = new DiscoViewState(entityData, kwdFile, fogOfWarController::isExplored);
 
         // Start collecting the map entities. In a local game the whole map is
         // there already and start() loads it, over the network see initialize()
@@ -375,11 +390,18 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
      */
     private void onCasinoEvent(EventType<GameEvent> type, GameEvent event) {
         if (event.type == GameEventType.CASINO_JACKPOT) {
-            loading.publish(() -> effectManager.load(worldNode, WorldUtils.pointToVector3f(event.position).addLocal(0, WorldUtils.FLOOR_HEIGHT, 0),
-                    CASINO_JACKPOT_EFFECT, false));
+            loading.publish(() -> playCasinoEffect(event.position, WorldUtils.FLOOR_HEIGHT, CASINO_JACKPOT_EFFECT));
         } else if (event.type == GameEventType.CASINO_FIREWORKS) {
-            loading.publish(() -> effectManager.load(worldNode, WorldUtils.pointToVector3f(event.position).addLocal(0, WorldUtils.TILE_HEIGHT, 0),
-                    CASINO_FIREWORKS_EFFECT, false));
+            loading.publish(() -> playCasinoEffect(event.position, WorldUtils.TILE_HEIGHT, CASINO_FIREWORKS_EFFECT));
+        }
+    }
+
+    private void playCasinoEffect(Point position, float height, int effectId) {
+        VisualEffect effect = effectManager.load(worldNode, WorldUtils.pointToVector3f(position).addLocal(0, height, 0), effectId, false);
+        if (effect != null) {
+
+            // The coins rain for 2 seconds, the fireworks go up for 7.5
+            effect.generateThroughoutLifetime();
         }
     }
 
@@ -507,7 +529,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     }
 
     public void setPossessedCreature(EntityId entityId) {
-        fogOfWarController.setPossessedCreature(entityId);
+        fogOfWarController.setPossessedCreature(entityId, (float) app.getCamera().getWidth() / app.getCamera().getHeight());
     }
 
     public void addFogOfWarTilesDirtyListener(Consumer<Point[]> listener) {
@@ -517,6 +539,30 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     private boolean isRoomDestroyed(IMapTileInformation tile) {
         IRoomInformation room = mapRoomContainer.getRoomInformation(tile.getRoomId());
         return room != null && room.isDestroyed();
+    }
+
+    /**
+     * Registers a listener for the tiles that changed, like their terrain when
+     * a room is built or sold. It is called on the render thread, when the
+     * map data has the change already
+     *
+     * @param listener gets the changed tiles
+     */
+    public void addTileChangeListener(Consumer<Point[]> listener) {
+        tileChangeListeners.add(listener);
+    }
+
+    /**
+     * A ruin doesn't wait in the queue. What stood in the room is gone already,
+     * and all the land of its keeper changes in the same tick
+     */
+    private void updateRuin(Point[] points) {
+        updateTiles(points);
+        loading.publish(() -> {
+            if (isEnabled()) {
+                mapLoader.updateTiles(points);
+            }
+        });
     }
 
     private void updateTiles(Point[] points) {

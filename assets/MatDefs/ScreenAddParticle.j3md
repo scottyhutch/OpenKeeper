@@ -1,0 +1,39 @@
+MaterialDef Screen Add Particle {
+
+    // A sprite that is added to the picture the way DK II adds it: in the
+    // colours of the screen, see Shaders/ScreenAddParticle.frag
+    MaterialParameters {
+        Int BoundDrawBuffer
+        Texture2D Texture
+        Float Quadratic
+        Boolean PointSprite
+
+        // How bright the picture behind the sprite is taken to be, in screen colours
+        Float Background : 0.15
+    }
+
+    Technique {
+
+        VertexShader   GLSL300 GLSL150 GLSL120 GLSL100: Common/MatDefs/Misc/Particle.vert
+        FragmentShader GLSL300 GLSL150 GLSL120 GLSL100: Shaders/ScreenAddParticle.frag
+
+        WorldParameters {
+            WorldViewProjectionMatrix
+            WorldViewMatrix
+            WorldMatrix
+            CameraPosition
+        }
+
+        RenderState {
+            Blend Additive
+            DepthWrite Off
+            PointSprite On
+        }
+
+        Defines {
+            BOUND_DRAW_BUFFER: BoundDrawBuffer
+            USE_TEXTURE : Texture
+            POINT_SPRITE : PointSprite
+        }
+    }
+}

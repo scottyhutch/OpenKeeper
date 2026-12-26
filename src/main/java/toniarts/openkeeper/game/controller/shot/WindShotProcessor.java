@@ -105,7 +105,7 @@ public final class WindShotProcessor implements IShotProcessor {
         Owner owner = entityData.getComponent(entity, Owner.class);
         if (request.shotData2() > 0 && owner != null && owner.ownerId != request.playerId()) {
             int health = kwdFile.getCreature(creatureComponent.creatureId).getAttributes().getHp();
-            EntityController.setDamage(entityData, entity, (int) (health * (distance + radius) / (radius * 2)) * request.shotData2() / 100);
+            EntityController.setDamage(entityData, entity, (int) (health * (distance + radius) / (radius * 2)) * request.shotData2() / 100, request.playerId());
         }
 
         creaturesController.createController(entity).knockDown();

@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -29,6 +30,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import toniarts.openkeeper.game.component.Unattackable;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
@@ -41,6 +45,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapFiring;
+import toniarts.openkeeper.game.component.TrapRecharging;
 import toniarts.openkeeper.game.component.TrapTarget;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.TriggerWave;
@@ -48,11 +53,11 @@ import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
-import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -66,6 +71,7 @@ import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -90,6 +96,7 @@ class TrapSystemTest {
     private static final short GAS_SHOT = 58;
     private static final short DOOR_FIREBALL = 57;
     private static final int POWERLESS_EFFECT = 315;
+    private static final int IDLE_EFFECT = 110;
     private static final short IMP = 1;
     private static final short REAPER = 2;
     private static final short THIEF = 18;
@@ -103,13 +110,17 @@ class TrapSystemTest {
     private final List<Object[]> flyingShots = new ArrayList<>();
     private Object[] lastShot;
     private final List<Integer> effects = new ArrayList<>();
+    private final List<Short> manaWarnings = new ArrayList<>();
+    private final Map<Short, Shot> shotTypes = new HashMap<>();
     private final List<Object> firedSounds = new ArrayList<>();
     private final List<Launch> launches = new ArrayList<>();
     private final List<EntityId> entities = new ArrayList<>();
     private boolean shotsFly = false;
     private EntityId usedUpTrap;
     private final Keeper keeper = new Keeper(false, KEEPER);
+    private final PlayerManaControl manaControl;
     private double gameTime = 0;
+    private Object[] lastEffect;
     private TrapSystem trapSystem;
 
     private record Fired(short trapId, EntityId target) {
@@ -137,7 +148,28 @@ class TrapSystemTest {
         creatures.put(IMP, TrapFiringFixtures.creature(IMP, Creature.CreatureFlag.IS_WORKER));
         creatures.put(REAPER, TrapFiringFixtures.creature(REAPER, Creature.CreatureFlag.IS_HORNY));
         creatures.put(THIEF, TrapFiringFixtures.creature(THIEF, Creature.CreatureFlag.REVEALS_ADJACENT_TRAPS));
-        keeper.setMana(1000);
+        manaControl = PlayerManaFixtures.manaControl(entityData, keeper, 200000);
+        setMana(1000);
+    }
+
+    private void setMana(int mana) {
+        manaControl.addMana(mana - manaControl.getMana());
+    }
+
+    @ParameterizedTest
+    @ValueSource(shorts = {SENTRY, SPIKE})
+    void unattackableCreatureDoesNotSetOffTrap(short trapId) {
+        addTrap(trapId, TRAP_TILE);
+        EntityId enemy = addCreature(IMP, ENEMY, 10, 10);
+        entityData.setComponent(enemy, new Unattackable());
+
+        tick();
+        assertTrue(shots.isEmpty());
+
+        entityData.removeComponent(enemy, Unattackable.class);
+        gameTime = 0.25;
+        tick();
+        assertEquals(List.of(new Fired(trapId, enemy)), shots);
     }
 
     @Test
@@ -149,6 +181,35 @@ class TrapSystemTest {
 
         assertEquals(1, shots.size());
         assertNull(entityData.getComponent(usedUpTrap, TrapFiring.class));
+    }
+
+    @Test
+    void onlySuccessfulShotsAdvanceTheVisualSequence() {
+        EntityId sentry = addTrap(SENTRY, TRAP_TILE);
+        addCreature(IMP, ENEMY, 13, 10);
+        setMana(0);
+        tick();
+        assertEquals(0, entityData.getComponent(sentry, TrapViewState.class).fireSequence);
+        setMana(1000);
+        gameTime = 0.25;
+        tick();
+        assertEquals(1, entityData.getComponent(sentry, TrapViewState.class).fireSequence);
+        gameTime = 0.5;
+        tick();
+        assertEquals(1, entityData.getComponent(sentry, TrapViewState.class).fireSequence);
+        gameTime = 6.25;
+        tick();
+        assertEquals(2, entityData.getComponent(sentry, TrapViewState.class).fireSequence);
+    }
+
+    @Test
+    void firingHiddenTrapPublishesRevealAndAnimationTogether() {
+        EntityId gas = addHiddenTrap(GAS, TRAP_TILE);
+        addCreature(IMP, ENEMY, TRAP_TILE.x, TRAP_TILE.y);
+        tick();
+        TrapViewState view = entityData.getComponent(gas, TrapViewState.class);
+        assertFalse(view.hidden);
+        assertEquals(1, view.fireSequence);
     }
 
     @Test
@@ -188,7 +249,7 @@ class TrapSystemTest {
     void sentryKeepsItsVictimUntilAStrictlyNearerOneComes() {
 
         // No mana for the shot, so the sentry aims every tick without firing
-        keeper.setMana(0);
+        manaControl.addMana(0 - manaControl.getMana());
         EntityId sentry = addTrap(SENTRY, TRAP_TILE);
         EntityId first = addCreature(IMP, ENEMY, 14, 10);
         tick();
@@ -226,7 +287,7 @@ class TrapSystemTest {
 
     @Test
     void sentryKeepsItsVictimAtTheEdgeOfItsRange() {
-        keeper.setMana(0);
+        manaControl.addMana(0 - manaControl.getMana());
         EntityId sentry = addTrap(SENTRY, TRAP_TILE);
 
         // A new victim has to be inside the range of 5 tiles
@@ -244,7 +305,7 @@ class TrapSystemTest {
         assertEquals(enemy, entityData.getComponent(sentry, TrapTarget.class).target);
 
         // And fires at it there
-        keeper.setMana(1000);
+        manaControl.addMana(1000 - manaControl.getMana());
         gameTime += 0.25;
         tick();
         assertEquals(List.of(new Fired(SENTRY, enemy)), shots);
@@ -291,12 +352,53 @@ class TrapSystemTest {
 
         tick();
 
-        assertEquals(750, keeper.getMana());
+        assertEquals(750, manaControl.getMana());
+        assertTrue(manaWarnings.isEmpty());
+    }
+
+    @Test
+    void sentriesShareTheKeepersManaWarningAndRetryTimer() {
+        setMana(0);
+        addTrap(SENTRY, TRAP_TILE);
+        addTrap(SENTRY, new Point(10, 11));
+        tick();
+        assertTrue(manaWarnings.isEmpty());
+
+        addCreature(IMP, ENEMY, 13, 10);
+        tick();
+        assertEquals(List.of(KEEPER), manaWarnings);
+
+        // A suppressed request just before the cooldown expires still starts a 15 second retry.
+        for (double time : new double[]{15, 20, 299, 300, 313.75}) {
+            gameTime = time;
+            tick();
+            assertEquals(List.of(KEEPER), manaWarnings);
+        }
+        gameTime = 314;
+        tick();
+        assertEquals(List.of(KEEPER, KEEPER), manaWarnings);
+        assertTrue(shots.isEmpty());
+    }
+
+    @Test
+    void keepersReceiveIndependentTrapManaWarnings() {
+        setMana(0);
+        addTrap(SENTRY, TRAP_TILE);
+        addCreature(IMP, ENEMY, 13, 10);
+        tick();
+        assertEquals(List.of(KEEPER), manaWarnings);
+
+        EntityId otherSentry = addTrap(SENTRY, new Point(20, 10));
+        entityData.setComponent(otherSentry, new Owner(ENEMY, ENEMY));
+        addCreature(IMP, KEEPER, 23, 10);
+        gameTime = 0.25;
+        tick();
+        assertEquals(List.of(KEEPER, ENEMY), manaWarnings);
     }
 
     @Test
     void sentryDoesNotFireWithoutMana() {
-        keeper.setMana(249);
+        setMana(249);
         addTrap(SENTRY, TRAP_TILE);
         EntityId enemy = addCreature(IMP, ENEMY, 13, 10);
 
@@ -305,7 +407,7 @@ class TrapSystemTest {
         assertTrue(launches.isEmpty());
 
         // The trap keeps trying, it didn't start to recharge
-        keeper.setMana(250);
+        setMana(250);
         gameTime = 0.25;
         tick();
         assertEquals(List.of(new Fired(SENTRY, enemy)), shots);
@@ -371,6 +473,27 @@ class TrapSystemTest {
     }
 
     @Test
+    void trapIsRechargingFromItsShotUntilItIsReadyAgain() {
+        EntityId trap = addTrap(SENTRY, TRAP_TILE);
+        EntityId enemy = addCreature(IMP, ENEMY, 13, 10);
+
+        tick();
+        assertEquals(1, shots.size());
+        assertNotNull(entityData.getComponent(trap, TrapRecharging.class));
+
+        // The enemy leaves, the trap recharges without firing again
+        entityData.setComponent(enemy, new Position(0, new Vector3f(40, WorldUtils.FLOOR_HEIGHT, 40)));
+        gameTime = 5.75;
+        tick();
+        assertNotNull(entityData.getComponent(trap, TrapRecharging.class));
+
+        gameTime = 6;
+        tick();
+        assertEquals(1, shots.size());
+        assertNull(entityData.getComponent(trap, TrapRecharging.class));
+    }
+
+    @Test
     void trapWaitsForItsChargeTime() {
         TrapFiringFixtures.withChargeTime(traps.get((int) SENTRY), 0.5f);
         addTrap(SENTRY, TRAP_TILE);
@@ -404,6 +527,52 @@ class TrapSystemTest {
         tick();
 
         assertTrue(shots.isEmpty());
+    }
+
+    @Test
+    void aTrapShowsItsIdleEffectAtItsTopEveryFewSeconds() {
+        TrapFiringFixtures.withIdleEffect(traps.get((int) SPIKE), IDLE_EFFECT, 2, 0.5f);
+        EntityId trap = addTrap(SPIKE, TRAP_TILE);
+
+        // The time counts from the placing, and the delay has to be over
+        assertEquals(List.of(2.25, 4.5), idleEffectTimes(4.5));
+        assertEquals(entityData.getComponent(trap, Position.class).position.add(0, 0.5f, 0), lastEffect[1]);
+    }
+
+    @Test
+    void onlyTheOwnerSeesTheIdleEffectOfAHiddenTrap() {
+        TrapFiringFixtures.withIdleEffect(traps.get((int) GAS), IDLE_EFFECT, 2, 0.75f);
+        addHiddenTrap(GAS, TRAP_TILE);
+
+        assertEquals(List.of(2.25), idleEffectTimes(3));
+        assertEquals(KEEPER, lastEffect[3]);
+    }
+
+    @Test
+    void aBlueprintShowsNoIdleEffect() {
+        TrapFiringFixtures.withIdleEffect(traps.get((int) SPIKE), IDLE_EFFECT, 2, 0.5f);
+        EntityId trap = addTrap(SPIKE, TRAP_TILE);
+        entityData.setComponent(trap, new TrapViewState(SPIKE, true));
+
+        assertTrue(idleEffectTimes(5).isEmpty());
+
+        // It is overdue once the trap is built
+        entityData.setComponent(trap, new TrapViewState(SPIKE, false));
+        gameTime += 0.25;
+        tick();
+        assertEquals(List.of(IDLE_EFFECT), effects);
+    }
+
+    private List<Double> idleEffectTimes(double endTime) {
+        List<Double> times = new ArrayList<>();
+        for (gameTime = 0; gameTime <= endTime; gameTime += 0.25) {
+            int shown = effects.size();
+            tick();
+            if (effects.size() > shown) {
+                times.add(gameTime);
+            }
+        }
+        return times;
     }
 
     @Test
@@ -668,7 +837,7 @@ class TrapSystemTest {
         assertEquals(new Vector3f(10, WorldUtils.FLOOR_HEIGHT + 0.5f, 10), shot[4]);
         assertEquals(enemy, shot[5]);
         assertEquals(door, shot[6]);
-        assertEquals(500, keeper.getMana());
+        assertEquals(500, manaControl.getMana());
 
         // With the sound of the door's trap
         assertEquals(List.of(List.of(GameEventType.TRAP_FIRED, ThingFlag.TRAP, (int) MAGIC_DOOR_TRAP)), firedSounds);
@@ -684,7 +853,7 @@ class TrapSystemTest {
         tick();
 
         assertTrue(flyingShots.isEmpty());
-        assertEquals(1000, keeper.getMana());
+        assertEquals(1000, manaControl.getMana());
     }
 
     @Test
@@ -714,13 +883,13 @@ class TrapSystemTest {
         gameTime = 8;
         tick();
         assertEquals(2, flyingShots.size());
-        assertEquals(0, keeper.getMana());
+        assertEquals(0, manaControl.getMana());
     }
 
     @Test
     void magicDoorDoesNotFireWithoutMana() {
         shotsFly = true;
-        keeper.setMana(499);
+        setMana(499);
         addMagicDoor(false);
         addCreature(IMP, ENEMY, 11, 10);
 
@@ -731,8 +900,10 @@ class TrapSystemTest {
         // DK II shows the trap's powerless effect instead (0x4A55F0)
         assertEquals(List.of(POWERLESS_EFFECT), effects);
 
+        assertTrue(manaWarnings.isEmpty());
+
         // The door keeps trying, it didn't start to recharge
-        keeper.setMana(500);
+        setMana(500);
         gameTime = 0.25;
         tick();
         assertEquals(1, flyingShots.size());
@@ -752,12 +923,169 @@ class TrapSystemTest {
         assertTrue(launches.isEmpty());
     }
 
+    /** DK II turns a tracking trap by 256 of 2048 angle units per tick, at 4 ticks a second: 180° a second */
+    private static final float QUARTER_SECOND_TURN = FastMath.QUARTER_PI;
+
+    /** DK II turns an idle one by 10 of 2048 units per tick */
+    private static final float QUARTER_SECOND_IDLE_TURN = 10 * FastMath.TWO_PI / 2048;
+
+    private static final float ANGLE_DELTA = 1e-4f;
+
+    @Test
+    void sentryTurnsGraduallyTowardsItsVictim() {
+        EntityId sentry = addTrackingSentry();
+        addCreature(IMP, ENEMY, 13, 10);
+
+        tick();
+        assertEquals(QUARTER_SECOND_TURN, rotation(sentry), ANGLE_DELTA);
+        tickAt(0.25);
+        assertEquals(FastMath.HALF_PI, rotation(sentry), ANGLE_DELTA);
+        tickAt(0.5);
+        assertEquals(FastMath.HALF_PI, rotation(sentry), ANGLE_DELTA);
+    }
+
+    @Test
+    void sentryTurnsTheShortWayAcrossTheBackOfTheCircle() {
+        EntityId sentry = addTrackingSentry();
+        turnTo(sentry, 2.5f);
+        addCreature(IMP, ENEMY, TRAP_TILE.x + 3 * FastMath.sin(-2.5f), TRAP_TILE.y + 3 * FastMath.cos(-2.5f));
+
+        tick();
+        assertEquals(2.5f + QUARTER_SECOND_TURN - FastMath.TWO_PI, rotation(sentry), ANGLE_DELTA);
+        tickAt(0.25);
+        assertEquals(-2.5f, rotation(sentry), ANGLE_DELTA);
+    }
+
+    @Test
+    void sentryAimsTwoTilesBeyondItsRangeWithoutFiring() {
+        EntityId sentry = addTrackingSentry();
+        addCreature(IMP, ENEMY, 16, 10);
+
+        tick();
+
+        assertEquals(QUARTER_SECOND_TURN, rotation(sentry), ANGLE_DELTA);
+        assertTrue(shots.isEmpty());
+        assertNull(entityData.getComponent(sentry, TrapTarget.class));
+    }
+
+    @Test
+    void idleSentryTurnsSlowly() {
+        EntityId sentry = addTrackingSentry();
+        addCreature(IMP, ENEMY, 17, 10);
+
+        tick();
+        assertEquals(-QUARTER_SECOND_IDLE_TURN, rotation(sentry), ANGLE_DELTA);
+        tickAt(0.25);
+        assertEquals(-2 * QUARTER_SECOND_IDLE_TURN, rotation(sentry), ANGLE_DELTA);
+    }
+
+    @Test
+    void sentryThatLosesItsVictimTurnsOnSlowlyFromThere() {
+        EntityId sentry = addTrackingSentry();
+        EntityId enemy = addCreature(IMP, ENEMY, 13, 10);
+        tick();
+
+        entityData.removeEntity(enemy);
+        tickAt(0.25);
+
+        assertEquals(QUARTER_SECOND_TURN - QUARTER_SECOND_IDLE_TURN, rotation(sentry), ANGLE_DELTA);
+    }
+
+    @Test
+    void sentryTurnsAsFarInTheSameGameTimeWhateverTheTickLength() {
+        EntityId sentry = addTrackingSentry();
+        addCreature(IMP, ENEMY, 10, 7);
+
+        for (int i = 0; i < 4; i++) {
+            gameTime = i * 0.0625;
+            tick(0.0625f);
+        }
+
+        assertEquals(QUARTER_SECOND_TURN, Math.abs(rotation(sentry)), ANGLE_DELTA);
+    }
+
+    @Test
+    void trapThatDoesNotTrackKeepsItsDirection() {
+        EntityId sentry = addTrap(SENTRY, TRAP_TILE);
+        addCreature(IMP, ENEMY, 13, 10);
+
+        tick();
+        tickAt(0.25);
+
+        assertEquals(0, rotation(sentry));
+    }
+
+    @Test
+    void blueprintAndMagicDoorDoNotTurn() {
+        EntityId sentry = addTrackingSentry();
+        entityData.setComponent(sentry, new TrapViewState(SENTRY, true));
+        traps.get((int) MAGIC_DOOR_TRAP).getFlags().add(Trap.TrapFlag.TRACK_NEAREST_TARGET);
+        EntityId door = addMagicDoor(false);
+        addCreature(IMP, ENEMY, 11, 10);
+
+        tick();
+
+        assertEquals(0, rotation(sentry));
+        assertEquals(0, rotation(door));
+    }
+
+    private EntityId addTrackingSentry() {
+        traps.get((int) SENTRY).getFlags().add(Trap.TrapFlag.TRACK_NEAREST_TARGET);
+        return addTrap(SENTRY, TRAP_TILE);
+    }
+
+    private void turnTo(EntityId trap, float rotation) {
+        Position position = entityData.getComponent(trap, Position.class);
+        entityData.setComponent(trap, new Position(rotation, position.position));
+    }
+
+    private float rotation(EntityId entityId) {
+        return entityData.getComponent(entityId, Position.class).rotation;
+    }
+
+    private void tickAt(double time) {
+        gameTime = time;
+        tick();
+    }
+
+    @Test
+    void trapShotThatHitsAtOnceShowsItsCreationEffect() {
+        shotTypes.put(SPIKE_SHOT, TrapFiringFixtures.withCreationEffect(TrapFiringFixtures.shot(SPIKE_SHOT, Shot.ProcessType.NONE, null), 119));
+        addTrap(SPIKE, TRAP_TILE);
+        addCreature(IMP, ENEMY, 10, 10);
+
+        tick();
+        tick();
+
+        assertEquals(1, shots.size());
+        assertEquals(List.of(119), effects);
+    }
+
+    @Test
+    void lightningTrapLeavesTheCreationEffectToTheBolt() {
+        shotTypes.put(SPIKE_SHOT, TrapFiringFixtures.withCreationEffect(TrapFiringFixtures.shot(SPIKE_SHOT, Shot.ProcessType.LIGHTNING, null), 283));
+        addTrap(SPIKE, TRAP_TILE);
+        addCreature(IMP, ENEMY, 10, 10);
+
+        tick();
+
+        assertEquals(1, shots.size());
+        assertTrue(effects.isEmpty());
+    }
+
     private void tick() {
+        tick(0.25f);
+    }
+
+    private void tick(float tpf) {
         if (trapSystem == null) {
             trapSystem = new TrapSystem(entityData, kwdFile(), () -> gameTime, positionLookup(), playerControllers(),
                     shotsController(), (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
                             new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
-                                if (method.getName().equals("emitEffect")) {
+                                if (method.getName().equals("emitToPlayer") && args[0] == GameEventType.TRAP_INSUFFICIENT_MANA) {
+                                    manaWarnings.add((short) args[1]);
+                                } else if (method.getName().startsWith("emitEffect")) {
+                                    lastEffect = args;
                                     effects.add((int) args[0]);
                                 } else if (method.getName().equals("emit") && args[0] == GameEventType.SHOT_LAUNCH) {
                                     assertEquals(ThingFlag.SHOT, args[1]);
@@ -770,7 +1098,7 @@ class TrapSystemTest {
                                 return null;
                             }));
         }
-        trapSystem.processTick(0.25f);
+        trapSystem.processTick(tpf);
     }
 
     private EntityId addTrap(short trapId, Point tile) {
@@ -881,11 +1209,12 @@ class TrapSystemTest {
     }
 
     private Map<Short, IPlayerController> playerControllers() {
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, Map.of(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD,
-                TrapFiringFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, 200000),
-                Variable.MiscVariable.MiscType.MAXIMUM_MANA_GAIN_PER_SECOND,
-                TrapFiringFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 200000)));
-        IPlayerController playerController = (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
+        return Map.of(KEEPER, playerController(keeper, manaControl),
+                ENEMY, playerController(new Keeper(false, ENEMY), PlayerManaFixtures.manaControl(entityData, new Keeper(false, ENEMY), 200000)));
+    }
+
+    private IPlayerController playerController(Keeper keeper, PlayerManaControl manaControl) {
+        return (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                 new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getKeeper" ->
                 keeper;
@@ -894,7 +1223,6 @@ class TrapSystemTest {
             default ->
                 throw new UnsupportedOperationException(method.getName());
         });
-        return Map.of(KEEPER, playerController);
     }
 
     private IKwdFile kwdFile() {
@@ -903,8 +1231,9 @@ class TrapSystemTest {
             case "getTrapById" ->
                 traps.get((Integer) args[0]);
             case "getShotById" ->
-                ShotFixtures.shot((Short) args[0], (Short) args[0] == LIGHTNING_SHOT ? Shot.ProcessType.LIGHTNING : Shot.ProcessType.NONE,
-                        1, EnumSet.noneOf(Shot.ShotProcessFlag.class));
+                shotTypes.getOrDefault((Short) args[0], ShotFixtures.shot((Short) args[0],
+                        (Short) args[0] == LIGHTNING_SHOT ? Shot.ProcessType.LIGHTNING : Shot.ProcessType.NONE,
+                        1, EnumSet.noneOf(Shot.ShotProcessFlag.class)));
             case "getCreature" ->
                 creatures.get((Short) args[0]);
             case "getVariables" ->

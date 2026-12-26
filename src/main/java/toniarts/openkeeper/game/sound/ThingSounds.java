@@ -17,13 +17,13 @@
 package toniarts.openkeeper.game.sound;
 
 import com.jme3.math.Vector3f;
-import java.util.Set;
 import javax.annotation.Nullable;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Shot;
+import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -42,10 +42,11 @@ public final class ThingSounds {
 
     // Creatures
     public static final int CREATURE_HAPPY = 0xCA;
+    public static final int CREATURE_UNHAPPY = 0xCB;
     public static final int CREATURE_ANGRY = 0xCC;
     public static final int CREATURE_EAT = 0xCD;
     public static final int CREATURE_SLEEP = 0xCE;
-    public static final int CREATURE_TORTURED = 0xCF; // on the Torture Wheel
+    public static final int CREATURE_TORTURED = 0xCF; // on the Torture Wheel, and of the one that whips a victim
     public static final int CREATURE_IMPRISONED = 0xD0;
     public static final int CREATURE_RESEARCH = 0xD1;
     public static final int CREATURE_MANUFACTURE = 0xD2;
@@ -60,17 +61,28 @@ public final class ThingSounds {
     public static final int CREATURE_LAND = 0xF6;
     public static final int CREATURE_DIG_BLOCKED = 0x335;
     public static final int CREATURE_GAS_REACTION = 0x336;
+    // The Boulder's own sounds (DKII.EXE 0x4A0E30, 0x4A0930, 0x4A10E0)
+    public static final int BOULDER_HIT_WALL = 0x149;
+    public static final int BOULDER_HIT_DOOR = 0x14A;
+    public static final int BOULDER_IN_WATER = 0x14B;
+    public static final int BOULDER_ON_LAVA = 0x14C;
+    public static final int BOULDER_HIT_CREATURE = 0x14D;
+    public static final int BOULDER_CRUSH_CREATURE = 0x14E;
+    public static final int BOULDER_ROLL = 0x14F;
     public static final int CREATURE_LEVEL_UP = 0x349; // level up
     public static final int CREATURE_TELEPORT_OUT = 0x343;
     public static final int CREATURE_TELEPORT_IN = 0x342;
     public static final int CREATURE_SULK = 0xDE;
     public static final int CREATURE_ENTRANCE = 0xE0;
     public static final int CREATURE_HORNY_ARRIVAL = 0xFB; // the Horned Reaper, on its own category
+    public static final int REAPER_GEM_SUMMON = 0x32D; // DK II 0x474286
+    public static final int REAPER_GEM_PICKUP = 0x32E; // DK II 0x474637
     public static final int CREATURE_DRINK = 0xE1;
     public static final int CREATURE_SACRIFICE = 0xE2;
     public static final int CREATURE_FALL = 0xE6;
     public static final int CREATURE_DIG = 0x334;
-    public static final int CREATURE_CLAIM = 0x10A; // claiming a tile, 0x109 sounds like digging
+    public static final int CREATURE_MINE = 0x109;
+    public static final int CREATURE_CLAIM = 0x10A; // claiming a tile
     public static final int CREATURE_STORE_ITEM = 0x326;
     public static final int CREATURE_REINFORCE = 0x33D;
     public static final int CREATURE_REPAIR = 0x10C;
@@ -102,6 +114,9 @@ public final class ThingSounds {
     // Terrain
     public static final int TERRAIN_COMPLETE = 0x10C;
 
+    // Keeper spells
+    public static final int TREMOR_START = 0xFB;
+
     // Shots
     public static final int SHOT_LOOP = 0xF2;
 
@@ -111,7 +126,7 @@ public final class ThingSounds {
     public static final int ROOM_PORTAL_UNIQUE_ARRIVAL = 0x34B;
     public static final int ROOM_WORKSHOP_AIR = 0x2E8;
     public static final int ROOM_WORKSHOP_STEAM = 0x2E9;
-    public static final int ROOM_LIBRARY_PAPER = 0x2FD;
+    public static final int ROOM_LIBRARY_PAPER = 0x2FD; // for a fight in it, not for research (DKII.EXE 0x4E7FE0)
     public static final int ROOM_HEART_BEAT = 0x150;
     public static final int ROOM_NO_MANA = 0x0F; // in the Dungeon Heart's bank (0x4C1203), the original files have no such sound
     public static final int ROOM_CASINO_DISCO_MUSIC = 0x316;
@@ -138,6 +153,7 @@ public final class ThingSounds {
     // Objects, rooms, terrain
     public static final int OBJECT_CREATE = 0xF1;
     public static final int OBJECT_LOOP = 0xF2;
+    public static final int CHICKEN_FLAP = GlobalType.OBJECT_CHICKEN_FLAP_1.getId();
     public static final int OBJECT_SLAPPED = 0x111; // chicken squawk
     public static final int CHICKEN_EATEN = 0x111; // same chicken reaction when consumed
     public static final int TORTURE_WHEEL = 0xFB;
@@ -146,6 +162,7 @@ public final class ThingSounds {
     public static final int ROOM_EVENT = 0xF5;
     public static final int MANUFACTURED = 0x10F;
     public static final int FORGE_HIT = 0x112;
+    public static final int TRAINING_DUMMY_HIT = 0x311;
     public static final int ELECTRIC_CHAIR_ZAP = 0xFB;
 
     private ThingSounds() {
@@ -226,6 +243,23 @@ public final class ThingSounds {
     }
 
     /**
+     * The worker action's voice: gold and gems use mining, ordinary solid
+     * terrain uses digging. A completed tile has no new work sound.
+     *
+     * @param terrain the target tile's terrain definition
+     * @return the event, or -1 if the tile is no longer diggable
+     */
+    public static int getDigEvent(@Nullable Terrain terrain) {
+        if (terrain == null || !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+            return -1;
+        }
+        if (terrain.getGoldValue() > 0) {
+            return CREATURE_MINE;
+        }
+        return terrain.getFlags().contains(Terrain.TerrainFlag.IMPENETRABLE) ? -1 : CREATURE_DIG;
+    }
+
+    /**
      * @return the sound event that is played when a creature starts the
      * animation, {@code -1} if the animation has no sound
      */
@@ -272,33 +306,6 @@ public final class ThingSounds {
      */
     public static int playCreature(Creature creature, Creature.AnimationType animation, Vector3f position) {
         int event = getCreatureEvent(animation);
-        if (event < 0) {
-            return SoundEngine.NO_HANDLE;
-        }
-        return play(creature.getSoundCategory(), event, position);
-    }
-
-    /**
-     * The sound a new creature makes where it appears (DKII.EXE 0x4872A0). The Horned Reaper always makes it,
-     * the others only for the local keeper's own creatures from game tick 2 on, so the creatures placed at the
-     * start of the level stay silent. The original also wants a flag of the tile under the creature (the byte
-     * at +9, bit 0x20), it is not known what it is and is left out. DK II also stays silent while loading a
-     * save, OpenKeeper has no saves.
-     *
-     * @return the sound event, {@code -1} for no sound
-     */
-    public static int getArrivalEvent(Set<Creature.CreatureFlag> flags, boolean ownedByLocalKeeper, long gameTick) {
-        if (flags.contains(Creature.CreatureFlag.IS_HORNY)) {
-            return CREATURE_HORNY_ARRIVAL;
-        }
-        return ownedByLocalKeeper && gameTick >= 2 ? CREATURE_ENTRANCE : -1;
-    }
-
-    /**
-     * Plays the arrival sound of a new creature.
-     */
-    public static int playArrival(Creature creature, boolean ownedByLocalKeeper, long gameTick, Vector3f position) {
-        int event = getArrivalEvent(creature.getFlags(), ownedByLocalKeeper, gameTick);
         if (event < 0) {
             return SoundEngine.NO_HANDLE;
         }

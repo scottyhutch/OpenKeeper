@@ -17,13 +17,17 @@
 package toniarts.openkeeper.game.task;
 
 import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -37,12 +41,14 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.CasinoVariableFixtures;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -83,14 +89,21 @@ class RoomTaskSharingTest {
     void workerCountedInTheWorkshopIsNotCountedTwice() {
 
         // One piece of furniture, two workers, the first one is at work and counts in the room
-        TaskManager taskManager = taskManager(room(2, 1));
+        EntityData entityData = new DefaultEntityData();
+        EntityId piece = entityData.createEntity();
+        entityData.setComponent(piece, new Position(0, WorldUtils.pointToVector3f(new Point(1, 1))));
+        TaskManager taskManager = taskManager(entityData, room(2, 1, Set.of(piece)));
 
-        assertTrue(taskManager.assignClosestRoomTask(creature(), ObjectType.MANUFACTURER, null));
-        assertTrue(taskManager.assignClosestRoomTask(creature(), ObjectType.MANUFACTURER, null));
-        assertFalse(taskManager.assignClosestRoomTask(creature(), ObjectType.MANUFACTURER, null));
+        assertTrue(taskManager.assignTask(creature(), Creature.JobType.MANUFACTURE));
+        assertTrue(taskManager.assignTask(creature(), Creature.JobType.MANUFACTURE));
+        assertFalse(taskManager.assignTask(creature(), Creature.JobType.MANUFACTURE));
     }
 
     private static TaskManager taskManager(IRoomController room) {
+        return taskManager(new DefaultEntityData(), room);
+    }
+
+    private static TaskManager taskManager(EntityData entityData, IRoomController room) {
         IMapDataInformation<?> mapData = proxy(IMapDataInformation.class, (proxy, method, args) -> switch (method.getName()) {
             case "getWidth", "getHeight" ->
                 0;
@@ -132,7 +145,7 @@ class RoomTaskSharingTest {
                 null;
         });
 
-        return new TaskManager(new DefaultEntityData(), gameWorldController, mapController, null, null, navigationService, List.of(playerController),
+        return new TaskManager(entityData, gameWorldController, mapController, null, null, navigationService, List.of(playerController),
                 proxy(ILevelInfo.class, (proxy, method, args) -> proxy(IKwdFile.class, (kwdProxy, kwdMethod, kwdArgs)
                         -> kwdMethod.getName().equals("getGameLevel") ? CreatureSleepFixtures.level(4) : null)), null, gameSettings);
 
@@ -143,14 +156,14 @@ class RoomTaskSharingTest {
      * creatures
      */
     private static IRoomController room(int maxCapacity) {
-        return room(maxCapacity, 0);
+        return room(maxCapacity, 0, Set.of());
     }
 
     /**
      * A room with one point to work at that takes the given number of
      * creatures and counts some as being in it
      */
-    private static IRoomController room(int maxCapacity, int currentCapacity) {
+    private static IRoomController room(int maxCapacity, int currentCapacity, Set<EntityId> furniture) {
         Point point = new Point(1, 1);
         RoomInstance roomInstance = new RoomInstance(RoomFixtures.room((short) 7, 0));
         roomInstance.addCoordinate(point);
@@ -175,6 +188,10 @@ class RoomTaskSharingTest {
                 true;
             case "isFullCapacity", "isDestroyed" ->
                 false;
+            case "getFloorFurniture" ->
+                furniture;
+            case "getWallFurniture" ->
+                Set.of();
             case "hashCode" ->
                 System.identityHashCode(proxy);
             case "equals" ->
@@ -190,6 +207,8 @@ class RoomTaskSharingTest {
                 new Point(0, 0);
             case "getOwnerId" ->
                 (short) 3;
+            case "getEntityId" ->
+                new EntityId(System.identityHashCode(proxy));
             case "hashCode" ->
                 System.identityHashCode(proxy);
             case "equals" ->

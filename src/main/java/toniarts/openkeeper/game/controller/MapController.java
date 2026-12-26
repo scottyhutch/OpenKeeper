@@ -23,6 +23,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.event.EventBus;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
+import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomComponent;
@@ -81,6 +82,7 @@ import java.util.function.Consumer;
  */
 public final class MapController extends Container implements IMapController {
 
+    private static final short GOLD_TERRAIN_ID = 6;
     private static final short CLAIMED_MANA_VAULT = 32;
 
     private final IMapData mapData;
@@ -188,18 +190,18 @@ public final class MapController extends Container implements IMapController {
 
         // The rooms placed in the editor first, they have settings of their own
         for (Thing.Room thing : kwdFile.getThings(Thing.Room.class)) {
-            loadRoom(new Point(thing.getPosX(), thing.getPosY()), thing, saveGame);
+            loadRoom(new Point(thing.getPosX(), thing.getPosY()), thing, saveGame, true);
         }
 
         // Go through the tiles and detect any rooms
         for (int y = 0; y < mapData.getHeight(); y++) {
             for (int x = 0; x < mapData.getWidth(); x++) {
-                loadRoom(new Point(x, y), null, saveGame);
+                loadRoom(new Point(x, y), null, saveGame, true);
             }
         }
     }
 
-    private void loadRoom(Point p, Thing.Room thing, SaveGame saveGame) {
+    private void loadRoom(Point p, Thing.Room thing, SaveGame saveGame, boolean levelStart) {
         IMapTileController mapTile = mapData.getTile(p);
         if (!kwdFile.getTerrain(mapTile.getTerrainId()).getFlags().contains(Terrain.TerrainFlag.ROOM)) {
             return;
@@ -217,16 +219,7 @@ public final class MapController extends Container implements IMapController {
                 && (owner == null || owner.isDestroyed() || roomInstance.getInitialHealth() == 0));
         roomInstance.setOwnerId(mapTile.getOwnerId());
         findRoom(p, roomInstance);
-        roomInstance.setWallSections(WallSection.findWallSections(roomInstance, mapData, kwdFile));
-        int health = 0;
-        int maxHealth = 0;
-        for (Point coordinate : roomInstance.getCoordinates()) {
-            IMapTileController roomTile = mapData.getTile(coordinate);
-            health += roomTile.getHealth();
-            maxHealth += roomTile.getMaxHealth();
-        }
-        roomInstance.setHealth(health);
-        roomInstance.setMaxHealth(maxHealth);
+        addUpHealth(roomInstance);
 
         // Create a controller for it, a loaded game has the room already
         EntityId entityId = saveGame != null && mapTile.getRoomId() != null ? mapTile.getRoomId() : entityData.createEntity();
@@ -234,12 +227,17 @@ public final class MapController extends Container implements IMapController {
         IRoomController roomController = RoomControllerFactory.constructRoom(entityId, entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer, gameEventService, entityPositionLookup);
         if (saveGame != null) {
 
-            // The new controller starts the room over, a collapsed Hero Gate stays collapsed
+            // The new controller starts the room over, a collapsed Hero Gate stays collapsed and the walls lined up
             if (savedRoom != null) {
                 entityData.setComponent(entityId, savedRoom);
             }
+            updateWallSections(roomController);
             saveGame.restoreRoom(roomController);
         } else {
+            if (levelStart) {
+                setWallAlignment(roomController, WallSection.findStartWallAlignment(roomInstance, mapData, kwdFile));
+            }
+            updateWallSections(roomController);
             roomController.construct();
         }
         roomControllers.put(roomController.getEntityId(), roomController);
@@ -263,6 +261,21 @@ public final class MapController extends Container implements IMapController {
          * building and selling by destroying rooms. But at least keep anyone who is listening intact
          */
         notifyOnBuild(roomController.getRoomInstance().getOwnerId(), roomController);
+    }
+
+    /**
+     * A room has the health of its tiles together
+     */
+    private void addUpHealth(RoomInstance roomInstance) {
+        int health = 0;
+        int maxHealth = 0;
+        for (Point coordinate : roomInstance.getCoordinates()) {
+            IMapTileController roomTile = mapData.getTile(coordinate);
+            health += roomTile.getHealth();
+            maxHealth += roomTile.getMaxHealth();
+        }
+        roomInstance.setHealth(health);
+        roomInstance.setMaxHealth(maxHealth);
     }
 
     /**
@@ -546,7 +559,7 @@ public final class MapController extends Container implements IMapController {
     @Override
     public void updateRooms(Point[] coordinates) {
         for (Point p : coordinates) {
-            loadRoom(p, null, null);
+            loadRoom(p, null, null, false);
         }
     }
 
@@ -644,7 +657,7 @@ public final class MapController extends Container implements IMapController {
                 tileDestroyed = false;
                 returnedGold = (int) getLevelVariable(Variable.MiscVariable.MiscType.GOLD_MINED_FROM_GEMS);
             } else {
-                TileWork.Mining mining = TileWork.mine(terrain.getGoldValue(), tile.getMaxHealth(), tile.getHealth(), tile.getGold(), damage);
+                TileWork.Mining mining = TileWork.mine(entityData.getComponent(tile.getEntityId(), Gold.class).maxGold, tile.getMaxHealth(), tile.getHealth(), tile.getGold(), damage);
                 tile.setHealth(mining.health());
                 tile.setGold(mining.gold());
                 returnedGold = mining.released();
@@ -1009,22 +1022,13 @@ public final class MapController extends Container implements IMapController {
             tile.setOwnerId(playerId);
         }
 
-        // If the terrain is not taggable anymore, reset the tagging data
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
-                || !TileWork.canDamageTile(terrain, tile.getOwnerId(), Player.KEEPER1_ID)) {
-            tile.setSelected(false, Player.KEEPER1_ID);
-        }
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
-                || !TileWork.canDamageTile(terrain, tile.getOwnerId(), Player.KEEPER2_ID)) {
-            tile.setSelected(false, Player.KEEPER2_ID);
-        }
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
-                || !TileWork.canDamageTile(terrain, tile.getOwnerId(), Player.KEEPER3_ID)) {
-            tile.setSelected(false, Player.KEEPER3_ID);
-        }
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
-                || !TileWork.canDamageTile(terrain, tile.getOwnerId(), Player.KEEPER4_ID)) {
-            tile.setSelected(false, Player.KEEPER4_ID);
+        // If the terrain is not taggable anymore, reset the tagging data, of every player in the level: a dig job
+        // is on its keeper's own job list and goes once the tile is no longer there to dig (DKII.EXE 0x4655D0)
+        for (short keeperId : levelInfo.getPlayers().keySet()) {
+            if (tile.isSelected(keeperId) && (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
+                    || !TileWork.canDamageTile(terrain, tile.getOwnerId(), keeperId))) {
+                tile.setSelected(false, keeperId);
+            }
         }
 
         updateRoomWalls(tile.getLocation());
@@ -1153,9 +1157,37 @@ public final class MapController extends Container implements IMapController {
     }
 
     @Override
+    public void setFogOfWar(boolean fogOfWar) {
+
+        // DK II (0x50C800) reveals the whole map when the option is off, like the Reveal Map special does (0x451EF0)
+        if (!fogOfWar) {
+            for (short playerId : levelInfo.getPlayers().keySet()) {
+                if (playerId >= Player.KEEPER1_ID) {
+                    disableFogOfWar(playerId);
+                }
+            }
+        }
+    }
+
+    @Override
     public void resetFogOfWar(short playerId) {
         for (MapListener mapListener : mapListeners.getArray()) {
             mapListener.onFogOfWarReset(playerId);
+        }
+    }
+
+    @Override
+    public void setGoldDensity(int goldDensity) {
+        if (goldDensity != 0 && goldDensity != 2) {
+            return; // The normal gold, a mined seam keeps its maximum
+        }
+
+        // DK II (0x50C800) changes the gold of the Gold terrain alone, the gems stay as they are
+        for (IMapTileController tile : mapData) {
+            if (tile.getTerrainId() == GOLD_TERRAIN_ID) {
+                int gold = goldDensity == 0 ? tile.getGold() / 2 : tile.getGold() * 2;
+                entityData.setComponent(tile.getEntityId(), new Gold(gold, gold));
+            }
         }
     }
 
@@ -1232,18 +1264,23 @@ public final class MapController extends Container implements IMapController {
 
     @Override
     public void addRoomCoordinate(EntityId roomInstance, Collection<Point> points) {
-        RoomInstance instance = roomControllers.get(roomInstance).getRoomInstance();
+        IRoomController roomController = roomControllers.get(roomInstance);
+        RoomInstance instance = roomController.getRoomInstance();
         instance.addCoordinates(points);
-        instance.setWallSections(WallSection.findWallSections(instance, mapData, kwdFile));
+        updateWallSections(roomController);
         for (Point point : points) {
             getMapData().getTile(point).setRoomId(roomInstance);
         }
+
+        // Like in DK II (0x4EC650, 0x4ECB70), a new tile and a room that joins bring their health along
+        addUpHealth(instance);
+        entityData.setComponent(roomInstance, new Health(instance.getHealth(), instance.getMaxHealth()));
     }
 
     /**
      * A tile next to rooms has become a wall or stopped being one. Like in DK
-     * II (MyRooms_4ECDB0, 0x4ECDB0), the rooms next to it that have wall
-     * furniture lay out their furniture again.
+     * II (MyRooms_4ECDB0, 0x4ECDB0), the rooms next to it line up their walls
+     * if they haven't yet, and those that have wall furniture lay it out again.
      *
      * @param p the changed tile
      */
@@ -1251,14 +1288,31 @@ public final class MapController extends Container implements IMapController {
         Set<IRoomController> rooms = new HashSet<>();
         for (Point neighbour : WorldUtils.getSurroundingTiles(mapData, p, false)) {
             IRoomController roomController = getRoomControllerByCoordinates(neighbour);
-            if (roomController != null && roomController.getRoom().getFlags().contains(Room.RoomFlag.SPECIAL_WALLS)) {
+            if (roomController != null) {
                 rooms.add(roomController);
             }
         }
         for (IRoomController roomController : rooms) {
-            RoomInstance instance = roomController.getRoomInstance();
-            instance.setWallSections(WallSection.findWallSections(instance, mapData, kwdFile));
-            roomController.construct();
+            updateWallSections(roomController);
+            if (roomController.getRoom().getFlags().contains(Room.RoomFlag.SPECIAL_WALLS)) {
+                roomController.construct();
+            }
+        }
+    }
+
+    private void updateWallSections(IRoomController roomController) {
+        RoomInstance instance = roomController.getRoomInstance();
+        instance.setWallAlignment(roomController.getWallAlignment());
+        instance.setWallSections(WallSection.findWallSections(instance, mapData, kwdFile));
+        setWallAlignment(roomController, instance.getWallAlignment());
+    }
+
+    private void setWallAlignment(IRoomController roomController, Point alignment) {
+        roomController.getRoomInstance().setWallAlignment(alignment);
+        if (!alignment.equals(roomController.getWallAlignment())) {
+            RoomComponent roomComponent = new RoomComponent(entityData.getComponent(roomController.getEntityId(), RoomComponent.class));
+            roomComponent.wallAlignment = alignment;
+            entityData.setComponent(roomController.getEntityId(), roomComponent);
         }
     }
 }

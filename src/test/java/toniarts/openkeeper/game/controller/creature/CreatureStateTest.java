@@ -152,6 +152,86 @@ class CreatureStateTest {
     }
 
     @Test
+    void fighterWhoseTargetIsOutOfReachOnlySetsOffAfterTheOneItPicksThatTurn() {
+        StateMachine<ICreatureController, CreatureState> stateMachine = stateMachine(new AtomicReference<>(CreatureState.FIGHT));
+        AtomicBoolean chasing = new AtomicBoolean(true);
+        AtomicInteger chases = new AtomicInteger();
+        AtomicInteger attacks = new AtomicInteger();
+        IEntityController target = (IEntityController) Proxy.newProxyInstance(IEntityController.class.getClassLoader(),
+                new Class<?>[]{IEntityController.class}, (proxy, method, args) -> "getEntityId".equals(method.getName())
+                ? new EntityId(5) : defaultValue(method.getReturnType()));
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStateMachine" -> stateMachine;
+                    case "isChasing" -> chasing.get();
+                    case "getAttackTarget" -> target;
+                    case "isWithinAttackDistance", "isStopped", "turnToAttackTarget" -> true;
+                    case "navigateToAttackTarget" -> {
+                        chases.incrementAndGet();
+                        yield null;
+                    }
+                    case "executeAttack" -> {
+                        attacks.incrementAndGet();
+                        yield null;
+                    }
+                    default -> defaultValue(method.getReturnType());
+                });
+
+        // The one it was after is out of reach, the one it picks instead is in reach: that turn it only goes after it
+        CreatureState.FIGHT.update(creature);
+        assertEquals(1, chases.get());
+        assertEquals(0, attacks.get());
+
+        chasing.set(false);
+        CreatureState.FIGHT.update(creature);
+        assertEquals(1, chases.get());
+        assertEquals(1, attacks.get());
+    }
+
+    @Test
+    void fighterRunsUntilItsFightIsOver() {
+        StateMachine<ICreatureController, CreatureState> stateMachine = stateMachine(new AtomicReference<>(CreatureState.FIGHT));
+        List<Object> running = new ArrayList<>();
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStateMachine" -> stateMachine;
+                    case "setMovementSpeed" -> running.add(args[0]);
+                    default -> defaultValue(method.getReturnType());
+                });
+
+        CreatureState.FIGHT.enter(creature);
+        assertEquals(List.of(true), running);
+
+        // Nobody left to fight
+        CreatureState.FIGHT.update(creature);
+        assertEquals(List.of(true, false), running);
+    }
+
+    @Test
+    void fighterKeepsItsSpeedFromOneSwingToTheNext() {
+        AtomicReference<CreatureState> previousState = new AtomicReference<>(CreatureState.MELEE_ATTACK);
+        List<Object> running = new ArrayList<>();
+        StateMachine<ICreatureController, CreatureState> stateMachine = (StateMachine<ICreatureController, CreatureState>) Proxy.newProxyInstance(
+                StateMachine.class.getClassLoader(), new Class<?>[]{StateMachine.class}, (proxy, method, args) -> method.getName().equals("getPreviousState")
+                ? previousState.get() : defaultValue(method.getReturnType()));
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStateMachine" -> stateMachine;
+                    case "setMovementSpeed" -> running.add(args[0]);
+                    default -> defaultValue(method.getReturnType());
+                });
+
+        // Back from a swing, a web or a slap on it still counts
+        CreatureState.FIGHT.enter(creature);
+        assertEquals(List.of(), running);
+
+        // Between two spells it runs again (0x45F030)
+        previousState.set(CreatureState.CAST_SPELL);
+        CreatureState.FIGHT.enter(creature);
+        assertEquals(List.of(true), running);
+    }
+
+    @Test
     void knockedOutCreatureDropsItsGoldInOneToThreePiles() {
         assertEquals(List.of(800), dropGoldOnKnockout(800));
         assertEquals(List.of(1250, 1250), dropGoldOnKnockout(2500));
@@ -402,10 +482,9 @@ class CreatureStateTest {
 
                 CreatureState.IDLE.update(creature);
 
-                // In DK II a keeper's creature, a hero or a neutral creature that has walked about decides again at once.
-                // A hero stays where it is (0x477850)
+                // In DK II a keeper's creature, a hero or a neutral creature that has walked about decides again at once
                 assertTrue(lookedForWork.get());
-                assertEquals(ownerId != Player.GOOD_PLAYER_ID, walked.get());
+                assertTrue(walked.get());
             }
         }
     }
@@ -493,12 +572,12 @@ class CreatureStateTest {
         CreatureState.IDLE.update(hero);
         assertFalse(triedObjective.get());
 
-        // After it the hero tries again, and stays where it is when it isn't time for an animation (0x477850)
+        // After it the hero tries again, and takes an idle walk when it isn't time for an animation
         animationPlays.set(false);
         animationStarts.set(false);
         CreatureState.IDLE.update(hero);
         assertTrue(triedObjective.get());
-        assertFalse(walked.get());
+        assertTrue(walked.get());
         assertEquals(CreatureState.IDLE, state.get());
     }
 

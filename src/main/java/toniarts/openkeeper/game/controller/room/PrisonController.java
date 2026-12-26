@@ -93,7 +93,9 @@ public final class PrisonController extends DoubleQuadController {
 
     /**
      * The door of the Prison: the tile of the room above the first tile of
-     * the cage, as in DK II (DKII.EXE 0x4E32C0)
+     * the cage, as in DK II (DKII.EXE 0x4E32C0). When the Prison has several
+     * cages this is the door of the first one, the only one that shows a door.
+     * {@link #getDoor(Point)} gives the door of the others
      *
      * @return the door tile, or {@code null} when the Prison has no cage
      */
@@ -161,6 +163,9 @@ public final class PrisonController extends DoubleQuadController {
         // The Prison Door Bar opens and closes the Prison, like in DK II
         setOpen(!isPrisonOpen());
         showDoorBar(furniture);
+        if (!isPrisonOpen()) {
+            setDoorOpen(false);
+        }
         Position position = entityData.getComponent(furniture, Position.class);
         if (position != null) {
             // DK II uses the Prison's bank, not the bar object's empty category.
@@ -168,6 +173,39 @@ public final class PrisonController extends DoubleQuadController {
                     ThingFlag.ROOM, roomInstance.getRoom().getRoomId(), furniture, position.position);
         }
         return true;
+    }
+
+    /**
+     * Opens or closes the door of the cage for somebody that goes through it.
+     * Like in DK II, that also opens a closed Prison, and it stays open
+     * (DKII.EXE 0x4E35C0, 0x473E80)
+     *
+     * @param open true to open the door, false to close it
+     * @return true if the door moved, false if it was open or closed already
+     */
+    public boolean setDoorOpen(boolean open) {
+        boolean moved = false;
+        boolean unlock = open && !isPrisonOpen();
+        if (unlock) {
+            setOpen(true);
+        }
+        for (EntityId furniture : getFloorFurniture()) {
+            ObjectViewState viewState = entityData.getComponent(furniture, ObjectViewState.class);
+            if (viewState == null) {
+                continue;
+            }
+            if (viewState.objectId == OBJECT_DOORBAR_ID && unlock) {
+                showDoorBar(furniture);
+            } else if (viewState.objectId == OBJECT_DOOR_ID && open != (viewState.state == GameObject.State.PRISON_DOOR_OPEN)) {
+                entityData.setComponent(furniture, open
+                        ? new ObjectViewState(OBJECT_DOOR_ID, GameObject.State.PRISON_DOOR_OPEN,
+                                ObjectViewState.GameObjectAnimState.MESH_RESOURCE, viewState.visible)
+                        : new ObjectViewState(OBJECT_DOOR_ID, GameObject.State.PRISON_DOOR_CLOSE,
+                                ObjectViewState.GameObjectAnimState.ADDITIONAL_RESOURCE_1, viewState.visible));
+                moved = true;
+            }
+        }
+        return moved;
     }
 
     /**
@@ -226,9 +264,9 @@ public final class PrisonController extends DoubleQuadController {
             Point to = new Point(toX, toY);
             if (insideCoordinates.contains(to) && insideCoordinates.contains(from)) {
                 return true; // Inside the prison == free movement
-            } else if (insideCoordinates.contains(from) && to.equals(door)) {
-                return true; // From inside also through the door
-            } else if (insideCoordinates.contains(to) && from.equals(door)) {
+            } else if (to.equals(getDoor(from))) {
+                return true; // From inside also through the door of the cage
+            } else if (from.equals(getDoor(to))) {
                 return true; // Path finding, from outside
             } else if (!insideCoordinates.contains(to) && !insideCoordinates.contains(from)) {
                 return true; // Outside the prison == free movement

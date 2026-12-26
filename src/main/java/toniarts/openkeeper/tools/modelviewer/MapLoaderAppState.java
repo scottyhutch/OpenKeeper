@@ -246,7 +246,7 @@ public final class MapLoaderAppState extends AbstractAppState {
         }
 
         @Override
-        public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic) {
+        public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
             throw new UnsupportedOperationException("Not supported yet.");
         }
 
@@ -296,7 +296,7 @@ public final class MapLoaderAppState extends AbstractAppState {
         }
 
         @Override
-        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, Short playerId) {
             // The static map viewer does not run effect generators.
         }
 

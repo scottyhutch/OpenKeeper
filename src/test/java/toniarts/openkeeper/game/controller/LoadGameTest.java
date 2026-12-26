@@ -36,8 +36,13 @@ import java.util.Map;
 import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.HauledBy;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Party;
+import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.component.Storage;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -151,6 +156,33 @@ class LoadGameTest {
     }
 
     @Test
+    void testLoadedPartyKnowsItsConvertedLeader() throws Exception {
+        EntityData entityData = new DefaultEntityData();
+        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
+        PartyController party = new PartyController(HERO_PARTY);
+        party.setType(PartyType.INVASION_PARTY);
+        party.create();
+        EntityId dead = entityData.createEntity();
+        EntityId converted = entityData.createEntity();
+        entityData.setComponents(converted, new CreatureComponent(), new Health(10, 10), new Owner(KEEPER_ID, KEEPER_ID),
+                new Party(party.getId(), false));
+        party.addMemberInstance(HERO_PARTY.getHeroPartyMembers().get(0), deadCreature(dead));
+        party.addMemberInstance(HERO_PARTY.getHeroPartyMembers().get(1),
+                game.getGameWorldController().getCreaturesController().createController(converted));
+        Path file = folder.resolve("party.json.gz");
+        save(game, entityData, List.of(party)).write(file);
+
+        SaveGame saveGame = SaveGame.read(file);
+        GameController loaded = new GameController(LEVEL, saveGame, saveGame.createEntityData(), SETTINGS, PLAYER_SERVICE);
+
+        IPartyController loadedParty = loaded.getGameWorldController().getCreaturesController().getParty(PARTY_ID);
+        assertEquals(List.of(dead, converted), loadedParty.getActualMembers().stream().map(ICreatureController::getEntityId).toList());
+        assertEquals(List.of(true, false), loadedParty.getActualMembers().stream().map(ICreatureController::isDead).toList());
+        assertEquals(converted, loadedParty.getLeader().getEntityId());
+        assertNull(loadedParty.getLeader().getParty(), "It has left the party");
+    }
+
+    @Test
     void testLoadedGameForgetsItsTasks() throws Exception {
         EntityData entityData = new DefaultEntityData();
         GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
@@ -191,6 +223,9 @@ class LoadGameTest {
         GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
         IRoomController room = game.getGameWorldController().getMapController().getRoomControllers().iterator().next();
         room.destroy();
+        RoomComponent roomComponent = new RoomComponent(entityData.getComponent(room.getEntityId(), RoomComponent.class));
+        roomComponent.wallAlignment = new Point(1, 0);
+        entityData.setComponent(room.getEntityId(), roomComponent);
         Path file = folder.resolve("destroyed.json.gz");
         save(game, entityData, List.of()).write(file);
 
@@ -200,6 +235,7 @@ class LoadGameTest {
         IRoomController loadedRoom = loaded.getGameWorldController().getMapController().getRoomControllers().iterator().next();
         assertEquals(room.getEntityId(), loadedRoom.getEntityId());
         assertTrue(loadedRoom.isDestroyed());
+        assertEquals(new Point(1, 0), loadedRoom.getRoomInstance().getWallAlignment(), "Its walls look as before");
     }
 
     @Test
@@ -283,7 +319,12 @@ class LoadGameTest {
 
     private static ICreatureController deadCreature(EntityId entityId) {
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class},
-                (proxy, method, args) -> "getEntityId".equals(method.getName()) ? entityId : null);
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getEntityId" -> entityId;
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> null;
+                });
     }
 
     private static JsonObject readJson(Path file) throws IOException {

@@ -21,6 +21,10 @@ import com.jme3.app.state.AppStateManager;
 import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
+import com.jme3.input.RawInputListener;
+import com.jme3.input.event.KeyInputEvent;
+import com.jme3.math.Quaternion;
+import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -28,6 +32,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -35,38 +40,49 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.view.control.CreatureViewControl;
+import toniarts.openkeeper.view.control.IEntityViewControl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The flight out of a possessed creature gives the keeper's view back
+ * The flight into a possessed creature ends at its eyes, and the flight out of
+ * it gives the keeper's view back
  */
 class PossessionExitTest {
 
-    private static final float TPF = 0.1f;
+    /**
+     * The flight takes 16 of these to the end exactly
+     */
+    private static final float TPF = 0.125f;
+    private static final float EYE_HEIGHT = 0.4f;
 
     private final EntityData entityData = new DefaultEntityData();
     private final Node creatureModel = new Node("Creature");
     private Main app;
+    private Camera camera;
     private PossessionInteractionState possession;
     private boolean entered;
     private boolean exited;
+    private final List<String> sent = new ArrayList<>();
 
     @BeforeEach
     void possessCreature() throws Exception {
         var constructor = Main.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         app = constructor.newInstance();
-        Camera camera = new Camera(800, 600);
+        camera = new Camera(800, 600);
         set(LegacyApplication.class, app, "cam", camera);
         set(LegacyApplication.class, app, "inputManager", new InputManager(stub(MouseInput.class), stub(KeyInput.class), null, null));
         AppStateManager stateManager = app.getStateManager();
@@ -76,12 +92,26 @@ class PossessionExitTest {
                 (proxy, method, args) -> method.getName().equals("getGameLevel") ? new GameLevel() : null);
         ClientInfo player = new ClientInfo(0, null, 0);
         player.setKeeper(new Keeper(false, Player.KEEPER1_ID));
-        GameClientState client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null, null);
+        GameSessionClientService service = (GameSessionClientService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{GameSessionClientService.class}, (proxy, method, args) -> {
+                    sent.add(method.getName());
+                    return null;
+                });
+        Creature creature = new Creature();
+        set(Creature.Attributes.class, creature.getAttributes(), "eyeHeight", EYE_HEIGHT);
+        EntityId target = entityData.createEntity();
+        CreatureViewControl control = new CreatureViewControl(target, entityData, creature, null, null, null, null);
+        GameClientState client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), service, app, null, null);
         set(GameClientState.class, client, "playerModelViewState",
                 new PlayerEntityViewState(level, null, entityData, Player.KEEPER1_ID, null, app.getRootNode()) {
             @Override
             public Spatial getEntitySpatial(EntityId entityId) {
                 return creatureModel;
+            }
+
+            @Override
+            public IEntityViewControl getEntityViewControl(EntityId entityId) {
+                return control;
             }
         });
         stateManager.attach(client);
@@ -121,7 +151,7 @@ class PossessionExitTest {
             }
         };
         possession.initialize(stateManager, app);
-        possession.setTarget(entityData.createEntity());
+        possession.setTarget(target);
         possession.setEnabled(true);
         play(2.5f);
         assertTrue(entered);
@@ -130,6 +160,47 @@ class PossessionExitTest {
     @AfterEach
     void close() {
         entityData.close();
+    }
+
+    @Test
+    void flightInEndsAtTheEyesOfTheCreature() {
+        assertEquals(new Vector3f(5, 1 + EYE_HEIGHT, 5), camera.getLocation());
+    }
+
+    @Test
+    void flightOutStartsWhereThePlayerLooks() {
+        Vector3f eyes = new Vector3f(7, 1 + EYE_HEIGHT, 6);
+        Quaternion view = new Quaternion().fromAngles(0.3f, 1, 0);
+        camera.setLocation(eyes);
+        camera.setRotation(view);
+
+        possession.setEnabled(false);
+        play(TPF);
+
+        assertEquals(eyes, camera.getLocation());
+        assertTrue(view.isSimilar(camera.getRotation(), 1e-5f));
+    }
+
+    /**
+     * The key of the jail break has no Ctrl in it, with Ctrl held it is not it
+     */
+    @Test
+    void theJailBreakKeyIsSentOncePerPress() throws Exception {
+        var field = PossessionInteractionState.class.getDeclaredField("inputListener");
+        field.setAccessible(true);
+        RawInputListener listener = (RawInputListener) field.get(possession);
+        int key = Main.getUserSettings().getInteger(Settings.Setting.POSSESSED_PICK_LOCK_OR_DISARM);
+        sent.clear();
+
+        listener.onKeyEvent(new KeyInputEvent(KeyInput.KEY_LCONTROL, '\0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, '0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(KeyInput.KEY_LCONTROL, '\0', false, false));
+        assertEquals(List.of(), sent);
+
+        listener.onKeyEvent(new KeyInputEvent(key, '0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, '0', true, true));
+        listener.onKeyEvent(new KeyInputEvent(key, '0', false, false));
+        assertEquals(List.of("breakPrisonOpen"), sent);
     }
 
     /**
@@ -149,6 +220,25 @@ class PossessionExitTest {
         assertEquals(0, app.getRootNode().getQuantity());
     }
 
+    @Test
+    void pauseMenuHasTheMouseUntilTheGameGoesOn() throws Exception {
+        InputManager input = app.getInputManager();
+        set(PossessionCameraState.class, app.getStateManager().getState(PossessionCameraState.class), "inputManager", input);
+        possession.setPaused(false);
+        assertFalse(input.isCursorVisible());
+        assertTrue(input.hasMapping("CAMERA_VIEW_LEFT"));
+
+        possession.setPaused(true);
+        assertTrue(input.isCursorVisible());
+        assertFalse(input.hasMapping("CAMERA_VIEW_LEFT"));
+
+        possession.setPaused(false);
+        assertFalse(input.isCursorVisible());
+        assertTrue(input.hasMapping("CAMERA_VIEW_LEFT"));
+        assertTrue(possession.isEnabled());
+        assertFalse(exited);
+    }
+
     /**
      * Leaving the level in the middle of the flight
      */
@@ -162,6 +252,27 @@ class PossessionExitTest {
 
         assertFalse(exited);
         assertEquals(List.of(creatureModel), app.getRootNode().getChildren());
+    }
+
+    /**
+     * The key that lets the group go has Ctrl in it, the plain key is not it
+     */
+    @Test
+    void theGroupIsLetGoWithCtrlHeld() throws Exception {
+        var field = PossessionInteractionState.class.getDeclaredField("inputListener");
+        field.setAccessible(true);
+        RawInputListener listener = (RawInputListener) field.get(possession);
+        int key = Main.getUserSettings().getInteger(Settings.Setting.POSSESSED_REMOVE_FROM_GROUP);
+        sent.clear();
+
+        listener.onKeyEvent(new KeyInputEvent(key, 'g', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, 'g', false, false));
+        assertEquals(List.of(), sent);
+
+        listener.onKeyEvent(new KeyInputEvent(KeyInput.KEY_LCONTROL, '\0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, 'g', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, 'g', true, true));
+        assertEquals(List.of("dismissPossessedGroup"), sent);
     }
 
     private void play(float seconds) {

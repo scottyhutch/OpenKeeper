@@ -16,7 +16,7 @@
  */
 package toniarts.openkeeper.game.controller.creature;
 
-import com.badlogic.gdx.ai.pfa.GraphPath;
+import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
@@ -32,6 +32,10 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import toniarts.openkeeper.game.component.Peaceful;
+import toniarts.openkeeper.game.component.Unattackable;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CastShot;
@@ -46,8 +50,8 @@ import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
-import toniarts.openkeeper.game.component.Peaceful;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -64,13 +68,15 @@ import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureCombatTest {
@@ -82,10 +88,10 @@ class CreatureCombatTest {
     private static final short SUPPORT = 5;
     private static final short KEEPER = Player.KEEPER1_ID;
     private static final short HERO = Player.GOOD_PLAYER_ID;
+    private static final int CALL_TO_ARMS_FIGHT_DISTANCE = 5;
     private static final short WOODEN_DOOR = 1;
     private static final short SECRET_DOOR = 5;
     private static final short CREATURES_ONLY_SPELL = 9;
-    private static final int CALL_TO_ARMS_FIGHT_DISTANCE = 5;
 
     private EntityData entityData;
     private Map<Short, Creature> creatures;
@@ -95,6 +101,7 @@ class CreatureCombatTest {
     private boolean noPath;
     private double time = 10.0;
     private final List<GameEventType> events = new ArrayList<>();
+    private boolean wallInBetween;
 
     @BeforeEach
     void setUp() {
@@ -202,6 +209,49 @@ class CreatureCombatTest {
 
         assertNull(controller.getAttackTarget());
         assertNull(entityData.getComponent(us, AttackTarget.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    void attackabilityIsIndependentOfWillingnessToFight(boolean willFight, boolean willBeAttacked) {
+        EntityId enemy = createCreature(HERO, FIGHTER, new Vector3f(6, 0, 4), 0);
+        if (!willFight) entityData.setComponent(enemy, new Peaceful());
+        if (!willBeAttacked) entityData.setComponent(enemy, new Unattackable());
+        sensed.put(us, Set.of(enemy));
+        sensed.put(enemy, Set.of(us));
+
+        var target = createController(us).getAttackTarget();
+        assertEquals(willBeAttacked ? enemy : null, target == null ? null : target.getEntityId());
+        var enemyTarget = createController(enemy).getAttackTarget();
+        assertEquals(willFight ? us : null, enemyTarget == null ? null : enemyTarget.getEntityId());
+    }
+
+    @Test
+    void dropsATargetThatBecomesUnattackableAndChoosesAnother() {
+        EntityId oldTarget = createCreature(HERO, FIGHTER, new Vector3f(6, 0, 4), 0);
+        EntityId other = createCreature(HERO, FIGHTER, new Vector3f(8, 0, 4), 0);
+        sensed.put(us, new LinkedHashSet<>(List.of(oldTarget, other)));
+        CreatureController controller = createController(us);
+        assertEquals(oldTarget, controller.getAttackTarget().getEntityId());
+
+        entityData.setComponent(oldTarget, new Unattackable());
+        entityData.setComponent(oldTarget, new AttackTarget(us));
+        assertEquals(other, controller.getAttackTarget().getEntityId());
+        assertEquals(other, entityData.getComponent(us, AttackTarget.class).entityId);
+
+        entityData.setComponent(other, new Unattackable());
+        assertNull(controller.getAttackTarget());
+        assertNull(entityData.getComponent(us, AttackTarget.class));
+    }
+
+    @Test
+    void unattackableDoesNotGrantDamageImmunity() {
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 5), 0);
+        entityData.setComponent(target, new Unattackable());
+
+        createController(us).executeAttack(target);
+
+        assertEquals(151, entityData.getComponent(target, Damage.class).damage);
     }
 
     @Test
@@ -527,6 +577,41 @@ class CreatureCombatTest {
     }
 
     @Test
+    void creatureThatSeesAPossessedOneHitsAsItsFirstPersonStatSays() {
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 5), FastMath.PI);
+        EntityId door = createDoor(WOODEN_DOOR, new Point(5, 5));
+        entityData.setComponent(us, new PossessionInfluence());
+
+        createController(us).executeAttack(target);
+        assertEquals(80, entityData.getComponent(target, Damage.class).damage);
+
+        entityData.setComponent(us, new CreatureMeleeAttack(0, 100, 1, 1.5f));
+        createController(us).attackAdjacentDoor();
+        assertEquals(80, entityData.getComponent(door, Damage.class).damage);
+    }
+
+    @Test
+    void creatureThatSeesAPossessedOneRechargesItsHitsAndSpellsAsItsFirstPersonStatSays() {
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 5), FastMath.PI);
+        giveAttackSpell(us);
+        EntityId spell = entityData.getComponent(us, CreatureSpells.class).creatureSpells.get(0);
+        CreatureController controller = createController(us);
+
+        // A second of recharge takes 1.25 seconds, and 62.5 % of that when influenced
+        entityData.setComponent(us, new CreatureMeleeAttack(entityData.getComponent(us, CreatureMeleeAttack.class), 9.0));
+        entityData.setComponent(spell, new CreatureSpell(entityData.getComponent(spell, CreatureSpell.class), 9.0));
+        controller.executeAttack(target);
+        assertNull(entityData.getComponent(target, Damage.class));
+        assertFalse(controller.hasRangedAttackReady());
+
+        entityData.setComponent(us, new PossessionInfluence());
+        assertTrue(controller.hasRangedAttackReady());
+        entityData.removeComponent(us, CreatureSpells.class);
+        controller.executeAttack(target);
+        assertEquals(80, entityData.getComponent(target, Damage.class).damage);
+    }
+
+    @Test
     void onlyCreaturesGetTheRearAttackBonus() {
         EntityId thing = entityData.createEntity();
         entityData.setComponents(thing, new Owner(HERO, HERO), new Health(1000, 1000),
@@ -535,6 +620,17 @@ class CreatureCombatTest {
         createController(us).executeAttack(thing);
 
         assertEquals(100, entityData.getComponent(thing, Damage.class).damage);
+    }
+
+    @Test
+    void meleeReachesACreatureHalfItsWidthFurther() {
+        CombatCreatureFixtures.withWidth(creatures.get(FIGHTER), 0.5f);
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 5.7f), 0);
+
+        // DK II reaches 1.5 + 0.25 tiles from centre to centre
+        assertTrue(createController(us).isWithinAttackDistance(target));
+        createController(us).executeAttack(target);
+        assertNotNull(entityData.getComponent(target, Damage.class));
     }
 
     @Test
@@ -571,6 +667,40 @@ class CreatureCombatTest {
         sensed.put(us, new LinkedHashSet<>(List.of(target, other)));
 
         assertEquals(target, createController(us).getAttackTarget().getEntityId());
+    }
+
+    @Test
+    void enemyInRangeBehindAWallIsNotAttacked() {
+        EntityId enemy = createCreature(HERO, FIGHTER, new Vector3f(8, 0, 4), 0);
+        giveAttackSpell(us);
+        CreatureController controller = createController(us);
+        assertTrue(controller.isWithinAttackDistance(enemy));
+
+        wallInBetween = true;
+
+        assertFalse(controller.isWithinAttackDistance(enemy));
+
+        // Nor is one that it could hit from where it stands
+        wallInBetween = false;
+        entityData.setComponent(enemy, new Position(0, new Vector3f(5, 0, 4.5f)));
+        assertTrue(controller.isWithinAttackDistance(enemy));
+        wallInBetween = true;
+        assertFalse(controller.isWithinAttackDistance(enemy));
+    }
+
+    @Test
+    void fighterWalksOnToAnEnemyInRangeBehindAWall() {
+        EntityId enemy = createCreature(HERO, FIGHTER, new Vector3f(8, 0, 4), 0);
+        giveAttackSpell(us);
+        sensed.put(us, Set.of(enemy));
+        wallInBetween = true;
+        CreatureController controller = createController(us);
+        controller.getStateMachine().setInitialState(CreatureState.FIGHT);
+
+        CreatureState.FIGHT.update(controller);
+
+        assertTrue(entityData.getComponent(us, Navigation.class).pursuingAttackTarget);
+        assertNull(entityData.getComponent(us, CastShot.class));
     }
 
     @Test
@@ -701,6 +831,8 @@ class CreatureCombatTest {
                     : CombatCreatureFixtures.attackSpell();
             case "getDoorById" -> (Integer) args[0] == SECRET_DOOR
                     ? DoorFixtures.door(SECRET_DOOR, 0, Door.DoorFlag.IS_SECRET) : DoorFixtures.door(WOODEN_DOOR, 0);
+            case "getCreatureFirstPersonStats" -> Map.of(StatType.MELEE_DAMAGE, PossessionFixtures.firstPersonStat(StatType.MELEE_DAMAGE, 60),
+                    StatType.MELEE_RECHARGE_TIME_SECONDS, PossessionFixtures.firstPersonStat(StatType.MELEE_RECHARGE_TIME_SECONDS, 25));
             default -> null;
         });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
@@ -712,7 +844,8 @@ class CreatureCombatTest {
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class, (name, args) -> switch (name) {
             case "getSensedEntities" -> sensed.getOrDefault((EntityId) args[0], Set.of());
             case "getBlockingDoor" -> doors.get(new Point((Integer) args[0], (Integer) args[1]));
-            case "hasLineOfSight" -> true;
+            case "hasLineOfSight" -> !wallInBetween;
+            case "getEntitiesInLocation" -> List.of();
             default -> null;
         });
         ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {
@@ -720,9 +853,8 @@ class CreatureCombatTest {
             case "createController" -> createController((EntityId) args[0]);
             default -> null;
         });
-        GraphPath<?> path = stub(GraphPath.class, (name, args) -> null);
         INavigationService navigationService = stub(INavigationService.class, (name, args) -> switch (name) {
-            case "findPath" -> noPath ? null : path;
+            case "findPath" -> noPath ? null : new DefaultGraphPath<>();
             case "isReachable" -> true;
             default -> null;
         });

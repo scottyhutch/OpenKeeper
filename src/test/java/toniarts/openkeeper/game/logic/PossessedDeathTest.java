@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -74,10 +75,8 @@ class PossessedDeathTest {
                 new Position(0, new Vector3f(2, 0, 2)), new Possessed(0, 0));
 
         keeper = new Keeper(false, KEEPER);
-        PlayerManaControl manaControl = new PlayerManaControl(keeper,
-                Map.of(MiscType.MAXIMUM_MANA_THRESHOLD, TrapFiringFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000),
-                        MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, TrapFiringFixtures.miscVariable(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 1000)));
-        keeper.setMana(1000);
+        PlayerManaControl manaControl = PlayerManaFixtures.manaControl(entityData, keeper, 1000);
+        manaControl.addMana(1000);
         IPlayerController player = stub(IPlayerController.class, (name, args) -> switch (name) {
             case "getKeeper" -> keeper;
             case "getManaControl" -> manaControl;
@@ -98,7 +97,7 @@ class PossessedDeathTest {
                 ? TrapFiringFixtures.creature((Short) args[0], Creature.CreatureFlag.GENERATE_DEAD_BODY) : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? kwdFile : null);
 
-        healthSystem = new HealthSystem(entityData, null, Map.of(
+        healthSystem = new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), Map.of(
                 MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, TrapFiringFixtures.miscVariable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 10),
                 MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, TrapFiringFixtures.miscVariable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, 0),
                 MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, TrapFiringFixtures.miscVariable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 0),
@@ -124,7 +123,7 @@ class PossessedDeathTest {
         healthSystem.processTick(0.25f);
 
         assertEquals(List.of(false), possessionCalls);
-        assertEquals(1000 - MANA_REDUCTION, keeper.getMana());
+        assertEquals(1000 - MANA_REDUCTION, PlayerManaFixtures.getMana(entityData, keeper).mana);
     }
 
     @Test
@@ -135,7 +134,7 @@ class PossessedDeathTest {
 
         assertEquals(100, entityData.getComponent(creature, Health.class).health);
         assertEquals(List.of(), possessionCalls);
-        assertEquals(1000, keeper.getMana());
+        assertEquals(1000, PlayerManaFixtures.getMana(entityData, keeper).mana);
     }
 
     @FunctionalInterface

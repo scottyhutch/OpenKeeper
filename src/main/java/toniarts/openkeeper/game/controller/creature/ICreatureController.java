@@ -118,6 +118,12 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public StateMachine<ICreatureController, CreatureState> getStateMachine();
 
+    /**
+     * Goes on in the state the creature of a loaded game was saved in, without
+     * entering it again
+     */
+    public void resumeState();
+
     public boolean hasObjective();
 
     public boolean followObjective();
@@ -133,10 +139,20 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean goToSleep();
 
     /**
+     * Starts the job of the room the creature has just landed in, as DK II
+     * does straight from the landing: before the creature looks at its party,
+     * its objective or its needs (DKII.EXE 0x4E8DA0)
+     *
+     * @return {@code true} if the creature has just landed and took on the job
+     */
+    public boolean startDroppedJob();
+
+    /**
      * Takes on the job of the room the keeper dropped the creature into, as
      * in DK II. Right after the drop the job comes first, later only when
      * the creature has no need to see to, or when its needs couldn't be seen
-     * to. A job that can't be done any more is forgotten
+     * to. A job that can't be done any more is forgotten. A hero or a neutral
+     * creature doesn't go back to the job
      *
      * @param needsFirst whether a need of the creature (lair, sleep, food)
      * comes before the job, {@code false} once the needs have been tried
@@ -196,6 +212,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public IEntityController getAttackTarget();
 
+    /**
+     * Tells if the creature we are after is out of our reach
+     *
+     * @return true if we have a creature as our target and can't hit it from
+     * where we are
+     */
+    public boolean isChasing();
+
     public boolean isWithinAttackDistance(EntityId attackTarget);
 
     /**
@@ -206,12 +230,21 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean hasRangedAttackReady();
 
     /**
-     * Has the creature landed its blow on the Training Dummy, and so should
-     * pick a new spot
+     * Has the creature landed its blow on the Training Dummy and played its
+     * swing to the end, and so should pick a new spot
      *
-     * @return true if the blow has landed
+     * @return true if the swing is over
      */
-    public boolean hasTrainingBlowLanded();
+    public boolean isTrainingSwingOver();
+
+    /**
+     * Counts a second of training that has been paid for
+     *
+     * @param secondsShown how many seconds are shown at a time
+     * @return true if the gold of that many seconds should be shown now, the
+     * count starts over then
+     */
+    public boolean countPaidTraining(int secondsShown);
 
     /**
      * Casts the first attacking spell that is ready at the target, without
@@ -329,6 +362,30 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if our target is at one of our Guard Rooms
      */
     public boolean isEnemyAtOurGuardRoom();
+
+    /**
+     * Drops out of the fight without withdrawing: we go idle, and look for an
+     * enemy again on another tile or some turns later (DK II 0x4602E0, 0x45E9F0)
+     */
+    public void dropOutOfFight();
+
+    /**
+     * Runs to the Guard Room nearest the enemy creature we fight, to fetch the
+     * guards. Only a scout does, such as an Imp, when the enemy's side within 5
+     * tiles of us has at least three quarters of the threat ours has there. Not
+     * while a Call to Arms is up or somebody is already on the way (DK II
+     * 0x4752B0)
+     *
+     * @return true if we run there
+     */
+    public boolean fetchGuards();
+
+    /**
+     * Sends the guards of the Guard Room we ran to to the enemy, until their
+     * threat exceeds one and a half times what our side was short of (DK II
+     * 0x475660)
+     */
+    public void sendGuards();
 
     /**
      * Starts backing off from the attack target, sets how long we back off
@@ -554,6 +611,19 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void returnToOwner();
 
     /**
+     * Runs from a tremor that shakes the ground next to the creature, whoever
+     * cast it. Whatever the creature was doing is dropped. Only a creature that
+     * stands still runs, one that is on its way somewhere keeps going, and one
+     * that is not in control of itself or can't be attacked stays, i.e. in
+     * hand, falling, possessed, held captive, in the Combat Pit, down, asleep or
+     * invisible
+     *
+     * @param centre the tile the tremor was cast on
+     * @param radius the tremor radius, in tiles
+     */
+    public void runFromTremor(Point centre, int radius);
+
+    /**
      * Set a target for us to follow
      *
      * @param target target to follow
@@ -753,6 +823,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void freePrisoners();
 
     /**
+     * The jail break of a possessed creature, of any kind: if it stands in a
+     * Prison, whoever the Prison belongs to, the door opens and every
+     * prisoner inside sets off on its way out
+     */
+    public void breakPrisonOpen();
+
+    /**
      * The way out of a prisoner in a jail break, for a prisoner that was let
      * out: walks to the tile of the cage below the door of the Prison, then
      * onto the door, and is free once it stands on it
@@ -760,6 +837,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if the prisoner is in a jail break, false if it just stays in the Prison
      */
     public boolean escapePrison();
+
+    /**
+     * The way out of a Skeleton that rose in the Prison: walks to the tile of
+     * the cage below the door, opens the door, goes onto it and closes it.
+     * Then it is idle
+     */
+    public void leavePrison();
 
     /**
      * Turns the creature into a chicken for a while, as by the Chicken spell.
@@ -818,6 +902,12 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * {@link #executePossessedAttack()}.
      */
     public void addPossessedFollower();
+
+    /**
+     * The possessed creature lets its whole group go. The followers look for
+     * something else to do on their next turn.
+     */
+    public void dismissPossessedGroup();
 
     /**
      * Swings the melee attack of a possessed creature, if it has recharged.

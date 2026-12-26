@@ -17,6 +17,7 @@
 package toniarts.openkeeper.tools.convert.map;
 
 import com.badlogic.gdx.ai.fsm.StateMachine;
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
@@ -33,6 +34,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
+import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
@@ -55,6 +57,7 @@ import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -140,9 +143,30 @@ class DyingCreaturePickUpTest {
         }
 
         // And the hand can let go of what it held before
-        world.drop(held, TILE, new Vector2f(1, 1), null, KEEPER_ID);
+        world.drop(held, TILE, new Vector2f(1, 1), null, 0, KEEPER_ID);
         assertEquals(0, hand.getCount());
         assertNotNull(entityData.getComponent(held, Position.class));
+    }
+
+    /**
+     * The directions are DK II's, 2048 to the circle, 0 is map north and 512
+     * east. They were measured in the original at 4 ticks a second: a Goblin
+     * (turning rate 2048) and a Skeleton (1365) turn one tick towards north,
+     * the Imp (4096) keeps the direction of the camera
+     */
+    @ParameterizedTest
+    @CsvSource({"2, 2048, 256, 0", "2, 1365, 256, 0", "2, 2048, 768, 256", "2, 1365, 768, 427", "2, 2048, 1280, 1792",
+        "2, 1365, 1280, 1621", "1, 4096, 256, 256", "1, 4096, 768, 768"})
+    void droppedCreatureTurnsFromTheCamerasDirectionTowardsNorth(short creatureId, int turningRate, int camera, int facing) {
+        (creatureId == IMP_ID ? imp : goblin).setTurningRate(turningRate);
+        EntityId held = creature(creatureId, KEEPER_ID, 0);
+        entityData.setComponent(held, new CreatureViewState(creatureId, 0, Creature.AnimationType.IDLE_1));
+        world.pickUp(held, KEEPER_ID);
+
+        world.drop(held, TILE, new Vector2f(1, 1), null, FastMath.PI - camera * FastMath.TWO_PI / 2048, KEEPER_ID);
+
+        float rotation = entityData.getComponent(held, Position.class).rotation;
+        assertEquals(facing, Math.floorMod(Math.round((FastMath.PI - rotation) * 2048 / FastMath.TWO_PI), 2048));
     }
 
     @Test
@@ -267,7 +291,7 @@ class DyingCreaturePickUpTest {
 
     private HealthSystem healthSystem() {
         StateMachine<?, ?> stateMachine = proxy(StateMachine.class, (name, args) -> null);
-        ICreatureController creatureController = proxy(ICreatureController.class, (name, args) -> stateMachine);
+        ICreatureController creatureController = proxy(ICreatureController.class, (name, args) -> name.equals("getStateMachine") ? stateMachine : null);
         return new HealthSystem(entityData, lookup, Map.of(
                 MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60),
                 MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CreatureSleepFixtures.variable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, -3),
@@ -298,6 +322,8 @@ class DyingCreaturePickUpTest {
                 (Short) args[0] == IMP_ID ? imp : goblin;
             case "getGameLevel" ->
                 level;
+            case "getImp" ->
+                imp;
             case "getPlayer" ->
                 new Player();
             case "getThings", "getPlayers" ->
@@ -318,6 +344,7 @@ class DyingCreaturePickUpTest {
         });
         PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of());
+        PlayerStatsControl statsControl = new PlayerStatsControl(keeper);
         GameWorldController gameWorld = new GameWorldController(gameController, levelInfo, entityData, Map.of(),
                 Map.of(KEEPER_ID, proxy(IPlayerController.class, (name, args) -> switch (name) {
                     case "getRoomControl" ->
@@ -326,6 +353,8 @@ class DyingCreaturePickUpTest {
                         goldControl;
                     case "getHandControl" ->
                         hand;
+                    case "getStatsControl" ->
+                        statsControl;
                     default ->
                         null;
                 })), () -> 0.0, proxy(GameEventService.class, (name, args) -> null), null);

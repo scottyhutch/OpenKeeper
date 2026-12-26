@@ -28,6 +28,7 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.Casino;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.KeeperComponent;
+import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -54,6 +55,7 @@ import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JobRoomOccupancyTest {
@@ -81,6 +83,18 @@ class JobRoomOccupancyTest {
         train.unassign(trainee);
         train.unassign(trainee);
         assertEquals(0, room.getUsedCapacity(ObjectType.TRAINEE));
+    }
+
+    @Test
+    void traineesOfALoadedGameAreCountedOnlyWithATask() {
+        TrainingRoomController room = trainingRoom();
+        ICreatureController trainee = creature();
+        train(room).executeTask(trainee, 0);
+
+        room.getObjectControl(ObjectType.TRAINEE).restore();
+
+        assertEquals(0, room.getUsedCapacity(ObjectType.TRAINEE));
+        assertNull(entityData.getComponent(trainee.getEntityId(), Stored.class));
     }
 
     @Test
@@ -256,7 +270,7 @@ class JobRoomOccupancyTest {
                 1;
             case "getGold" ->
                 100;
-            case "hasTrainingBlowLanded" ->
+            case "isTrainingSwingOver" ->
                 false;
             case "hashCode" ->
                 System.identityHashCode(proxy);

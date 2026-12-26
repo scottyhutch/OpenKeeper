@@ -59,9 +59,11 @@ import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.Trigger;
+import toniarts.openkeeper.game.component.Unattackable;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.DroppedJobs;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.controller.creature.PartyController;
@@ -71,6 +73,7 @@ import toniarts.openkeeper.game.controller.room.ICreatureEntrance;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.storage.RoomTortureeControl;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -83,6 +86,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
@@ -96,6 +100,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -242,10 +247,14 @@ public final class CreaturesController implements ICreaturesController {
 
     @Override
     public EntityId spawnCreature(Thing.Creature creature, Vector2f position) {
+        return spawnCreature(creature, creature.getCreatureId(), 0, position);
+    }
+
+    private EntityId spawnCreature(Thing.Creature creature, short creatureId, int extraLevels, Vector2f position) {
         Integer triggerId = null;
         short ownerId = 0;
         Integer healthPercentage = null;
-        short level = 1;
+        int level = 1;
         Thing.HeroParty.Objective objective = null;
         short objectiveTargetPlayerId = 0;
         int objectiveTargetActionPointId = 0;
@@ -278,7 +287,10 @@ public final class CreaturesController implements ICreaturesController {
             ownerId = deadBody.getPlayerId();
         }
 
-        return spawnCreature(creature.getCreatureId(), ownerId, level, position, healthPercentage, creature.getGoldHeld(),
+        // After level 10 comes level 1 again (DKII.EXE 0x519F90)
+        level = (level - 1 + extraLevels) % Utils.MAX_CREATURE_LEVEL + 1;
+
+        return spawnCreature(creatureId, ownerId, level, position, healthPercentage, creature.getGoldHeld(),
                 triggerId != null && triggerId != 0 ? triggerId : null, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, flags, diesInstantly, isRoomDestroyer(creature));
     }
 
@@ -302,6 +314,11 @@ public final class CreaturesController implements ICreaturesController {
             creatureComponent.destroysRooms = true;
             entityData.setComponent(entityId, creatureComponent);
         }
+
+        // It takes on the job of the room it stands in too, like a creature dropped from the hand (DKII.EXE 0x50B5B0, 0x46EAB0, 0x4E8DA0)
+        if (spawnType == SpawnType.DROP) {
+            DroppedJobs.rememberDroppedJob(entityData, kwdFile, mapController.getRoomControllerByCoordinates(WorldUtils.vectorToPoint(position)), entityId);
+        }
         if (ownerId == Player.GOOD_PLAYER_ID && flags != null && flags.contains(Thing.Creature.CreatureFlag.FREE_FRIENDS_ON_JAIL_BREAK)) {
             entityData.setComponent(entityId, new JailBreaker());
         }
@@ -313,6 +330,11 @@ public final class CreaturesController implements ICreaturesController {
         // The level may place a creature that won't fight (DK II 0x520180, 0x520460, 0x5208B0, 0x519F90)
         if (flags != null && !flags.contains(Thing.Creature.CreatureFlag.WILL_FIGHT)) {
             entityData.setComponent(entityId, new Peaceful());
+        }
+
+        // Being eligible as a target is independent of being willing to fight.
+        if (flags != null && !flags.contains(Thing.Creature.CreatureFlag.WILL_BE_ATTACKED)) {
+            entityData.setComponent(entityId, new Unattackable());
         }
 
         // A hero may be set to withdraw to the hero lair when it is badly hurt
@@ -482,12 +504,13 @@ public final class CreaturesController implements ICreaturesController {
 
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
 
-        // A new creature is heard where it appears, by its keeper only, and not the ones the level starts with:
-        // the game tick has to be 2 at least. The Horned Reaper always is, by everyone (DK II 0x4872A0)
+        // A new hero is heard where it appears, and not the ones the level starts with: the game tick has to be 2
+        // at least. The Horned Reaper always is (DK II 0x4872A0). A keeper's creature is heard by its keeper once it
+        // has come in through the portal, see CreatureController#completeDungeonEntrance
         boolean horny = creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY);
-        if (horny || Math.round(gameTimer.getGameTime() * kwdFile.getGameLevel().getTicksPerSec()) >= 2) {
-            gameController.getGameEventService().emitToPlayer(GameEventType.CREATURE_ARRIVED, entity,
-                    horny ? GameEventService.ALL_PLAYERS : ownerId);
+        if (horny || (ownerId == Player.GOOD_PLAYER_ID
+                && Math.round(gameTimer.getGameTime() * kwdFile.getGameLevel().getTicksPerSec()) >= 2)) {
+            gameController.getGameEventService().emitToPlayer(GameEventType.CREATURE_ARRIVED, entity, GameEventService.ALL_PLAYERS);
         }
 
         return entity;
@@ -534,6 +557,12 @@ public final class CreaturesController implements ICreaturesController {
             }
             case PLACE -> {
                 creatureState = CreatureState.IDLE;
+            }
+            case RISE -> {
+                creatureState = CreatureState.RISING;
+            }
+            case RISE_IN_PRISON -> {
+                creatureState = CreatureState.LEAVING_PRISON;
             }
             case DROP -> {
                 creatureState = getCreatureStateByMapLocation(new Vector2f(x, y), ownerId, entity);
@@ -861,13 +890,19 @@ public final class CreaturesController implements ICreaturesController {
         partyController.setType(partyType);
         partyController.create();
 
+        // An invasion party is one level higher each time it comes (DKII.EXE 0x519F90, 0x50FAD0)
+        boolean invasion = partyType != PartyType.NONE;
+        int extraLevels = invasion ? (int) creaturePartiesById.values().stream().filter(party -> party.getPartyId() == partyId).count() : 0;
+
         // The whole party walks at the speed of its slowest member
+        List<Creature> creatures = getPartyCreatures(partyController, invasion);
         float partySpeed = Float.MAX_VALUE;
-        for (Thing.GoodCreature creature : partyController.getMembers()) {
-            partySpeed = Math.min(partySpeed, kwdFile.getCreature(creature.getCreatureId()).getAttributes().getSpeed());
+        for (Creature creature : creatures) {
+            partySpeed = Math.min(partySpeed, creature.getAttributes().getSpeed());
         }
+        Iterator<Creature> creatureIterator = creatures.iterator();
         for (Thing.GoodCreature creature : partyController.getMembers()) {
-            EntityId entityId = spawnCreature(creature, position);
+            EntityId entityId = spawnCreature(creature, creatureIterator.next().getCreatureId(), extraLevels, position);
             entityData.setComponent(entityId, new Party(partyController.getId(), true));
             Mobile mobile = entityData.getComponent(entityId, Mobile.class);
             entityData.setComponent(entityId, new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, partySpeed));
@@ -880,6 +915,28 @@ public final class CreaturesController implements ICreaturesController {
         creaturePartiesById.put(partyController.getId(), partyController);
 
         // TODO: listener, mainly for the PartyTrigger, to replace the party with new instance just in case
+    }
+
+    /**
+     * Gets what creature each member of a party is. In an invasion party of My
+     * Pet Dungeon the first is a Dwarf, to dig the way, and the others are
+     * drawn at random from the heroes that can invade there, whatever the level
+     * says (DKII.EXE 0x519F90)
+     */
+    private List<Creature> getPartyCreatures(IPartyController party, boolean invasion) {
+        List<Creature> creatures = new ArrayList<>(party.getMembers().size());
+        List<Creature> invaders = kwdFile.getCreatureList().stream()
+                .filter(creature -> creature.getFlags().contains(Creature.CreatureFlag.MPD_RANDOM_INVADER)).toList();
+        for (Thing.GoodCreature member : party.getMembers()) {
+            if (!invasion) {
+                creatures.add(kwdFile.getCreature(member.getCreatureId()));
+            } else if (creatures.isEmpty()) {
+                creatures.add(kwdFile.getDwarf());
+            } else {
+                creatures.add(Utils.getRandomItem(invaders));
+            }
+        }
+        return creatures;
     }
 
     @Override
@@ -907,11 +964,16 @@ public final class CreaturesController implements ICreaturesController {
 
         // A member that has died and is gone gets a controller without an entity, as it has in the running game, so
         // the party triggers count it as dead
-        for (PartyController party : saveGame.getParties(heroParties, (entityId, member) -> isValidEntity(entityId)
+        for (PartyController party : saveGame.getParties(heroParties, entityData, (entityId, member) -> isValidEntity(entityId)
                 ? createController(entityId) : createCreatureController(entityId, member.getCreatureId()))) {
             creaturePartiesByPartyId.put(party.getPartyId(), party);
             creaturePartiesById.put(party.getId(), party);
         }
+    }
+
+    @Override
+    public void onCreatureDropped(short playerId) {
+        gameController.onCreatureDropped(playerId);
     }
 
     @Override
@@ -955,6 +1017,19 @@ public final class CreaturesController implements ICreaturesController {
     @Override
     public void leaveDungeon(EntityId entityId) {
 
+        // DK II raises both script events when the creature falls through the Portal (0x459D50), and once more when it
+        // is gone (0x45A0D0), the creature's own script first. The scripts still see it, and may remove it
+        for (int i = 0; i < 2 && isValidEntity(entityId); i++) {
+            CreatureScriptEvent.publish(entityData, entityId, TriggerGeneric.TargetType.CREATURE_SACKED);
+            Owner owner = entityData.getComponent(entityId, Owner.class);
+            if (owner != null) {
+                gameController.onCreatureSacked(owner.ownerId);
+            }
+        }
+        if (!isValidEntity(entityId)) {
+            return;
+        }
+
         // The mentor tells the keeper which creature type left, like DK II (0x45A0D0, message 0x14)
         short playerId = entityData.getComponent(entityId, Owner.class).ownerId;
         short creatureId = entityData.getComponent(entityId, CreatureComponent.class).creatureId;
@@ -978,7 +1053,7 @@ public final class CreaturesController implements ICreaturesController {
     }
 
     @Override
-    public void turnCreatureIntoAnother(EntityId entityId, short playerId, short creatureId) {
+    public void turnCreatureIntoAnother(EntityId entityId, short playerId, short creatureId, SpawnType spawnType) {
 
         // Remove all the posession
         createController(entityId).removePossession();
@@ -996,7 +1071,7 @@ public final class CreaturesController implements ICreaturesController {
         EntityId newEntityId = entityData.createEntity();
 
         // Load the creature anew
-        loadCreature(newEntityId, kwdFile.getCreature(creatureId), creatureComponent.name, creatureComponent.bloodType, 100, 0, 1, SpawnType.PLACE, position.position.x, position.position.z, playerId, position.rotation, null, (short) 0, 0, trigger != null ? trigger.triggerId : null);
+        loadCreature(newEntityId, kwdFile.getCreature(creatureId), creatureComponent.name, creatureComponent.bloodType, 100, 0, 1, spawnType, position.position.x, position.position.z, playerId, position.rotation, null, (short) 0, 0, trigger != null ? trigger.triggerId : null);
     }
 
     @Override
@@ -1010,6 +1085,33 @@ public final class CreaturesController implements ICreaturesController {
             int count = 0;
             for (Entity entity : entities) {
                 if (entity.get(CreatureComponent.class).creatureId == creatureId) {
+                    count++;
+                }
+            }
+            return count;
+        } finally {
+            entities.release();
+        }
+    }
+
+    @Override
+    public int getHappyCreatureCount(short playerId, short creatureId) {
+        EntitySet entities = entityData.getEntities(new FieldFilter<>(Owner.class, "ownerId", playerId),
+                Owner.class, CreatureComponent.class, Health.class, CreatureMood.class);
+        try {
+            int count = 0;
+            for (Entity entity : entities) {
+                short type = entity.get(CreatureComponent.class).creatureId;
+                if (creatureId != 0 && type != creatureId) {
+                    continue;
+                }
+                Creature creature = kwdFile.getCreature(type);
+                if (creature == null || creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER)) {
+                    continue;
+                }
+                int unhappyThreshold = CreatureMood.toRuntimeThreshold(
+                        creature.getAttributes().getUnhappyThreshold());
+                if (entity.get(CreatureMood.class).getState(unhappyThreshold) == 0) {
                     count++;
                 }
             }

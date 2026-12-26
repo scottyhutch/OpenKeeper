@@ -17,6 +17,7 @@
 package toniarts.openkeeper.view.effect;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.asset.ModelKey;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
 import com.jme3.material.Material;
@@ -26,6 +27,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.*;
 import toniarts.openkeeper.tools.convert.map.ArtResource.ArtResourceType;
@@ -37,7 +39,9 @@ import toniarts.openkeeper.view.effect.procedural.ProceduralMeshFactory;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightRules;
+import toniarts.openkeeper.view.lighting.LightSource;
 
+import java.io.File;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.*;
@@ -88,6 +92,7 @@ public class VisualEffect {
     private final EffectManagerState effectManagerState;
     private final short ownerId;
     private boolean infinite;
+    private boolean generatingThroughoutLifetime;
     private int generationStepsRemaining;
     private double generationStepRemainder;
     private Spatial lightTarget;
@@ -97,6 +102,13 @@ public class VisualEffect {
     private List<MeshCollectionPart> meshCollectionParts;
     private boolean deathEffectSpawned;
     private boolean removed;
+    // An effect without art of its own flies all the same (0x434E80): where it
+    // is now, seen from its node, and how fast it goes
+    private final Vector3f origin = new Vector3f();
+    private final Vector3f velocity = new Vector3f();
+    private boolean flying;
+    private boolean spent;
+    private float flightTime;
 
     private record MeshCollectionPart(String name, Vector3f offset) {
     }
@@ -165,6 +177,14 @@ public class VisualEffect {
             if (resource.getType() == ArtResourceType.MESH_COLLECTION) {
                 meshCollectionParts = loadMeshCollectionParts(resource);
             }
+        } else {
+            // Off the way it faces and upwards, at a speed within its limits (0x4347E0)
+            origin.zero();
+            velocity.set(0, effect.getMinSpeedYz() + FastMath.nextRandomFloat() * (effect.getMaxSpeedYz() - effect.getMinSpeedYz()),
+                    effect.getMinSpeedXy() + FastMath.nextRandomFloat() * (effect.getMaxSpeedXy() - effect.getMinSpeedXy()));
+            flying = effect.getMass() != 0 || velocity.lengthSquared() != 0;
+            spent = false;
+            flightTime = 0;
         }
 
         // The first batch comes on the next update
@@ -191,8 +211,7 @@ public class VisualEffect {
             generateMeshCollectionParts();
         }
 
-        // The next effect is chaining the effects, they'll start immediately
-        // TODO: probably start this after the effect is through!
+        // The next effect is chaining the effects, they'll start immediately, as in DK II (0x440350)
         if (effect.getNextEffectId() != 0) {
             addEffect(effect.getNextEffectId(), null);
         }
@@ -227,7 +246,7 @@ public class VisualEffect {
                 g.setMaterial(material);
                 if (resource.getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
                     java.awt.Color color = getPlayerColor(ownerId, System.nanoTime() / 1_000_000);
-                    ((EffectMesh) g.getMesh()).setColor(new ColorRGBA(color.getRed() / 255f,
+                    ((EffectMesh) g.getMesh()).setColor(new ColorRGBA().setAsSrgb(color.getRed() / 255f,
                             color.getGreen() / 255f, color.getBlue() / 255f, 1f));
                 }
                 if (!resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT)) {
@@ -274,33 +293,81 @@ public class VisualEffect {
         };
     }
 
+    /**
+     * What an effect leaves where it touches the ground goes by the ground:
+     * lava, water or anything else (0x446C70)
+     *
+     * @param location where it touched, seen from the effect's node
+     */
     private void handleEffectHit(Vector3f location) {
-        PlayerMapViewState mapViewState = effectManagerState.getPlayerMapViewState();
-        if (mapViewState == null) {
-            return;
+        int effectId = effect.getHitSolidEffectId();
+        Terrain terrain = getTerrain(effectNode.localToWorld(location, null));
+        if (terrain != null && terrain.getFlags().contains(Terrain.TerrainFlag.LAVA)) {
+            effectId = effect.getHitLavaEffectId();
+        } else if (terrain != null && terrain.getFlags().contains(Terrain.TerrainFlag.WATER)) {
+            effectId = effect.getHitWaterEffectId();
         }
-        IMapTileInformation tile = mapViewState.getMapInformation().getMapData().getTile(WorldUtils.vectorToPoint(location));
-        if (tile == null) {
-            logger.log(Level.WARNING, "Effect hit error");
-            return;
-        }
-        Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
+        addEffect(effectId, location.clone());
+    }
 
-        if (terrain.getFlags().contains(Terrain.TerrainFlag.LAVA)
-                && effect.getHitLavaEffectId() != 0) {
-            addEffect(effect.getHitLavaEffectId(), location);
-        } else if (terrain.getFlags().contains(Terrain.TerrainFlag.WATER)
-                && effect.getHitWaterEffectId() != 0) {
-            addEffect(effect.getHitWaterEffectId(), location);
-        } else if (effect.getHitSolidEffectId() != 0) {
-            // && tile.getTerrain().getFlags().contains(Terrain.TerrainFlag.SOLID)) {
-            if (effect.getFlags().contains(Effect.EffectFlag.DIE_WHEN_HIT_SOLID)) {
-                if (effect.getDeathEffectId() != 0) {
-                    addEffect(effect.getDeathEffectId(), location);
-                }
-            } else {
-                addEffect(effect.getHitSolidEffectId(), location);
-            }
+    private Terrain getTerrain(Vector3f worldLocation) {
+        PlayerMapViewState mapViewState = effectManagerState.getPlayerMapViewState();
+        IMapTileInformation tile = mapViewState == null ? null
+                : mapViewState.getMapInformation().getMapData().getTile(WorldUtils.vectorToPoint(worldLocation));
+        return tile == null ? null : kwdFile.getTerrain(tile.getTerrainId());
+    }
+
+    /**
+     * Moves an effect without art of its own by its speed, mass and air
+     * friction, the way its art would move. The side of a solid tile stops
+     * it and the ground throws it back up (0x4476E0, 0x446C70). An effect
+     * that dies when it hits something makes no more elements from then on,
+     * and comes to rest when the last of them is gone
+     */
+    private void fly(float tpf) {
+        if (!flying || tpf <= 0 || spent && effectElements.isEmpty()) {
+            return;
+        }
+
+        // In effect ticks however long the frame took, a long step would go deep into the ground
+        for (flightTime += tpf; flightTime >= EFFECT_TICK; flightTime -= EFFECT_TICK) {
+            flyTick();
+        }
+
+        // The light goes with it
+        LightRules lightRules = getLightRules();
+        if (lightRules != null && lightRules.getThingLight(this) != null) {
+            lightRules.updateThingLightPosition(this, effectNode.localToWorld(origin, null),
+                    LightConstants.toJmeOffset(effect.getLight().getmKPos()));
+        }
+    }
+
+    private void flyTick() {
+        velocity.y -= effect.getMass() * GRAVITY_FACTOR * EFFECT_TICK;
+        velocity.multLocal(1f - 16f * effect.getAirFriction());
+        boolean dies = effect.getFlags().contains(Effect.EffectFlag.DIE_WHEN_HIT_SOLID);
+        Vector3f from = effectNode.localToWorld(origin, null);
+        Vector3f step = velocity.mult(EFFECT_TICK);
+        Vector3f to = effectNode.localToWorld(origin.add(step.x, 0, step.z), null);
+        Terrain ahead = WorldUtils.vectorToPoint(to).equals(WorldUtils.vectorToPoint(from)) ? null : getTerrain(to);
+        if (ahead != null && ahead.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+            addEffect(effect.getHitSolidEffectId(), origin.clone());
+            velocity.set(0, dies ? 0 : velocity.y, 0);
+            step.set(velocity).multLocal(EFFECT_TICK);
+        }
+        origin.addLocal(step);
+        float below = WorldUtils.FLOOR_HEIGHT - from.y - step.y;
+        boolean landed = from.y >= WorldUtils.FLOOR_HEIGHT && below > 0;
+        if (landed) {
+            origin.y += below;
+            handleEffectHit(origin);
+            origin.y += below * effect.getElasticity();
+            velocity.multLocal(effect.getElasticity(), -effect.getElasticity(), effect.getElasticity());
+        }
+        if (dies && (landed || ahead != null && velocity.lengthSquared() == 0)) {
+            spent = true;
+            generationStepsRemaining = 0;
+            lifetimeLeft = 0;
         }
     }
 
@@ -321,8 +388,22 @@ public class VisualEffect {
                 addEffectElement(id, cubeGen ? null : randomGenerationOffset());
             }
         } else if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS)) {
-            for (Integer id : effect.getGenerateIds()) {
-                addEffect(id, randomGenerationOffset());
+            effect.getGenerateIds().forEach(this::addGeneratedEffect);
+        }
+    }
+
+    private void addGeneratedEffect(Integer id) {
+        if (id != 0) {
+            float floorHeight = WorldUtils.FLOOR_HEIGHT - effectNode.getWorldTranslation().y;
+            Vector3f offset = randomGenerationOffset();
+            offset.y = EffectControl.getStartHeight(offset.y, floorHeight, kwdFile.getEffect(id).getElasticity());
+            VisualEffect generated = addEffect(id, offset);
+            if (generated.flying) {
+                // Each flies off its own way: any way from the four slot type (0x439100), and
+                // within the spread around the way its maker faces from the others (0x435720)
+                float spread = effect.getGenerationType() == Effect.GenerationType.TEST_3 ? FastMath.TWO_PI
+                        : effect.getDirectionalSpread() * FastMath.TWO_PI / 256;
+                generated.effectNode.rotate(0, (FastMath.nextRandomFloat() - 0.5f) * spread, 0);
             }
         }
     }
@@ -338,14 +419,18 @@ public class VisualEffect {
         return EffectControl.randomOriginOffset(effect);
     }
 
-    private void addEffect(Integer id, Vector3f location) {
+    private VisualEffect addEffect(Integer id, Vector3f location) {
         if (id.equals(0)) {
-            return;
+            return null;
         }
 
         VisualEffect visualEffect = new VisualEffect(effectManagerState, effectNode, location, kwdFile.getEffect(id), false, ownerId);
         effects.add(visualEffect);
         effectNode.attachChild(visualEffect.effectNode);
+        if (generatingThroughoutLifetime) {
+            visualEffect.generateThroughoutLifetime();
+        }
+        return visualEffect;
     }
 
     private void addEffectElement(Integer id, Vector3f location) {
@@ -414,7 +499,7 @@ public class VisualEffect {
         }
         // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
         int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
-        ParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
+        EffectParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
                 ParticleMesh.Type.Triangle,
                 poolSize,
                 element.getAirFriction(),
@@ -424,8 +509,9 @@ public class VisualEffect {
         if (effect.getGenerationType() == Effect.GenerationType.CUBE_GEN) {
             // Scatter each particle's spawn point across the annulus/
             // height band instead of jME3's default emission point
-            emitter.setShape(new EmitterCubeGenShape(effect));
+            emitter.setShape(new EmitterCubeGenShape(effect, origin));
         }
+        emitter.setDieWhenHitSolid(element.getFlags().contains(EffectElement.EffectElementFlag.DIE_WHEN_HIT_SOLID));
         configureParticleEmissionRate(emitter, element);
 
         Material material = AssetUtils.createParticleMaterial(resource, assetManager);
@@ -433,6 +519,10 @@ public class VisualEffect {
         emitter.setImagesX(AssetUtils.getAnimationFrameCount(resource, assetManager));
         emitter.setImagesY(1);
         emitter.setSelectRandomImage(resource.getFlags().contains(ArtResource.ArtResourceFlag.RANDOM_START_FRAME));
+        if (resource.getFlags().contains(ArtResource.ArtResourceFlag.ANIMATING_TEXTURE) && !emitter.isSelectRandomImage()) {
+            emitter.setAnimation(resource.getData(ArtResource.KEY_FRAMES).intValue(),
+                    !resource.getFlags().contains(ArtResource.ArtResourceFlag.DOESNT_LOOP));
+        }
         emitter.setInWorldSpace(false);
 
         applyParticleColor(emitter, element);
@@ -441,9 +531,10 @@ public class VisualEffect {
         // full minSpeedXy/maxSpeedXy/minSpeedYz/maxSpeedYz range, instead of
         // jME3's default of sharing one vector across the whole burst and
         // only lightly varying it (see EffectParticleInfluencer).
-        emitter.setParticleInfluencer(new EffectParticleInfluencer(element));
+        emitter.setParticleInfluencer(new EffectParticleInfluencer(element,
+                flying && effect.getFlags().contains(Effect.EffectFlag.PASS_ON_VELOCITY) ? velocity : null));
         //
-        applyParticleScale(emitter, element);
+        emitter.setScale(element, 1);
         //
         boolean flat = resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT);
         if (flat) {
@@ -482,8 +573,14 @@ public class VisualEffect {
 
     private void applyParticleColor(ParticleEmitter emitter, EffectElement element) {
         ColorRGBA rgb = getElementColor(element);
-        emitter.setStartColor(rgb);
-        emitter.setEndColor(rgb);
+        boolean lit = isLit(element.getArtResource());
+        ColorRGBA color = lit ? rgb : new ColorRGBA().setAsSrgb(rgb.r, rgb.g, rgb.b, rgb.a);
+        emitter.setStartColor(color);
+        emitter.setEndColor(color);
+        if (lit) {
+            // Until the light around it is known, see lightElements()
+            ((EffectParticleEmitter) emitter).setLight(ColorRGBA.White);
+        }
         if (!element.getFlags().contains(EffectElement.EffectElementFlag.FADE)) {
             return;
         }
@@ -491,16 +588,7 @@ public class VisualEffect {
         // DK II fades the colour channels to black at the end of the life
         // (0x4364dd..0x436566), and the alpha only by the fade percentage
         EffectParticleEmitter effectEmitter = (EffectParticleEmitter) emitter;
-        Color color = element.getColor();
-        int brightest = Math.max(color.getRed(), Math.max(color.getGreen(), color.getBlue()));
-        if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA
-                || element.getArtResource().getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
-            effectEmitter.setColorFade(new ParticleColorFade(rgb, true));
-        } else if (brightest > 0) {
-            // Drawn with the brightest channel at full brightness, see getElementColor()
-            effectEmitter.setColorFade(new ParticleColorFade(color.getRed(), color.getGreen(), color.getBlue(),
-                    brightest, true));
-        }
+        effectEmitter.setColorFade(new ParticleColorFade(rgb, true, !lit));
         effectEmitter.setAlphaFade(element.getFadePercentage());
     }
 
@@ -538,37 +626,23 @@ public class VisualEffect {
                     playerColor.getBlue() / 255f, playerColor.getAlpha() / 255f);
         }
 
-        Color color = element.getColor();
-        if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA) {
-            // Native initialization copies the authored bytes, without normalizing
-            // the largest channel to white (0x43639b..0x4363b4).
-            return new ColorRGBA(color.getRed() / 255f, color.getGreen() / 255f,
-                    color.getBlue() / 255f, 1f);
-        }
-        int maxComponent = Math.max(color.getRed(), Math.max(color.getGreen(), color.getBlue()));
-        if (maxComponent == 0) {
+        // Native initialization copies the authored bytes, without normalizing
+        // the largest channel to white (0x43639b..0x4363b4). A sprite is always white.
+        if (element.getArtResource().getType() == ArtResourceType.SPRITE) {
             return new ColorRGBA(1f, 1f, 1f, 1f);
         }
-        return new ColorRGBA(color.getRed() / (float) maxComponent, color.getGreen() / (float) maxComponent,
-                color.getBlue() / (float) maxComponent, 1f);
+        Color color = element.getColor();
+        return new ColorRGBA(color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f, 1f);
     }
 
-    private void applyParticleScale(ParticleEmitter emitter, EffectElement element) {
-        // jME3's particle "size" is a half-extent - ParticleTriMesh builds
-        // each quad from position +/- size, i.e. a full width/height of
-        // 2*size - so the element's scale (a full-size multiplier, same as
-        // the mesh path's Spatial.setLocalScale) has to be halved here or
-        // every particle renders twice as big as authored.
-        if (element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)) {
-            emitter.setStartSize(element.getMaxScale());
-            emitter.setEndSize(element.getMinScale());
-        } else if (element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
-            emitter.setStartSize(element.getMinScale());
-            emitter.setEndSize(element.getMaxScale());
-        } else {
-            emitter.setStartSize(element.getMinScale());
-            emitter.setEndSize(element.getMinScale());
-        }
+    /**
+     * Most of the alpha elements have a dark colour of their own, like rock chips
+     * and feathers, and get their brightness from the light around them. The
+     * additive ones glow by themselves.
+     */
+    static boolean isLit(ArtResource resource) {
+        return resource.getType() == ArtResourceType.ALPHA
+                && !resource.getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED);
     }
 
     private EffectEmitter createMeshElement(EffectElement element, ArtResource resource) {
@@ -609,18 +683,18 @@ public class VisualEffect {
      * The group's own art is never rendered; only these parts are.
      */
     private List<MeshCollectionPart> loadMeshCollectionParts(ArtResource resource) {
-        Spatial group = AssetUtils.loadModel(assetManager, resource.getName(), resource);
-        if (!(group instanceof Node groupNode)) {
-            return Collections.emptyList();
-        }
+        // Not through AssetUtils.loadModel(), it sets every part back to the middle
+        Spatial group = assetManager.loadModel(new ModelKey(AssetUtils.getCanonicalAssetKey(
+                AssetsConverter.MODELS_FOLDER + File.separator + resource.getName() + ".j3o")));
+        List<MeshCollectionPart> parts = new ArrayList<>();
 
-        List<MeshCollectionPart> parts = new ArrayList<>(groupNode.getQuantity());
-        for (Spatial child : groupNode.getChildren()) {
+        // The parts are not right below the model's root, the converted group has a node of its own there
+        group.depthFirstTraversal(child -> {
             String partName = child.getUserData(KmfModelLoader.GROUP_PART_NAME);
             if (partName != null) {
-                parts.add(new MeshCollectionPart(partName, child.getLocalTranslation()));
+                parts.add(new MeshCollectionPart(partName, child.getLocalTranslation().clone()));
             }
-        }
+        });
         return parts;
     }
 
@@ -690,8 +764,8 @@ public class VisualEffect {
 
     /**
      * The thing-light formula, applied to this effect
-     * (owner = the effect itself). Fade modulators are left to
-     * the effect system to trigger via {@code LightSource.startFade}.
+     * (owner = the effect itself). It fades as the effect's flags say (0x4347E0),
+     * which a light that pulses does not (0x43A2E0).
      * {@code PLAYER_COLOURED} lights take the colour of the effect's owner.
      */
     private void applyEffectLight(Light effectLight) {
@@ -703,8 +777,19 @@ public class VisualEffect {
             lightRules.removeThingLight(this);
             return;
         }
-        lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
+        LightSource light = lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
                 LightConstants.EFFECT_LIGHT_INTENSITY, LightConstants.OBJECT_LIGHTS_PULSE);
+        light.setEffectLight(true);
+        if (effect.getFadeDuration() <= 0 || effectLight.getFlags().contains(Light.LightFlag.PULSE)) {
+            return;
+        }
+        if (effect.getFlags().contains(Effect.EffectFlag.FADE_IN)) {
+            light.startFade(LightSource.FadeKind.IN, effect.getFadeDuration());
+        } else if (effect.getFlags().contains(Effect.EffectFlag.FADE_OUT)) {
+            light.startFade(LightSource.FadeKind.OUT, effect.getFadeDuration());
+        } else if (effect.getFlags().contains(Effect.EffectFlag.FADE_IN_OUT)) {
+            light.startFade(LightSource.FadeKind.FLASH, effect.getFadeDuration());
+        }
     }
 
     private LightRules getLightRules() {
@@ -712,19 +797,70 @@ public class VisualEffect {
     }
 
     /**
-     * Emit particle elements each effect tick for the effect's authored lifetime.
+     * Emit the elements each effect tick for the effect's authored lifetime.
      * Portal build-up needs a sustained emitter instead of the legacy one-shot burst.
+     * The effects this one generates, chains to or dies into do the same, each
+     * for its own lifetime, and the death effect comes when that is over.
      */
     public void generateThroughoutLifetime() {
+        generatingThroughoutLifetime = true;
         generationStepsRemaining = FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp());
         generationStepRemainder = 0;
         for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
             if (entry.getKey() instanceof ParticleEmitter emitter) {
                 int perTick = effect.getElementsPerTurn();
-                emitter.setNumParticles(Math.max(perTick, perTick * (entry.getValue().getMaxHp() + 1)));
+                int liveTicks = Math.min(effect.getMaxHp(), entry.getValue().getMaxHp()) + 1;
+                emitter.setNumParticles(Math.max(perTick, perTick * liveTicks));
                 emitter.setParticlesPerSec(0);
+            } else if (entry.getKey() instanceof EffectEmitter emitter && !isOneTick(entry.getValue())) {
+                emitter.killAllParticles();
             }
         }
+        // The meshes start at once, the next effect of a chain has to be there when the last one goes
+        emitElements(false, true);
+        // A mesh of one tick is there on every tick, the intact plug of the dungeon heart is one. The same one
+        // stays, a new one would be drawn without light in its first frame
+        oneTickMeshes().forEach(emitter -> prolong(emitter, generationStepsRemaining * EFFECT_TICK));
+        if (isEffectGenerator()) {
+            // Its effects come over the turns, only the next one of the chain is there from the start
+            effects.forEach(VisualEffect::removeEffect);
+            effects.clear();
+            addEffect(effect.getNextEffectId(), null);
+        } else {
+            effects.forEach(VisualEffect::generateThroughoutLifetime);
+        }
+    }
+
+    /**
+     * An effect that makes other effects on every turn of its life, like the
+     * fireworks of the Casino. One of a single turn has made them all already.
+     */
+    private boolean isEffectGenerator() {
+        return effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS)
+                && effect.getGenerationType() == Effect.GenerationType.CUBE_GEN && effect.getMinHp() > 1;
+    }
+
+    private List<EffectEmitter> oneTickMeshes() {
+        List<EffectEmitter> emitters = new ArrayList<>();
+        for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
+            if (entry.getKey() instanceof EffectEmitter emitter && isOneTick(entry.getValue())) {
+                emitters.add(emitter);
+            }
+        }
+        return emitters;
+    }
+
+    private static boolean isOneTick(EffectElement element) {
+        return element.getMaxHp() <= 1;
+    }
+
+    private static void prolong(Node node, float seconds) {
+        node.depthFirstTraversal(spatial -> {
+            EffectElementControl control = spatial.getControl(EffectElementControl.class);
+            if (control != null) {
+                control.prolong(seconds);
+            }
+        });
     }
 
     /**
@@ -738,19 +874,23 @@ public class VisualEffect {
         if (removed) {
             return false;
         }
+        fly(tpf);
         if (generationStepsRemaining > 0) {
             generationStepRemainder += tpf;
             int steps = (int) ((generationStepRemainder + 1e-7) / 0.05);
             if (steps > 0) {
                 generationStepRemainder -= steps * 0.05;
+                generationStepsRemaining -= steps;
                 // Native CBridge advances life by elapsed 50 ms steps, but CUBE_GEN
                 // emits one packet per update call, including when that call catches up.
-                for (Spatial element : effectElements.keySet()) {
-                    if (element instanceof ParticleEmitter emitter) {
-                        emitter.emitParticles(effect.getElementsPerTurn());
-                    }
+                emitElements(true, generationStepsRemaining > 0);
+                if (isEffectGenerator()) {
+                    emitEffects();
                 }
-                generationStepsRemaining -= steps;
+                if (generationStepsRemaining <= 0) {
+                    // Gone in the frame the next effect shows up
+                    oneTickMeshes().forEach(EffectEmitter::killAllParticles);
+                }
             }
         }
         updateCircularPath(tpf);
@@ -761,7 +901,7 @@ public class VisualEffect {
         if (lightRules != null && lightTarget != null && lightRules.getThingLight(this) != null) {
             AssetUtils.applyVertexLight(assetManager, lightTarget, lightRules, false);
         }
-        lightMeshElements(lightRules);
+        lightElements(lightRules);
 
         // Update the child effects
         effects.removeIf(visualEffect -> !visualEffect.update(tpf));
@@ -772,7 +912,8 @@ public class VisualEffect {
         spawnDeathElements(updateElements());
 
         // If the whole effect has died, create the death effect
-        if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS) && effectElements.isEmpty()
+        boolean dead = generatingThroughoutLifetime ? generationStepsRemaining <= 0 : effectElements.isEmpty();
+        if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS) && dead
                 && effect.getDeathEffectId() != 0 && !deathEffectSpawned) {
             deathEffectSpawned = true;
             if (kwdFile.getEffect(effect.getDeathEffectId()) == effect) {
@@ -780,7 +921,15 @@ public class VisualEffect {
                 // would grow the scene graph by a level per cycle until it overflows the stack, so restart instead.
                 infinite = true;
             } else {
-                addEffect(effect.getDeathEffectId(), null);
+                addEffect(effect.getDeathEffectId(), flying ? origin.clone() : null);
+                if (generatingThroughoutLifetime) {
+                    // It starts at the end of this one's life, not at the start of a frame that may be a slow
+                    // one, like the first of a level. Its meshes get the time of the whole frame after this
+                    VisualEffect deathEffect = effects.getLast();
+                    float left = (float) (generationStepRemainder - generationStepsRemaining * 0.05);
+                    deathEffect.update(left);
+                    prolong(deathEffect.effectNode, tpf - left);
+                }
             }
         }
 
@@ -788,15 +937,72 @@ public class VisualEffect {
     }
 
     /**
+     * One tick of the generator. Every element comes elementsPerTurn times,
+     * with a random distribution it is that many in total and each is picked at
+     * random. It skips ticks at random too, only one in generateRandomness + 1
+     * emits (0x4386F0).
+     *
+     * @param particles emit the particle elements
+     * @param meshes emit the mesh elements
+     */
+    private void emitElements(boolean particles, boolean meshes) {
+        List<Entry<Spatial, EffectElement>> elements = new ArrayList<>(effectElements.entrySet());
+        if (elements.isEmpty() || (effect.getGenerationType() == Effect.GenerationType.CUBE_GEN && isTurnSkipped())) {
+            return;
+        }
+        if (effect.getFlags().contains(Effect.EffectFlag.RANDOM_DISTRIBUTION)) {
+            for (int i = 0; i < effect.getElementsPerTurn(); i++) {
+                emit(elements.get(FastMath.nextRandomInt(0, elements.size() - 1)), 1, particles, meshes);
+            }
+        } else {
+            elements.forEach(element -> emit(element, effect.getElementsPerTurn(), particles, meshes));
+        }
+    }
+
+    /**
+     * One tick of the generator of an effect that makes other effects, by the
+     * same rules as the elements.
+     */
+    private void emitEffects() {
+        List<Integer> ids = effect.getGenerateIds();
+        if (ids.isEmpty() || isTurnSkipped()) {
+            return;
+        }
+        for (int i = 0; i < effect.getElementsPerTurn(); i++) {
+            if (effect.getFlags().contains(Effect.EffectFlag.RANDOM_DISTRIBUTION)) {
+                addGeneratedEffect(ids.get(FastMath.nextRandomInt(0, ids.size() - 1)));
+            } else {
+                ids.forEach(this::addGeneratedEffect);
+            }
+        }
+    }
+
+    private boolean isTurnSkipped() {
+        return FastMath.nextRandomInt(0, effect.getGenerateRandomness()) != 0;
+    }
+
+    private static void emit(Entry<Spatial, EffectElement> element, int count, boolean particles, boolean meshes) {
+        if (particles && element.getKey() instanceof ParticleEmitter emitter) {
+            emitter.emitParticles(count);
+        } else if (meshes && element.getKey() instanceof EffectEmitter emitter && !isOneTick(element.getValue())) {
+            emitter.emitParticles(count);
+        }
+    }
+
+    /**
      * Lights the spawned mesh elements (dig rock / gold debris...). They move
      * on their own, so each one is vertex lit; they need no thing light of their own to be lit.
+     * Each particle of an emitter is lit at its own place too.
      */
-    private void lightMeshElements(LightRules lightRules) {
+    private void lightElements(LightRules lightRules) {
         if (lightRules == null) {
             return;
         }
-        for (Spatial element : effectElements.keySet()) {
-            if (element instanceof EffectEmitter emitter) {
+        for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
+            Spatial element = entry.getKey();
+            if (element instanceof EffectParticleEmitter emitter && isLit(entry.getValue().getArtResource())) {
+                emitter.updateLights(lightRules);
+            } else if (element instanceof EffectEmitter emitter) {
                 for (Spatial instance : emitter.getChildren()) {
                     AssetUtils.applyVertexLight(assetManager, instance, lightRules, false);
                 }
@@ -884,7 +1090,7 @@ public class VisualEffect {
      * @return true if the effect is still valid, false if it has died
      */
     private boolean handleEffectCompletion() {
-        if (effectElements.isEmpty() && effects.isEmpty() && effectNode.getQuantity() == 0) {
+        if (generationStepsRemaining <= 0 && effectElements.isEmpty() && effects.isEmpty() && effectNode.getQuantity() == 0) {
             LightRules lightRules = getLightRules();
             // If infitine, just restart
             if (infinite) {
@@ -892,6 +1098,9 @@ public class VisualEffect {
                     lightRules.removeThingLight(this);
                 }
                 load();
+                if (generatingThroughoutLifetime) {
+                    generateThroughoutLifetime();
+                }
             } else {
                 if (lightRules != null) {
                     lightRules.removeThingLight(this);

@@ -76,7 +76,7 @@ final class ReaperWatch {
                 here.put(id, w.tileOf(id));
             }
             if (reaper.leaveTime != SummonedReaper.NOT_YET && told.add(id)) {
-                int mana = w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana();
+                int mana = w.mana(LevelWorld.KEEPER);
                 String why = reaper.manaDrain > 0 && mana < reaper.manaDrain ? "you can't pay his " + reaper.manaDrain + " mana a second any more"
                         : reaper.lifetime > 0 && w.time() - reaper.summonTime >= reaper.lifetime ? "his time is up" : "he was slapped or finds nothing more to destroy";
                 log(id, "Your Horned Reaper goes back: " + why);

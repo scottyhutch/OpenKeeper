@@ -128,6 +128,33 @@ public abstract class EffectControl extends AbstractControl {
     }
 
     /**
+     * Tells whether an effect has the floor under it. One that is made below
+     * the floor is in a hole, like the middle of the Portal, and has none
+     *
+     * @param floorHeight the height of the floor, seen from the effect
+     * @return true if things of the effect land on the floor
+     */
+    static boolean isOverFloor(float floorHeight) {
+        return floorHeight <= 0.001f;
+    }
+
+    /**
+     * Nothing starts under the floor in DK II: what an effect makes there is
+     * put back above it, by its depth times its elasticity (0x446C70)
+     *
+     * @param height the start height, seen from the effect
+     * @param floorHeight the height of the floor, seen from the effect
+     * @param elasticity the elasticity of what the effect makes
+     * @return the height to start at
+     */
+    static float getStartHeight(float height, float floorHeight, float elasticity) {
+        if (height >= floorHeight || !isOverFloor(floorHeight)) {
+            return height;
+        }
+        return floorHeight + (floorHeight - height) * elasticity;
+    }
+
+    /**
      * A random value in the file's tick/turn unit, {@code range*4}
      * peak-to-peak about zero (matches {@code spriteSpinRateRange} 32 ->
      * ±128 and {@code orientationRange} 255 -> ±1020
@@ -160,6 +187,18 @@ public abstract class EffectControl extends AbstractControl {
                 randomSpread(orientationRange) * toRad,
                 randomSpread(orientationRange) * toRad,
                 randomSpread(orientationRange) * toRad);
+    }
+
+    /**
+     * Like DK II, an element that turns to its movement direction is only
+     * turned around the vertical axis, to where it flies over the floor
+     * (0x435F20). A bat keeps its wings level
+     *
+     * @param velocity the velocity of the element
+     * @return the orientation of the element
+     */
+    static Quaternion movementOrientation(Vector3f velocity) {
+        return new Quaternion().fromAngles(0, FastMath.atan2(velocity.x, velocity.z), 0);
     }
 
     /**

@@ -19,6 +19,7 @@ package toniarts.openkeeper.view;
 import com.jme3.app.Application;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.input.InputManager;
+import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
 import com.jme3.input.RawInputListener;
 import com.jme3.input.event.JoyAxisEvent;
@@ -27,17 +28,22 @@ import com.jme3.input.event.KeyInputEvent;
 import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.input.event.TouchEvent;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.AbstractPauseAwareState;
 import toniarts.openkeeper.game.state.GameClientState;
+import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.view.PossessionCameraControl.Direction;
 
 /**
@@ -71,6 +77,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
     private RawInputListener inputListener;
     public Vector2f mousePosition = Vector2f.ZERO;
     private Action action;
+    private boolean controlDown;
 
     public PossessionInteractionState(boolean enabled) {
         super.setEnabled(enabled);
@@ -101,6 +108,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
 
         cancelCameraTransition();
         inputManager.setCursorVisible(!enabled);
+        controlDown = false;
 
         if (enabled) {
             changeAction(Action.MELEE);
@@ -115,7 +123,10 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 stateManager.getState(PossessionCameraState.class).setEnabled(true);
                 onEnter();
             } else {
-                startCameraTransition(spatial, new PossessionCameraControl(app.getCamera(), Direction.ENTRANCE) {
+                // To its eyes, the first person view starts there
+                Creature creature = stateManager.getState(PossessionCameraState.class).getCreature();
+                Vector3f eyes = spatial.getWorldTranslation().add(0, creature != null ? creature.getAttributes().getEyeHeight() : 0, 0);
+                startCameraTransition(eyes, spatial.getWorldRotation(), new PossessionCameraControl(app.getCamera(), Direction.ENTRANCE) {
                     @Override
                     public void onExit() {
                         cancelCameraTransition();
@@ -135,14 +146,16 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
             // than waiting for the camera to finish flying out
             onExitStart();
 
-            // Fly out of the creature back to the keeper view above it
+            // Fly out of the creature back to the keeper view above it, from where the player looks now
+            Vector3f location = app.getCamera().getLocation().clone();
+            Quaternion rotation = app.getCamera().getRotation().clone();
             PlayerCamera pc = stateManager.getState(PlayerCameraState.class).getCamera();
             pc.initialize();
             if (spatial == null) {
                 onExit();
             } else {
                 pc.setLookAt(spatial.getWorldTranslation());
-                startCameraTransition(spatial, new PossessionCameraControl(app.getCamera(), Direction.EXIT) {
+                startCameraTransition(location, rotation, new PossessionCameraControl(app.getCamera(), Direction.EXIT) {
                     @Override
                     public void onExit() {
                         cancelCameraTransition();
@@ -154,8 +167,9 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         }
     }
 
-    private void startCameraTransition(Spatial creature, PossessionCameraControl control) {
-        cameraTransitionNode.setLocalTransform(creature.getWorldTransform());
+    private void startCameraTransition(Vector3f location, Quaternion rotation, PossessionCameraControl control) {
+        cameraTransitionNode.setLocalTranslation(location);
+        cameraTransitionNode.setLocalRotation(rotation);
         app.getRootNode().attachChild(cameraTransitionNode);
         cameraTransitionNode.addControl(control);
     }
@@ -188,6 +202,23 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
     @Override
     public boolean isPauseable() {
         return false;
+    }
+
+    /**
+     * Gives the mouse and the keys to the pause menu and back. The possession
+     * itself goes on.
+     *
+     * @param paused true when the game is paused
+     */
+    public void setPaused(boolean paused) {
+        inputManager.setCursorVisible(paused);
+        if (paused) {
+            useAttack(false);
+            inputManager.removeRawInputListener(inputListener);
+        } else {
+            inputManager.addRawInputListener(inputListener);
+        }
+        stateManager.getState(PossessionCameraState.class).setPaused(paused);
     }
 
     /**
@@ -264,6 +295,21 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         }
     }
 
+    /**
+     * Checks whether a key event is a key of the controls going down. Like in
+     * DK II (0x4097E0), Ctrl must be held if and only if the key has it. Not
+     * in the menu or while typing in the console.
+     */
+    private boolean isKeyPressed(KeyInputEvent evt, Settings.Setting setting) {
+        ConsoleState console = stateManager.getState(ConsoleState.class);
+        PlayerState playerState = stateManager.getState(PlayerState.class);
+        return evt.isPressed() && !evt.isRepeating()
+                && evt.getKeyCode() == Main.getUserSettings().getInteger(setting)
+                && controlDown == Integer.valueOf(KeyInput.KEY_LCONTROL).equals(setting.getSpecialKey())
+                && (console == null || !console.isEnabled())
+                && (playerState == null || !playerState.isPaused());
+    }
+
     private void initializeInput() {
         inputListener = new RawInputListener() {
             @Override
@@ -294,13 +340,29 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                     useAttack(evt.isPressed());
                 } else if (evt.getButtonIndex() == MouseInput.BUTTON_RIGHT && evt.isReleased()) {
 
-                    // The server tells us when the possession has ended
-                    stateManager.getState(GameClientState.class).getGameClientService().endPossession();
+                    // Some levels keep the player in the creature (0x408EE0). The server tells us when the possession has ended
+                    GameClientState gameState = stateManager.getState(GameClientState.class);
+                    if (gameState.getLevelData().getGameLevel().getLvlFlags().contains(GameLevel.LevFlag.PAID_POSSESSION)) {
+                        gameState.getGameClientService().endPossession();
+                    }
                 }
             }
 
             @Override
             public void onKeyEvent(KeyInputEvent evt) {
+                if (evt.getKeyCode() == KeyInput.KEY_LCONTROL || evt.getKeyCode() == KeyInput.KEY_RCONTROL) {
+                    controlDown = evt.isPressed();
+                }
+
+                // The whole group stops following the creature
+                if (isKeyPressed(evt, Settings.Setting.POSSESSED_REMOVE_FROM_GROUP)) {
+                    stateManager.getState(GameClientState.class).getGameClientService().dismissPossessedGroup();
+                }
+
+                // The jail break, the server knows whether the creature stands in a Prison
+                if (isKeyPressed(evt, Settings.Setting.POSSESSED_PICK_LOCK_OR_DISARM)) {
+                    stateManager.getState(GameClientState.class).getGameClientService().breakPrisonOpen();
+                }
 
                 // The creature uses its ability as the key goes down, the server knows what it does
                 if (evt.isPressed() && !evt.isRepeating()) {

@@ -29,6 +29,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.controller.player.PlayerSpellControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent;
@@ -77,18 +79,15 @@ class HornyReadinessSystemTest {
         PlayerSpellControl spells = spells(keeper);
         spells.setTypeAvailable(spell, true, true);
         HornyReadinessSystem system = system(player(keeper, spells));
-        keeper.setMana(99999);
-        keeper.setManaGain(500);
+        PlayerManaFixtures.setMana(entityData, keeper, 99999, 500, 0, 0);
         system.processTick(0.25f);
         assertTrue(deliveries.isEmpty());
         assertFalse(keeper.isHornyReadyAnnounced());
 
-        keeper.setMana(100000);
-        keeper.setManaLoose(500);
-        keeper.setManaGain(0);
+        PlayerManaFixtures.setMana(entityData, keeper, 100000, 0, 500, 0);
         system.processTick(0.25f);
         system.processTick(0.25f);
-        assertEquals(100000, keeper.getMana());
+        assertEquals(100000, PlayerManaFixtures.getMana(entityData, keeper).mana);
         assertTrue(keeper.isHornyReadyAnnounced());
         assertEquals(1, deliveries.size());
         Delivery delivery = deliveries.getFirst();
@@ -101,7 +100,7 @@ class HornyReadinessSystemTest {
     @Test
     void waitsForTheSpellToBecomeDiscoveredAndAvailable() {
         Keeper keeper = keeper((short) 3);
-        keeper.setMana(100000);
+        PlayerManaFixtures.setMana(entityData, keeper, 100000);
         PlayerSpellControl spells = spells(keeper);
         HornyReadinessSystem system = system(player(keeper, spells));
         system.processTick(0.25f);
@@ -116,15 +115,15 @@ class HornyReadinessSystemTest {
     @Test
     void droppingManaAndLosingOrUpgradingTheSpellDoesNotRearmTheAnnouncement() {
         Keeper keeper = keeper((short) 3);
-        keeper.setMana(100000);
+        PlayerManaFixtures.setMana(entityData, keeper, 100000);
         PlayerSpellControl spells = spells(keeper);
         spells.setTypeAvailable(spell, true, true);
         HornyReadinessSystem system = system(player(keeper, spells));
         system.processTick(0.25f);
-        keeper.setMana(0);
+        PlayerManaFixtures.setMana(entityData, keeper, 0);
         spells.setTypeAvailable(spell, false, false);
         system.processTick(0.25f);
-        keeper.setMana(200000);
+        PlayerManaFixtures.setMana(entityData, keeper, 200000);
         spells.setTypeAvailable(spell, true, true);
         spells.onResearchResultsAdded(spell);
         system.processTick(0.25f);
@@ -136,8 +135,8 @@ class HornyReadinessSystemTest {
     void eachHumanKeeperGetsOnlyTheirOwnAnnouncement() {
         Keeper first = keeper((short) 3);
         Keeper second = keeper((short) 4);
-        first.setMana(100000);
-        second.setMana(99999);
+        PlayerManaFixtures.setMana(entityData, first, 100000);
+        PlayerManaFixtures.setMana(entityData, second, 99999);
         PlayerSpellControl firstSpells = spells(first);
         PlayerSpellControl secondSpells = spells(second);
         firstSpells.setTypeAvailable(spell, true, true);
@@ -146,7 +145,7 @@ class HornyReadinessSystemTest {
         system.processTick(0.25f);
         assertEquals(List.of((short) 3), deliveries.stream().map(Delivery::recipient).toList());
         assertFalse(second.isHornyReadyAnnounced());
-        second.setMana(100000);
+        PlayerManaFixtures.setMana(entityData, second, 100000);
         system.processTick(0.25f);
         assertEquals(List.of((short) 3, (short) 4), deliveries.stream().map(Delivery::recipient).toList());
     }
@@ -160,8 +159,8 @@ class HornyReadinessSystemTest {
         PlayerSpellControl destroyedSpells = spells(destroyed);
         aiSpells.setTypeAvailable(spell, true, true);
         destroyedSpells.setTypeAvailable(spell, true, true);
-        ai.setMana(100000);
-        destroyed.setMana(100000);
+        PlayerManaFixtures.setMana(entityData, ai, 100000);
+        PlayerManaFixtures.setMana(entityData, destroyed, 100000);
         system(player(ai, aiSpells), player(destroyed, destroyedSpells)).processTick(0.25f);
         assertTrue(deliveries.isEmpty());
         assertFalse(ai.isHornyReadyAnnounced());
@@ -171,7 +170,7 @@ class HornyReadinessSystemTest {
     @Test
     void endedGameDoesNotAnnounceReadiness() {
         Keeper keeper = keeper((short) 3);
-        keeper.setMana(100000);
+        PlayerManaFixtures.setMana(entityData, keeper, 100000);
         PlayerSpellControl spells = spells(keeper);
         spells.setTypeAvailable(spell, true, true);
         keeper.claimResult();
@@ -190,7 +189,7 @@ class HornyReadinessSystemTest {
     @Test
     void savedAnnouncementDoesNotReplayAfterLoading() throws IOException {
         Keeper original = keeper((short) 3);
-        original.setMana(100000);
+        PlayerManaFixtures.setMana(entityData, original, 100000);
         PlayerSpellControl spells = spells(original);
         spells.setTypeAvailable(spell, true, true);
         system(player(original, spells)).processTick(0.25f);
@@ -204,14 +203,14 @@ class HornyReadinessSystemTest {
     @Test
     void savedKeeperWithoutAnAnnouncementCanStillBecomeReady() throws IOException {
         Keeper original = keeper((short) 3);
-        original.setMana(99999);
+        PlayerManaFixtures.setMana(entityData, original, 99999);
         PlayerSpellControl spells = spells(original);
         spells.setTypeAvailable(spell, true, true);
         system(player(original, spells)).processTick(0.25f);
 
         Keeper loaded = reload(original);
         assertFalse(loaded.isHornyReadyAnnounced());
-        loaded.setMana(100000);
+        PlayerManaFixtures.setMana(entityData, loaded, 100000);
         system(player(loaded, spells(loaded))).processTick(0.25f);
         assertEquals(1, deliveries.size());
     }
@@ -234,10 +233,12 @@ class HornyReadinessSystemTest {
         return new HornyReadinessSystem(level, List.of(players), events);
     }
 
-    private static IPlayerController player(Keeper keeper, PlayerSpellControl spells) {
+    private IPlayerController player(Keeper keeper, PlayerSpellControl spells) {
+        PlayerManaControl mana = PlayerManaFixtures.manaControl(entityData, keeper, 500);
         return proxy(IPlayerController.class, (method, args) -> switch (method) {
             case "getKeeper" -> keeper;
             case "getSpellControl" -> spells;
+            case "getManaControl" -> mana;
             default -> null;
         });
     }

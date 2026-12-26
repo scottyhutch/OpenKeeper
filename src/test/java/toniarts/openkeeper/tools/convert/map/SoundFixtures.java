@@ -1,5 +1,7 @@
 package toniarts.openkeeper.tools.convert.map;
 
+import java.util.EnumSet;
+
 /**
  * Builds map data fixtures with a sound category for tests. Lives in the map package because the setters are
  * {@code protected} (parser-only).
@@ -35,9 +37,14 @@ public final class SoundFixtures {
     }
 
     public static Creature jack() {
-        Creature jack = creature("JACK_BANK");
-        jack.setFlags(java.util.EnumSet.noneOf(Creature.CreatureFlag.class));
-        return jack;
+        return creatureWithoutBody("JACK_BANK", 0);
+    }
+
+    public static Creature creatureWithoutBody(String soundCategory, int deathEffectId) {
+        Creature creature = creature(soundCategory);
+        creature.setFlags(java.util.EnumSet.noneOf(Creature.CreatureFlag.class));
+        creature.setDeathEffectId(deathEffectId);
+        return creature;
     }
 
     public static Shot jackExplosion() {
@@ -52,10 +59,30 @@ public final class SoundFixtures {
         return level;
     }
 
+    public static Creature animatedCreature(String soundCategory, Creature.AnimationType animation, ArtResource art) {
+        Creature creature = creature(soundCategory);
+        creature.setFlags(java.util.EnumSet.noneOf(Creature.CreatureFlag.class));
+        creature.setAnimation(animation, art);
+        return creature;
+    }
+
+    public static Creature creature(String soundCategory, short unhappyThreshold) {
+        Creature creature = creature(soundCategory);
+        creature.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
+        creature.getAttributes().setUnhappyThreshold(unhappyThreshold);
+        return creature;
+    }
+
     public static Room room(String soundCategory) {
         Room room = new Room();
         room.setSoundCategory(soundCategory);
         return room;
+    }
+
+    public static KeeperSpell keeperSpell(String soundCategory) {
+        KeeperSpell spell = new KeeperSpell();
+        spell.setSoundCategory(soundCategory);
+        return spell;
     }
 
     public static Trap trap(String soundCategory) {

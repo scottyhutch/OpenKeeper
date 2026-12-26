@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.task.worker;
 
+import com.simsilica.es.EntityId;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -25,8 +26,10 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,37 +41,51 @@ class CaptureEnemyCreatureTaskTest {
 
     private static final short KEEPER = Player.KEEPER1_ID;
     private static final short ENEMY = Player.KEEPER2_ID;
+    private static final EntityId ENTITY = new EntityId(7);
+
+    private Point enemyLocation = new Point(1, 1);
 
     @Test
     void enemyOnOurLandIsCaptured() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), null, enemy(), KEEPER, null);
 
         assertTrue(task.isValid(null));
     }
 
     @Test
     void enemyOnUnclaimedLandIsLeft() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(Player.NEUTRAL_PLAYER_ID), enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(Player.NEUTRAL_PLAYER_ID), null, enemy(), KEEPER, null);
 
         assertFalse(task.isValid(null));
     }
 
     @Test
     void enemyOnEnemyLandIsLeft() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(ENEMY), enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(ENEMY), null, enemy(), KEEPER, null);
 
         assertFalse(task.isValid(null));
     }
 
-    private static ICreatureController enemy() {
+    @Test
+    void enemyDroppedOnTheWayIsCapturedFromThere() {
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), null, enemy(), KEEPER, null);
+
+        enemyLocation = new Point(7, 8);
+
+        assertEquals(enemyLocation, task.getTaskLocation());
+    }
+
+    private ICreatureController enemy() {
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "isUnconscious" ->
                 true;
+            case "getEntityId" ->
+                ENTITY;
             case "isDragged" ->
                 false;
             case "getPosition" ->
-                WorldUtils.pointToVector3f(1, 1);
+                WorldUtils.pointToVector3f(enemyLocation);
             case "hashCode" ->
                 System.identityHashCode(proxy);
             case "equals" ->

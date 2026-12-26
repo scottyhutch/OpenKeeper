@@ -32,6 +32,7 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -57,7 +58,6 @@ class PrayTest {
     private EntityData entityData;
     private EntityId entity;
     private ICreatureController creature;
-    private Keeper keeper;
     private Map<MiscType, MiscVariable> gameSettings;
     private PlayerManaControl manaControl;
     private Pray pray;
@@ -83,8 +83,8 @@ class PrayTest {
                 TempleFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000));
         gameSettings.put(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND,
                 TempleFixtures.miscVariable(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 500));
-        keeper = new Keeper(false, PLAYER_ID);
-        manaControl = new PlayerManaControl(keeper, gameSettings);
+        entityData.setComponent(entityData.createEntity(), new KeeperComponent(PLAYER_ID));
+        manaControl = new PlayerManaControl(new Keeper(false, PLAYER_ID), entityData, gameSettings);
 
         pray = pray(new Point(2, 3));
         pray.assign(creature, false);
@@ -125,7 +125,7 @@ class PrayTest {
         pray.executeTask(creature, 1.0f);
 
         assertEquals(80, entityData.getComponent(entity, Health.class).health);
-        assertEquals(0, keeper.getMana());
+        assertEquals(0, manaControl.getMana());
         assertEquals(1000, entityData.getComponent(entity, CreatureMood.class).general);
     }
 
@@ -164,7 +164,7 @@ class PrayTest {
     void prayingGivesTheKeeperTheCreaturesPrayerMana() {
         pray.executeTask(creature, 1.25f);
 
-        assertEquals(MANA_PER_SECOND, keeper.getMana());
+        assertEquals(MANA_PER_SECOND, manaControl.getMana());
     }
 
     @Test
@@ -175,7 +175,7 @@ class PrayTest {
             pray.executeTask(creature, tick * 0.25f);
         }
 
-        assertEquals(3 * MANA_PER_SECOND, keeper.getMana());
+        assertEquals(3 * MANA_PER_SECOND, manaControl.getMana());
         assertEquals(1000 + 3 * ANGER_PER_SECOND, entityData.getComponent(entity, CreatureMood.class).general);
     }
 

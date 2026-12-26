@@ -163,6 +163,44 @@ public final class FurnitureCollision {
         return ((long) x << 32) | (y & 0xffffffffL);
     }
 
+    /**
+     * Whether a mover stands deeper in a solid piece than where a walk to a
+     * spot beside it ends, and has to go on to get out of it
+     *
+     * @param mover the mover
+     * @param end the end of its walk
+     * @return true if the mover is in a piece the end of its walk is further
+     * out of
+     */
+    public boolean isInsideOnTheWayOut(ISteerableEntity mover, Vector2 end) {
+        findNearby(mover);
+        for (Obstacle object : nearby) {
+            float distance = mover.getPosition().dst(object.x(), object.y());
+            if (object.solid() && end.dst(object.x(), object.y()) > distance
+                    && distance < object.radius() + FollowWaypoints.getFinishDistance(false, mover.getBoundingRadius())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a point is inside a piece of furniture. Like DK II's obstacle
+     * query for a waypoint (0x4D2850, 0x4D27F0) it asks for the solid ones and
+     * for those that only push alike.
+     *
+     * @param point the point
+     * @return true if it is inside a piece
+     */
+    public boolean isInside(Vector2 point) {
+        for (Obstacle object : cells.getOrDefault(key(cell(point.x), cell(point.y)), Map.of()).values()) {
+            if (FollowWaypoints.getOctagonalDistance(point.x - object.x(), point.y - object.y()) <= object.radius()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void constrain(ISteerableEntity mover, SteeringAcceleration<Vector2> steering, Vector2 destination, float tpf) {
         // A destination is supplied only for walks allowed to end inside an
         // obstacle (native pilot flag 4), and only on their final segment.

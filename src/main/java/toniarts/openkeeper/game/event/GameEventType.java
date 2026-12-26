@@ -52,6 +52,12 @@ public enum GameEventType {
      * A prisoner died and rose as a Skeleton, only the keeper of the Prison gets this
      */
     PRISON_SKELETON_RISEN,
+    PRISON_DOOR_OPENED,
+    PRISON_DOOR_CLOSED,
+    /**
+     * Prisoners are on their way out of a Prison, only the keeper of the Prison gets this
+     */
+    PRISONERS_ESCAPING,
     CREATURE_CLAIM_TILE,
     CREATURE_REINFORCE_WALL,
     /**
@@ -74,6 +80,11 @@ public enum GameEventType {
      * The subject is the attacker's creature type, the target is the victim
      */
     MELEE_HIT,
+    /**
+     * The Horned Reaper is done picking up the Portal Gem at the end of a won
+     * level, the entity is the Reaper
+     */
+    REAPER_GEM_TAKEN,
 
     // Hand, the subject is the creature or object type
     PICKED_UP,
@@ -97,6 +108,10 @@ public enum GameEventType {
      * The subject is the shot type, the target is the victim
      */
     SHOT_HIT,
+    /**
+     * A shot bounced off the floor, the subject is the shot type
+     */
+    SHOT_BOUNCE,
     /**
      * A trap or a Magic Door fired its shot, the subject is the trap type
      */
@@ -218,6 +233,9 @@ public enum GameEventType {
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
     DUNGEON_HEART_OPENING,
 
+    /** A keeper's Dungeon Heart was destroyed, at the Heart's tile. */
+    DUNGEON_HEART_DESTROYED,
+
     /** Terrain reached full health and changed type; the subject is its original terrain type. */
     TERRAIN_CONVERTED,
 
@@ -254,14 +272,23 @@ public enum GameEventType {
     /** A creature withdrew a positive amount of its Casino winnings. */
     CREATURE_COLLECTED_WINNINGS,
 
-    /** A positive gold receipt, only for its keeper; subjectId is the amount and position is the creature's tile. */
+    /**
+     * Gold a creature received, or was charged for its training, or a keeper paid for a room, only for that keeper;
+     * subjectId is the amount and position is the tile it floats up from.
+     */
     GOLD_COLLECTED,
+
+    /** A tile of the area a keeper has just marked for a room, before the room is laid, only for that keeper. */
+    ROOM_TILE_MARKED,
 
     /** A worker started repairing a damaged wall. */
     CREATURE_REPAIR_WALL,
 
     /** A creature started moving away from a threat. */
     CREATURE_FLED,
+
+    /** A creature told the guards of a Guard Room about an enemy. */
+    CREATURE_REPORTED,
 
     /** A creature landed stunned after being dropped from the hand. */
     CREATURE_STUNNED_BY_DROP,
@@ -275,16 +302,59 @@ public enum GameEventType {
     /** A creature manufactures at an anvil; the subject and entity are the anvil. */
     WORKSHOP_FORGE,
 
+    /** A creature starts to whip a victim in the Torture Chamber; the subject and entity are the one that whips. */
+    TORTURE_WHIP,
+
     /** The keeper opened Prison intake using its bar; the subject is the room, at the bar's tile. */
     PRISON_INTAKE_OPENED,
     /** The keeper closed Prison intake using its bar; the subject is the room, at the bar's tile. */
     PRISON_INTAKE_CLOSED,
 
+    /** A trainee's blow landed on a training dummy; the subject and entity are the dummy. */
+    TRAINING_DUMMY_HIT,
+
     /** A worker reacted to gas at its position. */
     CREATURE_REACTED_TO_GAS,
 
+    // Alliances
+    /**
+     * A keeper offered an alliance, only the keeper it was offered to gets
+     * this. The subject id is the offering keeper
+     */
+    ALLIANCE_OFFERED,
+    /**
+     * Two keepers became allies, every keeper gets this. The subject id is the
+     * keeper who accepted and the target id the keeper who offered
+     */
+    ALLIANCE_FORMED,
+    /**
+     * An alliance ended, only its two keepers get this. The subject id is the
+     * keeper who broke it and the target id the other keeper
+     */
+    ALLIANCE_BROKEN,
     /** A Raise Dead shot hit a corpse, the subject is the shot type. */
     RAISE_DEAD_HIT,
+
+    /** A boulder is rolling, sent every tick it does. */
+    BOULDER_ROLLED,
+
+    /** A rolling boulder ran into something that blocks it and turned. */
+    BOULDER_TURNED,
+
+    /** A boulder ran over a creature that is still on its feet after it. */
+    BOULDER_HIT_CREATURE,
+
+    /** A boulder ran over a creature and took all the health it had. */
+    BOULDER_CRUSHED_CREATURE,
+
+    /** A boulder hit a door. */
+    BOULDER_HIT_DOOR,
+
+    /** A boulder is in water, sent every tick it is. */
+    BOULDER_IN_WATER,
+
+    /** A boulder is on lava, sent every tick it is. */
+    BOULDER_ON_LAVA,
 
     /** A creature begins the standing phase of Guard Room duty. */
     CREATURE_STANDING_GUARD,
@@ -299,5 +369,32 @@ public enum GameEventType {
     MANA_VAULT_LOST,
 
     /** Sent to the keeper whose pay day it is. */
-    PAY_DAY
+    PAY_DAY,
+
+    /** A chicken finished moving and flapped; the subject is its object type. */
+    CHICKEN_FLAPPED,
+
+    /** A keeper spell or the Reaper Talisman has summoned the Horned Reaper. */
+    REAPER_SUMMONED,
+
+    /** The Horned Reaper roars out loud, before he goes for the Portal Gem or as he leaves. */
+    REAPER_ROARED,
+
+    REAPER_SUMMONED_FOR_PORTAL_GEM,
+    REAPER_PICKED_UP_PORTAL_GEM,
+
+    /** A Dark Angel's Skeleton Army produced skeletons, the subject is the parent shot type. */
+    SKELETON_ARMY_CREATED,
+
+    /** A Tremor was initialized; the subject is its keeper-spell definition, at the cast centre. */
+    TREMOR_STARTED,
+
+    /** A possessed creature ate a chicken. Only its keeper hears the first-person reaction. */
+    POSSESSED_ATE_CHICKEN,
+
+    /** Level countdown warning; subjectId is the remaining time in seconds. */
+    TIME_LIMIT_WARNING,
+
+    /** Sent to the keeper whose trap could not afford its shot. */
+    TRAP_INSUFFICIENT_MANA
 }

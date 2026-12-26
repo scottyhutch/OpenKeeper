@@ -35,12 +35,14 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.trigger.creature.CreatureTriggerLogicController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAngryFixtures;
@@ -58,18 +60,13 @@ class CreatureAngryTriggerTest {
 
     @ParameterizedTest
     @CsvSource({
-        "0,16383,1,0", "16383,32767,1,0", "32767,32768,1,1",
-        "0,32768,32768,1", "32768,40000,1,0", "40000,32767,-1,0",
-        "40000,0,-1,0", "0,32768,0,0", "0,32768,-1,0"
+        "0,16383,0", "16383,16384,0", "32767,1,1", "0,32768,1",
+        "32768,1,0", "40000,-7233,0", "40000,-40000,0", "32767,0,0"
     })
-    void deliversOnlyPositiveTransitionsIntoFullAnger(int before, int after, int change, int events) {
+    void deliversOnlyPositiveTransitionsIntoFullAnger(int before, int change, int events) {
         try (Fixture f = new Fixture(255, false)) {
-            CreatureMood previous = new CreatureMood(before, 0, 0, 0, 0, 0);
-            CreatureMood updated = new CreatureMood(after, 0, 0, 0, 0, 0);
-            CreatureMoodUpdates.set(f.data, f.entity, f.creature, previous, updated, change, id -> {
-                assertEquals(after, f.data.getComponent(id, CreatureMood.class).general);
-                f.scripts.onAngry(id);
-            });
+            f.data.setComponent(f.entity, new CreatureMood(before, 0, 0, 0, 0, 0));
+            f.change(change);
             assertEquals(events, f.flags[0]);
         }
     }
@@ -86,6 +83,18 @@ class CreatureAngryTriggerTest {
                 f.scripts.processTick(.25f);
             }
             assertEquals(expected, f.flags[0]);
+        }
+    }
+
+    @Test
+    void eventsStayInTheirOwnGameAndStopWithTheController() {
+        try (Fixture first = new Fixture(255, false); Fixture second = new Fixture(255, false)) {
+            first.change(1);
+            assertEquals(1, first.flags[0]);
+            assertEquals(0, second.flags[0]);
+            second.scripts.stop();
+            second.change(1);
+            assertEquals(0, second.flags[0]);
         }
     }
 
@@ -177,7 +186,7 @@ class CreatureAngryTriggerTest {
             assertEquals(0, f.flags[0]);
             EntityId spawned = f.data.createEntity();
             f.data.setComponents(spawned, new CreatureComponent(), new Trigger(1), new Health(50, 100));
-            f.scripts.onAngry(spawned);
+            CreatureAnger.set(f.data, spawned, new CreatureMood(), new CreatureMood(32768, 0, 0, 0, 0, 0));
             assertEquals(1, f.flags[0]);
         }
     }
@@ -186,20 +195,19 @@ class CreatureAngryTriggerTest {
     void entitiesWithoutRegisteredScriptsAreIgnored() {
         try (Fixture f = new Fixture(255, false)) {
             EntityId other = f.data.createEntity();
-            f.scripts.onAngry(other);
+            CreatureAnger.set(f.data, other, new CreatureMood(), new CreatureMood(32768, 0, 0, 0, 0, 0));
             f.data.setComponent(other, new Trigger(999));
-            f.scripts.onAngry(other);
+            CreatureAnger.set(f.data, other, new CreatureMood(), new CreatureMood(32768, 0, 0, 0, 0, 0));
             f.data.setComponent(other, new CreatureComponent());
-            f.scripts.onAngry(other);
+            CreatureAnger.set(f.data, other, new CreatureMood(), new CreatureMood(32768, 0, 0, 0, 0, 0));
             assertEquals(0, f.flags[0]);
         }
     }
 
     @Test
-    void emotionlessCreaturesDoNotChangeMoodOrEmitAnEvent() {
+    void emotionlessCreaturesDoNotEmitAnEvent() {
         try (Fixture f = new Fixture(255, true)) {
             f.change(1);
-            assertEquals(32767, f.data.getComponent(f.entity, CreatureMood.class).general);
             assertEquals(0, f.flags[0]);
         }
     }
@@ -210,7 +218,7 @@ class CreatureAngryTriggerTest {
         try (Fixture f = new Fixture(255, emotionless)) {
             f.data.setComponent(f.entity, new CreatureMood(0, 0, 32767, 0, 0, 0));
             CreatureMoodSystem moods = new CreatureMoodSystem(f.data, f.kwd, List.of(f.player),
-                    () -> 0, f.settings, null, f.scripts::onAngry, null);
+                    () -> 0, f.settings, null, null);
             moods.processTick(.25f);
             assertEquals(emotionless ? 0 : 1, f.flags[0]);
             moods.processTick(.25f);
@@ -225,10 +233,11 @@ class CreatureAngryTriggerTest {
         try (Fixture f = new Fixture(255, emotionless)) {
             f.data.setComponent(f.entity, new CreatureMood(0, 0, 0, 0, 0, 32767));
             SlapSystem slaps = new SlapSystem(f.data, f.kwd, List.of(f.player), f.settings,
-                    null, null, f.scripts::onAngry);
+                    null, null);
             f.data.setComponent(f.entity, new Slapped(0));
             slaps.processTick(.25f);
             assertEquals(emotionless ? 0 : 1, f.flags[0]);
+            assertEquals(emotionless ? 32767 : 32768, f.data.getComponent(f.entity, CreatureMood.class).other);
             slaps.stop();
         }
     }
@@ -299,9 +308,10 @@ class CreatureAngryTriggerTest {
             creatures = proxy(ICreaturesController.class, (name, args) -> switch (name) {
                 case "createController" -> proxy(ICreatureController.class, (method, a) -> switch (method) {
                     case "getEntityId" -> args[0];
+                    case "getCreature" -> creature;
+                    case "isDead" -> false;
                     case "getHealth" -> data.getComponent((EntityId) args[0], Health.class).health;
                     case "getMaxHealth" -> data.getComponent((EntityId) args[0], Health.class).maxHealth;
-                    case "isDead" -> false;
                     default -> throw new UnsupportedOperationException(method);
                 });
                 default -> throw new UnsupportedOperationException(name);
@@ -319,8 +329,7 @@ class CreatureAngryTriggerTest {
 
         void change(int delta) {
             CreatureMood previous = data.getComponent(entity, CreatureMood.class);
-            CreatureMoodUpdates.set(data, entity, creature, previous, previous.add(0, delta), delta,
-                    scripts::onAngry);
+            CreatureAnger.set(data, entity, previous, previous.add(0, delta));
         }
 
         @Override

@@ -79,6 +79,9 @@ class ResearchTest {
 
         assertTrue(research.isValid(null));
 
+        // The heroes have no research
+        assertFalse(new Research(null, null, new Point(1, 1), (short) 1, library, null, null, null).isValid(null));
+
         // Selling the library destroys its spell book storage with it
         spellBooks[0].destroy();
         removed[0] = true;
@@ -117,6 +120,13 @@ class ResearchTest {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (proxy, method, args) -> {
             if (method.getName().equals(methodName)) {
                 return value;
+            }
+            if (type == IRoomController.class || type == ICreatureController.class) {
+                switch (method.getName()) {
+                    case "getOwnerId": return (short) 3;
+                    case "isRemoved", "isDestroyed": return false;
+                    case "getFloorFurniture", "getWallFurniture": return Set.of();
+                }
             }
             throw new UnsupportedOperationException(method.getName());
         }));

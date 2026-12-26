@@ -21,10 +21,10 @@ import com.jme3.app.DetailedProfilerState;
 import com.jme3.app.SimpleApplication;
 import com.jme3.app.state.AppState;
 import com.jme3.app.StatsAppState;
+import com.jme3.app.state.AppState;
 import com.jme3.app.state.ScreenshotAppState;
 import com.jme3.app.state.VideoRecorderAppState;
 import com.jme3.asset.AssetManager;
-import com.jme3.asset.plugins.FileLocator;
 import com.jme3.light.AmbientLight;
 import com.jme3.math.ColorRGBA;
 import com.jme3.niftygui.NiftyJmeDisplay;
@@ -33,7 +33,6 @@ import com.jme3.post.filters.TranslucentBucketFilter;
 import com.jme3.post.ssao.SSAOFilter;
 import com.jme3.renderer.Limits;
 import com.jme3.renderer.RenderManager;
-import com.jme3.renderer.Limits;
 import com.jme3.renderer.opengl.GLRenderer;
 import com.jme3.system.AppSettings;
 import com.jme3.system.JmeSystem;
@@ -117,6 +116,7 @@ public final class Main extends SimpleApplication {
     private static boolean debug;
 
     private NiftyJmeDisplay niftyDisplay;
+    private boolean restoreNiftyAtlases;
     private byte[] gameUiXml;
     private WorldTextureFiltering textureFiltering;
     private AssetManager worldAssetManager;
@@ -225,7 +225,7 @@ public final class Main extends SimpleApplication {
             AssetManager assetManager = JmeSystem.newAssetManager(
                     Thread.currentThread().getContextClassLoader()
                             .getResource("com/jme3/asset/Desktop.cfg")); // Get temporary asset manager instance since we not yet have one ourselves
-            assetManager.registerLocator(AssetsConverter.getAssetsFolder(), FileLocator.class);
+            AssetsConverter.registerAssetFolders(assetManager);
             DKConverter frame = new DKConverter(getDkIIFolder(), assetManager) {
                 @Override
                 protected void continueOk() {
@@ -478,6 +478,11 @@ public final class Main extends SimpleApplication {
             restartSound();
         }
 
+        // LWJGL recreates the context before the next update, even if the resolution stays the same.
+        if (restoreNiftyAtlases) {
+            ((HdImageNiftyJmeDisplay) niftyDisplay).restoreTextureAtlases();
+            restoreNiftyAtlases = false;
+        }
         super.update();
 
         // The player camera sets the listener itself, it listens from where it looks at, not from where it hovers
@@ -538,7 +543,7 @@ public final class Main extends SimpleApplication {
         }
 
         // Distribution locator
-        getAssetManager().registerLocator(AssetsConverter.getAssetsFolder(), FileLocator.class);
+        AssetsConverter.registerAssetFolders(getAssetManager());
 
         textureFiltering = new WorldTextureFiltering(getUserSettings().getTextureFiltering(),
                 () -> renderer.getLimits().getOrDefault(Limits.TextureAnisotropy, 1));
@@ -614,11 +619,22 @@ public final class Main extends SimpleApplication {
                     detailedProfilerState.setEnabled(false); // F6
                     getStateManager().getState(StatsAppState.class).toggleStats(); // F5
 
-                    getStateManager().attachAll(new SoundState(false), mainMenuState, detailedProfilerState);
+                    List<AppState> states = List.of(new SoundState(false), mainMenuState, detailedProfilerState);
+                    getStateManager().attachAll(states);
                     loadSounds();
 
                     // Eventually we are going to use Nifty, the XML files take some time to parse
                     nifty.addXml(new ByteArrayInputStream(mainMenuUiXml));
+
+                    // The start of the game needs the states, the render thread initializes them on its next update
+                    while (!states.stream().allMatch(AppState::isInitialized)) {
+                        try {
+                            Thread.sleep(100);
+                        } catch (InterruptedException e) {
+                            logger.log(Level.WARNING, "Interrupted while waiting for the states!", e);
+                            break;
+                        }
+                    }
                 } catch (Exception e) {
                     logger.log(Level.ERROR, "Failed to load the game!", e);
                     app.stop();
@@ -798,6 +814,7 @@ public final class Main extends SimpleApplication {
             settings = getWindowSettings(Settings.getInstance().getAppSettings(),
                 Settings.getInstance().getBoolean(Settings.Setting.BORDERLESS));
             super.restart();
+            restoreNiftyAtlases = niftyDisplay != null;
 
             // FIXME: This should go to handle error
             try {

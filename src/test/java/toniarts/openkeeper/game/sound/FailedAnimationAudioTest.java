@@ -22,7 +22,7 @@ class FailedAnimationAudioTest {
                 @Override public Spatial loadModel(ModelKey key) { Node wrapper = new Node(); wrapper.attachChild(new Node()); return wrapper; }
             };
             var creature = new Creature();
-            creature.getAnimations().put(Creature.AnimationType.DIG,new ArtResource("hidden-audio-dig",ArtResource.ArtResourceType.MESH));
+            creature.getAnimations().put(Creature.AnimationType.MELEE_ATTACK,new ArtResource("hidden-audio-dig",ArtResource.ArtResourceType.MESH));
             Node parent = new Node(), root = new Node(); parent.attachChild(root);
             var control = new CreatureViewControl(id,data,creature,Creature.AnimationType.DIG,null,assets,null); root.addControl(control);
             try {
@@ -38,7 +38,7 @@ class FailedAnimationAudioTest {
             } finally { control.cleanup(); data.close(); SoundManager.shutdown(); }
         }
     }
-    @Test void failedDeathStopsOwnedResearchAndDigVoicesAndCannotScheduleRetries() throws Exception {
+    @Test void failedDeathStopsOwnedDigVoiceAndCannotScheduleRetries() throws Exception {
         List<AudioBackend.Status[]> voices = new ArrayList<>();
         initRecordingBackend(voices);
         var data = new DefaultEntityData(); var id = data.createEntity();
@@ -51,16 +51,14 @@ class FailedAnimationAudioTest {
         try {
             var category = loopingCategory();
             var engine = SoundManager.getEngine();
-            int research = engine.play(category,1), dig = engine.play(category,1); engine.tick();
-            for (String field : new String[]{"researchSound","digSound"}) {
-                var target = CreatureViewControl.class.getDeclaredField(field); target.setAccessible(true);
-                target.setInt(control,field.equals("researchSound") ? research : dig);
-            }
-            assertTrue(engine.isPlaying(research)); assertTrue(engine.isPlaying(dig));
+            int dig = engine.play(category,1); engine.tick();
+            var target = CreatureViewControl.class.getDeclaredField("digSound"); target.setAccessible(true);
+            target.setInt(control,dig);
+            assertTrue(engine.isPlaying(dig));
             assertFalse(control.setViewState(creature,new CreatureViewState((short)1,0,Creature.AnimationType.DEATH_POSE,1)));
-            assertFalse(engine.isPlaying(research)); assertFalse(engine.isPlaying(dig));
+            assertFalse(engine.isPlaying(dig));
             root.updateLogicalState(1); engine.tick();
-            assertEquals(2,voices.size()); assertTrue(voices.stream().allMatch(s->s[0] == AudioBackend.Status.STOPPED));
+            assertEquals(1,voices.size()); assertTrue(voices.stream().allMatch(s->s[0] == AudioBackend.Status.STOPPED));
         } finally { control.cleanup(); data.close(); SoundManager.shutdown(); }
     }
 

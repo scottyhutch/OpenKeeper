@@ -24,15 +24,19 @@ import com.simsilica.es.EntitySet;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.CreatureMotion;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
+import toniarts.openkeeper.game.controller.SacrificeController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.entity.EntityController;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapInformation;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -69,6 +73,7 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
     private final IGameTimer gameTimer;
     private final GameEventService gameEventService;
     private final ICreaturesController creaturesController;
+    private final SacrificeController sacrificeController;
     private final EntitySet fallEntities;
 
     /**
@@ -80,15 +85,18 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
      * @param gameTimer the game timer
      * @param gameEventService the game events, for the landing and its dust
      * @param creaturesController the creatures, one dropped on its keeper's portal leaves the dungeon
+     * @param sacrificeController the sacrifices, one dropped into a Temple's pool is sacrificed
      */
     public CreatureLandingSystem(EntityData entityData, IMapInformation<?> mapInformation, float gravityConstant,
-            IGameTimer gameTimer, GameEventService gameEventService, ICreaturesController creaturesController) {
+            IGameTimer gameTimer, GameEventService gameEventService, ICreaturesController creaturesController,
+            SacrificeController sacrificeController) {
         this.entityData = entityData;
         this.mapInformation = mapInformation;
         this.gravity = gravityConstant * GRAVITY_CONSTANT_SCALE;
         this.gameTimer = gameTimer;
         this.gameEventService = gameEventService;
         this.creaturesController = creaturesController;
+        this.sacrificeController = sacrificeController;
 
         // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
         fallEntities = entityData.getEntities(CreatureFall.class, CreatureComponent.class);
@@ -105,17 +113,45 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
             }
             CreatureFall creatureFall = entity.get(CreatureFall.class);
 
-            // Like in DK II, the floor in the middle of the portal is a level lower, the creature falls through
-            float floorHeight = creatureFall.fallType == CreatureFall.FallType.PORTAL_DROP ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
+            // Like in DK II, the floor in the middle of the portal and of a Temple's pool is a level lower, the
+            // creature falls through
+            boolean sinking = creatureFall.fallType == CreatureFall.FallType.POOL_DROP;
+            float floorHeight = creatureFall.fallType == CreatureFall.FallType.PORTAL_DROP || sinking
+                    ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
             if (creatureFall.thrown && position.position.y > WorldUtils.FLOOR_HEIGHT) {
                 position = fly(entity.getId(), position, creatureFall);
+            }
+
+            // Like in DK II (0x46EAB0), the pool bubbles on every tick the creature is below the floor. It cries
+            // out on the first of them, when it was last shown above the floor or is a turn's fall below it at most
+            CreatureMotion motion = entityData.getComponent(entity.getId(), CreatureMotion.class);
+            if (sinking && position.position.y < WorldUtils.FLOOR_HEIGHT) {
+                sacrificeController.sink(entity.getId(), motion != null ? motion.y >= WorldUtils.FLOOR_HEIGHT
+                        : position.position.y >= WorldUtils.FLOOR_HEIGHT - CreatureFallSystem.GRAVITY * tpf);
             }
             if (position.position.y > floorHeight) {
                 continue;
             }
 
+            // The creature is drawn a turn behind where it is, it is taken once it has been shown at the bottom
+            if (sinking && motion != null && motion.y > floorHeight) {
+                continue;
+            }
+
             // We'll just remove this and add the AI
             entityData.removeComponent(entity.getId(), CreatureFall.class);
+
+            // Like in DK II (0x472930), the creature is sacrificed when it reaches the bottom of the pool, it
+            // makes no landing sound there (0x46EAB0)
+            if (sinking) {
+                if (sacrificeController.sacrificeCreature(entity.getId())) {
+                    continue;
+                }
+
+                // The pool is gone
+                position = new Position(position.rotation, position.position.clone().setY(WorldUtils.FLOOR_HEIGHT));
+                entityData.setComponent(entity.getId(), position);
+            }
             if (creatureFall.damage > 0) {
                 EntityController.setDamage(entityData, entity.getId(), creatureFall.damage);
             }
@@ -148,6 +184,9 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
             CreatureAi ai = entityData.getComponent(entity.getId(), CreatureAi.class);
             entityData.setComponent(entity.getId(), new CreatureAi(gameTimer.getGameTime(), state, creatureComponent.creatureId,
                     ai == null ? null : ai.getTargetState()));
+            if (state == CreatureState.FALLEN) {
+                CreatureScriptEvent.publish(entityData, entity.getId(), TargetType.CREATURE_STUNNED);
+            }
         }
     }
 

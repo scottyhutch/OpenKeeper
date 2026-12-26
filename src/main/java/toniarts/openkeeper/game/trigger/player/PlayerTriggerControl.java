@@ -33,11 +33,14 @@ import toniarts.openkeeper.game.component.Owner;
 import java.util.function.Predicate;
 import java.util.function.ToIntBiFunction;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IDoorsController.DoorCountMode;
+import toniarts.openkeeper.game.controller.ITrapsController.TrapCountMode;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.room.ICreatureEntrance;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
@@ -68,8 +71,8 @@ public class PlayerTriggerControl extends TriggerControl {
     private static final Set<TriggerGeneric.TargetType> EVENT_CONDITIONS = EnumSet.of(
             TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP, TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED,
             TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED,
-            TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED);
-    private static final Map<TriggerGeneric.TargetType, String> STUB_REASONS = createStubReasons();
+            TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED, TriggerGeneric.TargetType.GUI_BUTTON_PRESSED,
+            TriggerGeneric.TargetType.PLAYER_CREATURE_SACKED);
 
     private final short playerId;
     private int seenPayDays;
@@ -147,6 +150,10 @@ public class PlayerTriggerControl extends TriggerControl {
         fire(TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED);
     }
 
+    void onGuiButtonPressed(short category, short buttonId) {
+        fire(TriggerGeneric.TargetType.GUI_BUTTON_PRESSED, category, buttonId);
+    }
+
     /**
      * What the player did before the game was saved is not an event any more,
      * so the statistics must be restored before this
@@ -155,24 +162,25 @@ public class PlayerTriggerControl extends TriggerControl {
     public void setState(State state) {
         super.setState(state);
 
-        IPlayerController playerController = getPlayerController(playerId);
-        if (isPlayerScope() && playerController != null) {
-            seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP, new HashMap<>(playerController.getStatsControl().getPickUps()));
-            seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED, new HashMap<>(playerController.getStatsControl().getDrops()));
+        IPlayerController playerController = isPlayerScope() ? getPlayerController(playerId) : null;
+        if (playerController != null) {
             seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, new HashMap<>(playerController.getStatsControl().getSlaps()));
+            seenPayDays = playerController.getStatsControl().getPayDays();
         }
+    }
+
+    void onCreatureEvent(TriggerGeneric.TargetType type) {
+        fire(type);
     }
 
     @Override
     protected void pollEvents() {
         super.pollEvents();
 
-        // The player events about the creatures are noticed from the statistics. Fire for each
+        // Slaps are noticed from the statistics. Fire for each
         // creature type that has got more than on the previous poll
-        IPlayerController playerController = getPlayerController(playerId);
-        if (isPlayerScope() && playerController != null) {
-            pollStatEvent(TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP, playerController.getStatsControl().getPickUps());
-            pollStatEvent(TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED, playerController.getStatsControl().getDrops());
+        IPlayerController playerController = isPlayerScope() ? getPlayerController(playerId) : null;
+        if (playerController != null) {
             pollStatEvent(TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, playerController.getStatsControl().getSlaps());
         }
         pollPayDays();
@@ -205,8 +213,8 @@ public class PlayerTriggerControl extends TriggerControl {
      * its creatures (0x4BE1A0 calls 0x4C7A50 with event 0x2E)
      */
     private void pollPayDays() {
-        IPlayerController playerController = getPlayerController(playerId);
-        if (!isPlayerScope() || playerController == null) {
+        IPlayerController playerController = isPlayerScope() ? getPlayerController(playerId) : null;
+        if (playerController == null) {
             return;
         }
 
@@ -220,9 +228,11 @@ public class PlayerTriggerControl extends TriggerControl {
     @Override
     protected boolean eventMatches(TriggerGenericData condition, int arg1, int arg2) {
         TriggerGeneric.TargetType type = condition.getType();
-        if (type == TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP
-                || type == TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED
-                || type == TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED) {
+        if (type == TriggerGeneric.TargetType.GUI_BUTTON_PRESSED) {
+            return condition.getUserData("targetType", short.class) == arg1
+                    && condition.getUserData("targetId", short.class) == arg2;
+        }
+        if (type == TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED) {
 
             // The creature type filter, 0 = any. The shipped maps all use 0 here
             int creatureId = condition.hasUserDataKey("creatureId") ? condition.getUserData("creatureId", short.class) : 0;
@@ -248,13 +258,42 @@ public class PlayerTriggerControl extends TriggerControl {
             return false;
         }
 
-        String stubReason = STUB_REASONS.get(targetType);
-        if (stubReason != null) {
-            logStub(trigger, stubReason);
-            return false;
-        }
-
         switch (targetType) {
+            case PLAYER_DOORS: {
+                short doorId = trigger.getUserData("targetId", short.class);
+                if (trigger.getComparison() == TriggerGeneric.ComparisonType.NONE) {
+                    return getPlayerController(playerId).getDoorControl().getTypes().entrySet().stream()
+                            .anyMatch(entry -> (doorId == 0 || entry.getKey().getDoorId() == doorId)
+                            && entry.getValue().isDiscovered());
+                }
+                short doorFlags = trigger.getUserData("flag", short.class);
+                DoorCountMode mode = (doorFlags & 8) != 0 ? DoorCountMode.BLUEPRINTS
+                        : (doorFlags & 16) != 0 ? DoorCountMode.BUILT : DoorCountMode.ALL;
+                // Native filtered modes count all door types, ignoring the authored selector.
+                int target = gameController.getGameWorldController().getDoorsController()
+                        .getDoorCount(playerId, mode == DoorCountMode.ALL ? doorId : 0, mode);
+                // The native evaluator uses the numeric operand, not another player's count.
+                int value = trigger.getUserData("value", int.class);
+                return compare(trigger, target, value);
+            }
+            case PLAYER_TRAPS: {
+                short trapId = trigger.getUserData("targetId", short.class);
+                if (trigger.getComparison() == TriggerGeneric.ComparisonType.NONE) {
+                    return getPlayerController(playerId).getTrapControl().getTypes().entrySet().stream()
+                            .anyMatch(entry -> (trapId == 0 || entry.getKey().getTrapId() == trapId)
+                            && entry.getValue().isDiscovered());
+                }
+                short trapFlags = trigger.getUserData("flag", short.class);
+                TrapCountMode mode = (trapFlags & 8) != 0 ? TrapCountMode.BLUEPRINTS
+                        : (trapFlags & 16) != 0 ? TrapCountMode.BUILT : TrapCountMode.ALL;
+                // Native filtered modes count all trap types, ignoring the authored selector.
+                int target = gameController.getGameWorldController().getTrapsController()
+                        .getTrapCount(playerId, mode == TrapCountMode.ALL ? trapId : 0, mode);
+                // The native evaluator always uses the fixed numeric operand.
+                int value = trigger.getUserData("value", int.class);
+                return compare(trigger, target, value);
+            }
+
             case PLAYER_KEEPER_SPELL: {
 
                 // Is the spell available. Nothing is compared here, the original ignores the flag
@@ -262,6 +301,10 @@ public class PlayerTriggerControl extends TriggerControl {
                 KeeperSpell keeperSpell = levelInfo.getLevelData().getKeeperSpellById(trigger.getUserData("targetId", short.class));
                 return getPlayerController(playerId).getSpellControl().isAvailable(keeperSpell);
             }
+
+            case PLAYER_HAPPY_CREATURES:
+                return compare(trigger, creaturesController.getHappyCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
+                        trigger.getUserData("value", int.class));
 
             case PLAYER_ANGRY_CREATURES:
                 // Always compared to the value, the original has no other player here
@@ -271,6 +314,26 @@ public class PlayerTriggerControl extends TriggerControl {
             case PLAYER_ROOM_SIZE:
                 return compare(trigger, getPlayerController(playerId).getRoomControl().getLargestRoomSize(trigger.getUserData("roomId", short.class)),
                         trigger.getUserData("value", int.class));
+
+            case PLAYER_SLAPS:
+                return compare(trigger, getPlayerController(playerId).getStatsControl().getSlapCount(),
+                        trigger.getUserData("value", int.class));
+            case PLAYER_CREATURES_KILLED: {
+                short killerPlayerId = trigger.getUserData("playerId", short.class);
+                int lost;
+                if (killerPlayerId == 0) {
+                    lost = getPlayerController(playerId).getStatsControl().getOwnCreaturesKilled();
+                } else {
+                    IPlayerController killer = getPlayerController(killerPlayerId);
+                    lost = killer == null ? 0 : killer.getStatsControl()
+                            .getCreaturesKilled(getPlayerController(playerId).getKeeper().getId());
+                }
+                return compare(trigger, lost, trigger.getUserData("value", int.class));
+            }
+
+            case PLAYER_KILLS_CREATURES:
+                return compare(trigger, getPlayerController(playerId).getStatsControl()
+                        .getCreaturesKilled(trigger.getUserData("playerId", short.class)), trigger.getUserData("value", int.class));
 
             case PLAYER_KILLED:
                 // Has this player been defeated, by a certain player or by anyone (0)
@@ -328,41 +391,14 @@ public class PlayerTriggerControl extends TriggerControl {
                 (pid, trigger) -> getRoomSlabsCount(pid, trigger.getUserData("roomId", short.class)));
         result.put(TriggerGeneric.TargetType.PLAYER_ROOMS,
                 (pid, trigger) -> getRoomCount(pid, trigger.getUserData("roomId", short.class)));
-        result.put(TriggerGeneric.TargetType.PLAYER_SLAPS, (pid, trigger) -> getSlapCount(pid));
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD, (pid, trigger) -> getPlayerController(pid).getGoldControl().getGold());
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD_MINED, (pid, trigger) -> getPlayer(pid).getGoldMined());
-        result.put(TriggerGeneric.TargetType.PLAYER_MANA, (pid, trigger) -> getPlayer(pid).getMana());
+        result.put(TriggerGeneric.TargetType.PLAYER_MANA, (pid, trigger) -> {
+            // The good and neutral players have no mana; DK II reads 0 for them
+            PlayerManaControl manaControl = getPlayerController(pid).getManaControl();
+            return manaControl != null ? manaControl.getMana() : 0;
+        });
         return result;
-    }
-
-    private static Map<TriggerGeneric.TargetType, String> createStubReasons() {
-        Map<TriggerGeneric.TargetType, String> result = new EnumMap<>(TriggerGeneric.TargetType.class);
-
-        // STUB, event: a GUI button was clicked, matched by the button group and button
-        // (userdata targetType / targetId). The place to raise it from is fire(GUI_BUTTON_PRESSED, group, button)
-        result.put(TriggerGeneric.TargetType.GUI_BUTTON_PRESSED, "The HUD buttons do not report their clicks to the game logic, and the map's button IDs would need a mapping to our own buttons. The place to raise it from is fire(GUI_BUTTON_PRESSED, group, button)");
-
-        // STUB, event: a creature left the player
-        putStub(result, "Nothing in the game logic announces it",
-                TriggerGeneric.TargetType.PLAYER_CREATURE_SACKED);
-
-        // STUB: non-worker creatures that are happy
-        result.put(TriggerGeneric.TargetType.PLAYER_HAPPY_CREATURES, "Creatures only have anger counters per complaint (CreatureMood), the happy (0) mood value of the original and the thresholds that turn the counters into it are not known");
-
-        // STUB: creatures lost / killed, optionally by a certain opponent
-        putStub(result, "A creature's death is not attributed to anybody, so there is nothing to count",
-                TriggerGeneric.TargetType.PLAYER_CREATURES_KILLED, TriggerGeneric.TargetType.PLAYER_KILLS_CREATURES);
-
-        // STUB: owned doors / traps by type, blueprints and built ones separately
-        putStub(result, "The door and trap controls only know the availability, their count is a constant 0 and nothing tells blueprints from built",
-                TriggerGeneric.TargetType.PLAYER_DOORS, TriggerGeneric.TargetType.PLAYER_TRAPS);
-        return result;
-    }
-
-    private static void putStub(Map<TriggerGeneric.TargetType, String> map, String reason, TriggerGeneric.TargetType... types) {
-        for (TriggerGeneric.TargetType type : types) {
-            map.put(type, reason);
-        }
     }
 
     @Override
@@ -485,9 +521,7 @@ public class PlayerTriggerControl extends TriggerControl {
     }
 
     private void setSlapsLimit(TriggerActionData trigger) {
-        // STUB: limit the number of slaps of the player (value 0 = off). The slap system does not
-        // have a limit to set, the player can slap without any restrictions
-        logStub(trigger, "The slap system does not have a limit to set, the player can slap without any restrictions");
+        gameController.getGameWorldController().setSlapsLimit(trigger.getUserData("value", int.class));
     }
 
     protected Keeper getPlayer() {
@@ -507,10 +541,6 @@ public class PlayerTriggerControl extends TriggerControl {
         } else {
             return getPlayerController(playerId).getRoomControl().getRoomSlabsCount(levelInfo.getLevelData().getRoomById(roomId));
         }
-    }
-
-    private int getSlapCount(short playerId) {
-        return getPlayerController(playerId).getStatsControl().getSlaps().values().stream().mapToInt(Integer::intValue).sum();
     }
 
     private int getRoomCount(short playerId, short roomId) {

@@ -105,7 +105,7 @@ public interface PlayerService {
      * attack"
      *
      * @param speechId the mentor speech ID, the text is the speech text
-     * @param position the place the message is about
+     * @param position the place the message is about, or {@code null}
      * @param namedPlayerId the player whose name the text shows as %3, e.g.
      * "%3 has been defeated", 0 for none
      * @param playerId the player ID who should get the message
@@ -113,8 +113,10 @@ public interface PlayerService {
      * @param tabSeconds how long the message shows its tab at most
      * @param graphic the tab's icon, DK II's graphic id of the message (1 to
      * 6)
+     * @param entityId the creature the message is about, wherever it goes, or
+     * {@code null}
      */
-    public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic);
+    public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic, EntityId entityId);
 
     /**
      * Tell the two keepers involved that one gave gold to the other
@@ -193,9 +195,10 @@ public interface PlayerService {
     /**
      * Broadcasts a generated effect without rounding its world position to a tile. With an entity, the effect is at
      * that control point of the entity's model, and at the position when the model doesn't have the point.
+     * Only the given player sees it, or everyone without a player.
      */
     @Asynchronous(reliable = false)
-    void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw);
+    void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, Short playerId);
 
     @Asynchronous(reliable = false)
     void sendEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId,

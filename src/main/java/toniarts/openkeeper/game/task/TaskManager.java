@@ -29,19 +29,23 @@ import toniarts.openkeeper.game.component.Casino;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.Crate;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.GuardedRoom;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.JobPicked;
-import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
+import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Placeable;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.StayThere;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.WorkstationUse;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -94,6 +98,7 @@ import toniarts.openkeeper.game.task.creature.Research;
 import toniarts.openkeeper.game.task.creature.Sulk;
 import toniarts.openkeeper.game.task.creature.Torture;
 import toniarts.openkeeper.game.task.creature.Train;
+import toniarts.openkeeper.game.task.creature.WorkstationChooser;
 import toniarts.openkeeper.game.task.creature.WatchCombatPit;
 import toniarts.openkeeper.game.task.hero.DestroyRoomTile;
 import toniarts.openkeeper.game.task.objective.AbstractObjectiveTask;
@@ -144,9 +149,11 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -184,6 +191,12 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      */
     private static final int EXPLORE_TRIES = 20;
 
+    /**
+     * How many turns a chicken picked to eat stays where it is: DK II sets its
+     * pecking timer to 32 on its first pecking turn (DKII.EXE 0x4A24A0)
+     */
+    private static final int STAY_THERE_TURNS = 33;
+
     private final IMapController mapController;
     private final IGameWorldController gameWorldController;
     private final IObjectsController objectsController;
@@ -203,13 +216,18 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     private final EntitySet crateEntities;
     private final Map<EntityId, Task> fetchCrateTasks = new HashMap<>();
     private boolean crateDeliveryTasksScanned = false;
+
+    /**
+     * The queues, the tasks by ID and the unemployed are used by the logic loop
+     * and by the thread that brings in what a player does (build, sell, tag)
+     */
     private final Map<Short, Set<Task>> taskQueues;
-    private final Map<Long, Task> tasksByIds = new HashMap<>();
+    private final Map<Long, Task> tasksByIds = Collections.synchronizedMap(new HashMap<>());
     private final Map<EntityId, Long> tasksIdsByEntities = new HashMap<>();
     private final Map<EntityId, ICreatureController> creaturesByEntities = new HashMap<>();
     private final Map<Short, IPlayerController> playerControllers;
     private final Map<IRoomController, Map<Long, Point>> roomTasks = new HashMap<>();
-    private final Map<ICreatureController, Consumer<Boolean>> unemployedCreatures = new LinkedHashMap<>();
+    private final Map<ICreatureController, Consumer<Boolean>> unemployedCreatures = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Set<ICreatureController> escapedThieves = new HashSet<>();
     private final TaskWorkerPriorityComparator taskWorkerPriorityComparator = new TaskWorkerPriorityComparator();
 
@@ -246,7 +264,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             playerControllers.put(keeper.getId(), playerController);
 
             if (keeper.getId() != Player.GOOD_PLAYER_ID && keeper.getId() != Player.NEUTRAL_PLAYER_ID) {
-                taskQueues.put(keeper.getId(), new HashSet<>());
+                taskQueues.put(keeper.getId(), ConcurrentHashMap.newKeySet());
             }
         }
 
@@ -483,12 +501,16 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      */
     private void removeUnusedTasks() {
         Set<Long> usedTaskIds = new HashSet<>(tasksIdsByEntities.values());
-        for (Set<Task> tasks : taskQueues.values()) {
-            for (Task task : tasks) {
-                usedTaskIds.add(task.getId());
+
+        // A task that addTask() queues meanwhile would be missing from the used ones and be forgotten
+        synchronized (tasksByIds) {
+            for (Set<Task> tasks : taskQueues.values()) {
+                for (Task task : tasks) {
+                    usedTaskIds.add(task.getId());
+                }
             }
+            tasksByIds.values().removeIf(task -> task.getAssigneeCount() == 0 && !usedTaskIds.contains(task.getId()));
         }
-        tasksByIds.values().removeIf(task -> task.getAssigneeCount() == 0 && !usedTaskIds.contains(task.getId()));
     }
 
     private void processAddedUnconsciousEntities(Set<Entity> entities) {
@@ -496,7 +518,6 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         // Add rescue mission for the own troops and capture for the enemy
         for (Entity entity : entities) {
             Owner owner = entity.get(Owner.class);
-            KeeperAiNoPrisoner noPrisoner = entityData.getComponent(entity.getId(), KeeperAiNoPrisoner.class);
             for (Entry<Short, Set<Task>> entry : taskQueues.entrySet()) {
 
                 Task task = null;
@@ -504,11 +525,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
                     // Rescue
                     task = new RescueCreatureTask(this, navigationService, mapController, creaturesController.createController(entity.getId()), entry.getKey());
-                } else if (playerControllers.get(entry.getKey()).getKeeper().isEnemy(owner.ownerId)
-                        && (noPrisoner == null || (noPrisoner.players & 1 << entry.getKey()) == 0)) {
+                } else if (playerControllers.get(entry.getKey()).getKeeper().isEnemy(owner.ownerId)) {
 
-                    // Capture, unless a computer player has decided to let it die
-                    task = new CaptureEnemyCreatureTask(navigationService, mapController, creaturesController.createController(entity.getId()), entry.getKey(), this);
+                    // Capture
+                    task = new CaptureEnemyCreatureTask(navigationService, mapController, entityData, creaturesController.createController(entity.getId()), entry.getKey(), this);
                 }
 
                 if (task == null) {
@@ -589,7 +609,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     }
 
     private void processDeletedCorpseEntities(Set<Entity> entities) {
-        // TODO:
+
+        // The body is gone, so is the work on it
+        if (!entities.isEmpty()) {
+            taskQueues.values().forEach(this::removeObsoleteTileTasks);
+        }
     }
 
     private void processAddedFreeObjectEntities(Set<Entity> entities) {
@@ -615,7 +639,12 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     }
 
     private void processDeletedFreeObjectEntities(Set<Entity> entities) {
-        // TODO:
+
+        // Used up or in the keeper's hand. It gets a new task where the keeper drops it, it may be on the land of
+        // another one
+        if (!entities.isEmpty()) {
+            taskQueues.values().forEach(this::removeObsoleteTileTasks);
+        }
     }
 
     private void addListeners(Collection<IPlayerController> players) {
@@ -919,8 +948,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     public void addTask(short playerId, Task task) {
         Set<Task> tasks = taskQueues.get(playerId);
         if (!tasks.contains(task)) {
-            tasks.add(task);
-            tasksByIds.put(task.getId(), task);
+            synchronized (tasksByIds) {
+                tasks.add(task);
+                tasksByIds.put(task.getId(), task);
+            }
             logger.log(Level.INFO, "Added task {0} for player {1}!", new Object[]{task, playerId});
         } else {
             logger.log(Level.DEBUG, "Already a task {0} for player {1}!", new Object[]{task, playerId});
@@ -977,7 +1008,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                     return false;
                 }
                 claim.assign(creature, true);
-                setCurrentWork(creature, TaskType.CLAIM_TILE, null);
+                JobPicked lastWork = entityData.getComponent(creature.getEntityId(), JobPicked.class);
+                setCurrentWork(creature, TaskType.CLAIM_TILE, null, lastWork != null ? lastWork.droppedWork : null);
                 return true;
             }
         }
@@ -1124,6 +1156,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         AbstractCapacityCriticalRoomTask task = (AbstractCapacityCriticalRoomTask) getRoomTask(objectType, target, null, creature, room);
         taskPoints.put(task.getId(), target);
         task.assign(creature, true);
+        setWorkstationUse(creature, task, room, target);
         tasksByIds.put(task.getId(), task);
         return true;
     }
@@ -1142,6 +1175,65 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      */
     public boolean assignClosestRoomTask(ICreatureController creature, ObjectType objectType, EntityId targetEntity, boolean assign) {
         return assignClosestRoomTask(creature, objectType, targetEntity, assign, room -> getFreeSpots(room, objectType));
+    }
+
+    /**
+     * Gives the creatures of a loaded game their work back: the job in a room
+     * or the task in their player's queue they had when the game was saved.
+     * The timer of the work starts over, as what the task has counted does.
+     * The other creatures choose anew
+     *
+     * @param savedTasks the tasks of the saved game by entity
+     */
+    public void restoreTasks(Map<EntityId, TaskComponent> savedTasks) {
+        for (Entry<EntityId, TaskComponent> entry : savedTasks.entrySet()) {
+            EntityId entityId = entry.getKey();
+            TaskComponent saved = entry.getValue();
+            if (saved.targetLocation == null || entityData.getComponent(entityId, CreatureComponent.class) == null) {
+                continue;
+            }
+            ICreatureController creature = creaturesController.createController(entityId);
+            ObjectType job = getRoomJob(saved.taskType);
+            Task task = job != null ? getSavedRoomTask(creature, job, saved.targetLocation) : getSavedQueueTask(creature, saved);
+            if (task == null) {
+                continue;
+            }
+            assignTask(creature, task);
+            entityData.setComponent(entityId, new TaskComponent(task.getId(), saved.targetEntity, saved.targetLocation, saved.taskType, 0, saved.taskStarted));
+            if (job != null && job.isOccupiedByCreatures() && saved.taskStarted) {
+                mapController.getRoomControllerByCoordinates(saved.targetLocation).getObjectControl(job).addItem(entityId, null);
+            }
+        }
+    }
+
+    private static ObjectType getRoomJob(TaskType taskType) {
+        return switch (taskType) {
+            case RESEARCH -> ObjectType.RESEARCHER;
+            case TRAIN -> ObjectType.TRAINEE;
+            case MANUFACTURE -> ObjectType.MANUFACTURER;
+            case PRAY -> ObjectType.WORSHIPPER;
+            case GUARD -> ObjectType.GUARD;
+            case GAMBLE -> ObjectType.GAMBLER;
+            case TORTURE -> ObjectType.TORTUREE;
+            default -> null;
+        };
+    }
+
+    private Task getSavedRoomTask(ICreatureController creature, ObjectType job, Point location) {
+        IRoomController room = mapController.getRoomControllerByCoordinates(location);
+        if (room == null || !room.hasObjectControl(job) || room.getOwnerId() != creature.getOwnerId()) {
+            return null;
+        }
+        Task task = getRoomTask(job, location, null, creature, room);
+        roomTasks.computeIfAbsent(room, r -> new HashMap<>()).put(task.getId(), location);
+        return task;
+    }
+
+    private Task getSavedQueueTask(ICreatureController creature, TaskComponent saved) {
+        return taskQueues.getOrDefault(creature.getOwnerId(), Collections.emptySet()).stream()
+                .filter(task -> task.getTaskType() == saved.taskType && saved.targetLocation.equals(task.getTaskLocation())
+                && Objects.equals(saved.targetEntity, task.getTaskTarget()) && !task.isFull())
+                .findFirst().orElse(null);
     }
 
     private static Collection<Point> getFreeSpots(IRoomController room, ObjectType objectType) {
@@ -1192,8 +1284,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             // Take a free point first. A room can take more than it has points, like one more
             // trainee than the Training Room has dummies, so then the points are shared until it is full.
             // A Casino object takes one gambler only, DK II skips an object another creature has (0x4D7460).
+            // A Workshop piece is shared by the chooser, a second creature stands beside it (0x4F5BE0).
             // The creatures a room counts once they are in it have their tasks here already
-            if (taskPoints != null) {
+            if (taskPoints != null && objectType != ObjectType.MANUFACTURER) {
                 List<Point> freeCoordinates = new ArrayList<>(coordinates);
                 freeCoordinates.removeAll(taskPoints.values());
                 if (!freeCoordinates.isEmpty() || objectType == ObjectType.GAMBLER
@@ -1239,6 +1332,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                         roomTasks.computeIfAbsent(room, r -> new HashMap<>()).put(task.getId(), target);
                     }
                     task.assign(creature, true);
+                    setWorkstationUse(creature, task, room, target);
                     tasksByIds.put(task.getId(), task);
 
                     return true;
@@ -1327,6 +1421,40 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 && entityPositionLookup.hasLineOfSight(WorldUtils.pointToVector3f(p), target))
                 .min(Comparator.comparingInt(p -> WorldUtils.calculateDistance(from, p)))
                 .orElse(null);
+    }
+
+    private Map<Point, EntityId> getWorkshopFurnitureTiles(IRoomController room) {
+        List<EntityId> furniture = new ArrayList<>(room.getFloorFurniture());
+        furniture.addAll(room.getWallFurniture());
+        return getFurnitureTiles(furniture);
+    }
+
+    /**
+     * The tile of the piece of furniture in a Workshop a creature works at, like
+     * DK II (0x4F5BE0) the nearest piece nobody works at, or else the nearest
+     * piece nobody stands beside. A full Workshop has none, it takes one
+     * creature more than it has pieces (0x4E53B0, 0x4E3ED0)
+     */
+    private List<Point> getWorkstationSpots(IRoomController room, ICreatureController creature) {
+        Map<Long, Point> tasks = getTaskPoints(room, ObjectType.MANUFACTURER);
+        if (tasks != null && tasks.size() >= room.getObjectControl(ObjectType.MANUFACTURER).getMaxCapacity()) {
+            return List.of();
+        }
+        Map<Point, EntityId> tiles = getWorkshopFurnitureTiles(room);
+        WorkstationChooser.Choice choice = WorkstationChooser.choose(WorldUtils.pointToVector2f(creature.getCreatureCoordinates()),
+                tiles.values(), entityData, creature.getEntityId());
+        return choice == null ? List.of() : tiles.entrySet().stream().filter(e -> e.getValue().equals(choice.furniture())).map(Map.Entry::getKey).toList();
+    }
+
+    /**
+     * Writes down the piece of furniture the creature works at, after it has
+     * been given the Manufacture task
+     */
+    private void setWorkstationUse(ICreatureController creature, Task task, IRoomController room, Point target) {
+        EntityId piece = task instanceof Manufacture ? getWorkshopFurnitureTiles(room).get(target) : null;
+        if (piece != null) {
+            entityData.setComponent(creature.getEntityId(), new WorkstationUse(piece, ((Manufacture) task).isBeside()));
+        }
     }
 
     private Map<Point, EntityId> getFurnitureTiles(Collection<EntityId> furniture) {
@@ -1448,9 +1576,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                         wallTarget, wallTarget != null ? getShootingTile(room, creature, wallTarget) : null);
             }
             case MANUFACTURER -> {
+                EntityId piece = getWorkshopFurnitureTiles(room).get(target);
                 return new Manufacture(navigationService, mapController, target, creature.getOwnerId(), room, this,
                         playerControllers.get(creature.getOwnerId()).getManufactureControl(), objectsController,
-                        playerControllers.get(creature.getOwnerId()).getStatsControl(), gameWorldController.getGameEventService());
+                        playerControllers.get(creature.getOwnerId()).getStatsControl(), gameWorldController.getGameEventService(),
+                        piece != null && WorkstationChooser.isHeld(entityData, piece, false, creature.getEntityId()));
             }
             case WORSHIPPER -> {
                 return new Pray(navigationService, mapController, target, creature.getOwnerId(), room, this, entityData, gameSettings, playerControllers.get(creature.getOwnerId()).getManaControl(),
@@ -1527,6 +1657,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             case STEAL_SPELLS, STEAL_MAFUFACTURE_CRATES: {
                 task = StealObject.create(navigationService, mapController, entityData, creature, escapedThieves::add);
                 break;
+            }
+            case DESTROY_ROOMS: {
+                return assignDestroyRoomsTask(creature, true);
             }
             default: {
 
@@ -1666,8 +1799,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         switch (jobType) {
             case EAT: {
 
-                // The job of the Hatchery (0x4633D0) is only for a hungry creature
-                return creature.isHungry() && assignEatTask(creature, assign);
+                // One that was just dropped on the Hatchery eats a chicken, hungry or not (0x4E8DA0, 0x463500). Later
+                // the job is only for a hungry creature (0x4633D0)
+                DroppedJob droppedJob = entityData.getComponent(creature.getEntityId(), DroppedJob.class);
+                return (creature.isHungry() || droppedJob != null && droppedJob.justDropped) && assignEatTask(creature, assign);
             }
             case RESEARCH: {
                 return assignClosestRoomTask(creature, ObjectType.RESEARCHER, null, assign);
@@ -1690,7 +1825,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                         || assignClosestRoomTask(creature, ObjectType.TORTUREE, null, assign);
             }
             case MANUFACTURE: {
-                return assignClosestRoomTask(creature, ObjectType.MANUFACTURER, null, assign);
+                return assignClosestRoomTask(creature, ObjectType.MANUFACTURER, null, assign, room -> getWorkstationSpots(room, creature));
             }
             case PRAY: {
                 return assignClosestRoomTask(creature, ObjectType.WORSHIPPER, null, assign);
@@ -1770,6 +1905,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             case COMBAT_PIT_SPECTATE: {
                 return assignWatchCombatPitTask(creature, assign);
             }
+            case DESTROY_ENEMY_ROOMS: {
+                return assignDestroyRoomsTask(creature, assign);
+            }
             default:
                 return false;
         }
@@ -1830,11 +1968,53 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
         if (assign) {
             Task task = new WatchCombatPit(navigationService, mapController, nearestPit, nearestSpot, creature.getOwnerId(),
-                    entityData, entityPositionLookup, FastMath.rand);
+                    entityData, entityPositionLookup, FastMath.rand, gameSettings);
             task.assign(creature, true);
             tasksByIds.put(task.getId(), task);
         }
         return true;
+    }
+
+    /**
+     * Like in DK II (0x458370, 0x458510), a creature that is to destroy rooms
+     * goes to the nearest room of its target keeper that can be wrecked,
+     * measured to the room's reference tile, and wrecks the tile it gets to.
+     * With that tile gone it is sent again, to what is then the nearest room
+     */
+    private boolean assignDestroyRoomsTask(ICreatureController creature, boolean assign) {
+        Point position = creature.getCreatureCoordinates();
+        IRoomController nearest = null;
+        int nearestDistance = Integer.MAX_VALUE;
+        for (IRoomController room : mapController.getRoomControllers()) {
+            if (room.getOwnerId() != creature.getObjectiveTargetPlayerId()
+                    || !DestroyRoomTile.isDestroyable(mapController, room.getRoomInstance().getCoordinates().getFirst(), creature.getOwnerId())) {
+                continue;
+            }
+            int distance = getShortestDistance(position, room.getRoomInstance().getReferenceTile());
+            if (distance < nearestDistance) {
+                nearest = room;
+                nearestDistance = distance;
+            }
+        }
+        if (nearest == null) {
+            return false;
+        }
+
+        // The tile of the room it gets to first
+        List<Point> tiles = new ArrayList<>(nearest.getRoomInstance().getCoordinates());
+        tiles.sort(Comparator.comparingInt(tile -> getShortestDistance(position, tile)));
+        for (Point tile : tiles) {
+            DestroyRoomTile task = new DestroyRoomTile(navigationService, mapController, gameWorldController, gameSettings,
+                    levelInfo.getLevelData().getGameLevel().getTicksPerSec(), tile, creature.getOwnerId());
+            if (task.isValid(creature) && task.isReachable(creature)) {
+                if (assign) {
+                    task.assign(creature, true);
+                    tasksByIds.put(task.getId(), task);
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1973,6 +2153,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                     GoToEat task = new GoToEat(navigationService, mapController, entityPositionLookup, food, entityData, creature);
                     task.assign(creature, true);
                     tasksByIds.put(task.getId(), task);
+
+                    // DK II marks the chicken to stay there: it stops and pecks where it is (DKII.EXE 0x49CE70)
+                    entityData.removeComponent(food, Navigation.class);
+                    entityData.setComponent(food, new StayThere(gameTimer.getGameTime()
+                            + STAY_THERE_TURNS / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
                 }
                 return true;
             }
@@ -2049,12 +2234,15 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
 
         // The queue is from the last tick, workers that have got something else to do since don't look for work
-        Map<Short, List<Entry<ICreatureController, Consumer<Boolean>>>> workersByOwnerId = unemployedCreatures
-                .entrySet()
-                .stream()
-                .filter((creature) -> creature.getKey().getStateMachine().isInState(CreatureState.IDLE))
-                .collect(Collectors.groupingBy((creature) -> creature.getKey().getOwnerId()));
-        unemployedCreatures.clear();
+        Map<Short, List<Entry<ICreatureController, Consumer<Boolean>>>> workersByOwnerId;
+        synchronized (unemployedCreatures) {
+            workersByOwnerId = unemployedCreatures
+                    .entrySet()
+                    .stream()
+                    .filter((creature) -> creature.getKey().getStateMachine().isInState(CreatureState.IDLE))
+                    .collect(Collectors.groupingBy((creature) -> creature.getKey().getOwnerId()));
+            unemployedCreatures.clear();
+        }
         workersByOwnerId.forEach((ownerId, workers) -> {
             processUnemployedWorkers(taskQueues.getOrDefault(ownerId, Collections.emptySet()), workers);
         });
@@ -2091,6 +2279,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             TaskType work = lastWork != null ? lastWork.work : null;
             boolean claiming = work == TaskType.CLAIM_TILE || work == TaskType.CLAIM_ROOM;
             boolean digging = work == TaskType.DIG_TILE;
+            boolean onDroppedWork = isOnDroppedWork(lastWork);
             Point goldTile = lastWork != null ? lastWork.goldTile : null;
             List<TaskWorkerPriority> workerTasks = new ArrayList<>();
 
@@ -2105,7 +2294,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                     continue;
                 }
 
-                boolean sameWork = (digging && isDigging(task)) || (claiming && isClaiming(task));
+                boolean sameWork = (digging && isDigging(task)) || (claiming && isClaiming(task))
+                        || (onDroppedWork && isSameWork(task.getTaskType(), work));
 
                 // A worker that mined gold last measures the gold from the gold tile it mined, even back from the treasury,
                 // so it follows the seam. Other digging is measured from where it stands (DKII.EXE 0x469AF0: the gold
@@ -2169,7 +2359,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 taskWorkerPriority.task.assign(taskWorkerPriority.creature, true);
                 handedOut.add(taskWorkerPriority.task);
                 setCurrentWork(taskWorkerPriority.creature, taskWorkerPriority.task.getTaskType(),
-                        isMiningGold(taskWorkerPriority.task) ? taskWorkerPriority.task.getTaskLocation() : null);
+                        isMiningGold(taskWorkerPriority.task) ? taskWorkerPriority.task.getTaskLocation() : null,
+                        getDroppedWork(taskWorkerPriority.creature, taskWorkerPriority.task.getTaskType(),
+                                taskWorkerPriority.dropRing != Integer.MAX_VALUE));
                 taskWorkerPriority.workResult.accept(Boolean.TRUE);
 
                 // Prune list and re-sort tasks
@@ -2181,7 +2373,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
         // Finally anybody without assigment will get feedback
         unemployedWorkers.forEach((t, u) -> {
-            setCurrentWork(t, null, null);
+            setCurrentWork(t, null, null, getDroppedWork(t, null, false));
             u.accept(Boolean.FALSE);
         });
     }
@@ -2189,16 +2381,71 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     /**
      * Remembers the work the worker got, so that it carries on with claiming or
      * digging. Only the first search after a drop looks around the drop, then
-     * the worker is back to its usual work
+     * the worker is back to its usual work. A worker with work it was dropped
+     * for works faster
      *
      * @param creature the worker
      * @param taskType the task it got, {@code null} for none
      * @param goldTile the gold tile it is to mine, {@code null} for other work
+     * @param droppedWork the work it was dropped for, {@code null} for none
      */
-    private void setCurrentWork(ICreatureController creature, TaskType taskType, Point goldTile) {
+    private void setCurrentWork(ICreatureController creature, TaskType taskType, Point goldTile, TaskType droppedWork) {
+        EntityId entityId = creature.getEntityId();
+        JobPicked lastWork = entityData.getComponent(entityId, JobPicked.class);
+        boolean hadBonus = lastWork != null && lastWork.droppedWork != null;
+        if (hadBonus != (droppedWork != null)) {
+            EntityController.addEfficiency(entityData, entityId, hadBonus ? -CreatureEfficiency.WORK_BONUS : CreatureEfficiency.WORK_BONUS);
+        }
         JobPicked jobPicked = new JobPicked(taskType, null);
         jobPicked.goldTile = goldTile;
-        entityData.setComponent(creature.getEntityId(), jobPicked);
+        jobPicked.droppedWork = droppedWork;
+        entityData.setComponent(entityId, jobPicked);
+    }
+
+    /**
+     * The work a worker was dropped for, after a search for work. It is what
+     * the first search finds around the drop (DKII.EXE 0x46407F). It is only
+     * forgotten when the worker did that work last and finds no more of it
+     * (0x463EC2, 0x463EEC), so not while it does something else in between
+     *
+     * @param creature the worker
+     * @param found the work it found, {@code null} for none
+     * @param aroundDrop whether it found it around the spot it was dropped on
+     * @return the work it was dropped for, {@code null} for none
+     */
+    private TaskType getDroppedWork(ICreatureController creature, TaskType found, boolean aroundDrop) {
+        if (aroundDrop) {
+            return found;
+        }
+        JobPicked lastWork = entityData.getComponent(creature.getEntityId(), JobPicked.class);
+        if (lastWork == null || isOnDroppedWork(lastWork) && !isSameWork(found, lastWork.droppedWork)) {
+            return null;
+        }
+        return lastWork.droppedWork;
+    }
+
+    private static boolean isOnDroppedWork(JobPicked lastWork) {
+        return lastWork != null && lastWork.droppedWork != null && isSameWork(lastWork.work, lastWork.droppedWork);
+    }
+
+    /**
+     * Whether the original looks for both in one search (DKII.EXE 0x468520)
+     */
+    private static boolean isSameWork(TaskType work, TaskType otherWork) {
+        return getSearchedWork(work) == getSearchedWork(otherWork);
+    }
+
+    private static TaskType getSearchedWork(TaskType work) {
+        return switch (work) {
+            case CLAIM_ROOM ->
+                TaskType.CLAIM_TILE;
+            case REPAIR_WALL ->
+                TaskType.CLAIM_WALL;
+            case FETCH_DOOR_CRATE ->
+                TaskType.FETCH_TRAP_CRATE;
+            case null, default ->
+                work;
+        };
     }
 
     /**

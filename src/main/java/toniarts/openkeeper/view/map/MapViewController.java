@@ -85,6 +85,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     public final static ColorRGBA FLASH_OVERLAY = new ColorRGBA(1f, 64 / 255f, 65 / 255f, 1);
     private final static int PAGE_SQUARE_SIZE = 8; // Divide the terrain to square "pages"
     private final static int MAX_TILES_AT_ONCE = PAGE_SQUARE_SIZE * PAGE_SQUARE_SIZE; // More queued tiles than this are updated page by page
+    private static final int CEILING_CHUNK_SIZE = 48;
     private final static int FLOOR_INDEX = 0;
     private final static int WALL_INDEX = 1;
     private final static int TOP_INDEX = 2;
@@ -127,9 +128,11 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     private Spatial lavaSurface; // Currently attached merged lava mesh, if any
     private boolean waterOutdated; // The tiles it covers or their shores have changed since it was built
     private boolean lavaOutdated; // And the lava
-    private Spatial ceilingSurface; // Currently attached merged ceiling mesh, if any
+    private Spatial ceilingSurface; // Currently attached chunked ceiling surface, if any
+    private final Map<CeilingChunkCoordinate, List<Geometry>> ceilingChunkGeometries = new HashMap<>();
+    private final Map<CeilingBatchKey, Material> ceilingBatchMaterials = new HashMap<>();
     private boolean ceilingVisible = true; // Runtime show/hide toggle, independent of ceilingEnabled (which decides whether it's built at all)
-    private boolean ceilingOutdated; // Something it is made of has changed since it was built
+    private final Set<Point> ceilingDirtyTiles = new HashSet<>(); // What it is made of has changed here since it was built
     private final Map<Point, RoomInstance> roomCoordinates = new HashMap<>(); // A quick glimpse whether room at specific coordinates is already "found"
     private final EffectManagerState effectManager;
     private RoomFlameManager roomFlames;
@@ -433,28 +436,31 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     }
 
     /**
-     * Tiles sharing a {@code CeilingBatchKey} get merged into one
-     * {@link Ceiling#construct} draw call: the resolved terrain drives the
-     * material's static lighting tint and the resource name (if any) is a
-     * room's ceiling texture override - see {@link Room#getCeilingResource()}.
+     * Tiles in the same spatial chunk and sharing a {@code CeilingBatchKey}
+     * get merged into one {@link Ceiling#construct} draw call. The resolved
+     * terrain drives the material's static lighting tint and the resource
+     * name (if any) is a room's ceiling texture override - see
+     * {@link Room#getCeilingResource()}.
      */
     private record CeilingBatchKey(short terrainId, String ceilingResourceName) {
     }
 
+    private record CeilingChunkCoordinate(int x, int y) {
+    }
+
     /**
-     * Rebuilds the whole ceiling from scratch: the {@link ClearanceField} for
-     * the current map, a patch for every open tile the fog-of-war currently
-     * reveals, grouped into one merged mesh per resolved material. Like
-     * {@link #refreshWaterAndLavaSurfaces}, there's no incremental variant -
-     * every dig, room change or fog reveal just rebuilds the whole thing. That
-     * is slow, so there is no ceiling at all while it is hidden.
+     * Rebuilds the whole ceiling from scratch, see
+     * {@link #updateCeilingSurface(java.util.Collection)} for only a part of
+     * it. That is slow, so there is no ceiling at all while it is hidden.
      */
     private void refreshCeilingSurface() {
-        ceilingOutdated = false;
+        ceilingDirtyTiles.clear();
         if (ceilingSurface != null) {
             ceilingSurface.removeFromParent();
             ceilingSurface = null;
         }
+        ceilingChunkGeometries.clear();
+        ceilingBatchMaterials.clear();
         if (!ceilingEnabled || !ceilingVisible) {
             return;
         }
@@ -462,31 +468,98 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         IMapDataInformation<IMapTileInformation> mapData = getMapData();
         int width = mapData.getWidth();
         int height = mapData.getHeight();
+        Node surface = new Node("Ceiling");
+        ceilingSurface = surface;
+        map.attachChild(surface);
 
+        Set<CeilingChunkCoordinate> allChunks = new HashSet<>();
+        for (int y = 0; y < height; y += CEILING_CHUNK_SIZE) {
+            for (int x = 0; x < width; x += CEILING_CHUNK_SIZE) {
+                allChunks.add(new CeilingChunkCoordinate(x / CEILING_CHUNK_SIZE, y / CEILING_CHUNK_SIZE));
+            }
+        }
+        rebuildCeilingChunks(allChunks, mapData, getPillarTiles());
+    }
+
+    /**
+     * Rebuilds only ceiling chunks whose surface may have changed. Clearance
+     * queries inspect solid tiles up to six tiles from a patch, while room,
+     * fog and deformer updates pass their affected tiles here as well.
+     */
+    private void updateCeilingSurface(Collection<Point> changedTiles) {
+        if (ceilingSurface == null) {
+            return; // Hidden, all of it is built when it is shown
+        }
+
+        IMapDataInformation<IMapTileInformation> mapData = getMapData();
+        int width = mapData.getWidth();
+        int height = mapData.getHeight();
+        Set<CeilingChunkCoordinate> dirtyChunks = new HashSet<>();
+        for (Point point : changedTiles) {
+            if (point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) {
+                continue;
+            }
+            int minX = Math.max(0, point.x - ClearanceField.PATCH_DEPENDENCY_RADIUS);
+            int maxX = Math.min(width - 1, point.x + ClearanceField.PATCH_DEPENDENCY_RADIUS);
+            int minY = Math.max(0, point.y - ClearanceField.PATCH_DEPENDENCY_RADIUS);
+            int maxY = Math.min(height - 1, point.y + ClearanceField.PATCH_DEPENDENCY_RADIUS);
+            for (int chunkY = minY / CEILING_CHUNK_SIZE; chunkY <= maxY / CEILING_CHUNK_SIZE; chunkY++) {
+                for (int chunkX = minX / CEILING_CHUNK_SIZE; chunkX <= maxX / CEILING_CHUNK_SIZE; chunkX++) {
+                    dirtyChunks.add(new CeilingChunkCoordinate(chunkX, chunkY));
+                }
+            }
+        }
+        if (dirtyChunks.isEmpty()) {
+            return;
+        }
+
+        Set<Point> pillarTiles = getPillarTiles();
+        ClearanceField clearanceField = new ClearanceField(width, height,
+                createSolidGrid(mapData, pillarTiles));
+        rebuildCeilingChunks(dirtyChunks, mapData, pillarTiles, clearanceField);
+    }
+
+    private Set<Point> getPillarTiles() {
         Set<Point> pillarTiles = new HashSet<>();
         for (RoomInstance roomInstance : new HashSet<>(roomCoordinates.values())) {
             pillarTiles.addAll(PillarPlacement.getPillarTiles(roomInstance));
         }
+        return pillarTiles;
+    }
 
-        ClearanceField clearanceField = new ClearanceField(width, height,
+    private void rebuildCeilingChunks(Set<CeilingChunkCoordinate> chunks,
+            IMapDataInformation<IMapTileInformation> mapData, Set<Point> pillarTiles) {
+        ClearanceField clearanceField = new ClearanceField(mapData.getWidth(), mapData.getHeight(),
                 createSolidGrid(mapData, pillarTiles));
+        rebuildCeilingChunks(chunks, mapData, pillarTiles, clearanceField);
+    }
 
-        Map<CeilingBatchKey, List<Point>> batchTiles = new HashMap<>();
+    private void rebuildCeilingChunks(Set<CeilingChunkCoordinate> chunks,
+            IMapDataInformation<IMapTileInformation> mapData, Set<Point> pillarTiles,
+            ClearanceField clearanceField) {
+        Node surface = (Node) ceilingSurface;
+        Map<CeilingChunkCoordinate, Map<CeilingBatchKey, List<Point>>> chunkTiles = new HashMap<>();
         Map<CeilingBatchKey, Terrain> batchTerrain = new HashMap<>();
         Map<CeilingBatchKey, ArtResource> batchResource = new HashMap<>();
         int ceilingTileCount = 0;
         for (IMapTileInformation tile : mapData) {
+            Point point = tile.getLocation();
+            CeilingChunkCoordinate chunk = new CeilingChunkCoordinate(
+                    point.x / CEILING_CHUNK_SIZE, point.y / CEILING_CHUNK_SIZE);
+            if (!chunks.contains(chunk)) {
+                continue;
+            }
             Terrain terrain = getTerrain(tile);
-            Point p = tile.getLocation();
             if (terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
-                    || pillarTiles.contains(p) || !fogOfWarInformation.isVisible(p)) {
+                    || pillarTiles.contains(point) || !fogOfWarInformation.isVisible(point)) {
                 continue;
             }
 
-            ArtResource ceilingResource = getRoomCeilingResource(p);
+            ArtResource ceilingResource = getRoomCeilingResource(point);
             CeilingBatchKey key = new CeilingBatchKey(terrain.getTerrainId(),
                     ceilingResource != null ? ceilingResource.getName() : null);
-            batchTiles.computeIfAbsent(key, k -> new ArrayList<>()).add(p);
+            chunkTiles.computeIfAbsent(chunk, ignored -> new HashMap<>())
+                    .computeIfAbsent(key, ignored -> new ArrayList<>()).add(point);
             ceilingTileCount++;
             batchTerrain.putIfAbsent(key, terrain);
             if (ceilingResource != null) {
@@ -494,25 +567,39 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             }
         }
 
-        if (batchTiles.isEmpty()) {
-            return;
-        }
-
-        Node surface = new Node("Ceiling");
-        List<Material> ceilingMaterials = new ArrayList<>();
         ClearanceFieldSamples clearanceSamples = new ClearanceFieldSamples(clearanceField,
                 ceilingTileCount >= ClearanceFieldSamples.MINIMUM_TILES_FOR_CACHE);
-        for (Map.Entry<CeilingBatchKey, List<Point>> batch : batchTiles.entrySet()) {
-            CeilingBatchKey key = batch.getKey();
-            Geometry ceilingGeometry = Ceiling.construct(assetManager,
-                    batchTerrain.get(key), batchResource.get(key), batch.getValue(), deformer,
-                    pillarTiles, clearanceSamples);
-            surface.attachChild(ceilingGeometry);
-            ceilingMaterials.add(ceilingGeometry.getMaterial());
+        List<Material> ceilingMaterials = new ArrayList<>();
+        for (CeilingChunkCoordinate chunk : chunks) {
+            List<Geometry> previous = ceilingChunkGeometries.remove(chunk);
+            if (previous != null) {
+                for (Geometry geometry : previous) {
+                    geometry.removeFromParent();
+                }
+            }
+
+            Map<CeilingBatchKey, List<Point>> batches = chunkTiles.get(chunk);
+            if (batches == null) {
+                continue;
+            }
+            List<Geometry> geometries = new ArrayList<>(batches.size());
+            for (Map.Entry<CeilingBatchKey, List<Point>> batch : batches.entrySet()) {
+                CeilingBatchKey key = batch.getKey();
+                Material material = ceilingBatchMaterials.get(key);
+                if (material == null) {
+                    material = Ceiling.createMaterial(assetManager, batchTerrain.get(key), batchResource.get(key));
+                    ceilingBatchMaterials.put(key, material);
+                    ceilingMaterials.add(material);
+                }
+                Geometry geometry = Ceiling.construct(batch.getValue(), deformer, pillarTiles,
+                        clearanceSamples, material);
+                geometry.setName("Ceiling-" + chunk.x() + "_" + chunk.y() + "-" + key.terrainId());
+                surface.attachChild(geometry);
+                geometries.add(geometry);
+            }
+            ceilingChunkGeometries.put(chunk, geometries);
         }
         lightRules.bindMaterials(ceilingMaterials);
-        ceilingSurface = surface;
-        map.attachChild(ceilingSurface);
     }
 
     /**
@@ -585,7 +672,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     public void queueTiles(Point... points) {
         tagPreview.acknowledge(Arrays.asList(points), this::isServerTagged, fogOfWarInformation::isHighlightable);
         for (Point point : points) {
-            if (isLookChanged(getMapData().getTile(point))) {
+            if (isLookChanged(getMapData().getTile(point)) || roomCoordinates.containsKey(point)) {
                 queuedTiles.add(point);
             }
         }
@@ -621,9 +708,11 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     public void updateTiles(Point... points) {
         tagPreview.acknowledge(Arrays.asList(points), this::isServerTagged, fogOfWarInformation::isHighlightable);
         Set<RoomInstance> oldRooms = new HashSet<>(roomNodes.keySet());
-        Set<WallSection> oldWalls = getRoomWalls();
+        Map<RoomInstance, Point> oldAlignments = new HashMap<>();
+        roomNodes.keySet().forEach(room -> oldAlignments.put(room, room.getWallAlignment()));
         Set<Point> pointsToUpdate = new HashSet<>();
         Set<RoomInstance> roomsNextTo = new HashSet<>();
+        boolean ceilingOutdated = false;
 
         // FIXME: This is really quite heavy and unneeded, just a quick "fix"
         // If this touches any rooms, reconstruct them and add the neighbouring tiles to update list
@@ -635,12 +724,13 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             IMapTileInformation tile = getMapData().getTile(point);
             TileLook look = getTileLook(tile);
             TileLook drawn = drawnTiles[tile.getIndex()];
-            if (look.equals(drawn)) {
+            boolean realigned = isRealigned(tile);
+            if (look.equals(drawn) && !realigned) {
                 continue;
             }
             drawnTiles[tile.getIndex()] = look;
             pointsToUpdate.add(point);
-            if (drawn != null && drawn.terrainId == look.terrainId && drawn.ownerId == look.ownerId
+            if (!realigned && drawn != null && drawn.terrainId == look.terrainId && drawn.ownerId == look.ownerId
                     && drawn.roomDestroyed == look.roomDestroyed) {
                 continue;
             }
@@ -715,6 +805,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         // rebuilt above may all be unexplored
         oldRooms.removeAll(roomNodes.keySet());
         for (RoomInstance roomInstance : oldRooms) {
+            ceilingDirtyTiles.addAll(roomInstance.getCoordinates());
             for (Point point : roomInstance.getCoordinates()) {
                 Terrain terrain = getTerrain(getMapData().getTile(point));
                 if (terrain.getFlags().contains(Terrain.TerrainFlag.ROOM)) {
@@ -723,30 +814,32 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             }
         }
 
-        // Which piece a room has on a wall tile depends on the place of the tile in the whole
-        // wall, so a wall that changed gets new pieces further away too. The torches between
-        // the wall furniture may move anywhere in the room
-        for (RoomInstance roomInstance : List.copyOf(roomNodes.keySet())) {
-            List<WallSection> walls = roomInstance.getWallSections();
-            if (walls == null || oldWalls.containsAll(walls)) {
-                continue;
+        // A room that is lined up another way now gets other pieces on all of its walls, and its
+        // torches move too. That happens once, or when the room joins another one
+        oldAlignments.forEach((oldRoom, alignment) -> {
+            if (roomNodes.containsKey(oldRoom) && oldRoom.getWallAlignment().equals(alignment)) {
+                return;
             }
-            Set<Point> tiles = new HashSet<>(roomInstance.getCoordinates());
-            for (WallSection wall : walls) {
-                if (!oldWalls.contains(wall)) {
-                    wall.coordinates().forEach(p -> tiles.add(WallSection.getWallNeighbour(p, wall.direction())));
+            for (Point point : oldRoom.getCoordinates()) {
+                RoomInstance roomInstance = roomCoordinates.get(point);
+                if (roomInstance == null || roomInstance.getWallAlignment().equals(alignment)) {
+                    continue;
+                }
+                for (Point tile : WorldUtils.getSurroundingTiles(getMapData(), point, true)) {
+                    if (pointsToUpdate.add(tile)) {
+                        rebuildTile(tile, terrainNode, nodesNeedBatching);
+                    }
                 }
             }
-            for (Point point : tiles) {
-                if (pointsToUpdate.add(point)) {
-                    rebuildTile(point, terrainNode, nodesNeedBatching);
-                }
-            }
-        }
+        });
 
         // The tiles around a pillar that was straightened (or released) while the above was going on were
         // deformed with the old field, redo them now that the pillars are known
         Set<Point> stale = new HashSet<>(pillarDirtyTiles);
+        if (ceilingOutdated) {
+            ceilingDirtyTiles.addAll(pointsToUpdate);
+        }
+        ceilingDirtyTiles.addAll(stale);
         pillarDirtyTiles.clear();
         for (Point point : stale) {
             if (getMapData().getTile(point) != null) {
@@ -775,11 +868,9 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             waterOutdated = false;
             lavaOutdated = false;
 
-            // Dig, fog and room changes all reshape which tiles get a ceiling
-            // patch and how tall it is
-            if (ceilingOutdated) {
-                refreshCeilingSurface();
-            }
+            // Dig, fog, room and deformer changes affect local ceiling patches
+            updateCeilingSurface(ceilingDirtyTiles);
+            ceilingDirtyTiles.clear();
         }
         if (roomFlames != null) {
             roomFlames.retainRooms(roomNodes.keySet());
@@ -1255,8 +1346,10 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
         // Torch (see https://github.com/tonihele/OpenKeeper/issues/128). Only on
         // lit revealed ground: a tile that is merely perceived (claim scan) shows no torches.
-        // After the room is found, as some rooms put their torches between the wall furniture
-        if (torchesEnabled && fogOfWarInformation.isLightingRevealed(p) && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+        // After the room is found, as some rooms put their torches between the wall furniture.
+        // DK II hangs none over a tile with a door (CBridge 0x439B90)
+        if (torchesEnabled && fogOfWarInformation.isLightingRevealed(p) && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                && (deformer == null || !deformer.isDoor(p.x, p.y))) {
             handleTorch(tile, pageNode, roomInstance);
         }
 
@@ -1513,6 +1606,19 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         // For water construction type (lava & water), there are 8 pieces (0-7 suffix) in complete resource
         // And in the top resource there is the actual lava/water
         if (terrain.getFlags().contains(Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER)) {
+
+            // The level script can turn lava into water, or water into lava
+            EntityInstance<Terrain> oldBatch = terrainBatchCoordinates.get(p);
+            if (oldBatch != null && !oldBatch.getEntity().equals(terrain)) {
+                terrainBatchCoordinates.remove(p);
+                oldBatch.removeCoordinate(p);
+                if (oldBatch.getCoordinates().isEmpty()) {
+                    waterBatches.remove(oldBatch);
+                    lavaBatches.remove(oldBatch);
+                }
+                waterOutdated = true;
+                lavaOutdated = true;
+            }
 
             // Store the batch instance
             if (!terrainBatchCoordinates.containsKey(p)) {
@@ -2238,21 +2344,39 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      */
     private void findRoomWallSections(RoomInstance roomInstance) {
         if (hasRoomWalls(roomInstance.getRoom())) {
+            for (Point p : roomInstance.getCoordinates()) {
+                Point alignment = getRoomWallAlignment(getMapData().getTile(p));
+                if (alignment != null) {
+                    roomInstance.setWallAlignment(alignment);
+                    break;
+                }
+            }
             roomInstance.setWallSections(WallSection.findWallSections(roomInstance, getMapData(), kwdFile));
         }
     }
 
     /**
-     * The walls of all the rooms, as they were when the rooms were built
+     * How the walls of the room on the tile are lined up, see
+     * {@link RoomInstance#getWallAlignment()}
+     *
+     * @param tile the tile
+     * @return the alignment, or null if it isn't known. The walls themselves
+     * tell it then
      */
-    private Set<WallSection> getRoomWalls() {
-        Set<WallSection> walls = new HashSet<>();
-        for (RoomInstance roomInstance : roomNodes.keySet()) {
-            if (roomInstance.getWallSections() != null) {
-                walls.addAll(roomInstance.getWallSections());
-            }
+    protected Point getRoomWallAlignment(IMapTileInformation tile) {
+        return null;
+    }
+
+    /**
+     * Whether the room on the tile was built lined up another way than it is
+     */
+    private boolean isRealigned(IMapTileInformation tile) {
+        RoomInstance roomInstance = roomCoordinates.get(tile.getLocation());
+        if (roomInstance == null || !hasRoomWalls(roomInstance.getRoom())) {
+            return false;
         }
-        return walls;
+        Point alignment = getRoomWallAlignment(tile);
+        return alignment != null && !alignment.equals(roomInstance.getWallAlignment());
     }
 
     /**

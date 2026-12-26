@@ -17,22 +17,25 @@
 package toniarts.openkeeper.game.state.loop;
 
 import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
+import toniarts.openkeeper.game.component.GameSpeed;
 import toniarts.openkeeper.game.controller.GameController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IPlayerController;
-import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.BattleSystem;
 import toniarts.openkeeper.game.logic.BoulderSystem;
+import toniarts.openkeeper.game.logic.BlueprintWarningSystem;
 import toniarts.openkeeper.game.logic.CallToArmsSystem;
 import toniarts.openkeeper.game.logic.CasinoSystem;
 import toniarts.openkeeper.game.logic.ChickenAiSystem;
 import toniarts.openkeeper.game.logic.ChickenSpawnSystem;
+import toniarts.openkeeper.game.logic.CombatPitBodySystem;
 import toniarts.openkeeper.game.logic.CombatPitVictorySystem;
 import toniarts.openkeeper.game.logic.CreatureAiSystem;
 import toniarts.openkeeper.game.logic.CreatureDisturbanceSystem;
@@ -47,12 +50,13 @@ import toniarts.openkeeper.game.logic.CreatureTorturingSystem;
 import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.logic.DeathSystem;
 import toniarts.openkeeper.game.logic.DecaySystem;
-import toniarts.openkeeper.game.logic.DoorSystem;
+import toniarts.openkeeper.game.logic.DoorDiscoverySystem;
 import toniarts.openkeeper.game.logic.DoorPushSystem;
 import toniarts.openkeeper.game.logic.DoorViewSystem;
 import toniarts.openkeeper.game.logic.DungeonHeartCallSystem;
 import toniarts.openkeeper.game.logic.DungeonHeartConstruction;
 import toniarts.openkeeper.game.logic.FreezeSystem;
+import toniarts.openkeeper.game.logic.FrozenEffectSystem;
 import toniarts.openkeeper.game.logic.GameLogicManager;
 import toniarts.openkeeper.game.logic.GraveyardSystem;
 import toniarts.openkeeper.game.logic.GuardPostSystem;
@@ -64,6 +68,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.game.logic.KeeperAiSystem;
 import toniarts.openkeeper.game.logic.KeeperDefeatSystem;
+import toniarts.openkeeper.game.logic.LavaSpitSystem;
 import toniarts.openkeeper.game.logic.LooseObjectSystem;
 import toniarts.openkeeper.game.logic.LowManaSystem;
 import toniarts.openkeeper.game.logic.ManaCalculatorLogic;
@@ -77,13 +82,16 @@ import toniarts.openkeeper.game.logic.PlayerManufactureSystem;
 import toniarts.openkeeper.game.logic.PlayerSpellbookSystem;
 import toniarts.openkeeper.game.logic.PossessedMovementSystem;
 import toniarts.openkeeper.game.logic.PossessedSystem;
+import toniarts.openkeeper.game.logic.PossessionInfluenceSystem;
 import toniarts.openkeeper.game.logic.PrisonOvercrowdingSystem;
+import toniarts.openkeeper.game.logic.RoomDripSystem;
 import toniarts.openkeeper.game.logic.SeparationSystem;
 import toniarts.openkeeper.game.logic.ShotSystem;
 import toniarts.openkeeper.game.logic.SlapSystem;
 import toniarts.openkeeper.game.logic.SpecialIdleEffectSystem;
 import toniarts.openkeeper.game.logic.SpinSystem;
 import toniarts.openkeeper.game.logic.SummonedReaperSystem;
+import toniarts.openkeeper.game.logic.TortureWhipSystem;
 import toniarts.openkeeper.game.logic.TrainingDummySystem;
 import toniarts.openkeeper.game.logic.TremorSystem;
 import toniarts.openkeeper.game.logic.TrapSystem;
@@ -98,8 +106,10 @@ import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameLoop;
+import toniarts.openkeeper.utils.Utils;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -134,8 +144,17 @@ public final class GameLoopManager implements IGameLoopManager {
      */
     private static final long SAVE_TIMEOUT = 30;
 
+    /**
+     * The game ticks a second the game speed is limited to
+     */
+    private static final int MIN_TICKS_PER_SECOND = 2;
+    private static final int MAX_TICKS_PER_SECOND = 16;
+
     // Read from other threads (a reader of the game, see readConsistent) while stop() empties it
     private final List<GameLoop> loops = new CopyOnWriteArrayList<>();
+    private final GameLoop logicLoop;
+    private final int ticksPerSecond;
+    private final EntityId gameSpeed;
     private volatile boolean stopped;
 
     // The player actions that this thread queues can be cancelled, see sendCancellable
@@ -220,24 +239,26 @@ public final class GameLoopManager implements IGameLoopManager {
                         (int) gameController.getLevelVariable(Variable.MiscVariable.MiscType.WALL_DETERIORATION_DAMAGE)),
                 new VerminSystem(entityData, gameWorldController.getMapController(),
                         gameWorldController.getObjectsController(), playerControllers.values()),
-                new TremorSystem(entityData, gameController.getGameTimer(), gameWorldController.getMapController(), gameSettings),
+                new TremorSystem(entityData, gameController.getGameTimer(), gameWorldController.getMapController(), gameSettings,
+                        gameEventService, positionSystem),
                 new CreatureExperienceSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getCreaturesController()),
                 new CreatureSleepSystem(entityData, levelInfo.getLevelData(),
                         gameController.getGameTimer()),
                 new CreatureMoodSystem(entityData, levelInfo.getLevelData(), playerControllers.values(),
                         gameController.getGameTimer(), gameSettings, gameWorldController.getRoomAttackMessages(),
-                        gameController::onCreatureAngry, gameWorldController.getMapController()),
+                        gameWorldController.getMapController()),
                 new CreatureDisturbanceSystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 payDaySystem,
                 new SlapSystem(entityData, levelInfo.getLevelData(), playerControllers.values(), gameSettings,
-                        gameWorldController.getObjectsController(), gameWorldController.getRoomAttackMessages(),
-                        gameController::onCreatureAngry),
+                        gameWorldController.getObjectsController(), gameWorldController.getRoomAttackMessages()),
                 new TurncoatSystem(entityData, gameController.getGameTimer()),
                 new HealthSystem(entityData, positionSystem, gameSettings, gameWorldController.getCreaturesController(),
                         gameWorldController.getRoomAttackMessages(),
                         levelInfo, playerControllers.values(), gameWorldController.getMapController(),
+                        gameController.getGameTimer(), gameEventService),
+                new CombatPitBodySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
                 // Right after the knock-outs, before the winner picks its next opponent
                 Settings.getInstance().getBoolean(Settings.Setting.UNFINISHED_EXTRAS)
@@ -249,7 +270,7 @@ public final class GameLoopManager implements IGameLoopManager {
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec()),
                 new PrisonOvercrowdingSystem(entityData, gameWorldController.getMapController(), gameSettings),
                 new KeeperDefeatSystem(entityData, levelInfo, gameController, gameWorldController.getMapController(),
-                        gameWorldController.getObjectsController(), players != null && !players.isEmpty()),
+                        gameWorldController.getObjectsController(), gameEventService, players != null && !players.isEmpty()),
                 new DeathSystem(entityData, gameSettings, positionSystem),
                 new GraveyardSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getMapController(), gameWorldController.getCreaturesController(), gameEventService),
@@ -272,7 +293,11 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameSettings, levelInfo, gameWorldController.getMapController(), gameEventService),
                 new ChickenSpawnSystem(entityData, gameWorldController.getObjectsController(),
                         playerControllers.values(), gameSettings, gameWorldController.getMapController()),
-                new ManaCalculatorLogic(playerControllers.values(), entityData),
+                // Like DK II (0x4C10E0), the mana regeneration option counts in multiplayer games only. The players of a
+                // loaded game include the good and the neutral player
+                new ManaCalculatorLogic(playerControllers.values(), entityData,
+                        players != null && players.stream().filter(player -> !player.isAi() && player.getId() >= Player.KEEPER1_ID).count() > 1
+                        ? Settings.getInstance().getInteger(Settings.Setting.MANA_REGENERATION) : 1),
                 new LowManaSystem(entityData, level, playerControllers.values(), gameSettings, gameWorldController.getRoomAttackMessages(),
                         gameEventService),
                 new MentorHintSystem(entityData, level, playerControllers.values(), gameWorldController.getRoomAttackMessages(),
@@ -280,19 +305,22 @@ public final class GameLoopManager implements IGameLoopManager {
                 new HornyReadinessSystem(level, playerControllers.values(), gameEventService),
                 new PossessedSystem(playerControllers.values(), entityData, gameController,
                         gameWorldController.getCreaturesController(), gameWorldController.getRoomAttackMessages()),
+                new PossessionInfluenceSystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(), positionSystem),
                 new SummonedReaperSystem(entityData, playerControllers.values(), gameWorldController.getCreaturesController(),
                         gameController.getGameTimer(), levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
-                        gameController.getNavigationService(), positionSystem, gameWorldController.getDoorsController()),
+                        gameController.getNavigationService(), positionSystem, gameWorldController.getDoorsController(),
+                        gameEventService),
                 new CallToArmsSystem(entityData, level, playerControllers.values(),
                         gameWorldController.getCreaturesController(), gameController.getGameTimer(), gameEventService),
                 new CreatureLandingSystem(entityData, gameWorldController.getMapController(),
                         gameController.getLevelVariable(Variable.MiscVariable.MiscType.GRAVITY_CONSTANT),
-                        gameController.getGameTimer(), gameEventService, gameWorldController.getCreaturesController()),
+                        gameController.getGameTimer(), gameEventService, gameWorldController.getCreaturesController(),
+                        gameWorldController.getSacrificeController()),
                 new DungeonHeartCallSystem(entityData, gameSettings, levelInfo, positionSystem,
                         gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new GuardPostSystem(entityData, gameSettings, levelInfo, gameWorldController.getMapController(), positionSystem,
                         gameWorldController.getCreaturesController(), gameController.getGameTimer()),
-                new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager),
+                new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager, saveGame != null),
                 new WorkshopForgeSystem(entityData, levelInfo.getLevelData(), positionSystem, gameEventService),
                 new CasinoSystem(entityData, gameWorldController.getCreaturesController(),
                         gameWorldController.getMapController(), positionSystem, gameController.getGameTimer(), gameEventService, gameSettings),
@@ -300,29 +328,40 @@ public final class GameLoopManager implements IGameLoopManager {
                         levelInfo.getLevelData().getGameLevel().getIntroductionOverrideTextIds()),
                 new ChickenAiSystem(entityData, gameWorldController.getObjectsController()),
                 new SeparationSystem(entityData, level, gameWorldController.getMapController(), positionSystem),
+                // Sees the swing a turn after it starts. The creatures' motion is drawn a turn late too, so the dummy moves
+                // when it is seen being hit
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
-                        gameController.getGameTimer()),
-                creatureViewSystem,
-                new DoorSystem(entityData, gameWorldController.getMapController(), levelInfo),
+                        gameController.getGameTimer(), gameEventService),
+                // Sees the lash a turn after it starts, for the same reason
+                new TortureWhipSystem(entityData, levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
+                        gameController.getGameTimer(), gameEventService),
                 new DoorPushSystem(entityData, positionSystem, gameWorldController.getMapController(), levelInfo.getLevelData()),
                 new DoorViewSystem(entityData, positionSystem, levelInfo),
+                new DoorDiscoverySystem(entityData, positionSystem, levelInfo),
                 // Authoritative movement/contact belongs to the logic tick.
                 // The former steering thread required cross-thread entity access.
                 new MovementSystem(entityData, gameWorldController.getMapController(), levelInfo.getLevelData(),
-                        positionSystem, gameWorldController.getCreaturesController()),
+                        positionSystem, gameWorldController.getCreaturesController(), gameEventService),
                 new PossessedMovementSystem(entityData, gameWorldController.getMapController(),
                         positionSystem, gameWorldController.getCreaturesController()),
                 new BattleSystem(entityData, gameController.getGameTimer()),
+                new FrozenEffectSystem(entityData, gameController.getGameTimer(), level.getGameLevel().getTicksPerSec(),
+                        gameEventService),
                 new SpinSystem(entityData, gameController.getGameTimer()),
                 new LooseObjectSystem(entityData, gameWorldController.getMapController(), playerControllers, positionSystem),
                 new HaulingSystem(entityData, gameWorldController.getMapController(), gameWorldController.getCreaturesController()),
+                // Before the animations are chosen, a creature falls in the turn the boulder hits it
+                new BoulderSystem(entityData, level, gameSettings, gameWorldController.getMapController(), positionSystem,
+                        gameWorldController.getCreaturesController(), playerControllers, gameEventService),
+                // Chooses the walk by the step the creature took in this turn
+                creatureViewSystem,
                 creatureViewSystem.getMotionPublication(),
                 new SpecialIdleEffectSystem(entityData, gameController.getGameTimer(),
                         level.getGameLevel().getTicksPerSec(), gameWorldController.getMapController(), gameEventService),
+                new LavaSpitSystem(gameWorldController.getMapController(), gameEventService, Utils.getRandom()),
                 new TrapSystem(entityData, level, gameController.getGameTimer(), positionSystem, playerControllers,
                         gameWorldController.getShotsController(), gameEventService),
-                new BoulderSystem(entityData, level, gameSettings, gameWorldController.getMapController(), positionSystem,
-                        gameWorldController.getCreaturesController(), playerControllers),
+                new BlueprintWarningSystem(entityData, level, playerControllers),
                 new FreezeSystem(entityData, gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new ShotSystem(entityData, level, gameEventService, gameWorldController.getShotsController(), positionSystem,
                         gameWorldController.getMapController(), playerControllers, gameController.getGameTimer()),
@@ -330,16 +369,21 @@ public final class GameLoopManager implements IGameLoopManager {
                 new WorkshopSteamSystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
                 new WorkshopSparkSystem(entityData, levelInfo.getLevelData(), gameEventService),
+                new RoomDripSystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
+                        gameController.getGameTimer(), gameEventService),
                 (IGameLogicUpdatable) taskManager);
 
-        loops.add(new GameLoop(gameLogicThread, 1_000_000_000 / levelInfo.getLevelData().getGameLevel().getTicksPerSec(), "Logic"));
+        ticksPerSecond = level.getGameLevel().getTicksPerSec();
+        logicLoop = new GameLoop(gameLogicThread, 1_000_000_000 / ticksPerSecond, "Logic");
+        loops.add(logicLoop);
+        gameSpeed = entityData.createEntity();
+        entityData.setComponent(gameSpeed, new GameSpeed(1));
 
         // Animation systems
         final GameLogicManager gameAnimationThread = new GameLogicManager(
                 new DungeonHeartConstruction(
                         entityData,
                         gameController.getLevelVariable(Variable.MiscVariable.MiscType.TIME_BEFORE_DUNGEON_HEART_CONSTRUCTION_BEGINS),
-                        levelInfo.getLevelData().getObject(FiveByFiveRotatedController.OBJECT_PLUG_ID).getMiscEffectId(),
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec(), gameEventService),
                 new CreatureFallSystem(entityData));
         loops.add(new GameLoop(gameAnimationThread, GameLoop.INTERVAL_FPS_60, "Animation"));
@@ -382,6 +426,21 @@ public final class GameLoopManager implements IGameLoopManager {
      */
     public boolean isStopped() {
         return stopped;
+    }
+
+    /**
+     * Sets the game speed. Like DK II, a faster game has more game ticks a
+     * second, between 2 and 16 (0x50C800). The other loops run as often as
+     * before and only do more at a time.
+     *
+     * @param speed the speed, 1 is the speed the level is made for
+     */
+    public void setSpeed(float speed) {
+        float ticks = Math.clamp(speed * ticksPerSecond, MIN_TICKS_PER_SECOND, MAX_TICKS_PER_SECOND);
+        for (GameLoop loop : loops) {
+            loop.setSpeed(ticks / ticksPerSecond, loop == logicLoop ? (long) (1_000_000_000 / ticks) : GameLoop.INTERVAL_FPS_60);
+        }
+        gameService.getServerEntityData().setComponent(gameSpeed, new GameSpeed(ticks / ticksPerSecond));
     }
 
     @Override

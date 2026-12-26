@@ -27,10 +27,11 @@ import com.simsilica.es.EntitySet;
 import com.simsilica.event.EventBus;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.cinematics.Cinematic;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
-import toniarts.openkeeper.game.controller.IPlayerController;
-import toniarts.openkeeper.game.controller.PlayerController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
@@ -96,6 +97,11 @@ public final class GameClientState extends AbstractPauseAwareState {
 
     private static final Logger logger = System.getLogger(GameClientState.class.getName());
 
+    /**
+     * How long DK II's message queue holds one of the mentor's hints
+     */
+    private static final float HINT_SECONDS = 20;
+
     private final Main app;
 
     private AppStateManager stateManager;
@@ -103,7 +109,6 @@ public final class GameClientState extends AbstractPauseAwareState {
     private final IKwdFile kwdFile;
 
     private final Map<Short, Keeper> players = new TreeMap<>();
-    private final Map<Short, IPlayerController> playerControllers = new TreeMap<>();
     private final Object loadingObject = new Object();
     private volatile boolean gameStarted = false;
 
@@ -136,6 +141,7 @@ public final class GameClientState extends AbstractPauseAwareState {
     private volatile boolean systemMessagesEnabled = true;
     private GuardPostCounter guardPostCounter;
     private volatile EntitySet portalLimits;
+    private volatile EntitySet playerManas;
     private final LoadingScope loading;
     private final CompletionStage<Void> screenLoadingStopped;
     private volatile CompletionStage<Boolean> prewarming = CompletableFuture.completedFuture(false);
@@ -309,6 +315,7 @@ public final class GameClientState extends AbstractPauseAwareState {
         detachRelatedAppStates();
 
         if (portalLimits != null) { portalLimits.release(); portalLimits = null; }
+        if (playerManas != null) { playerManas.release(); playerManas = null; }
         loading.whenStopped().thenCompose(unused -> prewarming.handle((ready, failure) -> null))
                 .thenCombine(mapStopped, (a, b) -> null).thenCombine(screenLoadingStopped, (a, b) -> null)
                 .whenComplete((unused, failure) -> {
@@ -352,6 +359,26 @@ public final class GameClientState extends AbstractPauseAwareState {
             copyPortalLimits(portalLimits.getAddedEntities());
             copyPortalLimits(portalLimits.getChangedEntities());
         }
+        if (playerManas != null) {
+            playerManas.applyChanges();
+        }
+    }
+
+    /**
+     * Take in the keepers of the level and start following what the server
+     * keeps in the entities for them
+     *
+     * @param keepers the keepers of the level
+     */
+    void setupPlayers(Collection<Keeper> keepers) {
+        for (Keeper keeper : keepers) {
+            keeper.setPlayer(kwdFile.getPlayer(keeper.getId()));
+            players.put(keeper.getId(), keeper);
+        }
+        EntitySet limits = gameClientService.getEntityData().getEntities(Owner.class, PortalCreatureLimit.class);
+        copyPortalLimits(limits);
+        portalLimits = limits;
+        playerManas = gameClientService.getEntityData().getEntities(KeeperComponent.class, PlayerMana.class);
     }
 
     /**
@@ -485,12 +512,26 @@ public final class GameClientState extends AbstractPauseAwareState {
         return players.get(playerId);
     }
 
-    public Collection<Keeper> getPlayers() {
-        return players.values();
+    /**
+     * Get the mana of a player, from the player's entity
+     *
+     * @param playerId the player
+     * @return the mana of the player, its maximum, gain and loose
+     */
+    PlayerMana getPlayerMana(short playerId) {
+        EntitySet manas = playerManas;
+        if (manas != null) {
+            for (Entity entity : manas) {
+                if (entity.get(KeeperComponent.class).playerId == playerId) {
+                    return entity.get(PlayerMana.class);
+                }
+            }
+        }
+        return new PlayerMana(); // The good and neutral players have none, nobody has any after the level
     }
 
-    public IPlayerController getPlayerController(short playerId) {
-        return playerControllers.get(playerId);
+    public Collection<Keeper> getPlayers() {
+        return players.values();
     }
 
     /**
@@ -531,6 +572,20 @@ public final class GameClientState extends AbstractPauseAwareState {
         return systemMessagesEnabled;
     }
 
+    /**
+     * One of the mentor's hints that this client brings up itself, message 0x59
+     * in DK II's message table (0x6A0B00). It is not given in a multiplayer
+     * game, nor while the level script has the system messages turned off
+     *
+     * @param hint the hint
+     */
+    public void showMentorHint(MentorType hint) {
+        if (!isMultiplayer() && isSystemMessagesEnabled()) {
+            gameSessionListener.onShowMentorMessage(hint.getId(), null, (short) 0, HINT_SECONDS,
+                    Math.min(HINT_SECONDS, RoomAttackMessages.TAB_TICKS / (float) kwdFile.getGameLevel().getTicksPerSec()), 1, null);
+        }
+    }
+
     private final class GameSessionListenerImpl implements GameSessionListener {
 
         @Override
@@ -543,14 +598,7 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         private void initializeGameData(Collection<Keeper> players) {
-            for (Keeper keeper : players) {
-                keeper.setPlayer(kwdFile.getPlayer(keeper.getId()));
-                GameClientState.this.players.put(keeper.getId(), keeper);
-                GameClientState.this.playerControllers.put(keeper.getId(), new PlayerController(kwdFile, keeper, kwdFile.getImp(), gameClientService.getEntityData(), kwdFile.getVariables()));
-            }
-            EntitySet limits = gameClientService.getEntityData().getEntities(Owner.class, PortalCreatureLimit.class);
-            copyPortalLimits(limits);
-            portalLimits = limits;
+            setupPlayers(players);
 
             playerMapViewState = new PlayerMapViewState(app, kwdFile, app.getWorldAssetManager(), players, gameClientService.getEntityData(), playerId,
                     true, // Built, but hidden until the viewer possesses a creature
@@ -597,6 +645,7 @@ public final class GameClientState extends AbstractPauseAwareState {
             textParser.getRoomTextParser().setPatrolRouteCounter(owner -> guardPostCounter.getAsInt());
             textParser.getCreatureTextParser().setLevel(kwdFile.getGameLevel().getTextTableId());
             playerMapViewState.addFogOfWarTilesDirtyListener(playerModelViewState::onTilesDirty);
+            playerMapViewState.addTileChangeListener(playerModelViewState::onTilesDirty);
             minimapPanelState = new MinimapPanelState(app, mapInformation, fogOfWarInformation, playerMapViewState.getRoomsInformation(),
                     gameClientService.getEntityData(), GameClientState.this.players.get(playerId),
                     getLevelVariable(Variable.MiscVariable.MiscType.DUNGEON_HEART_REPORTING_DISTANCE_TILES),
@@ -715,17 +764,6 @@ public final class GameClientState extends AbstractPauseAwareState {
             });
         }
 
-        @Override
-        public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-            loading.publish(() -> {
-                Keeper keeper = getPlayer(keeperId);
-                if (keeper != null) {
-                    keeper.setMana(mana); keeper.setManaGain(manaGain); keeper.setManaLoose(manaLoose);
-                }
-                if (playerState != null && playerState.getPlayerId() == keeperId)
-                    playerState.onManaChange(keeperId, mana, manaLoose, manaGain);
-            });
-        }
 
         @Override
         public void onBuild(short keeperId, List<Point> tiles) {
@@ -880,7 +918,13 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
-        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic) {
+        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
+            // While the level script has them off only four messages get through, the specials' among them (0x4C4600)
+            boolean alwaysShown = speechId == MentorType.SPECL001.getId()
+                    || speechId >= MentorType.SPECL003.getId() && speechId <= MentorType.SPECL017.getId();
+            if (!alwaysShown && !isSystemMessagesEnabled()) {
+                return;
+            }
             loading.publish(() -> {
                 SystemMessageState systemMessageState = stateManager.getState(SystemMessageState.class);
                 if (systemMessageState == null || !systemMessageState.isEnabled()) {
@@ -892,7 +936,8 @@ public final class GameClientState extends AbstractPauseAwareState {
                 String text = namedPlayer == null ? String.format("${speech.%d}", speechId - 1)
                         : Main.getResourceBundle("Interface/Texts/Speech").getString(Integer.toString(speechId - 1))
                                 .replace("%3", getPlayerName(namedPlayer));
-                systemMessageState.addMessage(SystemMessageState.MessageType.ofGraphic(graphic), text, SystemMessageTarget.ofPosition(position),
+                systemMessageState.addMessage(SystemMessageState.MessageType.ofGraphic(graphic), text,
+                        entityId != null ? SystemMessageTarget.ofEntity(entityId) : SystemMessageTarget.ofPosition(position),
                         seconds, tabSeconds);
                 for (MentorType speech : MentorType.values()) {
                     if (speech.getId() == speechId) {

@@ -29,17 +29,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.KeeperAi;
 import toniarts.openkeeper.game.component.KeeperAiDropped;
-import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -117,7 +118,7 @@ final class KeeperAiBattles {
      * class too
      */
     static final Set<CreatureState> FIGHTING = Set.of(CreatureState.FIGHT, CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL,
-            CreatureState.BACK_OFF, CreatureState.FLEE);
+            CreatureState.BACK_OFF, CreatureState.FLEE, CreatureState.FETCH_GUARDS);
 
     /**
      * The states the hand leaves a creature alone in
@@ -228,14 +229,15 @@ final class KeeperAiBattles {
     }
 
     /**
-     * The creatures of other players that a player holds in its rooms, its
-     * prisoners, always in the same order
+     * The creatures of other players that a player holds in its rooms and its
+     * own ones in its Prison, its prisoners, always in the same order
      */
     List<Entity> getPrisoners(short playerId) {
         List<Entity> prisoners = new ArrayList<>();
         for (Entity entity : creatures) {
             Owner owner = entity.get(Owner.class);
-            if (owner.ownerId != playerId && owner.controlId == playerId && entityData.getComponent(entity.getId(), InHand.class) == null) {
+            if (owner.controlId == playerId && entityData.getComponent(entity.getId(), InHand.class) == null
+                    && (owner.ownerId != playerId || entityData.getComponent(entity.getId(), CreatureImprisoned.class) != null)) {
                 prisoners.add(entity);
             }
         }
@@ -314,7 +316,7 @@ final class KeeperAiBattles {
             return false;
         }
 
-        int mana = playerController.getKeeper().getMana();
+        int mana = playerController.getManaControl().getMana();
         if (mana > callToArms.getManaCost()
                 && Math.round(gameTimer.getGameTime() * ticksPerSecond) % (CALL_TO_ARMS_EVERY_SECONDS * ticksPerSecond) == 0
                 && playerController.getSpellControl().isAvailable(callToArms)
@@ -322,7 +324,7 @@ final class KeeperAiBattles {
             gameWorldController.castKeeperSpell(SPELL_CALL_TO_ARMS, null, tile, new Vector2f(position.x, position.z), keeperAi.playerId);
 
             // The cast has its own rules, the mana tells if it went through
-            if (playerController.getKeeper().getMana() < mana) {
+            if (playerController.getManaControl().getMana() < mana) {
                 decisionLog.log(keeperAi, "cast Call to Arms", tile, "creature " + fighter.getId().getId() + " fights against a threat of "
                         + threat + ", more than " + ai.getPlaceCallToArmsWhereThreatValueIsGreaterThan());
                 keeperAi.callToArms = true;
@@ -371,11 +373,11 @@ final class KeeperAiBattles {
 
         Vector3f position = target.get(Position.class).position;
         Point tile = WorldUtils.vectorToPoint(position);
-        int mana = playerController.getKeeper().getMana();
+        int mana = playerController.getManaControl().getMana();
         gameWorldController.castKeeperSpell(spell.getKeeperSpellId(), target.getId(), tile, new Vector2f(position.x, position.z), keeperAi.playerId);
 
         // The cast has its own rules, the mana tells if it went through
-        if (playerController.getKeeper().getMana() < mana) {
+        if (playerController.getManaControl().getMana() < mana) {
             decisionLog.log(keeperAi, "cast " + spell.getName() + " on creature " + target.getId().getId(), tile,
                     (defensive ? "hurt" : "an enemy") + " near the fight of creature " + fighter.getId().getId());
             return true;
@@ -585,11 +587,11 @@ final class KeeperAiBattles {
             if (keeper.isEnemy(otherId)) {
                 if (prison) {
                     for (Entity creature : getCreatures(otherId)) {
-                        KeeperAiNoPrisoner noPrisoner = entityData.getComponent(creature.getId(), KeeperAiNoPrisoner.class);
-                        int players = noPrisoner != null ? noPrisoner.players : 0;
+                        CaptureMark mark = entityData.getComponent(creature.getId(), CaptureMark.class);
+                        int players = mark != null ? mark.players : 0;
                         boolean imprison = Utils.getRandom().nextInt(100) < ai.getAttemptToImprisonPercentageOfEnemyCreatures();
-                        entityData.setComponent(creature.getId(), new KeeperAiNoPrisoner(
-                                imprison ? players & ~(1 << keeperAi.playerId) : players | 1 << keeperAi.playerId));
+                        entityData.setComponent(creature.getId(), new CaptureMark(
+                                imprison ? players | 1 << keeperAi.playerId : players & ~(1 << keeperAi.playerId)));
                     }
                 }
                 int threat = getThreat(otherId, position, room ? ROOM_ATTACK_THREAT_TILES : ATTACK_ENEMY_THREAT_TILES);
@@ -724,7 +726,7 @@ final class KeeperAiBattles {
                 IMapTileInformation tile = mapController.getMapData().getTile(p);
                 int distance = (x - place.x) * (x - place.x) + (y - place.y) * (y - place.y);
                 if (tile != null && distance < nearestDistance && tile.getOwnerId() == playerId && !mapController.isSolid(p)
-                        && !DropValidator.isBlocked(kwdFile, mapController.getMapData(), doorTiles, p, true)) {
+                        && !DropValidator.isBlocked(kwdFile, mapController.getMapData(), doorTiles, p, Set.of(), false)) {
                     nearest = p;
                     nearestDistance = distance;
                 }
@@ -795,7 +797,7 @@ final class KeeperAiBattles {
         if (!creature.equals(playerController.getHandControl().peek())) {
             return false;
         }
-        gameWorldController.drop(creature, tile, WorldUtils.pointToVector2f(tile), null, playerId);
+        gameWorldController.drop(creature, tile, WorldUtils.pointToVector2f(tile), null, 0, playerId);
 
         return !creature.equals(playerController.getHandControl().peek());
     }

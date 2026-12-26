@@ -51,13 +51,20 @@ public interface IGameController {
      */
     void createAlliance(short playerOneId, short playerTwoId);
 
+    /** Enqueue a session's HUD click for simulation-thread script dispatch. */
+    void onGuiButtonPressed(short playerId, short category, short buttonId);
+
     /** Delivers a tile-work breach on the simulation thread, before terrain replacement. */
     void onEnemyBreached(short playerId);
 
     /** Delivers the breached wall owner event on the simulation thread. */
     void onDungeonBreached(short playerId);
-    /** Delivers a transition into full anger to the creature's script immediately. */
-    void onCreatureAngry(EntityId entityId);
+
+    /** Enqueue a completed keeper-hand creature pickup for the picking player's scripts. */
+    void onCreaturePickedUp(short playerId);
+
+    /** Delivers the departure of a keeper's creature on the simulation thread, before it is removed. */
+    void onCreatureSacked(short playerId);
 
     GameResult getGameResult();
 
@@ -101,6 +108,13 @@ public interface IGameController {
     void setEffectGeneratorEnabled(short generatorId, boolean enabled);
 
     /**
+     * Sets the player that every HUD shows as the crown holder
+     *
+     * @param playerId the player that holds the crown, 0 for nobody
+     */
+    void setCrownHolder(short playerId);
+
+    /**
      * Set player possession mode on/off
      *
      * @param target possession target, null if possession ends
@@ -108,4 +122,6 @@ public interface IGameController {
      */
     public void setPossession(EntityId target, short playerId);
 
+    /** Queues a creature release for delivery on the simulation thread. */
+    void onCreatureDropped(short playerId);
 }

@@ -14,6 +14,9 @@ uniform float m_AmbientScale;
 #ifdef MESH_CENTER
 uniform vec3 m_MeshCenter;
 #endif
+#ifdef CREATURE_PLACE
+uniform vec3 m_CreaturePlace;
+#endif
 #ifdef AMBIENT_MAP
 uniform sampler2D m_AmbientMap;
 uniform vec2 m_AmbientMapSize;
@@ -32,6 +35,10 @@ uniform vec2 m_AmbientMapSize;
 //              the vertex
 //   bit 3 (8): the light is a torch
 //   bit 5 (32): the light is carried by a game object
+//   bit 6 (64): the light belongs to an effect. It and the light of an object
+//              reach a model by its centre and only light the faces towards
+//              them, tops too
+//   bit 7 (128): the light of a terrain, a creature gets it from all sides
 #ifdef LIGHT_DATA
 uniform sampler2D m_LightData;
 #endif
@@ -78,15 +85,26 @@ vec3 dkVertexLight(vec3 worldPos, vec3 worldNormal, out float explored) {
             continue;
         }
 #endif
+        // The cursor light does not reach the bottom of the Temple pool, a whole
+        // tile below the floor
+        if ((flags & 1) != 0 && worldPos.y < 0.1) {
+            continue;
+        }
         // Coloured light (torches, creatures, effects, explored terrain) must
         // not reveal unexplored ground; only the claim-scan glow and the
         // cursor do
         float visibility = (flags & 2) != 0 ? 1.0 : explored;
         vec3 contribution;
 #ifdef MESH_CENTER
-        if ((flags & 32) != 0) {
+        if ((flags & (32 | 64)) != 0) {
             contribution = visibility * dkMeshCenterLightContribution(worldPos, worldNormal, m_MeshCenter,
                     posRadius.xyz, posRadius.w, colorIntensity.rgb, colorIntensity.w);
+        } else
+#endif
+#ifdef CREATURE_PLACE
+        if ((flags & 128) != 0) {
+            contribution = visibility * dkFlatLightContribution(m_CreaturePlace, posRadius.xyz, posRadius.w,
+                    colorIntensity.rgb, colorIntensity.w);
         } else
 #endif
         contribution = visibility * dkPointLightContribution(worldPos, worldNormal, posRadius.xyz,

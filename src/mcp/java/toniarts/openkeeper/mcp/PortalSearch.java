@@ -422,7 +422,7 @@ final class PortalSearch {
     private Point sight() {
         KeeperSpell spell = SpellWatch.own(w).stream().filter(s -> s.getName().equalsIgnoreCase(SIGHT_OF_EVIL)).findFirst().orElse(null);
         if (spell == null || SpellWatch.rechargeLeft(w, spell) > 0
-                || w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana() < KeeperActions.castCost(w, spell.getKeeperSpellId())) {
+                || w.mana(LevelWorld.KEEPER) < KeeperActions.castCost(w, spell.getKeeperSpellId())) {
             return null;
         }
         Point best = null;

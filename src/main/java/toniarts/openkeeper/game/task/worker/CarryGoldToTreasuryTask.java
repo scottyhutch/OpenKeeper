@@ -57,10 +57,10 @@ public final class CarryGoldToTreasuryTask extends AbstractRoomTask {
 
     @Override
     public boolean isValid(ICreatureController creature) {
-        if (!executed) {
-            return super.isValid(creature);
-        }
-        return false;
+
+        // DK II looks for a room with space only when the trip starts (0x464400). The walk goes on when the room fills up
+        // on the way (0x470C80), and the creature sees at the room how much still fits (0x466AC0)
+        return !executed && !room.isRemoved() && room.getOwnerId() == playerId && !room.isDestroyed();
     }
 
     @Override
@@ -93,9 +93,11 @@ public final class CarryGoldToTreasuryTask extends AbstractRoomTask {
         int stored = gold - left;
         creature.substractGold(stored);
 
-        // Like DK II (0x466AC0), the coins only clink when there was room for some of the gold
+        // Like DK II (0x466AC0), the coins only clink when there was room for some of the gold, and that much floats
+        // up over the creature (0x457560)
         if (stored > 0) {
             creature.fireEvent(GameEventType.CREATURE_STORE_GOLD, getTaskLocation());
+            gameWorldController.showGoldCollected(creature.getEntityId(), stored);
         }
 
         // This is a one timer

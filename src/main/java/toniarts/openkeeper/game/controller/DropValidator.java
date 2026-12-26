@@ -20,6 +20,7 @@ import java.util.Set;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -30,6 +31,12 @@ import toniarts.openkeeper.utils.Point;
  * Shared drop rules for the keeper hand, used by both client and server
  */
 public final class DropValidator {
+
+    private static final short ROOM_PORTAL = 3;
+    private static final short ROOM_DUNGEON_HEART = 5;
+    private static final short ROOM_PRISON = 11;
+    private static final short ROOM_COMBAT_PIT = 16;
+    private static final short ROOM_HERO_PORTAL = 25;
 
     private DropValidator() {
     }
@@ -109,21 +116,31 @@ public final class DropValidator {
 
     /**
      * Whether something on the tile keeps the keeper from dropping a thing
-     * there, whoever owns the land. Like in DK II, nothing is dropped on a
-     * door, and a creature that is not a worker is not dropped on the middle
-     * 3x3 of a Dungeon Heart.
+     * there, whoever owns the land. Like in DK II (0x450910, 0x40D8F0), nothing
+     * is dropped on a door, and in the middle of some rooms:
+     * <ul>
+     * <li>Dungeon Heart: only an Imp, a worker that is evil</li>
+     * <li>Combat Pit: no worker</li>
+     * <li>Prison: no Imp</li>
+     * <li>Portal: no Imp and nobody else's creature</li>
+     * <li>Hero Portal: no Imp</li>
+     * </ul>
+     * A worker, which can also be dropped on land that belongs to nobody, isn't
+     * dropped on a room there.
      *
      * @param kwdFile the level data
      * @param mapData the map
      * @param doorTiles tiles that have a door
      * @param p the tile to drop on
-     * @param fighter whether the dropped thing is a creature that is not a
-     * worker
+     * @param creatureFlags the flags of the dropped creature, {@code null} if
+     * the dropped thing is not a creature
+     * @param foreign whether the dropped thing belongs to somebody else than
+     * the dropping keeper
      * @return whether the thing can't be dropped there
      */
     public static boolean isBlocked(IKwdFile kwdFile, IMapDataInformation<? extends IMapTileInformation> mapData,
-            Set<Point> doorTiles, Point p, boolean fighter) {
-        return blockRefusal(kwdFile, mapData, doorTiles, p, fighter) != BlockRefusal.NONE;
+            Set<Point> doorTiles, Point p, Set<Creature.CreatureFlag> creatureFlags, boolean foreign) {
+        return blockRefusal(kwdFile, mapData, doorTiles, p, creatureFlags, foreign) != BlockRefusal.NONE;
     }
 
     /** What stands on a tile and keeps a thing from being dropped there, see {@link #blockRefusal} */
@@ -132,8 +149,16 @@ public final class DropValidator {
         NONE,
         /** A door stands on the tile */
         DOOR,
-        /** The middle 3x3 of a Dungeon Heart, a creature that is not a worker is not dropped there */
-        HEART_MIDDLE
+        /** A room that belongs to nobody, no creature is dropped there */
+        NEUTRAL_ROOM,
+        /** The middle of a Dungeon Heart, only an Imp is dropped there */
+        HEART_MIDDLE,
+        /** The middle of a Combat Pit, no worker is dropped there */
+        COMBAT_PIT_MIDDLE,
+        /** The middle of a Portal, no Imp and nobody else's creature is dropped there */
+        PORTAL_MIDDLE,
+        /** The middle of a Prison or a Hero Portal, no Imp is dropped there */
+        NO_IMP_MIDDLE
     }
 
     /**
@@ -142,21 +167,38 @@ public final class DropValidator {
      * @return the blocker, {@link BlockRefusal#NONE} if nothing blocks
      */
     public static BlockRefusal blockRefusal(IKwdFile kwdFile, IMapDataInformation<? extends IMapTileInformation> mapData,
-            Set<Point> doorTiles, Point p, boolean fighter) {
+            Set<Point> doorTiles, Point p, Set<Creature.CreatureFlag> creatureFlags, boolean foreign) {
         if (doorTiles.contains(p)) {
             return BlockRefusal.DOOR;
         }
         IMapTileInformation tile = mapData.getTile(p);
-        if (!fighter || tile == null) {
+        if (creatureFlags == null || tile == null) {
             return BlockRefusal.NONE;
         }
         Room room = kwdFile.getRoomByTerrain(tile.getTerrainId());
-        if (room == null || room.getTileConstruction() != Room.TileConstruction._5_BY_5_ROTATED) {
+        if (room == null) {
             return BlockRefusal.NONE;
         }
+        if (tile.getOwnerId() == Player.NEUTRAL_PLAYER_ID) {
+            return BlockRefusal.NEUTRAL_ROOM;
+        }
 
-        // The middle tiles have the heart all around them
-        return isInsideRoom(mapData, tile) ? BlockRefusal.HEART_MIDDLE : BlockRefusal.NONE;
+        // The middle tiles have the room all around them
+        boolean worker = creatureFlags.contains(Creature.CreatureFlag.IS_WORKER);
+        boolean imp = worker && creatureFlags.contains(Creature.CreatureFlag.IS_EVIL);
+        BlockRefusal refusal = switch (room.getRoomId()) {
+            case ROOM_DUNGEON_HEART ->
+                !imp ? BlockRefusal.HEART_MIDDLE : BlockRefusal.NONE;
+            case ROOM_COMBAT_PIT ->
+                worker ? BlockRefusal.COMBAT_PIT_MIDDLE : BlockRefusal.NONE;
+            case ROOM_PORTAL ->
+                imp || foreign ? BlockRefusal.PORTAL_MIDDLE : BlockRefusal.NONE;
+            case ROOM_PRISON, ROOM_HERO_PORTAL ->
+                imp ? BlockRefusal.NO_IMP_MIDDLE : BlockRefusal.NONE;
+            default ->
+                BlockRefusal.NONE;
+        };
+        return isInsideRoom(mapData, tile) ? refusal : BlockRefusal.NONE;
     }
 
     /**

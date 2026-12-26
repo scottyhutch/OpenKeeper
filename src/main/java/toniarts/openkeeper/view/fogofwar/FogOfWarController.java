@@ -25,6 +25,7 @@ import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorViewState;
+import toniarts.openkeeper.game.component.GameSpeed;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.fogofwar.FogOfWarRules;
@@ -45,10 +46,9 @@ import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.PossessionCameraState;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -72,11 +72,6 @@ public final class FogOfWarController implements IFogOfWarInformation {
      * this many tiles, not at every step
      */
     private static final int POSSESSION_STEP = 4;
-    /**
-     * And this far: the far corner of a view as wide as it is deep, plus the
-     * tiles the creature moves before it is lifted again
-     */
-    private static final int POSSESSION_RADIUS = (int) Math.ceil(PossessionCameraState.VIEW_DISTANCE_TILES * Math.sqrt(2)) + POSSESSION_STEP;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
@@ -88,13 +83,18 @@ public final class FogOfWarController implements IFogOfWarInformation {
 
     private final FogState state;
     private final LineOfSightTable losTable;
+    private final int mapWidth;
+    private final int mapHeight;
+    private final boolean[] sightBlockingDoorTiles;
+    private int[] doorTileIndices;
+    private int doorTileCount;
 
     private EntitySet creatureEntities;
     private EntitySet imprisonedCreatures;
     private EntitySet deadCreatures;
     private EntitySet doorEntities;
+    private EntitySet gameSpeeds;
 
-    private final Map<Point, Entity> doorsByPosition = new HashMap<>();
     private final Set<Point> closedDoorTiles = new HashSet<>();
     private final Set<EntityId> seenEnemies = new HashSet<>();
     private final Set<Point> pendingTaggedTiles = new HashSet<>();
@@ -107,6 +107,7 @@ public final class FogOfWarController implements IFogOfWarInformation {
 
     private EntityId possessedCreature;
     private Point possessionCentre; // Where the fog was last lifted around the possessed creature
+    private float possessionAspect; // The shape of the screen the possessed creature is seen through
     private volatile Set<Point> possessionTiles = Set.of();
     private float visionUpdateAccumulator;
 
@@ -126,6 +127,10 @@ public final class FogOfWarController implements IFogOfWarInformation {
         this.onEnemySighted = onEnemySighted;
         this.onSightOfEvilClosing = onSightOfEvilClosing;
 
+        this.mapWidth = mapData.getWidth();
+        this.mapHeight = mapData.getHeight();
+        this.sightBlockingDoorTiles = new boolean[mapWidth * mapHeight];
+        this.doorTileIndices = new int[Math.max(1, Math.min(16, mapWidth * mapHeight))];
         this.state = new FogState(viewerId, mapData.getWidth(), mapData.getHeight());
         this.losTable = LineOfSightTable.generate(7);
     }
@@ -153,6 +158,7 @@ public final class FogOfWarController implements IFogOfWarInformation {
         imprisonedCreatures = entityData.getEntities(CreatureImprisoned.class);
         deadCreatures = entityData.getEntities(Death.class);
         doorEntities = entityData.getEntities(Position.class, DoorComponent.class, DoorViewState.class);
+        gameSpeeds = entityData.getEntities(GameSpeed.class);
     }
 
     public void stop() {
@@ -160,6 +166,7 @@ public final class FogOfWarController implements IFogOfWarInformation {
         imprisonedCreatures.release();
         deadCreatures.release();
         doorEntities.release();
+        gameSpeeds.release();
     }
 
     /**
@@ -235,7 +242,11 @@ public final class FogOfWarController implements IFogOfWarInformation {
     }
 
     private void updateDoors(EntitySet doors) {
-        doorsByPosition.clear();
+        // Clear only indices touched during the previous refresh.
+        for (int i = 0; i < doorTileCount; i++) {
+            sightBlockingDoorTiles[doorTileIndices[i]] = false;
+        }
+        doorTileCount = 0;
         closedDoorTiles.clear();
         for (Entity e : doors) {
 
@@ -245,7 +256,15 @@ public final class FogOfWarController implements IFogOfWarInformation {
             }
             Position position = e.get(Position.class);
             Point p = WorldUtils.vectorToPoint(position.position);
-            doorsByPosition.put(p, e);
+            if (p.x >= 0 && p.y >= 0 && p.x < mapWidth && p.y < mapHeight) {
+                int index = p.y * mapWidth + p.x;
+                if (doorTileCount == doorTileIndices.length) {
+                    doorTileIndices = Arrays.copyOf(doorTileIndices, doorTileIndices.length * 2);
+                }
+                doorTileIndices[doorTileCount++] = index;
+                Door doorData = kwdFile.getDoorById(e.get(DoorComponent.class).doorId);
+                sightBlockingDoorTiles[index] = !doorData.getFlags().contains(Door.DoorFlag.IS_BARRICADE);
+            }
             if (!e.get(DoorViewState.class).open) {
                 closedDoorTiles.add(p);
             }
@@ -261,12 +280,7 @@ public final class FogOfWarController implements IFogOfWarInformation {
         if (terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
             return true;
         }
-        Entity door = doorsByPosition.get(new Point(x, y));
-        if (door == null) {
-            return false;
-        }
-        Door doorData = kwdFile.getDoorById(door.get(DoorComponent.class).doorId);
-        return !doorData.getFlags().contains(Door.DoorFlag.IS_BARRICADE);
+        return sightBlockingDoorTiles[y * mapWidth + x];
     }
 
     private void updateCreatureVision() {
@@ -345,10 +359,15 @@ public final class FogOfWarController implements IFogOfWarInformation {
     private void liftFogAround(Point centre) {
         Set<Point> lifted = new HashSet<>(possessionTiles);
         List<Point> hidden = new ArrayList<>();
-        for (int x = centre.x - POSSESSION_RADIUS; x <= centre.x + POSSESSION_RADIUS; x++) {
-            for (int y = centre.y - POSSESSION_RADIUS; y <= centre.y + POSSESSION_RADIUS; y++) {
+
+        // The far corner of the view, or of the narrow but further one of sniper mode, plus the tiles the creature
+        // moves before it is lifted again
+        int radius = (int) Math.ceil(Math.max(PossessionCameraState.getViewReach(kwdFile, possessionAspect),
+                PossessionCameraState.getSniperViewReach(kwdFile, possessionAspect))) + POSSESSION_STEP;
+        for (int x = centre.x - radius; x <= centre.x + radius; x++) {
+            for (int y = centre.y - radius; y <= centre.y + radius; y++) {
                 Point p = new Point(x, y);
-                if (mapData.getTile(p) == null || centre.distance(p) > POSSESSION_RADIUS) {
+                if (mapData.getTile(p) == null || centre.distance(p) > radius) {
                     continue;
                 }
                 if (!isVisible(p)) {
@@ -609,9 +628,13 @@ public final class FogOfWarController implements IFogOfWarInformation {
      */
     private Set<Point> updateSightOfEvil(float tpf) {
         Set<Point> revealed = new HashSet<>();
+
+        // The spell lasts game ticks, they go by as fast as the game runs
+        gameSpeeds.applyChanges();
+        float gameSpeed = gameSpeeds.isEmpty() ? 1 : gameSpeeds.iterator().next().get(GameSpeed.class).speed;
         if (sightOfEvil != null) {
             boolean wasClosing = sightOfEvil.isClosingSoundDue(sightOfEvilElapsedTicks);
-            sightOfEvilElapsedTicks += tpf * kwdFile.getGameLevel().getTicksPerSec();
+            sightOfEvilElapsedTicks += tpf * gameSpeed * kwdFile.getGameLevel().getTicksPerSec();
             if (!wasClosing && sightOfEvil.isClosingSoundDue(sightOfEvilElapsedTicks)) {
                 onSightOfEvilClosing.accept(new Point(sightOfEvilCentre.x, sightOfEvilCentre.y));
             }
@@ -644,12 +667,17 @@ public final class FogOfWarController implements IFogOfWarInformation {
      * tick, and {@link #isVisible(Point)} bypasses fog as far as the creature
      * can see (the first-person camera renders without it; this keeps the two
      * in sync). Pass {@code null} when possession ends.
+     *
+     * @param entityId the possessed creature
+     * @param aspect the width of the screen divided by its height, the far
+     * corners of a wider view are further away
      */
-    public void setPossessedCreature(EntityId entityId) {
+    public void setPossessedCreature(EntityId entityId, float aspect) {
         if (Objects.equals(this.possessedCreature, entityId)) {
             return;
         }
         this.possessedCreature = entityId;
+        possessionAspect = aspect;
         possessionCentre = null;
         if (entityId != null) {
             updatePossession();
@@ -679,6 +707,11 @@ public final class FogOfWarController implements IFogOfWarInformation {
     @Override
     public boolean isExplored(Point p) {
         return state.isExplored(p.x, p.y) || scriptRevealedTiles.contains(p);
+    }
+
+    @Override
+    public boolean isPermanentlyExplored(Point p) {
+        return state.isExplored(p.x, p.y);
     }
 
     @Override

@@ -202,7 +202,7 @@ final class SyntheticTools {
         for (short id : new short[]{SyntheticWorld.KEEPER, SyntheticWorld.RIVAL}) {
             Keeper keeper = w.game().getLevelInfo().getPlayer(id);
             long creatures = creatures().stream().filter(c -> ownerOf(c) == id).count();
-            result.add(WorldTools.map("id", id, "role", ROLES.get(id), "gold", gold(w, id), "mana", keeper.getMana(), "creatures", creatures));
+            result.add(WorldTools.map("id", id, "role", ROLES.get(id), "gold", gold(w, id), "mana", w.game().getPlayerController(id).getManaControl().getMana(), "creatures", creatures));
         }
         return result;
     }

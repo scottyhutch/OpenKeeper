@@ -199,12 +199,16 @@ class CreaturePursuitTest {
     }
 
     @Test
-    void missingTargetOrTargetOnSameTileDoesNotCall() {
+    void missingTargetDoesNotCallButOneOutOfReachOnTheSameTileDoes() {
         CreatureController controller = controller();
         controller.navigateToAttackTarget(data.createEntity());
-        controller.navigateToAttackTarget(entity(1, 1));
         assertEquals(0, pathRequests);
         assertTrue(events.isEmpty());
+
+        // The chase walks to the spot of a target on our own tile too (0x471D10)
+        controller.navigateToAttackTarget(entity(1, 1));
+        assertEquals(1, pathRequests);
+        assertEquals(1, events.size());
     }
 
     private CreatureController controller() {

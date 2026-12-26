@@ -19,6 +19,8 @@ package toniarts.openkeeper.game.task.creature;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
+import java.util.HashSet;
+import java.util.Set;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -32,7 +34,7 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.AbstractLibraryStorageControl;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.navigation.INavigationService;
-import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
+import toniarts.openkeeper.game.task.AbstractFurnitureTask;
 import toniarts.openkeeper.game.task.TaskManager;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -44,7 +46,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
-public final class Research extends AbstractCapacityCriticalRoomTask {
+public final class Research extends AbstractFurnitureTask {
 
     private final PlayerResearchControl researchControl;
     private final IObjectsController objectsController;
@@ -53,7 +55,7 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
 
     public Research(final INavigationService navigationService, final IMapController mapController, Point p, short playerId, IRoomController room,
             TaskManager taskManager, PlayerResearchControl researchControl, IObjectsController objectsController) {
-        super(navigationService, mapController, p, playerId, room, taskManager);
+        super(navigationService, mapController, p, playerId, room, taskManager, objectsController);
 
         this.researchControl = researchControl;
         this.objectsController = objectsController;
@@ -62,8 +64,8 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
     @Override
     public boolean isValid(ICreatureController creature) {
 
-        // A researcher that shares the Library with the other side moves to another one (0x475E70, 0x476060)
-        return super.isValid(creature) && researchControl.isAnythingToReaseach()
+        // The heroes research nothing. A researcher that shares the Library with the other side moves to another one (0x475E70, 0x476060)
+        return super.isValid(creature) && researchControl != null && researchControl.isAnythingToReaseach()
                 && (creature == null || !taskManager.isLibraryWithoutHatedCompanyInReach(creature, getRoom()));
     }
 
@@ -120,7 +122,7 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
     }
 
     @Override
-    public void executeTask(ICreatureController creature, float executionDuration) {
+    protected void executeFurnitureTask(ICreatureController creature, float executionDuration) {
 
         // Advance players spell research, DK II adds the creature's research
         // points per tick on every game tick
@@ -150,6 +152,18 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
                 researchControl.completeResearch();
             }
         }
+    }
+
+    @Override
+    protected Set<EntityId> getFurniture() {
+        Set<EntityId> furniture = new HashSet<>(room.getFloorFurniture());
+        furniture.addAll(room.getWallFurniture());
+        return furniture;
+    }
+
+    @Override
+    protected boolean acceptsFurniture(IObjectController object) {
+        return true;
     }
 
     @Override

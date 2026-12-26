@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
@@ -277,6 +278,19 @@ class CreatureTorturingSystemTest {
     }
 
     @Test
+    void conversionTakesOffTheKeepersOwnCaptureMark() {
+        EntityId victim = victim(HERO_ID, 2);
+        entityData.setComponent(victim, new CaptureMark(1 << KEEPER_ID | 1 << KEEPER_ID + 1));
+
+        tick(1);
+        assertTrue(entityData.getComponent(victim, CaptureMark.class).isMarkedBy(KEEPER_ID));
+
+        tick(2);
+        assertEquals(KEEPER_ID, converted.get(victim));
+        assertEquals(1 << KEEPER_ID + 1, entityData.getComponent(victim, CaptureMark.class).players);
+    }
+
+    @Test
     void mentorTellsBothKeepersOfTheConversion() {
         victim(HERO_ID, 2);
 
@@ -480,7 +494,7 @@ class CreatureTorturingSystemTest {
         entityData.setComponent(device, new ObjectComponent(deviceObjectId, ObjectType.TORTUREE));
         EntityId victim = victim(HERO_ID, 100);
         entityData.setComponents(victim, new CreatureTortured(0, -1, 0, device),
-                new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new CreatureViewState((short) 1, 0, Creature.AnimationType.STAND_STILL),
                 new CreatureAi(0, CreatureState.TORTURED, (short) 1));
         return victim;
     }

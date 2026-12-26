@@ -228,8 +228,8 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity) {
-        getDelegate().drop(entity, tile, coordinates, dropOnEntity);
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation) {
+        getDelegate().drop(entity, tile, coordinates, dropOnEntity, rotation);
     }
 
     @Override
@@ -240,6 +240,11 @@ public final class GameClientService extends AbstractClientService
     @Override
     public void giveGold(short receiverId, int amount) {
         getDelegate().giveGold(receiverId, amount);
+    }
+
+    @Override
+    public void guiButtonPressed(short category, short buttonId) {
+        getDelegate().guiButtonPressed(category, buttonId);
     }
 
     @Override
@@ -313,8 +318,18 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
+    public void dismissPossessedGroup() {
+        getDelegate().dismissPossessedGroup();
+    }
+
+    @Override
     public void endPossession() {
         getDelegate().endPossession();
+    }
+
+    @Override
+    public void breakPrisonOpen() {
+        getDelegate().breakPrisonOpen();
     }
 
     @Override
@@ -405,13 +420,6 @@ public final class GameClientService extends AbstractClientService
                 int researchCompleted, int goldSpentOnBuilding) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onStatsChange(keeperId, enemyCreaturesKilled, heroesDestroyed, ownCreaturesKilled, researchCompleted, goldSpentOnBuilding);
-            }
-        }
-
-        @Override
-        public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-            for (GameSessionListener l : listeners.getArray()) {
-                l.onManaChange(keeperId, mana, manaLoose, manaGain);
             }
         }
 
@@ -514,9 +522,9 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
-        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic) {
+        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
             for (GameSessionListener l : listeners.getArray()) {
-                l.onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic);
+                l.onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic, entityId);
             }
         }
 

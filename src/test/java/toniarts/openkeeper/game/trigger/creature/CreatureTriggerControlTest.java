@@ -16,12 +16,15 @@
  */
 package toniarts.openkeeper.game.trigger.creature;
 
+import com.badlogic.gdx.ai.fsm.DefaultStateMachine;
+import com.simsilica.es.EntityId;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -39,9 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Converted event of a creature tree. It fires when the creature's owner
- * changes, and a creature that has died or been removed (no owner left to ask)
- * must not break the level script
+ * Only an explicit conversion fires the event. Updating the tree after a
+ * creature dies or leaves must be safe even when its owner is gone.
  */
 class CreatureTriggerControlTest {
 
@@ -53,10 +55,14 @@ class CreatureTriggerControlTest {
     private short ownerId = TRIGGER_PLAYER_ID;
 
     @Test
-    void convertedFiresWhenTheCreatureGetsAnotherOwner() throws Exception {
+    void convertedFiresOnExplicitDeliveryEvenAfterTheNewOwnerIsVisible() throws Exception {
         CreatureTriggerControl control = convertedTree(creature());
         control.update(1);
         ownerId = OTHER_PLAYER_ID;
+        control.update(1);
+        assertEquals(0, flags[1]);
+        control.onEvent(TriggerGeneric.TargetType.CREATURE_CONVERTED, creature());
+        assertEquals(1, flags[1]);
         control.update(1);
         assertEquals(1, flags[1]);
     }
@@ -150,8 +156,55 @@ class CreatureTriggerControlTest {
                 dead ? failOwner() : Player.GOOD_PLAYER_ID;
             case "isImprisoned", "isUnconscious" ->
                 false;
+            case "getStateMachine" ->
+                new DefaultStateMachine<>(); // Not at work
             case "setObjective", "setObjectiveTargetPlayerId", "setObjectiveTargetActionPointId" -> {
                 calls.add(method.getName());
+                yield null;
+            }
+            default ->
+                fail(method);
+        });
+    }
+
+    @Test
+    void forceFirstPersonPossessesTheCreatureForItsOwnKeeper() throws Exception {
+        assertEquals(List.of("2:true"), forceFirstPerson(null));
+    }
+
+    @Test
+    void forceFirstPersonLeavesTheCreaturePossessedUntilNow() throws Exception {
+        assertEquals(List.of("1:false", "2:true"), forceFirstPerson(new EntityId(1)));
+    }
+
+    /**
+     * Forces first person on creature 2 of the other player. There is no player
+     * service here, the local player isn't told to possess it.
+     */
+    private List<String> forceFirstPerson(EntityId possessed) throws Exception {
+        List<String> calls = new ArrayList<>();
+        ICreaturesController creatures = proxy(ICreaturesController.class, (method, args) -> switch (method.getName()) {
+            case "getPossessedCreature" ->
+                (short) args[0] == OTHER_PLAYER_ID ? possessed : fail(method);
+            case "createController" ->
+                possessable((EntityId) args[0], calls);
+            default ->
+                fail(method);
+        });
+
+        convertedTree(possessable(new EntityId(2), calls), creatures)
+                .doAction(new TriggerActionData(2, null, TriggerAction.ActionType.FORCE_FIRST_PERSON));
+        return calls;
+    }
+
+    private static ICreatureController possessable(EntityId entityId, List<String> calls) {
+        return proxy(ICreatureController.class, (method, args) -> switch (method.getName()) {
+            case "getEntityId" ->
+                entityId;
+            case "getOwnerId" ->
+                OTHER_PLAYER_ID;
+            case "setPossession" -> {
+                calls.add(entityId.getId() + ":" + args[0]);
                 yield null;
             }
             default ->
@@ -163,10 +216,18 @@ class CreatureTriggerControlTest {
      * A tree of "when Converted, add 1 to flag 1", bound to the creature
      */
     private CreatureTriggerControl convertedTree(ICreatureController creature) throws Exception {
-        return tree(TriggerGeneric.TargetType.CREATURE_CONVERTED, creature);
+        return convertedTree(creature, null);
+    }
+
+    private CreatureTriggerControl convertedTree(ICreatureController creature, ICreaturesController creatures) throws Exception {
+        return tree(TriggerGeneric.TargetType.CREATURE_CONVERTED, creature, creatures);
     }
 
     private CreatureTriggerControl tree(TriggerGeneric.TargetType event, ICreatureController creature) throws Exception {
+        return tree(event, creature, null);
+    }
+
+    private CreatureTriggerControl tree(TriggerGeneric.TargetType event, ICreatureController creature, ICreaturesController creatures) throws Exception {
         Map<Integer, Trigger> triggers = Map.of(
                 1, PlayerBreachFixtures.condition(1, event, -1, 0, 255),
                 -1, PlayerBreachFixtures.action(-1, 1, 0));
@@ -184,7 +245,7 @@ class CreatureTriggerControlTest {
                 fail(method);
         });
         IGameController game = proxy(IGameController.class, (method, args) -> null); // No player controllers
-        CreatureTriggerControl control = new CreatureTriggerControl(game, levelInfo, null, null, null, 1, TRIGGER_PLAYER_ID, null, null, false);
+        CreatureTriggerControl control = new CreatureTriggerControl(game, levelInfo, null, null, creatures, 1, TRIGGER_PLAYER_ID, null, null, false);
 
         Method setThing = AbstractThingTriggerControl.class.getDeclaredMethod("setThing", Object.class);
         setThing.setAccessible(true);

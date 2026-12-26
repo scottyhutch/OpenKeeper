@@ -51,11 +51,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
     private int creaturesConverted;
     private int ownCreaturesKilled;
     private int researchCompleted;
-    private int mana;
-    private int manaGain;
-    private int manaLoose;
-    private int manaUpkeep;
-    private int maxMana;
     private boolean hornyReadyAnnounced;
     private int attractedCreatures;
     private int portalCreatureCapacity;
@@ -209,42 +204,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         this.researchCompleted = researchCompleted;
     }
 
-    public void setManaGain(int manaGain) {
-        this.manaGain = manaGain;
-    }
-
-    public int getManaGain() {
-        return manaGain;
-    }
-
-    public void setManaLoose(int manaLoose) {
-        this.manaLoose = manaLoose;
-    }
-
-    public int getManaLoose() {
-        return manaLoose;
-    }
-
-    /**
-     * Sets the imp and trap upkeep of the last mana update, the part of the
-     * loose that is paid after the gain limit (DKII.EXE CPlayer +0x10d2 and
-     * +0x10d6)
-     *
-     * @param manaUpkeep the imp and trap upkeep per second
-     */
-    public void setManaUpkeep(int manaUpkeep) {
-        this.manaUpkeep = manaUpkeep;
-    }
-
-    /**
-     * Gets the imp and trap upkeep of the last mana update
-     *
-     * @return the imp and trap upkeep per second
-     */
-    public int getManaUpkeep() {
-        return manaUpkeep;
-    }
-
     public void setPlayer(Player player) {
         this.player = player;
     }
@@ -384,14 +343,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         allies.remove(playerId);
     }
 
-    public int getMana() {
-        return mana;
-    }
-
-    public void setMana(int mana) {
-        this.mana = mana;
-    }
-
     /** Whether the one-time Summon Horny readiness announcement has been requested. */
     public boolean isHornyReadyAnnounced() {
         return hornyReadyAnnounced;
@@ -399,14 +350,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
 
     public void setHornyReadyAnnounced(boolean announced) {
         hornyReadyAnnounced = announced;
-    }
-
-    public int getMaxMana() {
-        return maxMana;
-    }
-
-    public void setMaxMana(int maxMana) {
-        this.maxMana = maxMana;
     }
 
     /**
@@ -550,11 +493,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         out.write(creaturesConverted, "creaturesConverted", 0);
         out.write(ownCreaturesKilled, "ownCreaturesKilled", 0);
         out.write(researchCompleted, "researchCompleted", 0);
-        out.write(mana, "mana", 0);
-        out.write(manaGain, "manaGain", 0);
-        out.write(manaLoose, "manaLoose", 0);
-        out.write(manaUpkeep, "manaUpkeep", 0);
-        out.write(maxMana, "maxMana", 0);
         out.write(hornyReadyAnnounced, "hornyReadyAnnounced", false);
         out.write(dungeonHeartLocation != null ? dungeonHeartLocation.x : 0, "dungeonHeartLocationX", 0);
         out.write(dungeonHeartLocation != null ? dungeonHeartLocation.y : 0, "dungeonHeartLocationY", 0);
@@ -585,11 +523,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         creaturesConverted = in.readInt("creaturesConverted", creaturesConverted);
         ownCreaturesKilled = in.readInt("ownCreaturesKilled", ownCreaturesKilled);
         researchCompleted = in.readInt("researchCompleted", researchCompleted);
-        mana = in.readInt("mana", mana);
-        manaGain = in.readInt("manaGain", manaGain);
-        manaLoose = in.readInt("manaLoose", manaLoose);
-        manaUpkeep = in.readInt("manaUpkeep", manaUpkeep);
-        maxMana = in.readInt("maxMana", maxMana);
         hornyReadyAnnounced = in.readBoolean("hornyReadyAnnounced", false);
         int x = in.readInt("dungeonHeartLocationX", 0);
         int y = in.readInt("dungeonHeartLocationY", 0);

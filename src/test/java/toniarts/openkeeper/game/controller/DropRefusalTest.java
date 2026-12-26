@@ -24,6 +24,7 @@ import toniarts.openkeeper.game.controller.DropValidator.BlockRefusal;
 import toniarts.openkeeper.game.controller.DropValidator.LandRefusal;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.FakeMapTile;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.HeroGateFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -46,6 +47,9 @@ class DropRefusalTest {
 
     private static final Interaction WORKER = new Interaction(true, true, true, true, false);
     private static final Interaction FIGHTER = new Interaction(true, true, true, false, false);
+
+    private static final Set<Creature.CreatureFlag> FIGHTER_FLAGS = Set.of();
+    private static final Set<Creature.CreatureFlag> IMP_FLAGS = Set.of(Creature.CreatureFlag.IS_WORKER, Creature.CreatureFlag.IS_EVIL);
 
     private static final Room HEART = HeroGateFixtures.heroGateRoom((short) 5, "Dungeon Heart", Room.TileConstruction._5_BY_5_ROTATED);
     private static final IKwdFile KWD_FILE = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
@@ -123,14 +127,14 @@ class DropRefusalTest {
     @Test
     void aDoorBlocksTheDropForEveryone() {
         Point door = new Point(0, 3);
-        assertEquals(BlockRefusal.DOOR, DropValidator.blockRefusal(KWD_FILE, heartMap(), Set.of(door), door, false));
-        assertEquals(BlockRefusal.DOOR, DropValidator.blockRefusal(KWD_FILE, heartMap(), Set.of(door), door, true));
+        assertEquals(BlockRefusal.DOOR, DropValidator.blockRefusal(KWD_FILE, heartMap(), Set.of(door), door, null, false));
+        assertEquals(BlockRefusal.DOOR, DropValidator.blockRefusal(KWD_FILE, heartMap(), Set.of(door), door, FIGHTER_FLAGS, false));
     }
 
     @Test
     void theMiddleOfTheHeartBlocksAFighterOnly() {
-        assertEquals(BlockRefusal.HEART_MIDDLE, DropValidator.blockRefusal(KWD_FILE, heartMap(), Set.of(), new Point(3, 3), true));
-        assertEquals(BlockRefusal.NONE, DropValidator.blockRefusal(KWD_FILE, heartMap(), Set.of(), new Point(3, 3), false));
-        assertEquals(BlockRefusal.NONE, DropValidator.blockRefusal(KWD_FILE, heartMap(), Set.of(), new Point(1, 1), true));
+        assertEquals(BlockRefusal.HEART_MIDDLE, DropValidator.blockRefusal(KWD_FILE, heartMap(), Set.of(), new Point(3, 3), FIGHTER_FLAGS, false));
+        assertEquals(BlockRefusal.NONE, DropValidator.blockRefusal(KWD_FILE, heartMap(), Set.of(), new Point(3, 3), IMP_FLAGS, false));
+        assertEquals(BlockRefusal.NONE, DropValidator.blockRefusal(KWD_FILE, heartMap(), Set.of(), new Point(1, 1), FIGHTER_FLAGS, false));
     }
 }

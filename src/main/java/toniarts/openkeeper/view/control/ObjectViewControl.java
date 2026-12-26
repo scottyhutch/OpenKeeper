@@ -17,24 +17,35 @@
 package toniarts.openkeeper.view.control;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.asset.TextureKey;
+import com.jme3.material.MatParamOverride;
+import com.jme3.material.RenderState;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
+import com.jme3.shader.VarType;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import toniarts.openkeeper.game.component.DummyRecoil;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.data.FurnitureAnimationPolicy;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
+import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.EntityPickupValidator;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -42,6 +53,7 @@ import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.gui.CursorFactory;
+import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.utils.Utils;
@@ -63,6 +75,14 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     private static final float SPIN_SPEED = 1536;
     private static final float SPIN_SLOW_DOWN = 64;
 
+    /**
+     * The steps and the arches of a new dungeon heart fade in from 7 to 9
+     * seconds after its start (0x4D9A60)
+     */
+    private static final Set<Short> FADING_OBJECT_IDS = Set.of(FiveByFiveRotatedController.OBJECT_BIG_STEPS_ID,
+            FiveByFiveRotatedController.OBJECT_ARCHES_ID);
+    private static final float FADE_IN_SECONDS = 2;
+
     private boolean initialized = false;
     private int loopHandle = SoundEngine.NO_HANDLE;
     private final EntityData entityData;
@@ -74,8 +94,10 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     private float spinTicks = -1;
     private float spinDirection;
     private float spinAngle;
+    private MatParamOverride opacity;
     private Vector3f normalScale;
     private boolean storedSpecial;
+    private int heartHealth = 100;
 
     public ObjectViewControl(EntityId entityId, EntityData entityData, GameObject data, ObjectViewState state,
             AssetManager assetManager, EntityTextParser<GameObject> textParser) {
@@ -128,8 +150,12 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         components.add(ObjectComponent.class);
         components.add(Position.class);
         components.add(LevelIndicator.class);
+        components.add(DummyRecoil.class);
         components.add(Stored.class);
         components.add(HauledBy.class);
+        if (getDataObject().getObjectId() == FiveByFiveRotatedController.OBJECT_HEART_ID) {
+            components.add(Health.class);
+        }
         return components;
     }
 
@@ -307,6 +333,11 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
             } else {
                 playAnimation(state);
             }
+            if (state.visible && !currentState.visible && FADING_OBJECT_IDS.contains(getDataObject().getObjectId())) {
+                opacity = new MatParamOverride(VarType.Float, "Opacity", 0f);
+                spatial.addMatParamOverride(opacity);
+                setTranslucent(true);
+            }
             currentState = targetState;
 
             // Every spin starts over, one way or the other
@@ -328,6 +359,11 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
             spatial.setLocalScale(normalScale.mult(special ? 75f / 128 : 1));
             storedSpecial = special;
         }
+        showHeartHealth();
+
+        if (opacity != null) {
+            fadeIn(tpf);
+        }
 
         if (spinTicks >= 0) {
             float speed = SPIN_SPEED / ((int) spinTicks + 3) - SPIN_SLOW_DOWN;
@@ -348,22 +384,49 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         }
     }
 
+    private void fadeIn(float tpf) {
+        float value = (float) opacity.getValue() + tpf / FADE_IN_SECONDS;
+        if (value < 1) {
+            opacity.setValue(value);
+        } else {
+            spatial.removeMatParamOverride(opacity);
+            setTranslucent(false);
+            opacity = null;
+        }
+    }
+
+    private void setTranslucent(boolean translucent) {
+        spatial.setQueueBucket(translucent ? RenderQueue.Bucket.Transparent : RenderQueue.Bucket.Inherit);
+        spatial.depthFirstTraversal(child -> {
+            if (child instanceof Geometry geometry) {
+                geometry.getMaterial().getAdditionalRenderState().setBlendMode(
+                        translucent ? RenderState.BlendMode.Alpha : RenderState.BlendMode.Off);
+            }
+        });
+    }
+
     /**
      * An object without a model of its own, like the Casino's pay out adjuster,
      * shows an indicator that moves once to where it points and stays there.
      * So does the My Pet Dungeon level indicator after a pull of its lever, and
-     * the Prison Door Bar once it is down or up.
+     * the Prison Door and its bar once they have moved. A Training Dummy
+     * recoils once and waits on the last frame for the turn that puts it upright
+     * (0x4A13F0).
      *
      * @return true to hold the last frame
      */
     @Override
     public boolean isHoldLastFrame() {
-        return getDataObject().getMeshResource() == null || isLevelIndicator() || isSwitchedDoorBar();
+        return getDataObject().getMeshResource() == null || isLevelIndicator() || isMovedPrisonDoor()
+                || getEntity().get(DummyRecoil.class) != null;
     }
 
-    private boolean isSwitchedDoorBar() {
-        return currentState.state == GameObject.State.CLOSE_PRISON_DOOR_BAR
-                || currentState.state == GameObject.State.OPEN_PRISON_DOOR_BAR;
+    private boolean isMovedPrisonDoor() {
+        return switch (currentState.state) {
+            case PRISON_DOOR_OPEN, PRISON_DOOR_CLOSE, OPEN_PRISON_DOOR_BAR, CLOSE_PRISON_DOOR_BAR -> true;
+            // What the hand holds has no state
+            case null, default -> false;
+        };
     }
 
     private boolean isLevelIndicator() {
@@ -379,7 +442,7 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         showLevel();
 
         // The hand finds the bar where it is now, not where it was before it moved
-        if (isSwitchedDoorBar()) {
+        if (isMovedPrisonDoor()) {
             getSpatial().depthFirstTraversal(child -> {
                 if (child instanceof Geometry geometry) {
                     geometry.getMesh().clearCollisionData();
@@ -399,10 +462,39 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         }
     }
 
+    /**
+     * The Dungeon Heart decays as it loses health. DKII.EXE sets how far it is
+     * through its textures from the whole percents it has lost (0x4DA200)
+     */
+    private void showHeartHealth() {
+        Health health = getEntity().get(Health.class);
+        if (health == null || getDataObject().getObjectId() != FiveByFiveRotatedController.OBJECT_HEART_ID) {
+            return;
+        }
+        int percent = (int) Math.clamp(health.health * 100L / health.maxHealth, 0, 100);
+        if (percent == heartHealth) {
+            return;
+        }
+        heartHealth = percent;
+        int lost = Math.min((100 - percent) * 4096 / 100, 4095);
+        spatial.depthFirstTraversal(child -> {
+            List<String> textures = child.getUserData(KmfModelLoader.MATERIAL_ALTERNATIVE_TEXTURES);
+            if (child instanceof Geometry geometry && textures != null) {
+                String texture = textures.get(lost * textures.size() / 4096);
+                geometry.getMaterial().setTexture("DiffuseMap", assetManager.loadTexture(new TextureKey(texture, false)));
+            }
+        });
+    }
+
     private void playAnimation(ObjectViewState viewState) {
         AnimationLoader.playAnimation(getSpatial(), getAnimationData(viewState), assetManager);
         if (uniqueCreatureBed) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
+        }
+        // Workbenches and wall books stay at frame zero until a creature uses them.
+        if (FurnitureAnimationPolicy.pausesWhenIdle(getDataObject().getObjectId())
+                && viewState.state != GameObject.State.ACTIVATE_ANIM) {
+            AnimationLoader.resetAndPauseAnimations(getSpatial());
         }
         isAnimationPlaying = true;
     }

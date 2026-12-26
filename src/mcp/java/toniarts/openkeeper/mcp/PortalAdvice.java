@@ -288,7 +288,7 @@ final class PortalAdvice {
                     missing = room;
                 }
                 case GOLD -> result.add("not enough gold, " + player.getGoldControl().getGold() + " of " + attraction.getAmount());
-                case MANA -> result.add("not enough mana, " + player.getKeeper().getMana() + " of " + attraction.getAmount());
+                case MANA -> result.add("not enough mana, " + player.getManaControl().getMana() + " of " + attraction.getAmount());
                 default -> {
                     // Never unmet
                 }

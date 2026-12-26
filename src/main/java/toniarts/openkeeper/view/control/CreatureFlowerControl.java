@@ -24,6 +24,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Collection;
 import java.util.function.IntFunction;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
@@ -31,7 +32,6 @@ import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Disguised;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.PlayerObjective;
-import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -47,28 +47,44 @@ import toniarts.openkeeper.tools.convert.map.Player;
  */
 public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
 
-    private enum Status {
+    enum Status {
 
-        LEVEL, ACTIVITY, MOOD, REASON
+        LEVEL, ACTIVITY, MOOD, REASON, PRIORITY
     }
 
-    private static final float CHANGE_STATUS_INTERVAL = 0.5f;
+    /**
+     * DK II steps the middle icon every 333 milliseconds (DKII.EXE 0x596410)
+     */
+    private static final float CHANGE_STATUS_INTERVAL = 0.333f;
     private static final float REDRAW_INTERVAL = 0.1f;
     private static final long TURNCOAT_BLINK_MILLIS = 333;
 
+    private final short playerId;
     private short currentDrawnOwnerId;
     private float timeCurrentStatusVisible = 0;
     private float timeCurrentVisible = 0;
     private Status currentStatus = Status.LEVEL;
 
-    public CreatureFlowerControl(EntityId entityId, EntityData entityData, Creature data, AssetManager assetManager) {
-        this(entityId, entityData, data, assetManager, ownerId -> getPlayerColor((short) ownerId));
+    /**
+     * Creates a flower for a creature
+     *
+     * @param entityId the creature entity
+     * @param entityData the entity data
+     * @param data the creature
+     * @param assetManager the asset manager
+     * @param playerId the player looking at it, only its own capture mark is
+     * shown
+     */
+    public CreatureFlowerControl(EntityId entityId, EntityData entityData, Creature data, AssetManager assetManager, short playerId) {
+        this(entityId, entityData, data, assetManager, playerId, ownerId -> getPlayerColor((short) ownerId));
     }
 
     // Package-private so scene tests can supply a synthetic palette without converted assets.
-    CreatureFlowerControl(EntityId entityId, EntityData entityData, Creature data, AssetManager assetManager,
+    CreatureFlowerControl(EntityId entityId, EntityData entityData, Creature data, AssetManager assetManager, short playerId,
             IntFunction<ColorRGBA> playerColors) {
         super(entityId, entityData, data, assetManager, playerColors);
+
+        this.playerId = playerId;
         currentDrawnOwnerId = getOwnerId();
     }
 
@@ -79,7 +95,7 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
         components.add(CreatureComponent.class);
         components.add(TaskComponent.class);
         components.add(PlayerObjective.class);
-        components.add(PortalGem.class);
+        components.add(CaptureMark.class);
         components.add(CreatureExperience.class);
         components.add(CreatureMood.class);
         components.add(Turncoat.class);
@@ -161,30 +177,30 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
     }
 
     private void changeStatus() {
-        Status[] statuses = Status.values();
-        int currentOrdinal = currentStatus.ordinal();
-        for (int i = 0; i < statuses.length; i++) {
-            Status candidate = statuses[(currentOrdinal + i + 1) % statuses.length];
-            if (hasIcon(candidate)) {
-                currentStatus = candidate;
-                return;
-            }
-        }
+        currentStatus = getNextStatus(currentStatus, getPriorityIcon() != null, getMoodState() > 0);
     }
 
-    private boolean hasIcon(Status status) {
-        switch (status) {
-            case LEVEL:
-                return getEntity().get(CreatureExperience.class) != null;
-            case ACTIVITY:
-                return getStatusIcon() != null;
-            case MOOD:
-                return getMoodIcon() != null;
-            case REASON:
-                return getMoodReasonIcon() != null;
-            default:
-                return false;
-        }
+    /**
+     * What the middle of the flower shows next, as in DK II (DKII.EXE
+     * 0x596410). The level always comes in between. A happy creature shows
+     * what it is doing after it. An unhappy or angry one shows its mood and
+     * then the reason instead. A creature that is unconscious, stunned,
+     * leaving or afraid shows only that
+     *
+     * @param current what is shown now
+     * @param priority the creature has a status that goes before all else
+     * @param unhappy the creature is unhappy or angry
+     * @return what to show next
+     */
+    static Status getNextStatus(Status current, boolean priority, boolean unhappy) {
+        return switch (current) {
+            case LEVEL ->
+                priority ? Status.PRIORITY : unhappy ? Status.MOOD : Status.ACTIVITY;
+            case MOOD ->
+                unhappy ? Status.REASON : Status.ACTIVITY;
+            default ->
+                Status.LEVEL;
+        };
     }
 
     @Override
@@ -199,6 +215,9 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
                 break;
             case REASON:
                 icon = getMoodReasonIcon();
+                break;
+            case PRIORITY:
+                icon = getPriorityIcon();
                 break;
             default:
                 break;
@@ -281,9 +300,6 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
         if (getOwnerId() == Player.GOOD_PLAYER_ID) {
             return null;
         }
-        if (isUnconscious()) {
-            return "Textures/GUI/moods/SJ-Unconscious.png";
-        }
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
 
         if (creatureAi != null) {
@@ -303,16 +319,6 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
                     }
                     break;
                 }
-                case FLEE: {
-                    return "Textures/GUI/moods/ST-Fear.png";
-                }
-                case DRAGGED:
-                case UNCONSCIOUS: {
-                    return "Textures/GUI/moods/SJ-Unconscious.png";
-                }
-                case STUNNED: {
-                    return "Textures/GUI/moods/SJ-Stunned.png";
-                }
                 case SLEEPING:
                 case RECUPERATING: {
                     return "Textures/GUI/moods/SJ-Rest.png";
@@ -326,6 +332,34 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
             }
         }
 
+        return null;
+    }
+
+    /**
+     * The statuses DK II shows instead of the mood and the activity, in its
+     * order (DKII.EXE 0x597270)
+     *
+     * @return the icon, {@code null} if the creature has no such status
+     */
+    private String getPriorityIcon() {
+        if (getOwnerId() == Player.GOOD_PLAYER_ID) {
+            return null;
+        }
+        if (isUnconscious()) {
+            return "Textures/GUI/moods/SJ-Unconscious.png";
+        }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        CreatureState state = creatureAi != null ? creatureAi.getCreatureState() : null;
+        if (state == CreatureState.STUNNED) {
+            return "Textures/GUI/moods/SJ-Stunned.png";
+        }
+        TaskComponent taskComponent = getEntity().get(TaskComponent.class);
+        if (state == CreatureState.WORK && taskComponent != null && taskComponent.taskType == TaskType.LEAVE) {
+            return "Textures/GUI/moods/SJ-Leaving.png";
+        }
+        if (state == CreatureState.FLEE) {
+            return "Textures/GUI/moods/ST-Fear.png";
+        }
         return null;
     }
 
@@ -382,8 +416,6 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
                 return "Textures/GUI/moods/SJ-Casino.png";
             case SULK:
                 return "Textures/GUI/moods/SJ-Sulk.png";
-            case LEAVE:
-                return "Textures/GUI/moods/SJ-Leaving.png";
             case TORTURE:
                 return "Textures/GUI/moods/SJ-Torture.png";
             default:
@@ -432,6 +464,20 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
         material.setColor("Color7", getPaletteColor(Player.KEEPER5_ID));
     }
 
+    private boolean isMarked() {
+        CaptureMark mark = getEntity().get(CaptureMark.class);
+        return mark != null && mark.isMarkedBy(playerId);
+    }
+
+    /**
+     * The padlock ring on a creature the player has marked for capture
+     * (0x5961A0)
+     */
+    @Override
+    protected String getMarkIcon() {
+        return isMarked() ? "Textures/GUI/moods/Imprison.png" : null;
+    }
+
     @Override
     protected String getObjectiveIcon() {
         PlayerObjective playerObjective = getEntity().get(PlayerObjective.class);
@@ -442,13 +488,8 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
                     return "Textures/GUI/moods/Imprison.png";
                 case KILL:
 
-                    // Hmm, is this so...?
-                    PortalGem portalGem = getEntity().get(PortalGem.class);
-                    if (portalGem != null) {
-                        return "Textures/GUI/moods/Objective.png";
-                    } else {
-                        return "Textures/GUI/moods/Objective-2.png";
-                    }
+                    // A marked one has the other star, inside the ring of the mark (0x596770)
+                    return isMarked() ? "Textures/GUI/moods/Objective-2.png" : "Textures/GUI/moods/Objective.png";
             }
         }
         return null;

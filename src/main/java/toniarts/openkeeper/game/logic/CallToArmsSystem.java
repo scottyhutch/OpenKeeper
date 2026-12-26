@@ -71,10 +71,15 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
      * Creatures in these states don't answer the call
      */
     private static final Set<CreatureState> BUSY_STATES = EnumSet.of(CreatureState.CALL_TO_ARMS,
-            CreatureState.ENTERING_DUNGEON, CreatureState.FIGHT, CreatureState.MELEE_ATTACK,
-            CreatureState.CAST_SPELL, CreatureState.FLEE, CreatureState.IMPRISONED, CreatureState.TORTURED,
+            CreatureState.ENTERING_DUNGEON, CreatureState.RISING, CreatureState.FIGHT, CreatureState.MELEE_ATTACK,
+            CreatureState.CAST_SPELL, CreatureState.FLEE, CreatureState.FETCH_GUARDS, CreatureState.IMPRISONED, CreatureState.TORTURED,
             CreatureState.UNCONSCIOUS, CreatureState.STUNNED, CreatureState.DRAGGED, CreatureState.FALLEN,
-            CreatureState.GETTING_UP, CreatureState.PICKED_UP, CreatureState.DEAD);
+            CreatureState.GETTING_UP, CreatureState.PICKED_UP, CreatureState.DEAD, CreatureState.LEAVING_PRISON);
+
+    /**
+     * Call To Arms Creation, shown where a new banner is put (0x4ADE10)
+     */
+    private static final int CREATION_EFFECT_ID = 38;
 
     private final EntityData entityData;
     private final ICreaturesController creaturesController;
@@ -84,7 +89,7 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
     private final GameObject bannerObject;
     private final int upgradedUpkeepPercentage;
     private final Set<Short> reaperIds;
-    private final Map<Short, Keeper> keepers;
+    private final Map<Short, IPlayerController> players;
     private final EntitySet banners;
     private final EntitySet creatures;
 
@@ -118,9 +123,9 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
         reaperIds = kwdFile.getCreatureList().stream()
                 .filter(creature -> creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY))
                 .map(Creature::getCreatureId).collect(Collectors.toSet());
-        keepers = HashMap.newHashMap(playerControllers.size());
+        players = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
-            keepers.put(playerController.getKeeper().getId(), playerController.getKeeper());
+            players.put(playerController.getKeeper().getId(), playerController);
         }
 
         banners = entityData.getEntities(new FieldFilter<>(ObjectComponent.class, "objectId", ObjectsController.OBJECT_CALL_TO_ARMS_ID),
@@ -161,6 +166,11 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
         if (raised != null && entityData.getComponent(raised, InHand.class) != null) {
             entityData.removeEntity(banner.getId());
             return;
+        }
+
+        Position position = entityData.getComponent(banner.getId(), Position.class);
+        if (position != null) {
+            gameEventService.emitEffect(CREATION_EFFECT_ID, position.position, 0);
         }
 
         // Moving the banner doesn't buy more time before the upkeep. The old
@@ -208,9 +218,9 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
         }
 
         if (now >= callToArms.upkeepTime) {
-            Keeper keeper = keepers.get(ownerId);
-            int upkeep = getUpkeep(keeper);
-            if (keeper == null || keeper.getMana() < upkeep) {
+            IPlayerController player = players.get(ownerId);
+            int upkeep = getUpkeep(player != null ? player.getKeeper() : null);
+            if (player == null || player.getManaControl().getMana() < upkeep) {
                 takeDown(bannerId, GameObjectAnimState.ADDITIONAL_RESOURCE_3, now);
                 return;
             }

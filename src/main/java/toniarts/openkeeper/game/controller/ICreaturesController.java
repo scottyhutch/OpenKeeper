@@ -41,7 +41,16 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
          */
         DROP,
         ENTRANCE,
-        CONJURE
+        /**
+         * Rises from a grave, it stands there for one round of its idle animation first
+         */
+        RISE,
+        CONJURE,
+        /**
+         * Rises from a prisoner that died, it lets itself out of the cage
+         * first
+         */
+        RISE_IN_PRISON
     }
 
     /**
@@ -212,8 +221,9 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
      * @param entityId the existing entity to turn
      * @param playerId the owner of the newly turned creature
      * @param creatureId the creature to turn into
+     * @param spawnType what type of entrance the new creature is going to make
      */
-    public void turnCreatureIntoAnother(EntityId entityId, short playerId, short creatureId);
+    public void turnCreatureIntoAnother(EntityId entityId, short playerId, short creatureId, SpawnType spawnType);
 
     /**
      * The creature leaves the dungeon through a portal and is gone for good
@@ -229,6 +239,12 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
      * @return the possessed creature entity, or {@code null} if the player possesses nothing
      */
     EntityId getPossessedCreature(short playerId);
+
+    /** Counts owned non-worker creatures in normal mood; type zero selects all types. */
+    int getHappyCreatureCount(short playerId, short creatureId);
+
+    /** Reports that this player released a creature from the hand or a carrier. */
+    void onCreatureDropped(short playerId);
 
     /**
      * Counts living, fully angry non-worker creatures belonging to a player.

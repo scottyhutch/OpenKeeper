@@ -24,15 +24,20 @@ import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.FoodHunt;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.IdleAnimation;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.task.TaskType;
@@ -99,7 +104,7 @@ class CreatureViewSystemTest {
     @Test
     void idleCreatureShowsTheIdleAnimationItStandsThrough() {
         EntityId creature = entityData.createEntity();
-        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.STAND_STILL),
                 new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.IDLE, (short) 1),
                 new IdleAnimation(Creature.AnimationType.IDLE_2, 2, 0));
         CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
@@ -109,6 +114,39 @@ class CreatureViewSystemTest {
 
         system.processTick(1);
         assertEquals(Creature.AnimationType.IDLE_1, entityData.getComponent(creature, CreatureViewState.class).state);
+    }
+
+    @Test
+    void creatureThatIsKnockedDownFallsAtOnce() {
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.MELEE_ATTACK),
+                new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.MELEE_ATTACK, (short) 1), new Health(100, 100));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
+        system.processTick(0.25f);
+
+        // Creatures are drawn a turn late, so the fall starts a turn earlier
+        entityData.setComponents(creature, new CreatureAi(0.5, CreatureState.FALLEN, (short) 1), new Damage(50));
+        system.processTick(0.25f);
+        CreatureViewState state = entityData.getComponent(creature, CreatureViewState.class);
+        assertEquals(Creature.AnimationType.FALLBACK, state.state);
+        assertEquals(0.25, state.stateStartTime, 0.001);
+    }
+
+    @Test
+    void creatureThatIsKnockedDownWithItsLastHealthFallsOnce() {
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()), new CreatureAi(0.25, CreatureState.FALLEN, (short) 1), new Health(10, 100),
+                new Damage(100));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
+        system.processTick(0.25f);
+        CreatureViewState state = entityData.getComponent(creature, CreatureViewState.class);
+        assertEquals(Creature.AnimationType.DIE, state.state);
+
+        // The health is taken off in the next turn
+        entityData.setComponent(creature, new Unconscious());
+        system.processTick(0.25f);
+        assertEquals(state.sequence, entityData.getComponent(creature, CreatureViewState.class).sequence);
     }
 
     @Test
@@ -170,6 +208,39 @@ class CreatureViewSystemTest {
         assertEquals(Creature.AnimationType.TORTURED_CHAIR_SKELETON, torturerAnimation(chair));
     }
 
+    @Test
+    void digOfAPossessedWorkerShowsForHalfOfTheRecharge() {
+        EntityId worker = entityData.createEntity();
+        entityData.setComponents(worker, new CreatureViewState((short) 1, 0, Creature.AnimationType.DIG),
+                new Position(0, new Vector3f()), new Possessed(), new CreatureMeleeAttack(0, 1, 4, 1));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.DIG, entityData.getComponent(worker, CreatureViewState.class).state);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(worker, CreatureViewState.class).state);
+    }
+
+    @Test
+    void castOfAPossessedCreatureShowsForTheLengthOfItsAnimation() {
+        Creature creature = CasinoVariableFixtures.creatureWithAnimations((short) 4, Creature.AnimationType.CAST_SPELL);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> "getCreature".equals(method.getName()) ? creature : null);
+        EntityId caster = entityData.createEntity();
+        entityData.setComponents(caster, new CreatureViewState((short) 4, 0, Creature.AnimationType.CAST_SPELL),
+                new Position(0, new Vector3f()), new Possessed());
+        CreatureViewSystem system = new CreatureViewSystem(entityData, kwdFile);
+
+        // The animation is a second long
+        for (int tick = 0; tick < 3; tick++) {
+            system.processTick(0.25f);
+            assertEquals(Creature.AnimationType.CAST_SPELL, entityData.getComponent(caster, CreatureViewState.class).state);
+        }
+        system.processTick(0.25f);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(caster, CreatureViewState.class).state);
+    }
+
     private Creature.AnimationType torturerAnimation(EntityId target) {
         EntityId mistress = entityData.createEntity();
         entityData.setComponents(mistress, new CreatureViewState((short) 4, 0, Creature.AnimationType.IDLE_1),
@@ -188,7 +259,7 @@ class CreatureViewSystemTest {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> "getCreature".equals(method.getName()) ? creature : null);
         EntityId sulker = entityData.createEntity();
-        entityData.setComponents(sulker, new CreatureViewState((short) 4, 0, Creature.AnimationType.WALK),
+        entityData.setComponents(sulker, new CreatureViewState((short) 4, 0, Creature.AnimationType.STAND_STILL),
                 new Position(0, new Vector3f()),
                 new CreatureAi(0, CreatureState.WORK, (short) 4),
                 new TaskComponent(1, null, null, TaskType.SULK, 0, true));
@@ -210,7 +281,7 @@ class CreatureViewSystemTest {
     @Test
     void heroWreckingARoomTileSwingsItsMeleeAttack() {
         EntityId hero = entityData.createEntity();
-        entityData.setComponents(hero, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+        entityData.setComponents(hero, new CreatureViewState((short) 1, 0, Creature.AnimationType.STAND_STILL),
                 new Position(0, new Vector3f()),
                 new CreatureAi(0, CreatureState.WORK, (short) 1),
                 new TaskComponent(1, null, null, TaskType.DESTROY_ROOM_TILE, 0, true));
@@ -253,6 +324,7 @@ class CreatureViewSystemTest {
                 new Position(0, new Vector3f(5, 0, 5)),
                 new Navigation(new Point(5, 5), null, null));
         CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
+        entityData.setComponent(reaper, new Position(0, new Vector3f(5, 0, 5.5f)));
         system.processTick(0.25f);
         assertEquals(Creature.AnimationType.WALK, entityData.getComponent(reaper, CreatureViewState.class).state);
 
@@ -262,5 +334,39 @@ class CreatureViewSystemTest {
         system.processTick(0.25f);
 
         assertEquals(Creature.AnimationType.PRAYING, entityData.getComponent(reaper, CreatureViewState.class).state);
+    }
+
+    @Test
+    void actualAttachmentSelectsDragDuringMovementAndStationaryPauses() {
+        var worker = CreatureFixtures.workerWithDragAnimation();
+        var level = (toniarts.openkeeper.tools.convert.map.IKwdFile) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{toniarts.openkeeper.tools.convert.map.IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getCreature") ? worker : null);
+        EntityId imp = entityData.createEntity();
+        EntityId box = entityData.createEntity();
+        entityData.setComponents(imp, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()), new toniarts.openkeeper.game.component.Navigation());
+        try {
+            CreatureViewSystem system = new CreatureViewSystem(entityData, level, null);
+            system.processTick(.25f);
+            entityData.setComponent(imp, new Position(0, new Vector3f(1, 0, 0)));
+            system.processTick(.25f);
+            assertEquals(Creature.AnimationType.WALK, entityData.getComponent(imp, CreatureViewState.class).state);
+            entityData.setComponents(box, new Position(0, new Vector3f()),
+                    new toniarts.openkeeper.game.component.HauledBy(imp));
+            system.processTick(.25f);
+            assertEquals(Creature.AnimationType.DRAG, entityData.getComponent(imp, CreatureViewState.class).state);
+            entityData.removeComponent(imp, toniarts.openkeeper.game.component.Navigation.class);
+            system.processTick(.25f);
+            assertEquals(Creature.AnimationType.DRAG, entityData.getComponent(imp, CreatureViewState.class).state);
+            entityData.removeComponent(box, toniarts.openkeeper.game.component.HauledBy.class);
+            entityData.setComponent(imp, new toniarts.openkeeper.game.component.Navigation());
+            entityData.setComponent(imp, new Position(0, new Vector3f(2, 0, 0)));
+            system.processTick(.25f);
+            assertEquals(Creature.AnimationType.WALK, entityData.getComponent(imp, CreatureViewState.class).state);
+            system.stop();
+        } finally {
+            entityData.removeEntity(box);
+        }
     }
 }

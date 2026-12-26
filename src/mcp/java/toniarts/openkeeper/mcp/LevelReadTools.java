@@ -368,9 +368,9 @@ final class LevelReadTools {
                 continue;
             }
             player.put("gold", w.gold(id));
-            player.put("mana", keeper.getMana());
-            player.put("manaIncome", keeper.getManaGain());
-            player.put("manaExpense", keeper.getManaLoose());
+            player.put("mana", w.mana(id));
+            player.put("manaIncome", w.playerMana(id).manaGain);
+            player.put("manaExpense", w.playerMana(id).manaLoose);
             player.put("creatures", creatures);
             result.add(player);
         }

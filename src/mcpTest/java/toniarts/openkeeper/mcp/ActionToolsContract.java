@@ -492,11 +492,15 @@ abstract class ActionToolsContract {
         var control = source().game().getPlayerController((short) KEEPER).getSpellControl();
         control.getTypes().computeIfAbsent(spell, s -> new toniarts.openkeeper.game.data.PlayerSpell(s.getId()));
         control.setSpellDiscovered(spell, true);
-        source().game().getLevelInfo().getPlayer((short) KEEPER).setMana(mana);
+        setMana(mana);
+    }
+
+    void setMana(int mana) {
+        source().game().getPlayerController((short) KEEPER).getManaControl().addMana(mana - mana());
     }
 
     int mana() {
-        return source().game().getLevelInfo().getPlayer((short) KEEPER).getMana();
+        return source().mana((short) KEEPER);
     }
 
     long impCount() {
@@ -521,7 +525,7 @@ abstract class ActionToolsContract {
         KeeperSpell imp = spellNamed("Create Imp");
         List<Integer> floor = ownFloor();
         source().game().getPlayerController((short) KEEPER).getSpellControl().getTypes().remove(imp);
-        source().game().getLevelInfo().getPlayer((short) KEEPER).setMana(100000);
+        setMana(100000);
         String notResearched = error("level_cast_spell", "spell", "create imp", "x", floor.get(0), "y", floor.get(1));
         assertTrue(notResearched.contains("not available") && notResearched.contains("not researched"), notResearched);
         assertEquals(100000, mana());
@@ -560,7 +564,7 @@ abstract class ActionToolsContract {
 
         // Not again before it has recharged
         if (spell.getRechargeTime() > 0) {
-            source().game().getLevelInfo().getPlayer((short) KEEPER).setMana(100000);
+            setMana(100000);
             assertTrue(error("level_cast_spell", "spell", "Create Imp", "x", floor.get(0), "y", floor.get(1)).contains("recharging"));
             assertEquals(100000, mana());
         }
@@ -619,7 +623,7 @@ abstract class ActionToolsContract {
         entities().setComponent(enemy, new toniarts.openkeeper.game.component.Position(0, new com.jme3.math.Vector3f(at.x + 1, 0, at.y)));
         String walking = error("level_cast_spell", "spell", "Thunderbolt", "id", enemy.getId());
         assertTrue(walking.contains("[" + at.x + ", " + at.y + "] is not your land"), walking);
-        source().game().getLevelInfo().getPlayer((short) KEEPER).setMana(0);
+        setMana(0);
         assertTrue(error("level_cast_spell", "spell", "Thunderbolt", "id", enemy.getId()).contains("not enough mana"));
     }
 
@@ -995,7 +999,7 @@ abstract class ActionToolsContract {
         assertEquals("Mana Boost", listed.get("special"));
         assertEquals(true, listed.get("canOpen"), listed::toString);
         assertTrue(ok("level_summary").get("boxes").toString().contains("level_open_box"));
-        source().game().getLevelInfo().getPlayer((short) KEEPER).setMana(100);
+        setMana(100);
 
         Map<String, Object> opened = ok("level_open_box", "x", floor.get(0), "y", floor.get(1));
         assertEquals("Mana Boost", opened.get("opened"));
@@ -1179,8 +1183,7 @@ abstract class ActionToolsContract {
             assertEquals(List.of(trap.getName()), names(rich, "traps"));
             Map<String, Object> spellEntry = only(rich, "spells");
             assertEquals(spell.getName(), spellEntry.get("name"));
-            var keeper = source().game().getLevelInfo().getPlayer((short) KEEPER);
-            assertEquals(number(spellEntry, "mana") <= keeper.getMana(), spellEntry.get("affordable"));
+            assertEquals(number(spellEntry, "mana") <= mana(), spellEntry.get("affordable"));
 
             setGold(0);
             Map<String, Object> poor = ok("level_available");
@@ -1592,13 +1595,13 @@ abstract class ActionToolsContract {
 
     @Test
     void theSummaryTellsTheManaPerSecondOfTheGame() {
-        source().game().getLevelInfo().getPlayer((short) KEEPER).setMana(0);
+        setMana(0);
         nextManaStep();
         Map<String, Object> summary = ok("level_summary");
-        var keeper = source().game().getLevelInfo().getPlayer((short) KEEPER);
-        assertTrue(keeper.getManaGain() > 0, "the heart gives mana");
-        assertEquals(keeper.getManaGain(), perSecond(summary, "income"), summary::toString);
-        assertEquals(keeper.getManaLoose(), perSecond(summary, "expense"), summary::toString);
+        var keeper = source().playerMana((short) KEEPER);
+        assertTrue(keeper.manaGain > 0, "the heart gives mana");
+        assertEquals(keeper.manaGain, perSecond(summary, "income"), summary::toString);
+        assertEquals(keeper.manaLoose, perSecond(summary, "expense"), summary::toString);
 
         EntityId drain = entities().createEntity();
         entities().setComponents(drain, new toniarts.openkeeper.game.component.Mana(-7),
@@ -1608,10 +1611,11 @@ abstract class ActionToolsContract {
         assertEquals(perSecond(summary, "expense") + 7, perSecond(drained, "expense"), drained::toString);
         assertEquals(perSecond(drained, "income") - perSecond(drained, "expense"), nextManaStep(), drained::toString);
 
+        keeper = source().playerMana((short) KEEPER);
         List<Map<String, Object>> players = get(ok("level_status"), "players");
         Map<String, Object> own = players.stream().filter(p -> ((Number) p.get("id")).longValue() == KEEPER).findFirst().orElseThrow();
-        assertEquals(keeper.getManaGain(), number(own, "manaIncome"));
-        assertEquals(keeper.getManaLoose(), number(own, "manaExpense"));
+        assertEquals(keeper.manaGain, number(own, "manaIncome"));
+        assertEquals(keeper.manaLoose, number(own, "manaExpense"));
     }
 
     // ------------------------------------------------------------ level_gather_fighters

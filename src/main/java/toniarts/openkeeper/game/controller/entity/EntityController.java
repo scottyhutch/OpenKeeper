@@ -21,6 +21,8 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.event.PlayerCreature;
 import toniarts.openkeeper.game.event.ServerEvents;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
@@ -28,19 +30,23 @@ import java.util.Objects;
 import toniarts.openkeeper.game.component.Armour;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.CreatureSpells;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.FurnitureUse;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Invulnerable;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -125,6 +131,25 @@ public class EntityController implements IEntityController {
         return null;
     }
 
+    /**
+     * What the sight of a possessed creature makes of a stat. An influenced
+     * creature gets half of the percentage the possessed one has in first
+     * person (0x494D00, 0x494EF0, 0x4F7AB0 and 0x488930)
+     *
+     * @param entityData the entity data
+     * @param kwdFile the level data
+     * @param entity the creature
+     * @param statType the stat
+     * @return the percentage of the normal stat, 100 if the creature isn't
+     * influenced
+     */
+    public static float getInfluencePercentage(EntityData entityData, IKwdFile kwdFile, EntityId entity, Variable.CreatureStats.StatType statType) {
+        if (entityData.getComponent(entity, PossessionInfluence.class) == null) {
+            return 100;
+        }
+        return (100 + kwdFile.getCreatureFirstPersonStats().get(statType).getValue()) / 2f;
+    }
+
     @Override
     public void remove() {
         removePossession();
@@ -134,8 +159,22 @@ public class EntityController implements IEntityController {
 
     @Override
     public void removePossession() {
+        endFurnitureUse();
         dropLoot();
         handleAssociatedEntities();
+    }
+
+    /** Also used by creature-state interactions which outlive their navigation task. */
+    protected void endFurnitureUse() {
+        FurnitureUse use = entityData.getComponent(entityId, FurnitureUse.class);
+        if (use != null) {
+            // A room rebuild may already have removed the object. Do not recreate it.
+            if (entityData.getComponent(use.objectEntityId, ObjectViewState.class) != null) {
+                objectsController.createController(use.objectEntityId).endUse(entityId);
+            } else {
+                entityData.removeComponent(entityId, FurnitureUse.class);
+            }
+        }
     }
 
     @Override
@@ -238,7 +277,8 @@ public class EntityController implements IEntityController {
 
         // Our hits and shots do an invulnerable creature no harm
         if (damageAmount <= 0 || entityData.getComponent(entityId, Invulnerable.class) == null) {
-            setDamage(entityData, entityId, damageAmount);
+            Owner owner = entityData.getComponent(this.entityId, Owner.class);
+            setDamage(entityData, entityId, damageAmount, owner == null ? null : owner.ownerId);
         }
     }
 
@@ -252,12 +292,33 @@ public class EntityController implements IEntityController {
      * @param damageAmount the damage dealt
      */
     public static void setDamage(EntityData entityData, EntityId entityId, int damageAmount) {
+        setDamage(entityData, entityId, damageAmount, null);
+    }
+
+    /** Damage carries the firing player's identity even if its source later disappears. */
+    public static void setDamage(EntityData entityData, EntityId entityId, int damageAmount, Short playerId) {
         if (damageAmount > 0 && entityData.getComponent(entityId, InHand.class) != null) {
             return;
         }
         Damage damage = entityData.getComponent(entityId, Damage.class);
         int damageTotal = damage != null ? damage.damage : 0;
-        entityData.setComponent(entityId, new Damage(damageTotal + scaleDamage(entityData, entityId, damageAmount)));
+        // Native health adjustments update the source before checking whether the
+        // adjustment can take effect, including healing and unconscious targets.
+        entityData.setComponent(entityId, new Damage(damageTotal + scaleDamage(entityData, entityId, damageAmount), playerId));
+    }
+
+    /**
+     * Changes how efficiently a creature works
+     *
+     * @param entityData the entity data
+     * @param entityId the creature
+     * @param bonus the percentage points to add, negative to take them away
+     */
+    public static void addEfficiency(EntityData entityData, EntityId entityId, int bonus) {
+        CreatureEfficiency efficiency = entityData.getComponent(entityId, CreatureEfficiency.class);
+        if (efficiency != null) {
+            entityData.setComponent(entityId, new CreatureEfficiency(efficiency.efficiencyPercentage + bonus));
+        }
     }
 
     /**

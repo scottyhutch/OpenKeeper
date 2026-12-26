@@ -84,6 +84,10 @@ public final class PoseTrack extends MorphTrack {
             this.weights = weights;
         }
 
+        public Pose[] getPoses() {
+            return poses;
+        }
+
         /**
          * Serialization-only. Do not use.
          */
@@ -144,6 +148,15 @@ public final class PoseTrack extends MorphTrack {
      * Serialization-only. Do not use.
      */
     public PoseTrack() {
+    }
+
+    /**
+     * Get the pose frames of the track
+     *
+     * @return the frames, aligned with the times
+     */
+    public PoseTrack.PoseFrame[] getFrames() {
+        return frames;
     }
 
     // Reused per track instance. Sparse pose pairs may address different vertex
@@ -489,6 +502,15 @@ public final class PoseTrack extends MorphTrack {
     }
 
     /**
+     * Hands the shown pose to the geometry again after somebody else drew
+     * another one with it
+     */
+    void showAgain() {
+        lastSampleTime = Float.NaN;
+        resample();
+    }
+
+    /**
      * Get the key frames as a texture for the VERTEX_TEXTURE backend, decoded
      * on first use and shared with every clone of this track
      *
@@ -546,14 +568,13 @@ public final class PoseTrack extends MorphTrack {
         java.util.List<float[]> normals = new java.util.ArrayList<>();
         for (PoseTrack track : tracks) {
             textures.add(track.getVertexAnimationTexture());
-            triangles.add(track.triangles());
-            normals.add(track.baseNormals());
+            triangles.add(triangles(track.getTarget().getMesh()));
+            normals.add(baseNormals(track.getTarget().getMesh()));
         }
         VertexAnimationTexture.packNormals(textures, triangles, normals);
     }
 
-    private int[] triangles() {
-        Mesh mesh = getTarget().getMesh();
+    static int[] triangles(Mesh mesh) {
         // The raw indices: a patch list of three is the same triangle list
         var indexBuffer = mesh.getIndexBuffer();
         int[] triangles = new int[indexBuffer == null ? mesh.getVertexCount() : indexBuffer.size()];
@@ -563,8 +584,7 @@ public final class PoseTrack extends MorphTrack {
         return triangles;
     }
 
-    private float[] baseNormals() {
-        Mesh mesh = getTarget().getMesh();
+    static float[] baseNormals(Mesh mesh) {
         VertexBuffer normalBuffer = mesh.getBuffer(Type.Normal);
         if (normalBuffer != null && normalBuffer.getNumComponents() == 3
                 && normalBuffer.getData() instanceof FloatBuffer data && data.limit() == mesh.getVertexCount() * 3) {

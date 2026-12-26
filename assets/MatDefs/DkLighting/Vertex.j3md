@@ -42,6 +42,8 @@ MaterialDef DK Terrain Lighting {
         Int VertexAnimationFrameB
         Float VertexAnimationWeight
 
+        // Scales the alpha of a model that fades in. Unset = as it is
+        Float Opacity
 
         // Vertex ambient: a per-terrain-type constant, 0..1,
         // already converted from the file's 0..511 channel + over-bright
@@ -101,6 +103,15 @@ MaterialDef DK Terrain Lighting {
         // object / creature meshes, instead of per vertex. Models only.
         Vector3 MeshCenter
 
+        // World-space place of a creature, its feet. When set, the terrain
+        // lights shine on it from all sides, as strong as they are there.
+        Vector3 CreaturePlace
+
+        // A second picture of the surface's surroundings, added over the lit
+        // texture at full strength, e.g. what makes the Portal Gem shine.
+        // Unset = no reflection
+        Texture2D EnvironmentMap
+
         // Animated texture (water): DiffuseMap is a strip of NumberOfTiles
         // equally wide frames, stepped Speed times a second. Unset = static.
         Int NumberOfTiles
@@ -152,10 +163,13 @@ MaterialDef DK Terrain Lighting {
             ANIMATED_TILES : NumberOfTiles
             ALPHA_COVERAGE : UseAlphaCoverage
             DISCARD_ALPHA : AlphaDiscardThreshold
+            OPACITY : Opacity
             AMBIENT_MAP : AmbientMap
             LIGHT_DATA : LightData
             IGNORE_OBJECT_LIGHTS : IgnoreObjectLights
             MESH_CENTER : MeshCenter
+            CREATURE_PLACE : CreaturePlace
+            ENVIRONMENT_MAP : EnvironmentMap
             EMBM_ENABLED : EmbmEnabled
             EMBM_BUMP_MAP : EmbmBumpMap
             EMBM_BUMP_FRAMES : EmbmBumpFrames

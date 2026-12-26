@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MotionHistoryTest {
     private CreatureMotion point(double time, long sequence, long epoch, float x, float yaw, AnimationType state) {
         var p = new Position(yaw, new Vector3f(x, 0, 0)); p.motionEpoch = epoch;
-        return new CreatureMotion(time, .1, sequence, p, new CreatureViewState((short)1, 0, state, sequence), false);
+        return new CreatureMotion(time, .1, sequence, p, new CreatureViewState((short)1, time, state, sequence), false);
     }
     @Test void rootsYawAndHistoricalRequestUseOneTimeWithoutExtrapolation() {
         var history = new MotionHistory(4); var store = new Transform();
@@ -23,6 +23,16 @@ class MotionHistoryTest {
         history.sample(9, store); assertEquals(2, store.getTranslation().x); assertEquals(2, history.getSampledTime());
         assertEquals(AnimationType.STAND_STILL, history.getSampledRequest().state);
         history.sample(0, store); assertEquals(2, history.getSampledTime());
+    }
+    @Test void aWalkIsShownWithTheStepItWasPublishedAfter() {
+        var history = new MotionHistory(4); var store = new Transform();
+        history.add(point(1, 1, 5, 1, 0, AnimationType.STAND_STILL));
+        var walk = point(2, 2, 5, 2, 0, AnimationType.WALK); walk.request.stateStartTime = 1; walk.walkEnding = true; history.add(walk);
+        var stand = point(3, 3, 5, 2, 0, AnimationType.STAND_STILL); stand.request.stateStartTime = 2; history.add(stand);
+        history.sample(1.5, store); assertEquals(AnimationType.WALK, history.getSampledRequest().state);
+        assertFalse(history.isSampledWalkEnding());
+        history.sample(2.1, store); assertTrue(history.isSampledWalkEnding());
+        history.sample(2.5, store); assertEquals(AnimationType.STAND_STILL, history.getSampledRequest().state);
     }
     @Test void cutsFlushOldRootsAndCallerMutationCannotChangeHistory() {
         var history = new MotionHistory(2); var store = new Transform();

@@ -366,6 +366,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         CheckBox ssao = screen.findNiftyControl("ssao", CheckBox.class);
         CheckBox gamma = screen.findNiftyControl("gammaCorrection", CheckBox.class);
         CheckBox unfinishedExtras = screen.findNiftyControl("unfinishedExtras", CheckBox.class);
+        CheckBox systemMessages = screen.findNiftyControl("systemMessages", CheckBox.class);
         CheckBox hdTextures = screen.findNiftyControl("hdTextures", CheckBox.class);
         DropDown shadows = screen.findNiftyControl("shadowQuality", DropDown.class);
         CheckBox embm = screen.findNiftyControl("embm", CheckBox.class);
@@ -396,6 +397,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         settings.setSetting(Settings.Setting.MESH_SMOOTHING_LEVEL, smoothingLevel.getSelection());
         settings.setSetting(Settings.Setting.MESH_SMOOTHING_METHOD, smoothingMethod.getSelectedIndex() == 1 ? "PHONG" : "PN");
         settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS, unfinishedExtras.isChecked());
+        settings.setSetting(Settings.Setting.SYSTEM_MESSAGES, systemMessages.isChecked());
 
         // The asset conversion makes or deletes them at the next start
         Main.getApplicationSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
@@ -1076,6 +1078,10 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         CheckBox unfinishedExtras = screen.findNiftyControl("unfinishedExtras", CheckBox.class);
         unfinishedExtras.setChecked(Main.getUserSettings().getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
 
+        // System messages
+        CheckBox systemMessages = screen.findNiftyControl("systemMessages", CheckBox.class);
+        systemMessages.setChecked(Main.getUserSettings().getBoolean(Settings.Setting.SYSTEM_MESSAGES));
+
         // Gamma correction
         CheckBox gamma = screen.findNiftyControl("gammaCorrection", CheckBox.class);
         gamma.setChecked(settings.isGammaCorrection());
@@ -1129,7 +1135,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         listBox.selectItemByIndex(selected);
 
         screen.findNiftyControl("mouseSensitivity", Slider.class).setValue((float) Settings.Setting.MOUSE_SENSITIVITY.getDefaultValue());
-        screen.findNiftyControl("gameSpeed", Slider.class).setValue((float) Settings.Setting.GAME_SPEED.getDefaultValue());
+        screen.findNiftyControl("gameSpeed", Slider.class).setValue(Main.getUserSettings().getFloat(Settings.Setting.GAME_SPEED));
         screen.findNiftyControl("scrollSpeed", Slider.class).setValue((float) Settings.Setting.SCROLL_SPEED.getDefaultValue());
         screen.findNiftyControl("invertMouse", CheckBox.class).setChecked((boolean) Settings.Setting.MOUSE_INVERT.getDefaultValue());
     }
@@ -1530,6 +1536,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         }
     }
 
+    @Override
+    public void applyControlSettings() {
+        try {
+            Main.getUserSettings().setSetting(Settings.Setting.GAME_SPEED, screen.findNiftyControl("gameSpeed", Slider.class).getValue());
+            Settings.getInstance().save();
+            nifty.gotoScreen(SCREEN_OPTIONS_MAIN_ID);
+        } catch (IOException ex) {
+            logger.log(Logger.Level.ERROR, ex);
+        }
+    }
+
     public static final class Cutscene {
 
         protected String image;
@@ -1653,14 +1670,22 @@ public final class MainMenuScreenController implements IMainMenuScreenController
      * @param index 0 for the main objective, 1 for the sub objectives
      */
     private void showObjectiveImage(Element image, GameLevel gameLevel, int index) {
-        String objectiveImage = AssetUtils.getCanonicalAssetKey(
-                String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), index), false);
+        String objectiveImage = getObjectiveImage(gameLevel.getName(), index);
         if (state.assetManager.locateAsset(new AssetKey<>(objectiveImage)) == null) {
             image.hide();
             return;
         }
         image.getRenderer(ImageRenderer.class).setImage(nifty.createImage(objectiveImage, true));
         image.show();
+    }
+
+    /**
+     * The name of a level can be the whole path it had in the editor, so it is
+     * cleaned like for the map thumbnails
+     */
+    static String getObjectiveImage(String levelName, int index) {
+        return AssetUtils.getCanonicalAssetKey(
+                String.format(OBJECTIVE_IMAGE_URL, PathUtils.stripFileName(levelName), index), false);
     }
 
     /**

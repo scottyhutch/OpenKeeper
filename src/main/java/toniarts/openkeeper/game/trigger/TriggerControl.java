@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.ConversionUtils;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -366,6 +367,10 @@ public class TriggerControl extends Control {
                 return compare(trigger, creaturesController.getCreatureCount(trigger.getUserData("creatureId", short.class)),
                         trigger.getUserData("value", int.class));
 
+            case PARTY_MEMBERS_CAPTURED:
+                return compare(trigger, countCapturedMembers(trigger.getUserData("partyId", short.class)),
+                        trigger.getUserData("value", int.class));
+
             case PARTY_MEMBERS_INCAPACITATED:
 
                 // The party is named in the condition (the byte the editor does not name), the same
@@ -383,6 +388,17 @@ public class TriggerControl extends Control {
                 reportUnhandled("condition", trigger);
                 return false;
         }
+    }
+
+    // DK II (0x518690) subtracts all matching heroes from one roster. Overlapping
+    // spawns can make this negative, and detached heroes count against party zero.
+    private int countCapturedMembers(short partyId) {
+        IPartyController party = creaturesController.getParty(partyId);
+        int captured = party == null ? 0 : party.getMembers().size();
+        for (IPartyController instance : creaturesController.getCreatedParties()) {
+            captured -= instance.countHeroMembers(partyId);
+        }
+        return captured;
     }
 
     /**
@@ -571,33 +587,17 @@ public class TriggerControl extends Control {
             case SET_MUSIC_LEVEL:
                 return true; // Not implemented in the reference DKII executable either
 
+            case DISPLAY_SLAB_OWNER:
+                displaySlabOwner(trigger);
+                return true;
+
             default:
-                return doStubAction(trigger);
-        }
-    }
 
-    /**
-     * The actions that are not implemented. They count as handled, so they do
-     * not get retried. What nobody handles is reported.
-     */
-    private boolean doStubAction(TriggerActionData trigger) {
-        String reason = switch (trigger.getType()) {
-            // STUB: highlight the owner of a tile (or switch it off). There is no such
-            // highlight in the game's view
-            case DISPLAY_SLAB_OWNER ->
-                "the view has no tile owner highlight";
-            default ->
-                null;
-        };
-        if (reason == null) {
-
-            // Send to action point, win/lose subobjective and modify creature pool are
-            // unhandled in the original as well
-            reportUnhandled("action", trigger);
-            return false;
+                // Send to action point, win/lose subobjective and modify creature pool are
+                // unhandled in the original as well
+                reportUnhandled("action", trigger);
+                return false;
         }
-        logStub(trigger, reason);
-        return true;
     }
 
     private void createCreature(TriggerActionData trigger) {
@@ -666,6 +666,24 @@ public class TriggerControl extends Control {
         IRoomController room = mapController.getRoomControllerByCoordinates(p);
         if (room != null && HERO_GATES.contains(room.getRoom().getTileConstruction())) {
             mapController.destroyRoom(room);
+        }
+    }
+
+    /**
+     * On names the owner that the tile has right now as the crown holder, it
+     * is not followed when the tile changes hands later. Off takes the crown
+     * holder away. Every player sees the same one (DKII.EXE 0x518AD0, case
+     * 0x2E).
+     */
+    private void displaySlabOwner(TriggerActionData trigger) {
+        if (trigger.getUserData("available", short.class) == 0) {
+            gameController.setCrownHolder((short) 0);
+            return;
+        }
+        IMapTileInformation tile = mapController.getMapData().getTile(trigger.getUserData("posX", int.class) - 1,
+                trigger.getUserData("posY", int.class) - 1);
+        if (tile != null) {
+            gameController.setCrownHolder(tile.getOwnerId());
         }
     }
 

@@ -34,12 +34,9 @@ class PlayerStatsControlTest {
 
     @Test
     void countsHeroesSeparatelyFromOtherEnemies() {
-        Creature knight = ShotFixtures.creature((short) 1, EnumSet.of(Creature.CreatureFlag.IS_GOOD), EnumSet.noneOf(Creature.CreatureFlag3.class));
-        Creature troll = ShotFixtures.creature((short) 2, EnumSet.of(Creature.CreatureFlag.IS_EVIL), EnumSet.noneOf(Creature.CreatureFlag3.class));
-
-        stats.creatureKilled(knight);
-        stats.creatureKilled(troll);
-        stats.creatureKilled(troll);
+        stats.creatureKilled((short) 3, (short) 4, true);
+        stats.creatureKilled((short) 3, (short) 4, false);
+        stats.creatureKilled((short) 3, (short) 4, false);
 
         assertEquals(1, stats.getHeroesDestroyed());
         assertEquals(2, stats.getEnemyCreaturesKilled());

@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
@@ -48,6 +49,7 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -174,6 +176,12 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
                     creaturesController.createController(entity.getId()).convertCreature(playerId);
                     playerControllers.get(playerId).getStatsControl().creatureConverted();
 
+                    // It is ours now, our capture mark comes off (0x4F2800)
+                    CaptureMark mark = entityData.getComponent(entity.getId(), CaptureMark.class);
+                    if (mark != null) {
+                        entityData.setComponent(entity.getId(), new CaptureMark(mark.players & ~(1 << playerId)));
+                    }
+
                     // The mentor tells both keepers, like DK II (CRoom_sub_4F2800)
                     gameEventService.emitToPlayer(GameEventType.TORTURE_CONVERTED_BY_ENEMY, owner.ownerId);
                     gameEventService.emitToPlayer(GameEventType.TORTURE_CONVERTED, playerId);
@@ -215,7 +223,7 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
             return;
         }
         CreatureMood updatedMood = mood.add(CreatureMood.REASON_OTHER, creature.getAttributes().getTortureMoodChange());
-        entityData.setComponent(victim, updatedMood);
+        CreatureAnger.set(entityData, victim, mood, updatedMood);
         creaturesController.creatureMoodWorsened(victim, mood, updatedMood, RoomAttackMessages.MOOD_REASON_TORTURED);
     }
 

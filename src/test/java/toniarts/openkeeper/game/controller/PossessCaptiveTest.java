@@ -33,7 +33,7 @@ import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
-import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaFixtures;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.player.PlayerSpellControl;
 import toniarts.openkeeper.game.data.Keeper;
@@ -41,7 +41,6 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFlagFixtures;
-import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
@@ -77,7 +76,7 @@ class PossessCaptiveTest {
     private final GameWorldController world;
 
     PossessCaptiveTest() {
-        keeper.setMana(MANA);
+        PlayerManaFixtures.setMana(entityData, keeper, MANA);
         world = world();
     }
 
@@ -86,7 +85,7 @@ class PossessCaptiveTest {
         cast(creature(new Owner(KEEPER_ID, KEEPER_ID)));
 
         assertNotNull(KeeperSpellCastValidator.findLastCast(entityData, KEEPER_ID, possession.getId()));
-        assertEquals(MANA - MANA_COST, keeper.getMana());
+        assertEquals(MANA - MANA_COST, PlayerManaFixtures.getMana(entityData, keeper).mana);
     }
 
     @Test
@@ -99,6 +98,13 @@ class PossessCaptiveTest {
     @Test
     void tortureVictimCannotBePossessed() {
         cast(creature(new Owner(Player.GOOD_PLAYER_ID, KEEPER_ID), new CreatureTortured()));
+
+        assertNotCast();
+    }
+
+    @Test
+    void ownPrisonerCannotBePossessed() {
+        cast(creature(new Owner(KEEPER_ID, KEEPER_ID), new CreatureImprisoned()));
 
         assertNotCast();
     }
@@ -123,7 +129,7 @@ class PossessCaptiveTest {
 
     private void assertNotCast() {
         assertNull(KeeperSpellCastValidator.findLastCast(entityData, KEEPER_ID, possession.getId()));
-        assertEquals(MANA, keeper.getMana());
+        assertEquals(MANA, PlayerManaFixtures.getMana(entityData, keeper).mana);
     }
 
     private EntityId creature(EntityComponent... components) {
@@ -188,10 +194,7 @@ class PossessCaptiveTest {
             case "getGoldControl" ->
                 new PlayerGoldControl(keeper, entityData);
             case "getManaControl" ->
-                new PlayerManaControl(keeper, Map.of(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD,
-                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, MANA),
-                        Variable.MiscVariable.MiscType.MAXIMUM_MANA_GAIN_PER_SECOND,
-                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 500)));
+                PlayerManaFixtures.manaControl(entityData, keeper, 500);
             case "getCreatureControl" ->
                 new PlayerCreatureControl(keeper, null, List.of());
             case "getSpellControl" ->

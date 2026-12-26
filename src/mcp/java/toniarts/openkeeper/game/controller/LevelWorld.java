@@ -458,7 +458,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
 
             @Override
             public void drop(EntityId entity, Point tile, Vector2f coordinates) {
-                world().drop(entity, tile, coordinates, null, KEEPER);
+                world().drop(entity, tile, coordinates, null, 0, KEEPER);
             }
 
             @Override

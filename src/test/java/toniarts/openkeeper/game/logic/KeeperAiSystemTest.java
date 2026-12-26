@@ -48,6 +48,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -65,7 +66,6 @@ import toniarts.openkeeper.game.component.KeeperAi;
 import toniarts.openkeeper.game.component.KeeperAiDropped;
 import toniarts.openkeeper.game.component.KeeperAiEnemy;
 import toniarts.openkeeper.game.component.KeeperAiMood;
-import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -286,6 +286,7 @@ class KeeperAiSystemTest {
     private Keeper keeper;
     private PlayerGoldControl goldControl;
     private EntityId goldEntity;
+    private PlayerManaControl manaControl;
     private PlayerRoomControl roomControl;
     private PlayerCreatureControl creatureControl;
     private double gameTime;
@@ -1108,7 +1109,7 @@ class KeeperAiSystemTest {
     }
 
     @Test
-    void decidesOnAnAttackForEachEnemyCreatureWhetherToTakeItPrisonerWhenItHasAPrison() {
+    void decidesOnAnAttackForEachEnemyCreatureWhetherToTakeItPrisonerFirstWhenItHasAPrison() {
         KeeperAiSystem system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 0, false, 0), 1000);
         EntityId fighter = createCreature(PLAYER_ID, new Point(5, 4), 100, 100, CreatureState.FIGHT);
         EntityId enemy = createCreature(ENEMY_ID, new Point(6, 4), 100, 100, CreatureState.FIGHT);
@@ -1117,21 +1118,21 @@ class KeeperAiSystemTest {
         // No Prison, no decision
         attack(new Point(5, 4));
         system.processTick(0.25f);
-        assertNull(entityData.getComponent(enemy, KeeperAiNoPrisoner.class));
+        assertNull(entityData.getComponent(enemy, CaptureMark.class));
 
-        // It never takes prisoners
+        // It never picks one
         roomControl.onBuild(createRoom(PRISON, new Point(1, 4)));
         attack(new Point(5, 4));
         system.processTick(0.25f);
-        assertEquals(1 << PLAYER_ID, entityData.getComponent(enemy, KeeperAiNoPrisoner.class).players);
+        assertEquals(0, entityData.getComponent(enemy, CaptureMark.class).players);
 
-        // It always takes prisoners
+        // It always picks them
         entityData.removeEntity(entityData.findEntity(null, KeeperAi.class));
         system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 0, false, 100), 1000);
         roomControl.onBuild(createRoom(PRISON, new Point(1, 4)));
         attack(new Point(5, 4));
         system.processTick(0.25f);
-        assertEquals(0, entityData.getComponent(enemy, KeeperAiNoPrisoner.class).players);
+        assertEquals(1 << PLAYER_ID, entityData.getComponent(enemy, CaptureMark.class).players);
     }
 
     private IRoomController createNeutralPortal(Point centre) {
@@ -1847,6 +1848,23 @@ class KeeperAiSystemTest {
         assertEquals(Map.of(prisoner, new Point(5, 4)), dropped);
     }
 
+    /**
+     * DK II's computer player takes them out at once (DKII.EXE 0x5006D0)
+     */
+    @Test
+    void takesItsOwnPrisonerToTheLair() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
+        roomControl.onBuild(createRoom(PRISON, new Point(1, 4)));
+        roomControl.onBuild(createRoom(LAIR, new Point(5, 4)));
+        EntityId prisoner = createCreature(PLAYER_ID, new Point(1, 4), 100, 100, CreatureState.IMPRISONED);
+        entityData.setComponent(prisoner, new CreatureImprisoned(0, 0));
+        for (int tick = 0; tick < 5 && dropped.isEmpty(); tick++) {
+            system.processTick(0.25f);
+        }
+
+        assertEquals(Map.of(prisoner, new Point(5, 4)), dropped);
+    }
+
     @Test
     void dropsAnEnemyPrisonerIntoTheCombatPitToFight() {
         KeeperAiSystem system = createSystem(withPrisonerFate(ai(0, 0, 9, 1, 50, 0, List.of()), AI.ImprisonedCreatureFatePolicy.PLACE_IN_PIT), 1000);
@@ -2093,7 +2111,7 @@ class KeeperAiSystemTest {
         spellControl.setTypeAvailable(sightOfEvil, true, true);
         for (int tick = 0; tick < 200; tick++) {
             system.processTick(0.25f);
-            keeper.setMana(1000);
+            manaControl.addMana(1000 - manaControl.getMana());
         }
 
         assertFalse(sightOfEvilCasts.isEmpty());
@@ -2199,7 +2217,7 @@ class KeeperAiSystemTest {
         lobbyType = AI.AIType.PARANOID;
         createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
 
-        assertEquals(1000, keeper.getMana());
+        assertEquals(1000, manaControl.getMana());
     }
 
     @Test
@@ -3480,7 +3498,6 @@ class KeeperAiSystemTest {
                 MiscType.CREATURES_SUPPORTED_PER_ADDITIONAL_PORTAL, variable(MiscType.CREATURES_SUPPORTED_PER_ADDITIONAL_PORTAL, 1),
                 MiscType.MAXIMUM_MANA_THRESHOLD, variable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000),
                 MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, variable(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 1000));
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, variables);
         handControl = new PlayerHandControl(keeper, 8, entityData);
         trapControl = new PlayerTrapControl(keeper, List.of(sentry));
         doorControl = new PlayerDoorControl(keeper, List.of(woodenDoor));
@@ -3512,7 +3529,8 @@ class KeeperAiSystemTest {
         entityData.setComponents(goldEntity, new KeeperComponent(PLAYER_ID), new Gold(0, Integer.MAX_VALUE));
         goldControl = new PlayerGoldControl(keeper, entityData);
         setGold(gold);
-        keeper.setMana(1000);
+        manaControl = new PlayerManaControl(keeper, entityData, variables);
+        manaControl.addMana(1000 - manaControl.getMana());
         roomControl = new PlayerRoomControl(keeper, new ArrayList<>(rooms.values()));
         roomControl.onBuild(createRoom(DUNGEON_HEART, HEART));
         creatureControl = new PlayerCreatureControl(keeper, imp, List.of(imp));
@@ -3577,17 +3595,17 @@ class KeeperAiSystemTest {
                         case "castKeeperSpell" -> {
                             if ((short) args[0] == SIGHT_OF_EVIL || (short) args[0] == CREATE_GOLD) {
                                 ((short) args[0] == SIGHT_OF_EVIL ? sightOfEvilCasts : createGoldCasts).add((Point) args[2]);
-                                keeper.setMana(keeper.getMana() - 100);
+                                manaControl.addMana(-100);
                                 return null;
                             }
                             if (List.of(HEAL, THUNDERBOLT, INFERNO, CHICKEN).contains((short) args[0])) {
                                 battleCasts.put((short) args[0], (EntityId) args[1]);
-                                keeper.setMana(keeper.getMana() - 100);
+                                manaControl.addMana(-100);
                                 return null;
                             }
                             boolean imp = (short) args[0] == createImp.getKeeperSpellId();
                             (imp ? impSpells : callToArmsCasts).add((Point) args[2]);
-                            keeper.setMana(keeper.getMana() - (imp ? createImp : callToArms).getManaCost());
+                            manaControl.addMana(-(imp ? createImp : callToArms).getManaCost());
                         }
                         case "pickUp" -> {
                             pickedUp.add((EntityId) args[0]);

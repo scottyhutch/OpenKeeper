@@ -6,6 +6,9 @@ uniform sampler2D m_DiffuseMap;
 #ifdef DISCARD_ALPHA
 uniform float m_AlphaDiscardThreshold;
 #endif
+#ifdef OPACITY
+uniform float m_Opacity;
+#endif
 
 varying vec2 texCoord;
 varying vec3 vVertexColor;
@@ -14,6 +17,10 @@ varying vec3 vGlow;
 varying vec2 liquidTexCoord;
 varying vec2 embmEnvironmentTexCoord;
 varying float vSurfaceVisibility;
+#ifdef ENVIRONMENT_MAP
+uniform sampler2D m_EnvironmentMap;
+varying vec2 environmentCoord;
+#endif
 
 #ifdef EMBM_ENABLED
 uniform sampler2D m_EmbmBaseMap;
@@ -41,6 +48,13 @@ uniform sampler2DArray m_EmbmBumpFrames;
 
 void main() {
     vec4 diffuse = texture2D(m_DiffuseMap, texCoord);
+
+    // The sprite's own texel decides, the liquids below put a nearly black base colour in its place
+    #ifdef DISCARD_ALPHA
+        if (!animationTexelCovered(diffuse, m_AlphaDiscardThreshold)) {
+            discard;
+        }
+    #endif
     vec3 embmReflection = vec3(0.0);
 
 #ifdef EMBM_ENABLED
@@ -101,12 +115,6 @@ void main() {
             * (m_EmbmReflectionIntensity * luminance * clamp(vSurfaceVisibility, 0.0, 1.0));
 #endif
 
-    #ifdef DISCARD_ALPHA
-        if (!animationTexelCovered(diffuse, m_AlphaDiscardThreshold)) {
-            discard;
-        }
-    #endif
-
     vec3 colour = vVertexColor * diffuse.rgb;
 
     // Highlight overlay (tag / flash): a second additive pass of a flat
@@ -116,6 +124,13 @@ void main() {
     // Surface glow (water / lava): added on top, and opaque enough to show
     colour += vGlow;
     colour += embmReflection;
+#ifdef ENVIRONMENT_MAP
+    // Not lit: the shine is as bright in the dark
+    colour += texture2D(m_EnvironmentMap, environmentCoord).rgb;
+#endif
     float alpha = max(diffuse.a, max(max(vGlow.r, vGlow.g), vGlow.b));
+    #ifdef OPACITY
+        alpha *= m_Opacity;
+    #endif
     gl_FragColor = vec4(colour, alpha);
 }

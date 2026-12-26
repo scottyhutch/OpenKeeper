@@ -16,20 +16,42 @@
  */
 package toniarts.openkeeper.view.control;
 
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.asset.ModelKey;
+import com.jme3.asset.TextureKey;
+import com.jme3.material.Material;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.Mesh;
+import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.scene.VertexBuffer;
+import com.jme3.texture.Image;
+import com.jme3.texture.Texture;
+import com.jme3.texture.Texture2D;
+import com.jme3.texture.image.ColorSpace;
+import com.jme3.util.BufferUtils;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.Frozen;
+import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
+import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.view.animation.AnimationLoader;
 import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureViewControlTest {
@@ -70,6 +92,93 @@ class CreatureViewControlTest {
         control.update(0);
 
         assertEquals(-1, control.getControlId());
+    }
+
+    @Test
+    void frozenCreatureIsHeldAndCoveredInIceUntilItThaws() {
+        Texture skin = texture("Skin.png");
+        DesktopAssetManager assets = new DesktopAssetManager(true) {
+            @Override
+            public Spatial loadModel(ModelKey key) {
+                Mesh mesh = new Mesh();
+                mesh.setBuffer(VertexBuffer.Type.Position, 3, new float[]{0, 0, 0});
+                Geometry geometry = new Geometry("body", mesh);
+                Material material = new Material(this, "Common/MatDefs/Light/Lighting.j3md");
+                material.setTexture("DiffuseMap", skin);
+                geometry.setMaterial(material);
+                Node model = new Node("model");
+                model.attachChild(geometry);
+                Node wrapper = new Node();
+                wrapper.attachChild(model);
+                return wrapper;
+            }
+
+            @Override
+            public Texture loadTexture(TextureKey key) {
+                return texture(key.getName());
+            }
+        };
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId entity = entityData.createEntity();
+        Creature creature = new Creature();
+        creature.getAnimations().put(Creature.AnimationType.WALK, new ArtResource("frozen-walk", ArtResource.ArtResourceType.MESH));
+        creature.getAnimations().put(Creature.AnimationType.STAND_STILL, new ArtResource("frozen-stand", ArtResource.ArtResourceType.MESH));
+        Node root = new Node();
+        CreatureViewControl control = new CreatureViewControl(entity, entityData, creature, Creature.AnimationType.WALK, null, assets, null);
+        root.addControl(control);
+
+        entityData.setComponent(entity, new Frozen(0, 10));
+        root.updateLogicalState(0.1f);
+        assertTrue(AnimationLoader.isPaused(root));
+        assertTrue(getTexture(root).getName().contains("CreatureFreeze"));
+
+        // The model of another animation gets the ice too, and the game going on after a pause doesn't free it
+        control.setTargetState(Creature.AnimationType.STAND_STILL);
+        AnimationLoader.resumeAnimations(root);
+        root.updateLogicalState(0.1f);
+        assertTrue(AnimationLoader.isPaused(root));
+        assertTrue(getTexture(root).getName().contains("CreatureFreeze"));
+
+        entityData.removeComponent(entity, Frozen.class);
+        root.updateLogicalState(0.1f);
+        assertFalse(AnimationLoader.isPaused(root));
+        assertSame(skin, getTexture(root));
+
+        // Nor is the first model still frozen
+        control.setTargetState(Creature.AnimationType.WALK);
+        assertSame(skin, getTexture(root));
+        control.cleanup();
+    }
+
+    private static Texture getTexture(Node root) {
+        return ((Geometry) root.getChild("body")).getMaterial().getTextureParam("DiffuseMap").getTextureValue();
+    }
+
+    private static Texture texture(String name) {
+        Texture texture = new Texture2D(new Image(Image.Format.RGBA8, 1, 1, BufferUtils.createByteBuffer(4), ColorSpace.Linear));
+        texture.setKey(new TextureKey(name));
+        texture.setName(name);
+        return texture;
+    }
+
+    @Test
+    void theHandDoesNotMarkACreatureThatStillFalls() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new Owner((short) 3, (short) 3), new Interaction(true, true, true, false, false),
+                new CreatureFall());
+        CreatureViewControl control = new CreatureViewControl(creature, entityData, new Creature(), null, null, null, null);
+
+        assertFalse(control.isPickable((short) 3));
+        assertFalse(control.isInteractable((short) 3));
+        assertFalse(control.isSlappable((short) 3));
+
+        // It has landed
+        entityData.removeComponent(creature, CreatureFall.class);
+        control.update(0);
+
+        assertTrue(control.isPickable((short) 3));
+        assertTrue(control.isInteractable((short) 3));
     }
 
     @Test
@@ -134,6 +243,14 @@ class CreatureViewControlTest {
     }
 
     @Test
+    void animationsKeepUpWithTheGameSpeed() {
+        CreatureViewControl control = mistress(Creature.AnimationType.IDLE_1, 573);
+        control.setGameSpeed(2);
+
+        assertEquals(2, control.getWalkSpeed(0, 0, 0.1f));
+    }
+
+    @Test
     void aChickenStandingStillHoldsItsWalk() {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();
@@ -144,6 +261,126 @@ class CreatureViewControlTest {
                 null, null);
 
         assertEquals(0, control.getWalkSpeed(0, 0, 0.1f));
+    }
+
+    @Test
+    void digPlaysTheMeleeAnimation() {
+        Creature imp = CreatureFixtures.creatureWithDigAndMeleeAnimation();
+        CreatureViewControl control = new CreatureViewControl(new DefaultEntityData().createEntity(), new DefaultEntityData(),
+                imp, Creature.AnimationType.DIG, null, null, null);
+
+        assertSame(imp.getAnimation(Creature.AnimationType.MELEE_ATTACK), control.getAnimationData(Creature.AnimationType.DIG));
+    }
+
+    @Test
+    void theWalkGoesOnToItsEndPartWhenTheCreatureIsAboutToArrive() {
+        CreatureViewControl control = mistress(Creature.AnimationType.WALK, 573);
+        control.currentState = Creature.AnimationType.WALK;
+        control.setTargetState(Creature.AnimationType.WALK);
+        assertFalse(control.isStopAnimation());
+
+        assertFalse(control.setWalkEnding(true));
+        assertTrue(control.isStopAnimation());
+
+        // It walks on before the cycle was over, the walk just goes on
+        assertFalse(control.setWalkEnding(false));
+        assertFalse(control.isStopAnimation());
+
+        // After the end of the cycle it has to start again
+        control.setWalkEnding(true);
+        control.onAnimationCycleDone();
+        assertTrue(control.setWalkEnding(false));
+        assertFalse(control.setWalkEnding(false));
+    }
+
+    @Test
+    void swingAtTheTrainingDummyPlaysOnce() {
+        assertTrue(worker(TaskType.TRAIN, Creature.AnimationType.MELEE_ATTACK).isStopAnimation());
+
+        // Other work goes on and on
+        assertFalse(worker(TaskType.RESEARCH, Creature.AnimationType.RESEARCHING).isStopAnimation());
+    }
+
+    private static CreatureViewControl worker(TaskType task, Creature.AnimationType animation) {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureAi(0, CreatureState.WORK, (short) 1),
+                new TaskComponent(1, null, new Point(2, 2), task, 0, true));
+        CreatureViewControl control = new CreatureViewControl(creature, entityData,
+                CreatureFixtures.creatureWithAnimation(animation, ArtResource.ArtResourceType.NONE),
+                animation, null, null, null);
+        control.currentState = animation;
+        return control;
+    }
+
+    @Test
+    void gamblerStaysOnTheLastFrameAfterFourPlays() {
+        CreatureViewControl control = worker(TaskType.GAMBLE, Creature.AnimationType.HAPPY);
+        for (int plays = 1; plays <= 4; plays++) {
+            control.onAnimationCycleDone();
+            assertEquals(plays == 4, control.isStopAnimation());
+        }
+    }
+
+    @Test
+    void aLashIsPlayedOnceUntilTheNextOneStarts() {
+        assertTrue(worker(TaskType.TORTURE, Creature.AnimationType.SPECIAL_1).isStopAnimation());
+
+        // On the Torture Wheel it goes on
+        assertFalse(worker(TaskType.TORTURE, Creature.AnimationType.TORTURED_WHEEL).isStopAnimation());
+    }
+
+    @Test
+    void bigWinnerDancesOnceAndDancersGoOn() {
+        for (CreatureState state : new CreatureState[]{CreatureState.CELEBRATING, CreatureState.DANCING}) {
+            DefaultEntityData entityData = new DefaultEntityData();
+            EntityId creature = entityData.createEntity();
+            entityData.setComponent(creature, new CreatureAi(0, state, (short) 1));
+            CreatureViewControl control = new CreatureViewControl(creature, entityData,
+                    CreatureFixtures.creatureWithAnimation(Creature.AnimationType.DANCE, 97, 30), Creature.AnimationType.DANCE, null, null, null);
+            control.currentState = Creature.AnimationType.DANCE;
+            assertFalse(control.isStopAnimation());
+            control.onAnimationCycleDone();
+            assertEquals(state == CreatureState.CELEBRATING, control.isStopAnimation());
+        }
+    }
+
+    @Test
+    void anAngryPrisonerPlaysTheAnimationForAsLongAsItsStateLasts() {
+
+        // The Giant's angry animation is 23 frames at 30 a second, the state is three times that
+        double animationTime = 23 / 30d;
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new CreatureAi(5, CreatureState.IMPRISONED, (short) 1, null, 3 * animationTime));
+        CreatureViewControl control = angryGiant(entityData, creature);
+
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+
+        // Then it holds the last frame, not a fourth round cut short by the end of the state
+        control.onAnimationCycleDone();
+        assertTrue(control.isStopAnimation());
+    }
+
+    @Test
+    void otherAngryCreaturesPlayTheAnimationOnce() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new CreatureAi(5, CreatureState.IDLE, (short) 1, null, 10));
+        CreatureViewControl control = angryGiant(entityData, creature);
+
+        control.onAnimationCycleDone();
+        assertTrue(control.isStopAnimation());
+    }
+
+    private static CreatureViewControl angryGiant(DefaultEntityData entityData, EntityId creature) {
+        CreatureViewControl control = new CreatureViewControl(creature, entityData,
+                CreatureFixtures.creatureWithAnimation(Creature.AnimationType.ANGRY, 23, 30), Creature.AnimationType.ANGRY, null, null, null);
+        control.currentState = Creature.AnimationType.ANGRY;
+        return control;
     }
 
     private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {

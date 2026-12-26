@@ -28,11 +28,8 @@ public final class DoorComponent implements EntityComponent {
     public short doorId;
     public boolean locked;
     public boolean blueprint;
-
-    /**
-     * A built secret door that its enemies haven't discovered yet
-     */
-    public boolean secret;
+    /** Shared secret-door knowledge. The owner always knows its own doors. */
+    public boolean hidden;
 
     public DoorComponent() {
         // For serialization
@@ -42,15 +39,15 @@ public final class DoorComponent implements EntityComponent {
         this(doorId, locked, blueprint, false);
     }
 
-    public DoorComponent(short doorId, boolean locked, boolean blueprint, boolean secret) {
+    public DoorComponent(short doorId, boolean locked, boolean blueprint, boolean hidden) {
+        this.hidden = hidden;
         this.doorId = doorId;
         this.locked = locked;
         this.blueprint = blueprint;
-        this.secret = secret;
     }
 
     @Override
     public String toString() {
-        return "DoorComponent{" + "doorId=" + doorId + ", locked=" + locked + ", blueprint=" + blueprint + ", secret=" + secret + '}';
+        return "DoorComponent{" + "doorId=" + doorId + ", locked=" + locked + ", blueprint=" + blueprint + ", hidden=" + hidden + '}';
     }
 }

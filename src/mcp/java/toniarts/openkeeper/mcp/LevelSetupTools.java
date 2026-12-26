@@ -182,11 +182,11 @@ final class LevelSetupTools {
                 }
             }
             if (args.has("mana")) {
-                w.game().getPlayerController(player).getManaControl().addMana((int) args.integer("mana", 0, Integer.MAX_VALUE) - keeper.getMana());
+                w.game().getPlayerController(player).getManaControl().addMana((int) args.integer("mana", 0, Integer.MAX_VALUE) - w.mana(player));
             }
             result.put("player", player);
             result.put("gold", w.gold(player));
-            result.put("mana", keeper.getMana());
+            result.put("mana", w.mana(player));
         }
         if (args.has("health")) {
             EntityId entity = new EntityId(args.integer("entity", Long.MIN_VALUE, Long.MAX_VALUE));

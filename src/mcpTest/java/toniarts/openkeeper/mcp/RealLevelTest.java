@@ -595,6 +595,7 @@ class RealLevelTest {
         assertEquals(null, w.pickUp(imp));
         var component = new toniarts.openkeeper.game.component.CreatureComponent(w.entityData().getComponent(imp, toniarts.openkeeper.game.component.CreatureComponent.class));
         component.worker = false;
+        component.creatureId = fighterType(w);
         w.entityData().setComponent(imp, component);
         String fighter = w.drop(imp, middle.x, middle.y);
         assertNotNull(fighter);
@@ -692,6 +693,7 @@ class RealLevelTest {
     private static void makeFighter(LevelWorld w, EntityId creature) {
         var component = new toniarts.openkeeper.game.component.CreatureComponent(w.entityData().getComponent(creature, toniarts.openkeeper.game.component.CreatureComponent.class));
         component.worker = false;
+        component.creatureId = fighterType(w);
         w.entityData().setComponent(creature, component);
     }
 
@@ -714,6 +716,13 @@ class RealLevelTest {
             assertEquals(List.of(spot.x, spot.y), ((Map<?, ?>) entry).get("tile"));
             assertEquals(false, ((Map<?, ?>) entry).get("moved"));
         }
+    }
+
+    /** A creature type that is no worker, what a room takes goes by the flags of the type */
+    private static short fighterType(LevelWorld w) {
+        return w.level().getCreatureList().stream()
+                .filter(c -> !c.getFlags().contains(toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag.IS_WORKER))
+                .findFirst().orElseThrow().getCreatureId();
     }
 
     @Test

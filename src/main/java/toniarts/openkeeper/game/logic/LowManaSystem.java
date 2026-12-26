@@ -36,11 +36,13 @@ import toniarts.openkeeper.game.component.ImpPopCountdown;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.LowMana;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.entity.EntityController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -76,6 +78,7 @@ public final class LowManaSystem implements IGameLogicUpdatable {
     private final GameEventService gameEventService;
     private final short heartId;
     private final Map<Short, Keeper> keepers;
+    private final Map<Short, PlayerManaControl> manaControls;
     private final short impId;
     private final EntitySet creatures;
     private final EntitySet popCountdowns;
@@ -104,9 +107,11 @@ public final class LowManaSystem implements IGameLogicUpdatable {
         this.gameEventService = gameEventService;
         heartId = kwdFile.getDungeonHeart().getId();
         keepers = HashMap.newHashMap(playerControllers.size());
+        manaControls = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
             if (playerController.getManaControl() != null) {
                 keepers.put(playerController.getKeeper().getId(), playerController.getKeeper());
+                manaControls.put(playerController.getKeeper().getId(), playerController.getManaControl());
             }
         }
         warningThreshold = (int) gameSettings.get(MiscType.LOW_MANA_WARNING_THRESHOLD).getValue();
@@ -164,7 +169,7 @@ public final class LowManaSystem implements IGameLogicUpdatable {
     }
 
     private boolean canCreateImp(Keeper keeper) {
-        return createImpManaCost <= keeper.getMana();
+        return createImpManaCost <= manaControls.get(keeper.getId()).getMana();
     }
 
     private void updateKeeper(Keeper keeper) {
@@ -172,7 +177,8 @@ public final class LowManaSystem implements IGameLogicUpdatable {
         if (playerEntity == null) {
             return;
         }
-        if (keeper.getMana() >= warningThreshold) {
+        PlayerMana mana = manaControls.get(keeper.getId()).getPlayerMana();
+        if (mana.mana >= warningThreshold) {
             entityData.removeComponent(playerEntity, LowMana.class);
             return;
         }
@@ -184,13 +190,13 @@ public final class LowManaSystem implements IGameLogicUpdatable {
         int secondsToNoManaAlert = lowMana != null ? lowMana.secondsToNoManaAlert - 1 : 0;
 
         // With no mana the heart sounds its alert, again every period while the mana stays at 0 (0x4C10E0)
-        if (keeper.getMana() == 0 && secondsToNoManaAlert <= 0) {
+        if (mana.mana == 0 && secondsToNoManaAlert <= 0) {
             gameEventService.emitToPlayer(GameEventType.NO_MANA, ThingFlag.ROOM, heartId, keeper.getId());
             secondsToNoManaAlert = evaluationPeriod;
         }
 
         // Warn while the mana isn't growing, the first warning comes one period after the mana went low
-        if (stage < POPPING_STAGE && keeper.getManaGain() - keeper.getManaLoose() <= 0) {
+        if (stage < POPPING_STAGE && mana.manaGain - mana.manaLoose <= 0) {
             if (stage == 0) {
                 stage = 1;
                 secondsToWarning = evaluationPeriod;

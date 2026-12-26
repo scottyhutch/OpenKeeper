@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -320,6 +322,7 @@ final class WorldHarness {
     /** Creates the controllers, call after the map and the rooms have been set */
     GameWorldController start() {
         for (short id : keepers.keySet()) {
+            entityData.setComponents(entityData.createEntity(), new KeeperComponent(id), new Gold(0, 10_000));
             playerControllers.put(id, new PlayerController(kwd, keepers.get(id), kwd.getImp(), entityData, settings));
         }
         IGameTimer timer = () -> time[0];

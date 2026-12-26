@@ -31,21 +31,27 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreatureSleep;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.DroppedJobs;
+import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.CasinoVariableFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
@@ -73,7 +79,7 @@ class SlapSystemTest {
     void setUp() {
         setting(MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS, 25);
         setting(MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 2000);
-        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController(), null, id -> {});
+        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController(), null);
     }
 
     @Test
@@ -140,7 +146,7 @@ class SlapSystemTest {
         assertEquals(110, entityData.getComponent(bigWinner, CreatureEfficiency.class).efficiencyPercentage);
 
         // A loaded game has a new system on the same entities
-        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController(), null, id -> {});
+        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController(), null);
         slapSystem.processTick(0.25f);
 
         assertEquals(500, entityData.getComponent(bigWinner, Gold.class).gold);
@@ -177,6 +183,9 @@ class SlapSystemTest {
             }
             if ("getGameLevel".equals(method.getName())) {
                 return CreatureSleepFixtures.level(4);
+            }
+            if ("getCreatureFirstPersonStats".equals(method.getName())) {
+                return Map.of(StatType.SPEED_TILES_PER_SECOND, PossessionFixtures.firstPersonStat(StatType.SPEED_TILES_PER_SECOND, 200));
             }
             throw new UnsupportedOperationException(method.getName());
         });
@@ -264,6 +273,17 @@ class SlapSystemTest {
     }
 
     @Test
+    void creatureThatSeesAPossessedOneKeepsThatSpeedAfterTheSlap() {
+        EntityId creature = slappedCreature(2f);
+        entityData.setComponent(creature, new PossessionInfluence());
+
+        slapSystem.processTick(100f);
+
+        assertEquals(3f, entityData.getComponent(creature, Mobile.class).maxSpeed, 0.0001f);
+        assertNull(entityData.getComponent(creature, SpeedChange.class));
+    }
+
+    @Test
     void slapDuringTheSpeedUpNeitherAddsToItNorExtendsIt() {
         EntityId creature = slappedCreature(2f);
         slapSystem.processTick(0);
@@ -295,6 +315,21 @@ class SlapSystemTest {
         slapSystem.processTick(0.25f);
         assertEquals(90, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
         slapSystem.processTick(25f);
+        assertEquals(80, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
+    }
+
+    @Test
+    void slapBonusComesOnTopOfTheBonusForADroppedJob() {
+        EntityId creature = slappedCreature(2f);
+        entityData.setComponent(creature, new CreatureEfficiency(80));
+        slapSystem.processTick(0.25f);
+        entityData.setComponent(creature, new DroppedJob(Creature.JobType.TRAIN, true));
+        EntityController.addEfficiency(entityData, creature, CreatureEfficiency.WORK_BONUS);
+        assertEquals(100, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
+
+        slapSystem.processTick(25f);
+        assertEquals(90, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
+        DroppedJobs.forgetDroppedJob(entityData, creature);
         assertEquals(80, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
     }
 

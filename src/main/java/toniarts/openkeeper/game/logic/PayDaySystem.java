@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -178,7 +179,7 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     private int getPayDayCost(short keeperId) {
         int cost = 0;
         for (Entity entity : creatureEntities) {
-            if (entity.get(Owner.class).ownerId == keeperId && isPaid(entity.getId())) {
+            if (entity.get(Owner.class).ownerId == keeperId && isPaid(entity)) {
                 CreaturePay pay = entityData.getComponent(entity.getId(), CreaturePay.class);
                 if (pay == null || !pay.skipNextPayDay) {
                     cost += entity.get(CreatureComponent.class).pay;
@@ -213,7 +214,7 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     private void payDay(short keeperId, IPlayerController keeper, double gameTime) {
         gameEventService.emitToPlayer(GameEventType.PAY_DAY, keeperId);
         for (Entity entity : creatureEntities) {
-            if (entity.get(Owner.class).ownerId == keeperId && isPaid(entity.getId())
+            if (entity.get(Owner.class).ownerId == keeperId && isPaid(entity)
                     && !CreatureMoodSystem.isHeldByCallToArms(entityData, entity.getId())) {
                 addWage(entity, gameTime);
             }
@@ -224,11 +225,13 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     }
 
     /**
-     * Prisoners and the tortured don't get paid
+     * Prisoners and the tortured don't get paid, unless it is their own keeper
+     * that holds them (DKII.EXE 0x491A70)
      */
-    private boolean isPaid(EntityId entityId) {
-        return entityData.getComponent(entityId, CreatureImprisoned.class) == null
-                && entityData.getComponent(entityId, CreatureTortured.class) == null;
+    private boolean isPaid(Entity entity) {
+        Owner owner = entity.get(Owner.class);
+        return owner.ownerId == owner.controlId || (entityData.getComponent(entity.getId(), CreatureImprisoned.class) == null
+                && entityData.getComponent(entity.getId(), CreatureTortured.class) == null);
     }
 
     private void addWage(Entity entity, double gameTime) {
@@ -272,7 +275,7 @@ public final class PayDaySystem implements IGameLogicUpdatable {
         int anger = creature != null ? CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoPay()) : 0;
         if (anger != 0 && !CreatureMoodSystem.isNeedAngerHeld(entityData, entity.getId(), creature)) {
             CreatureMood updatedMood = mood.add(CreatureMood.REASON_NO_PAY, anger);
-            entityData.setComponent(entity.getId(), updatedMood);
+            CreatureAnger.set(entityData, entity.getId(), mood, updatedMood);
             if (messages != null) {
                 messages.creatureMoodWorsened(entity.getId(), entity.get(Owner.class).ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_NO_PAY);
             }

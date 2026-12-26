@@ -42,6 +42,34 @@ class GameEventTest {
     private final List<Object[]> sent = new ArrayList<>();
 
     @Test
+    void portalGemCuesUseTheReapersBankAndPosition() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getCreature") ? SoundFixtures.creature("REAPER_BANK") : null);
+        Point tile = new Point(5, 6);
+        EntityId reaper = new EntityId(1);
+        assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 0x32D, tile)), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.REAPER_SUMMONED_FOR_PORTAL_GEM, ThingFlag.CREATURE, 1, null, 0, reaper, tile), level));
+        assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 0x32D, tile)), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.REAPER_SUMMONED, ThingFlag.CREATURE, 1, null, 0, reaper, tile), level));
+        assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 0xE6, tile)), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.REAPER_ROARED, ThingFlag.CREATURE, 1, null, 0, reaper, tile), level));
+        assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 0x32E, tile)), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.REAPER_PICKED_UP_PORTAL_GEM, ThingFlag.CREATURE, 1, null, 0, reaper, tile), level));
+    }
+
+    @Test
+    void possessedEatingUsesTheEatersBankWithoutDistanceAttenuation() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) ->
+                        method.getName().equals("getCreature") && (short) args[0] == 6
+                                ? SoundFixtures.creature("EATER") : null);
+        GameEvent event = new GameEvent(GameEventType.POSSESSED_ATE_CHICKEN, ThingFlag.CREATURE, 6,
+                null, 0, new EntityId(1), new Point(2, 3));
+
+        assertEquals(List.of(new GameEventSounds.Sound("EATER", 205, null)), GameEventSounds.getSounds(event, level));
+    }
+
+    @Test
     void gasReactionUsesTheWorkersOwnBankAndAnExclusivePositionalVoice() {
         short workerId = 1;
         IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -91,6 +119,17 @@ class GameEventTest {
         GameEvent event = new GameEvent(GameEventType.SHOT_LAUNCH, ThingFlag.SHOT, 1,
                 null, 0, null, new Point(2, 3));
         assertEquals(List.of(new GameEventSounds.Sound("SHOT_BANK", 0xEF, new Point(2, 3))),
+                GameEventSounds.getSounds(event, level));
+    }
+
+    @Test
+    void aBounceOfAShotPlaysTheBounceFromTheShotsOwnBank() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> method.getName().equals("getShotById")
+                        ? ShotFixtures.withSoundCategory(ShotFixtures.grenade(), "SPELL_GRENADE") : null);
+        GameEvent event = new GameEvent(GameEventType.SHOT_BOUNCE, ThingFlag.SHOT, ShotFixtures.GRENADE_ID,
+                null, 0, null, new Point(2, 3));
+        assertEquals(List.of(new GameEventSounds.Sound("SPELL_GRENADE", 340, new Point(2, 3))),
                 GameEventSounds.getSounds(event, level));
     }
 
@@ -255,6 +294,16 @@ class GameEventTest {
                     default -> null;
                 });
         assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", ThingSounds.OBJECT_CREATE, centre)),
+                GameEventSounds.getSounds(event, kwdFile));
+    }
+
+    @Test
+    void destroyedHeartExplodesFromTheRoomBank() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getDungeonHeart")
+                        ? SoundFixtures.room("HEART_ROOM_BANK") : null);
+        GameEvent event = new GameEvent(GameEventType.DUNGEON_HEART_DESTROYED, null, 0, null, 0, null, new Point(3, 4));
+        assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", 0xF4, new Point(3, 4))),
                 GameEventSounds.getSounds(event, kwdFile));
     }
 
@@ -499,6 +548,13 @@ class GameEventTest {
         GameEvent event = new GameEvent(GameEventType.ALARM_RAISED, null, 0, null, 0, null, null);
 
         assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, MentorType.MISC077.getId(), null)),
+                GameEventSounds.getSounds(event, null));
+    }
+
+    @Test
+    void insufficientTrapManaRequestsMentorSpeechWithoutAPosition() {
+        GameEvent event = new GameEvent(GameEventType.TRAP_INSUFFICIENT_MANA, null, 0, null, 0, null, null);
+        assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, 454, null)),
                 GameEventSounds.getSounds(event, null));
     }
 

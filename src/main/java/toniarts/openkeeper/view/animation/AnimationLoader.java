@@ -3,6 +3,8 @@ package toniarts.openkeeper.view.animation;
 
 import com.jme3.anim.AnimComposer;
 import com.jme3.asset.AssetManager;
+import com.jme3.bounding.BoundingBox;
+import com.jme3.bounding.BoundingVolume;
 import com.jme3.collision.CollisionResults;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector3f;
@@ -12,9 +14,11 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.HashMap;
 import java.util.function.DoubleSupplier;
+import java.util.function.Predicate;
 import com.jme3.scene.VertexBuffer;
 import java.lang.System.Logger;
 import java.nio.FloatBuffer;
@@ -23,7 +27,6 @@ import toniarts.openkeeper.animation.VertexTextureBackend;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
-import toniarts.openkeeper.tools.convert.kmf.Anim;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.utils.AssetUtils;
 
@@ -34,6 +37,7 @@ public final class AnimationLoader {
     private static final String LAST_FAILURE = "AnimationLoader.lastFailure";
     private static final String PAUSED = "AnimationLoader.paused";
     private static final String WAS_ENABLED = "AnimationLoader.wasEnabled";
+    private static final float PICK_MARGIN = 0.01f;
 
     public enum PlaybackResult { STARTED, UNAVAILABLE, FAILED }
     @FunctionalInterface public interface ModelSource {
@@ -71,9 +75,9 @@ public final class AnimationLoader {
         return model;
     }
 
+    /** In DK II every looping animation starts again from its first frame, CLAMP or WRAP (DKII.EXE 0x4B3C10, 0x585ED0). */
     public static LoopMode getLoopModeOnChannel(Spatial spatial) {
-        return Anim.FrameFactorFunction.valueOf(spatial.getUserData(KmfModelLoader.FRAME_FACTOR_FUNCTION))
-                == Anim.FrameFactorFunction.CLAMP ? LoopMode.Cycle : LoopMode.Loop;
+        return LoopMode.Loop;
     }
 
     public static PlaybackResult playAnimation(Spatial spatial, ArtResource art, AssetManager assets) {
@@ -286,6 +290,15 @@ public final class AnimationLoader {
         var playback = spatial.getControl(AnimationPlayback.class);
         if (playback != null) playback.holdCurrentPose();
     }
+    /** Holds the first frame of the current animation until it is replaced. */
+    public static void resetAndPauseAnimations(Spatial spatial) {
+        var playback = spatial.getControl(AnimationPlayback.class);
+        if (playback != null) {
+            playback.seek(0);
+            playback.holdCurrentPose();
+        }
+    }
+
     public static double getMainStartDelay(Spatial spatial) {
         var playback = spatial.getControl(AnimationPlayback.class);
         return playback == null ? 0 : playback.startLength();
@@ -313,56 +326,126 @@ public final class AnimationLoader {
         });
     }
     /**
-     * On the VERTEX_TEXTURE backend the vertex shader draws the animation and
-     * the position buffers aren't kept up to date. Writes the shown pose into
-     * the position buffers of the animated geometries whose bounds the ray
-     * crosses, so that ray picking hits what is drawn.
-     *
-     * @param root the models
-     * @param ray the pick ray, {@code null} for every animated geometry
-     */
-    public static void materializePoses(Spatial root, Ray ray) {
-        if (!VertexTextureBackend.isActive()) {
-            return;
-        }
-        root.depthFirstTraversal(node -> {
-            var composer = node.getControl(AnimComposer.class);
-            if (composer != null) for (var clip : composer.getAnimClips()) for (var track : clip.getTracks()) {
-                if (track instanceof PoseTrack pose && pose.getTarget() != null
-                        && (ray == null || pose.getTarget().getWorldBound() == null
-                        || pose.getTarget().getWorldBound().intersects(ray))) {
-                    pose.materializePose();
-                }
-            }
-        });
-    }
-    /**
-     * Collects what the ray hits in the models as they are drawn. A smoothed
-     * mesh is drawn as patches and jME finds no hits in those (since 3.10), a
-     * patch of three is a triangle to the ray. Call it only while the scene is
-     * updated, like {@link #materializePoses}.
+     * Finds the nearest model the ray hits, as the models are drawn. Like DK II
+     * (0x5992B0), it tests the triangles only where the ray can hit: whole
+     * models are skipped by the box around them, and what is left is tested
+     * from the nearest box on, until the next box is farther than the hit. Call
+     * it only while the scene is updated, a tested geometry may get another
+     * mesh (see {@link PoseTrack#materializePose}).
      *
      * @param root the models
      * @param ray the pick ray
-     * @param results gets the hits
+     * @param wanted what the ray may hit, it passes through everything else
+     * @return the geometry that is hit first, {@code null} if there is none
      */
-    public static void pick(Spatial root, Ray ray, CollisionResults results) {
-        materializePoses(root, ray);
-        List<Mesh> patches = new ArrayList<>();
-        root.depthFirstTraversal(node -> {
-            if (node instanceof Geometry geometry && geometry.getMesh() != null
-                    && geometry.getMesh().getMode() == Mesh.Mode.Patch
-                    && (geometry.getWorldBound() == null || geometry.getWorldBound().intersects(ray))) {
-                geometry.getMesh().setMode(Mesh.Mode.Triangles);
-                patches.add(geometry.getMesh());
+    public static Geometry pick(Spatial root, Ray ray, Predicate<Geometry> wanted) {
+        List<PickCandidate> candidates = new ArrayList<>();
+        collectCandidates(root, ray, ray.getDirection().length(), candidates);
+        candidates.sort(Comparator.comparingDouble(PickCandidate::distance));
+        PickCandidate nearest = null;
+        float nearestDistance = Float.POSITIVE_INFINITY;
+        for (PickCandidate candidate : candidates) {
+            if (candidate.distance() > nearestDistance) {
+                break;
             }
-        });
-        try {
-            root.collideWith(ray, results);
-        } finally {
-            patches.forEach(mesh -> mesh.setMode(Mesh.Mode.Patch));
+            if (!wanted.test(candidate.geometry())) {
+                continue;
+            }
+            float distance = getHitDistance(candidate.geometry(), ray);
+
+            // Of two hits at the same spot the first in the scene counts
+            if (distance < nearestDistance || nearest != null && distance == nearestDistance && candidate.order() < nearest.order()) {
+                nearest = candidate;
+                nearestDistance = distance;
+            }
+        }
+        return nearest == null ? null : nearest.geometry();
+    }
+
+    /**
+     * A geometry whose box the ray hits
+     *
+     * @param order the place in the scene
+     * @param distance how far the box is
+     */
+    private record PickCandidate(Geometry geometry, int order, float distance) { }
+
+    private static void collectCandidates(Spatial spatial, Ray ray, float rayLength, List<PickCandidate> candidates) {
+        float distance = getBoxDistance(spatial.getWorldBound(), ray, rayLength);
+        if (distance == Float.POSITIVE_INFINITY) {
+            return;
+        }
+        if (spatial instanceof Geometry geometry) {
+            candidates.add(new PickCandidate(geometry, candidates.size(), distance));
+        } else if (spatial instanceof Node node) {
+            for (int i = 0; i < node.getQuantity(); i++) {
+                collectCandidates(node.getChild(i), ray, rayLength, candidates);
+            }
         }
     }
+
+    /** How far the ray goes before it is in the box, infinite if it never is. The box is a bit larger, for the rounding */
+    private static float getBoxDistance(BoundingVolume bound, Ray ray, float rayLength) {
+        if (!(bound instanceof BoundingBox box)) {
+            return 0;
+        }
+        Vector3f center = box.getCenter();
+        float near = 0;
+        float far = Float.POSITIVE_INFINITY;
+        for (int axis = 0; axis < 3; axis++) {
+            float extent = PICK_MARGIN + (axis == 0 ? box.getXExtent() : axis == 1 ? box.getYExtent() : box.getZExtent());
+            float offset = center.get(axis) - ray.getOrigin().get(axis);
+            float direction = ray.getDirection().get(axis);
+            if (direction == 0) {
+                if (Math.abs(offset) > extent) {
+                    return Float.POSITIVE_INFINITY;
+                }
+                continue;
+            }
+            float a = (offset - extent) / direction;
+            float b = (offset + extent) / direction;
+            near = Math.max(near, Math.min(a, b));
+            far = Math.min(far, Math.max(a, b));
+        }
+        return near > far ? Float.POSITIVE_INFINITY : near * rayLength;
+    }
+
+    /**
+     * Tests the triangles. A smoothed mesh is drawn as patches and jME finds no
+     * hits in those (since 3.10), a patch of three is a triangle to the ray.
+     */
+    private static float getHitDistance(Geometry geometry, Ray ray) {
+        if (VertexTextureBackend.isActive()) {
+            materializePose(geometry);
+        }
+        Mesh mesh = geometry.getMesh();
+        boolean patches = mesh.getMode() == Mesh.Mode.Patch;
+        if (patches) {
+            mesh.setMode(Mesh.Mode.Triangles);
+        }
+        try {
+            CollisionResults results = new CollisionResults();
+            geometry.collideWith(ray, results);
+            return results.size() == 0 ? Float.POSITIVE_INFINITY : results.getClosestCollision().getDistance();
+        } finally {
+            if (patches) {
+                mesh.setMode(Mesh.Mode.Patch);
+            }
+        }
+    }
+
+    /** On the VERTEX_TEXTURE backend the vertex shader draws the animation, the position buffer isn't kept up to date */
+    private static void materializePose(Geometry geometry) {
+        for (Spatial node = geometry; node != null; node = node.getParent()) {
+            var composer = node.getControl(AnimComposer.class);
+            if (composer != null) for (var clip : composer.getAnimClips()) for (var track : clip.getTracks()) {
+                if (track instanceof PoseTrack pose && pose.getTarget() == geometry) {
+                    pose.materializePose();
+                }
+            }
+        }
+    }
+
     /**
      * Shows the current poses with the current backend, for animations that
      * don't update, e.g. while the game is paused, after the backend was

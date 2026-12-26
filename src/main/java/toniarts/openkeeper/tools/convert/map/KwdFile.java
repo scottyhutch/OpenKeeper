@@ -1265,6 +1265,14 @@ public final class KwdFile implements IKwdFile, IKwdMap {
     }
 
     /**
+     * Reads the unsigned 20.12 fixed-point sniper zoom multiplier without truncating
+     * its fractional part. The native sniper mode later truncates it for gameplay.
+     */
+    static float readSniperZoomMultiplier(IResourceChunkReader reader) {
+        return reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT;
+    }
+
+    /**
      * Reads the Creatures.kwd
      *
      * @param header Kwd header data
@@ -1287,51 +1295,50 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             Creature creature = new Creature();
 
             creature.setName(reader.readString(32).trim());
-            // 39 ArtResources (with IMPs these are not 100% same)
+            // Standard descriptors use explicit native IDs; workers share these slots.
             creature.setUnknown1Resource(reader.read(84));  // all 0: Maiden Of The Nest, Prince Balder, Horny. Other the same
-            creature.setAnimation(AnimationType.WALK, readArtResource(reader));
-            creature.setAnimation(AnimationType.RUN, readArtResource(reader));
-            creature.setAnimation(AnimationType.DRAGGED, readArtResource(reader));
-            creature.setAnimation(AnimationType.RECOIL_FORWARDS, readArtResource(reader));
-            creature.setAnimation(AnimationType.MELEE_ATTACK, readArtResource(reader));
-            creature.setAnimation(AnimationType.CAST_SPELL, readArtResource(reader));
-            creature.setAnimation(AnimationType.DIE, readArtResource(reader));
-            creature.setAnimation(AnimationType.HAPPY, readArtResource(reader));
-            creature.setAnimation(AnimationType.ANGRY, readArtResource(reader));
-            creature.setAnimation(AnimationType.STUNNED, readArtResource(reader));
-            creature.setAnimation(AnimationType.IN_HAND, readArtResource(reader));
-            creature.setAnimation(AnimationType.SLEEPING, readArtResource(reader));
-            creature.setAnimation(AnimationType.EATING, readArtResource(reader));
-            creature.setAnimation(AnimationType.RESEARCHING, readArtResource(reader));
-            creature.setAnimation(AnimationType.NULL_2, readArtResource(reader));
-            creature.setAnimation(AnimationType.NULL_1, readArtResource(reader));
-            creature.setAnimation(AnimationType.TORTURED_WHEEL, readArtResource(reader));
-            creature.setAnimation(AnimationType.NULL_3, readArtResource(reader));
-            creature.setAnimation(AnimationType.DRINKING, readArtResource(reader));
-            creature.setAnimation(AnimationType.IDLE_1, readArtResource(reader));
-            creature.setAnimation(AnimationType.RECOIL_BACKWARDS, readArtResource(reader));
-            creature.setAnimation(AnimationType.MANUFACTURING, readArtResource(reader));
-            creature.setAnimation(AnimationType.PRAYING, readArtResource(reader));
-            creature.setAnimation(AnimationType.FALLBACK, readArtResource(reader));
-            creature.setAnimation(AnimationType.TORTURED_CHAIR, readArtResource(reader));
-            creature.setAnimation(AnimationType.TORTURED_CHAIR_SKELETON, readArtResource(reader));
-            creature.setAnimation(AnimationType.GET_UP, readArtResource(reader));
-            creature.setAnimation(AnimationType.DANCE, readArtResource(reader));
-            creature.setAnimation(AnimationType.DRUNK, readArtResource(reader));
-            creature.setAnimation(AnimationType.ENTRANCE, readArtResource(reader));
-            creature.setAnimation(AnimationType.IDLE_2, readArtResource(reader));
-            creature.setAnimation(AnimationType.SPECIAL_1, readArtResource(reader));
-            creature.setAnimation(AnimationType.SPECIAL_2, readArtResource(reader));
-            creature.setAnimation(AnimationType.DRUNKED_WALK, readArtResource(reader));
-            creature.setAnimation(AnimationType.ROAR, readArtResource(reader)); // FIXME
-            creature.setAnimation(AnimationType.NULL_4, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_01, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_02, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_03, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_04, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_05, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_06, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_07, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_08, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_09, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_0A, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_0B, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_0C, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_0D, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_0E, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_0F, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_10, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_11, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_12, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_13, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_14, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_15, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_16, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_17, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_18, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_19, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_1A, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_1B, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_1C, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_1D, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_1E, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_1F, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_20, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_21, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_22, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_23, readArtResource(reader)); // FIXME
+            creature.setAnimation(AnimationSlot.SLOT_24, readArtResource(reader));
 
             creature.setIcon1Resource(readArtResource(reader));
             creature.setIcon2Resource(readArtResource(reader));
-            //
-            creature.setUnkcec(reader.readUnsignedShort());
-            creature.setUnkcee(reader.readUnsignedInteger());
-            creature.setUnkcf2(reader.readUnsignedInteger());
+            creature.setSwipeSpeed(reader.readUnsignedShort());
+            creature.setWorkModifierDefault(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
+            creature.setWorkModifierLevelIncrease(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
             creature.setOrderInEditor(reader.readUnsignedByte());
             creature.setAngerStringIdGeneral(reader.readUnsignedShort());
             creature.setShotDelay(reader.readIntegerAsFloat());
@@ -1504,11 +1511,11 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setUnkf48(unkf48);
             creature.setCreatureId(reader.readUnsignedByte());
             creature.setPowerRating(reader.readUnsignedByte());
-            creature.setUnkf4d(reader.readUnsignedByte());
+            creature.setRoomCapacityCost(reader.readUnsignedByte());
             creature.getAttributes().setHungerFill(reader.readUnsignedByte());
             creature.getAttributes().setUnhappyThreshold(reader.readUnsignedByte());
             creature.setMeleeAttackType(reader.readByteAsEnum(Creature.AttackType.class));
-            creature.setUnk3eb2(reader.readUnsignedByte());
+            creature.setTrapDisarmFailureChance(reader.readUnsignedByte());
             creature.setLairObjectId(reader.readUnsignedByte());
             creature.setUnk3f1(reader.readUnsignedByte());
             creature.setDeathFallDirection(reader.readByteAsEnum(Creature.DeathFallDirection.class));
@@ -1519,13 +1526,14 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setFirstPersonFilterResource(readArtResource(reader));
             creature.setUnkfcb(reader.readUnsignedShort());
             creature.setUnk4(reader.readIntegerAsFloat());
-            creature.setAnimation(AnimationType.DRUNKED_IDLE, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_25, readArtResource(reader));
             creature.setSpecial1Swipe(reader.readByteAsEnum(Creature.Swipe.class));
             creature.setSpecial2Swipe(reader.readByteAsEnum(Creature.Swipe.class));
             creature.setFirstPersonMeleeResource(readArtResource(reader));
-            creature.setUnk6(reader.readUnsignedInteger());
+            creature.setSniperZoomMultiplier(readSniperZoomMultiplier(reader));
             creature.getAttributes().setTortureHpChange(reader.readShort());
             creature.getAttributes().setTortureMoodChange(reader.readShort());
+            // Additional Imp resources, outside the standard descriptor table.
             creature.setAnimation(AnimationType.SWIPE, readArtResource(reader));
             creature.setAnimation(AnimationType.IDLE_3, readArtResource(reader));
             creature.setAnimation(AnimationType.IDLE_4, readArtResource(reader));
@@ -1543,7 +1551,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                         reader.readIntegerAsFloat()
                 );
             }
-            creature.setAnimation(AnimationType.BACK_OFF, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_26, readArtResource(reader));
             Footstep[] footstepFrames = new Footstep[48];
             for (int x = 0; x < footstepFrames.length; x++) {
                 var footstep = new Footstep();
@@ -1552,9 +1560,9 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                 footstepFrames[x] = footstep;
             }
             creature.setFootstepFrames(footstepFrames);
-            creature.setAnimation(AnimationType.STAND_STILL, readArtResource(reader));
-            creature.setAnimation(AnimationType.STEALTH_WALK, readArtResource(reader));
-            creature.setAnimation(AnimationType.DEATH_POSE, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_27, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_28, readArtResource(reader));
+            creature.setAnimation(AnimationSlot.SLOT_29, readArtResource(reader));
             creature.setUniqueNameTextId(reader.readUnsignedShort());
             int[] x14e1 = new int[2];
             for (int x = 0; x < x14e1.length; x++) {
@@ -2613,11 +2621,17 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                 trigger.setUserData("value", reader.readUnsignedInteger());
                 break;
 
-            case PLAYER_CREATURES_KILLED:
             case PLAYER_KILLS_CREATURES:
                 trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
-                trigger.setUserData("targetId", reader.readUnsignedByte()); // playerId
-                trigger.setUserData("flag", reader.readUnsignedByte()); // 0x1 = Value, !0x1 = Player
+                reader.skipBytes(1);
+                trigger.setUserData("playerId", reader.readUnsignedByte()); // Victim, zero for all opponents
+                reader.skipBytes(1);
+                trigger.setUserData("value", reader.readUnsignedInteger());
+                break;
+
+            case PLAYER_CREATURES_KILLED:
+                trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
+                reader.skipBytes(2);
                 trigger.setUserData("playerId", reader.readUnsignedByte());
                 trigger.setUserData("value", reader.readUnsignedInteger());
                 break;
@@ -2704,10 +2718,9 @@ public final class KwdFile implements IKwdFile, IKwdMap {
         return true;
     }
 
-    private boolean readLevelCondition(TriggerGeneric trigger, IResourceChunkReader reader) throws IOException {
+    static boolean readLevelCondition(TriggerGeneric trigger, IResourceChunkReader reader) throws IOException {
         switch (trigger.getType()) {
             case LEVEL_PLAYED:
-            case PARTY_MEMBERS_CAPTURED:
             case CREATURE_EXPERIENCE_LEVEL:
             case CREATURE_GOLD_HELD:
             case CREATURE_HEALTH:
@@ -2724,6 +2737,13 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                 trigger.setUserData("value", reader.readUnsignedInteger());
                 break;
 
+            case PARTY_MEMBERS_CAPTURED:
+                trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
+                trigger.setUserData("partyId", reader.readUnsignedByte());
+                reader.skipBytes(2);
+                trigger.setUserData("value", reader.readUnsignedInteger());
+                break;
+
             case PARTY_MEMBERS_KILLED:
             case PARTY_MEMBERS_INCAPACITATED:
                 trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
@@ -2737,7 +2757,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                 trigger.setUserData("targetType", reader.readUnsignedByte());
                 trigger.setUserData("targetId", reader.readUnsignedByte()); // buttonId, roomId, creatureId ...
                 reader.readAndCheckNull(2); // reader.skipBytes(2);
-                trigger.setUserData("value", reader.readUnsignedInteger()); // FIXME unknown value
+                trigger.setUserData("value", reader.readUnsignedInteger()); // Retained for conversion; ignored by the native event matcher
                 break;
 
             case FLAG:
@@ -2839,11 +2859,10 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                 break;
 
             case DISPLAY_SLAB_OWNER:
-                // FIXME Show wrong values in editor
                 trigger.setUserData("available", reader.readUnsignedByte());  // 0 = Off, !0 = On
-                //trigger.setActionTargetValue1(ConversionUtils.toUnsignedInteger(reader)); // limit 4 bytes
-                // 1635984
-                reader.readAndCheckNull(7); // reader.skipBytes(7);
+                reader.readAndCheckNull(3); // reader.skipBytes(3);
+                trigger.setUserData("posX", reader.readUnsignedShort()); // posX + 1
+                trigger.setUserData("posY", reader.readUnsignedShort()); // posY + 1
                 break;
 
             case DISPLAY_NEXT_ROOM_TYPE: // 0 = Off or roomId

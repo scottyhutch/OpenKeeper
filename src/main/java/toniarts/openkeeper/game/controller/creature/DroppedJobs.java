@@ -20,8 +20,10 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Map;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.JobType;
@@ -69,8 +71,9 @@ public final class DroppedJobs {
 
     /**
      * The job a creature takes on when the keeper drops it into a room.
-     * Workers have their own work around the drop, and a keeper's creature
-     * refuses a job it hates
+     * A keeper's workers have their own work around the drop, but a hero Dwarf
+     * takes the job like any other hero (DKII.EXE 0x46EAB0). A keeper's
+     * creature refuses a job it hates
      *
      * @param room the room the creature lands in, {@code null} if none
      * @param roomOwnerId the owner of the room
@@ -80,7 +83,7 @@ public final class DroppedJobs {
      * @return the job, {@code null} if the creature takes on no job
      */
     public static JobType getDroppedJob(Room room, short roomOwnerId, Creature creature, short creatureOwnerId, boolean worker) {
-        if (room == null || worker || roomOwnerId != creatureOwnerId) {
+        if (room == null || worker && isKeeper(creatureOwnerId) || roomOwnerId != creatureOwnerId) {
             return null;
         }
         JobType job = getRoomJob(room.getId());
@@ -108,9 +111,28 @@ public final class DroppedJobs {
             job = getDroppedJob(room.getRoom(), room.getRoomInstance().getOwnerId(),
                     kwdFile.getCreature(creatureComponent.creatureId), ownerId, creatureComponent.worker);
         }
-        if (job != null) {
-            entityData.setComponent(creature, new DroppedJob(job, true));
-        } else {
+        if (job == null) {
+            forgetDroppedJob(entityData, creature);
+            return;
+        }
+
+        // Another drop doesn't add the bonus again
+        if (entityData.getComponent(creature, DroppedJob.class) == null) {
+            EntityController.addEfficiency(entityData, creature, CreatureEfficiency.WORK_BONUS);
+        }
+        entityData.setComponent(creature, new DroppedJob(job, true));
+    }
+
+    /**
+     * Forgets the job the keeper dropped the creature into, and the work bonus
+     * it had for it (DKII.EXE 0x4895E4)
+     *
+     * @param entityData the entities
+     * @param creature the creature
+     */
+    public static void forgetDroppedJob(EntityData entityData, EntityId creature) {
+        if (entityData.getComponent(creature, DroppedJob.class) != null) {
+            EntityController.addEfficiency(entityData, creature, -CreatureEfficiency.WORK_BONUS);
             entityData.removeComponent(creature, DroppedJob.class);
         }
     }
@@ -132,7 +154,14 @@ public final class DroppedJobs {
         return droppedJob.justDropped || !needFirst;
     }
 
-    private static boolean isKeeper(short playerId) {
+    /**
+     * Whether the player is a keeper, not the heroes or the neutral player.
+     * Only a keeper's creature goes back to the job it was dropped into
+     *
+     * @param playerId the player
+     * @return {@code true} if the player is a keeper
+     */
+    static boolean isKeeper(short playerId) {
         return playerId != Player.GOOD_PLAYER_ID && playerId != Player.NEUTRAL_PLAYER_ID;
     }
 

@@ -52,9 +52,12 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,6 +71,10 @@ import javax.annotation.Nullable;
 import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureMotion;
+import toniarts.openkeeper.game.component.GameSpeed;
+import toniarts.openkeeper.game.component.GameStartSync;
+import toniarts.openkeeper.game.component.ManufactureProgress;
+import toniarts.openkeeper.game.component.Party;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SimulationTime;
 import toniarts.openkeeper.game.controller.ILevelInfo;
@@ -86,6 +93,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.PlayerSpell;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.trigger.TriggerControl;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
 
 /**
@@ -102,7 +110,7 @@ public final class SaveGame {
     /**
      * Version of the file layout, increase it when the layout changes
      */
-    public static final int VERSION = 1;
+    public static final int VERSION = 3;
 
     private static final Logger logger = System.getLogger(SaveGame.class.getName());
     private static final String COMPONENT_PACKAGE = Position.class.getPackageName();
@@ -110,9 +118,12 @@ public final class SaveGame {
     /**
      * Components that only drive the presentation. The game publishes them
      * again on its first tick, a loaded copy would be stale (a second clock,
-     * motion snapshots with sequence numbers from before)
+     * motion snapshots with sequence numbers from before, a second game speed, a
+     * second item in production in the HUD), and the start of a multiplayer
+     * game, which each one has of its own
      */
-    private static final Set<Class<? extends EntityComponent>> PRESENTATION_ONLY = Set.of(SimulationTime.class, CreatureMotion.class);
+    private static final Set<Class<? extends EntityComponent>> PRESENTATION_ONLY = Set.of(SimulationTime.class, CreatureMotion.class,
+            GameSpeed.class, GameStartSync.class, ManufactureProgress.class);
     private static final Type PLAYERS_TYPE = new TypeToken<List<Keeper>>() {
     }.getType();
     private static final Type ENTITY_IDS_TYPE = new TypeToken<List<EntityId>>() {
@@ -213,11 +224,23 @@ public final class SaveGame {
             savedParty.addProperty("partyId", party.getPartyId());
             savedParty.add("type", GSON.toJsonTree(party.getType()));
             savedParty.add("leader", GSON.toJsonTree(party.getLeader() != null ? party.getLeader().getEntityId() : null));
-            JsonArray members = new JsonArray();
+
+            // The members are in the Party components. Only the ones whose entity is gone are kept here, by their place
+            // in the party: the triggers count them, and the places tell who can become the leader
+            JsonObject goneMembers = new JsonObject();
+            int place = 0;
             for (ICreatureController member : party.getActualMembers()) {
-                members.add(GSON.toJsonTree(member != null ? member.getEntityId() : null));
+                if (entityData.getComponent(member.getEntityId(), Party.class) == null) {
+                    goneMembers.add(Integer.toString(place), GSON.toJsonTree(member.getEntityId()));
+                }
+                place++;
             }
-            savedParty.add("members", members);
+            savedParty.add("goneMembers", goneMembers);
+            savedParty.add("leaders", GSON.toJsonTree(party.getLeaders().stream().map(ICreatureController::getEntityId).toList()));
+            JsonObject changedPartyIds = new JsonObject();
+            party.getChangedPartyIds().forEach((member, partyId)
+                    -> changedPartyIds.addProperty(Long.toString(member.getEntityId().getId()), partyId));
+            savedParty.add("changedPartyIds", changedPartyIds);
             savedParties.add(savedParty);
         }
         json.add("parties", savedParties);
@@ -349,7 +372,10 @@ public final class SaveGame {
             savedParty.get("partyId").getAsShort();
             Objects.requireNonNull(GSON.fromJson(savedParty.get("type"), PartyType.class), "party type");
             GSON.fromJson(savedParty.get("leader"), EntityId.class);
-            Objects.requireNonNull(GSON.fromJson(savedParty.getAsJsonArray("members"), ENTITY_IDS_TYPE), "party members");
+            for (Map.Entry<String, JsonElement> member : savedParty.getAsJsonObject("goneMembers").entrySet()) {
+                Integer.parseInt(member.getKey());
+                Objects.requireNonNull(GSON.fromJson(member.getValue(), EntityId.class), "party member");
+            }
         }
 
         for (Map.Entry<String, JsonElement> room : json.getAsJsonObject("rooms").entrySet()) {
@@ -372,9 +398,75 @@ public final class SaveGame {
      */
     private static void upgrade(JsonObject json, int from) throws IOException {
         switch (from) {
+            case 1 -> {
+                if (json.has("parties")) {
+                    upgradeParties(json);
+                }
+            }
+            case 2 -> {
+                if (json.has("players") && json.has("components")) {
+                    upgradeMana(json);
+                }
+            }
             default ->
                 throw new IOException("Save game version " + from + " is too old to load!");
         }
+    }
+
+    /**
+     * The first version listed all the members of a party, and didn't know who
+     * had left it
+     */
+    private static void upgradeParties(JsonObject json) {
+        JsonElement saved = json.getAsJsonObject("components").get("Party");
+        JsonObject partyComponents = saved != null ? saved.getAsJsonObject() : new JsonObject();
+        for (Map.Entry<String, JsonElement> component : partyComponents.entrySet()) {
+            if (!component.getValue().getAsJsonObject().has("activeMember")) {
+                component.getValue().getAsJsonObject().addProperty("activeMember", true);
+            }
+        }
+        for (JsonElement party : json.getAsJsonArray("parties")) {
+            JsonArray members = party.getAsJsonObject().remove("members").getAsJsonArray();
+            JsonObject goneMembers = new JsonObject();
+            for (int i = 0; i < members.size(); i++) {
+                if (!partyComponents.has(members.get(i).getAsJsonObject().get("id").getAsString())) {
+                    goneMembers.add(Integer.toString(i), members.get(i));
+                }
+            }
+            party.getAsJsonObject().add("goneMembers", goneMembers);
+        }
+    }
+
+    /**
+     * The first two versions kept the mana with the players, it is on the
+     * players' entities now
+     */
+    private static void upgradeMana(JsonObject json) {
+        JsonElement keepers = json.getAsJsonObject("components").get("KeeperComponent");
+        if (keepers == null) {
+            return;
+        }
+        JsonObject manas = new JsonObject();
+        for (JsonElement saved : json.getAsJsonArray("players")) {
+            JsonObject player = saved.getAsJsonObject();
+            JsonObject mana = new JsonObject();
+            for (String field : new String[]{"mana", "maxMana", "manaGain", "manaLoose", "manaUpkeep"}) {
+                JsonElement value = player.remove(field);
+                mana.addProperty(field, value != null ? value.getAsInt() : 0);
+            }
+
+            // The good and neutral players have no mana
+            short playerId = player.get("id").getAsShort();
+            if (playerId == Player.GOOD_PLAYER_ID || playerId == Player.NEUTRAL_PLAYER_ID) {
+                continue;
+            }
+            for (Map.Entry<String, JsonElement> keeper : keepers.getAsJsonObject().entrySet()) {
+                if (keeper.getValue().getAsJsonObject().get("playerId").getAsShort() == playerId) {
+                    manas.add(keeper.getKey(), mana);
+                }
+            }
+        }
+        json.getAsJsonObject("components").add("PlayerMana", manas);
     }
 
     /**
@@ -545,29 +637,50 @@ public final class SaveGame {
     }
 
     /**
-     * Gets the hero parties that had been created, oldest first
+     * Gets the hero parties that had been created, oldest first. A party is put
+     * together from the entities, its members were created in party order.
      *
      * @param heroParties the hero parties of the level by party ID
+     * @param entityData the loaded entities
      * @param creatures gives the creature controller of a saved member, also
      * of one that has died and is gone
      * @return new party controllers
      */
-    public List<PartyController> getParties(Map<Short, Thing.HeroParty> heroParties, BiFunction<EntityId, Thing.GoodCreature, ICreatureController> creatures) {
+    public List<PartyController> getParties(Map<Short, Thing.HeroParty> heroParties, EntityData entityData,
+            BiFunction<EntityId, Thing.GoodCreature, ICreatureController> creatures) {
         List<PartyController> parties = new ArrayList<>();
         for (JsonElement element : json.getAsJsonArray("parties")) {
             JsonObject savedParty = element.getAsJsonObject();
             Thing.HeroParty heroParty = heroParties.get(savedParty.get("partyId").getAsShort());
-            JsonArray savedMembers = savedParty.getAsJsonArray("members");
-            List<ICreatureController> members = new ArrayList<>(savedMembers.size());
-            for (int i = 0; i < savedMembers.size(); i++) {
-                members.add(savedMembers.get(i).isJsonNull() ? null
-                        : creatures.apply(GSON.fromJson(savedMembers.get(i), EntityId.class), heroParty.getHeroPartyMembers().get(i)));
+            long id = savedParty.get("id").getAsLong();
+            JsonObject goneMembers = savedParty.getAsJsonObject("goneMembers");
+            Iterator<EntityId> entities = entityData.findEntities(null, Party.class).stream()
+                    .filter(entityId -> entityData.getComponent(entityId, Party.class).partyId == id)
+                    .sorted(Comparator.comparingLong(EntityId::getId)).iterator();
+            List<ICreatureController> members = new ArrayList<>(heroParty.getHeroPartyMembers().size());
+            for (Thing.GoodCreature member : heroParty.getHeroPartyMembers()) {
+                JsonElement goneMember = goneMembers.get(Integer.toString(members.size()));
+                members.add(creatures.apply(goneMember != null ? GSON.fromJson(goneMember, EntityId.class) : entities.next(), member));
             }
             EntityId leader = GSON.fromJson(savedParty.get("leader"), EntityId.class);
 
+            // Older saves don't have these two, only the leader of the moment is known then
+            JsonElement savedLeaders = savedParty.has("leaders") ? savedParty.get("leaders") : new JsonArray();
+            List<EntityId> leaders = Arrays.asList(GSON.fromJson(savedLeaders, EntityId[].class));
+            Map<ICreatureController, Short> changedPartyIds = new HashMap<>();
+            for (ICreatureController member : members) {
+                JsonElement partyId = savedParty.has("changedPartyIds")
+                        ? savedParty.getAsJsonObject("changedPartyIds").get(Long.toString(member.getEntityId().getId())) : null;
+                if (partyId != null) {
+                    changedPartyIds.put(member, partyId.getAsShort());
+                }
+            }
+
             PartyController party = new PartyController(heroParty);
-            party.restore(savedParty.get("id").getAsLong(), GSON.fromJson(savedParty.get("type"), PartyType.class), members,
-                    members.stream().filter(member -> member != null && member.getEntityId().equals(leader)).findFirst().orElse(null));
+            party.restore(id, GSON.fromJson(savedParty.get("type"), PartyType.class), members,
+                    members.stream().filter(member -> member.getEntityId().equals(leader)).findFirst().orElse(null),
+                    members.stream().filter(member -> member.getEntityId().equals(leader) || leaders.contains(member.getEntityId())).toList(),
+                    changedPartyIds);
             parties.add(party);
         }
         parties.sort(Comparator.comparingLong(PartyController::getId));

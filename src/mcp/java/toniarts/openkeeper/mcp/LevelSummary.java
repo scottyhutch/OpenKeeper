@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PayDayClock;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.LevelWorld;
@@ -177,8 +178,8 @@ final class LevelSummary {
             result.put("gold", w.gold(LevelWorld.KEEPER));
             result.put("goldCapacity", w.game().getPlayerController(LevelWorld.KEEPER).getGoldControl().getGoldMax());
             payDay(w, result);
-            result.put("mana", keeper.getMana());
-            manaPerSecond(keeper, result);
+            result.put("mana", w.mana(LevelWorld.KEEPER));
+            manaPerSecond(w.playerMana(LevelWorld.KEEPER), result);
             Map<String, Object> recharging = new LinkedHashMap<>();
             for (KeeperSpell spell : SpellWatch.own(w)) {
                 double left = SpellWatch.rechargeLeft(w, spell);
@@ -274,13 +275,13 @@ final class LevelSummary {
     }
 
     /** What the game adds to the mana and takes from it each game second, as the HUD shows it */
-    private static void manaPerSecond(Keeper keeper, Map<String, Object> into) {
+    private static void manaPerSecond(PlayerMana mana, Map<String, Object> into) {
         Map<String, Object> rate = new LinkedHashMap<>();
-        if (keeper.getManaGain() != 0) {
-            rate.put("income", keeper.getManaGain());
+        if (mana.manaGain != 0) {
+            rate.put("income", mana.manaGain);
         }
-        if (keeper.getManaLoose() != 0) {
-            rate.put("expense", keeper.getManaLoose());
+        if (mana.manaLoose != 0) {
+            rate.put("expense", mana.manaLoose);
         }
         if (!rate.isEmpty()) {
             into.put("manaPerSecond", rate);
@@ -508,8 +509,9 @@ final class LevelSummary {
         if (vein != null) {
             todo.add(vein);
         }
-        int mana = keeper.getMana();
-        boolean manaFull = keeper.getMaxMana() > 0 && mana >= keeper.getMaxMana();
+        int mana = w.mana(LevelWorld.KEEPER);
+        int maxMana = w.playerMana(LevelWorld.KEEPER).maxMana;
+        boolean manaFull = maxMana > 0 && mana >= maxMana;
         boolean goldFull = capacity > 0 && gold >= capacity;
         boolean hoard = goldFull || gold >= HOARD;
         if (hoard || manaFull || mana >= UNSPENT_MANA) {

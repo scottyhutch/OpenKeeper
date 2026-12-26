@@ -41,9 +41,11 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.MapInformation;
+import toniarts.openkeeper.utils.Color;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.effect.EffectManagerState;
@@ -51,6 +53,7 @@ import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.map.MapViewController;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -79,8 +82,11 @@ class MapTileUpdateTest {
     private final short[][] terrainIds = new short[MAP_SIZE][MAP_SIZE];
     private final Set<Point> tagged = new HashSet<>();
     private final Set<Point> hidden = new HashSet<>();
+    private final Map<Point, Point> roomAlignments = new HashMap<>();
     private int health = 100;
+    private boolean roomDestroyed;
 
+    private Terrain wall;
     private Terrain roomTerrain;
     private MapViewController view;
     private Node map;
@@ -109,7 +115,7 @@ class MapTileUpdateTest {
                 Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER), 0, 0, 0, LAVA_ID);
         Terrain claimedPath = TerrainFixtures.terrain(CLAIMED_PATH_ID, TerrainFixtures.flags(), 0, 0, 0, CLAIMED_PATH_ID);
         claimedPath.setWibbleH((short) 100);
-        Terrain wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
+        wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
                 Terrain.TerrainFlag.ALLOW_ROOM_WALLS), 0, 0, 0, WALL_ID);
         roomTerrain = TerrainFixtures.terrain(ROOM_ID, TerrainFixtures.flags(Terrain.TerrainFlag.ROOM), 0, 0, 0, ROOM_ID);
         Room room = RoomFixtures.room("Treasury", ROOM_ID, ROOM_ID, Room.TileConstruction.QUAD, Room.RoomFlag.HAS_WALLS);
@@ -118,6 +124,9 @@ class MapTileUpdateTest {
         }
         ArtResource model = new ArtResource("MapTileUpdateTest", ArtResource.ArtResourceType.MESH);
         room.setCompleteResource(new ArtResource("Room", ArtResource.ArtResourceType.MESH));
+        room.setTorchColor(new Color(44, 44, 44));
+        room.setTorchRadius(3);
+        room.setTorchIntensity((short) 128);
         for (Terrain terrain : List.of(rock, path, lava, claimedPath, wall)) {
             terrain.setCompleteResource(model);
             terrain.setTopResource(model);
@@ -192,9 +201,19 @@ class MapTileUpdateTest {
             }
         };
         view = new MapViewController(assetManager, kwdFile, new MapInformation<>(map(), kwdFile, List.of(), tile -> false), fog,
-                new EffectManagerState(kwdFile, assetManager), VIEWER, false, true) {
+                new EffectManagerState(kwdFile, assetManager), VIEWER, true, true) {
             @Override
             protected void updateProgress(float progress) {
+            }
+
+            @Override
+            protected Point getRoomWallAlignment(IMapTileInformation tile) {
+                return roomAlignments.getOrDefault(tile.getLocation(), super.getRoomWallAlignment(tile));
+            }
+
+            @Override
+            protected boolean isRoomDestroyed(IMapTileInformation tile) {
+                return roomDestroyed;
             }
         };
         view.setCeilingVisible(false);
@@ -253,6 +272,23 @@ class MapTileUpdateTest {
     }
 
     @Test
+    void aDoorPutsOutTheTorchOverItsTile() {
+        wall.getFlags().add(Terrain.TerrainFlag.TORCH);
+        wall.getFlags().add(Terrain.TerrainFlag.IMPENETRABLE);
+        Point doorway = new Point(TILE.x + 1, TILE.y);
+        terrainIds[doorway.x][doorway.y - 1] = WALL_ID;
+        buildRoom();
+        Vector3f place = new Vector3f(doorway.x, 1.5f, doorway.y);
+        float lit = view.getLightRules().computeFlatLight(place).r;
+
+        view.setDoor(doorway.x, doorway.y, true);
+        assertTrue(view.getLightRules().computeFlatLight(place).r < lit);
+
+        view.setDoor(doorway.x, doorway.y, false);
+        assertEquals(lit, view.getLightRules().computeFlatLight(place).r);
+    }
+
+    @Test
     void manyQueuedTilesAreBuiltPageByPageFromTheViewer() {
         for (short[] column : terrainIds) {
             Arrays.fill(column, PATH_ID);
@@ -300,21 +336,21 @@ class MapTileUpdateTest {
     @Test
     void theShownCeilingIsBuiltAgainOnlyWhenTheTerrainChanges() {
         view.setCeilingVisible(true);
-        Spatial ceiling = ceiling();
+        List<Spatial> ceiling = ceilingChunks();
 
         tagged.add(TILE);
         view.updateTiles(TILE);
-        assertSame(ceiling, ceiling());
+        assertEquals(ceiling, ceilingChunks());
 
         terrainIds[TILE.x][TILE.y] = PATH_ID;
         view.updateTiles(TILE);
-        assertNotSame(ceiling, ceiling());
+        assertNotEquals(ceiling, ceilingChunks());
     }
 
     @Test
     void theShownCeilingWaitsForTheLastOfTheQueuedTiles() {
         view.setCeilingVisible(true);
-        Spatial ceiling = ceiling();
+        List<Spatial> ceiling = ceilingChunks();
         for (int y = 0; y < MAP_SIZE; y++) {
             terrainIds[1][y] = PATH_ID;
             terrainIds[9][y] = PATH_ID;
@@ -323,12 +359,12 @@ class MapTileUpdateTest {
         view.queueTiles(square(0, 0, MAP_SIZE - 1, MAP_SIZE - 1).toArray(Point[]::new));
 
         view.updateQueuedTiles(Vector3f.ZERO);
-        assertSame(ceiling, ceiling());
+        assertEquals(ceiling, ceilingChunks());
 
         for (int i = 0; i < 12; i++) {
             view.updateQueuedTiles(Vector3f.ZERO);
         }
-        assertNotSame(ceiling, ceiling());
+        assertNotEquals(ceiling, ceilingChunks());
     }
 
     @Test
@@ -367,22 +403,59 @@ class MapTileUpdateTest {
     }
 
     @Test
-    void aGrowingWallGetsTheRightPiecesAllAlong() {
-        Set<Point> tiles = square(TILE.x, TILE.y, TILE.x + 6, TILE.y + 2);
-        tiles.forEach(p -> terrainIds[p.x][p.y] = ROOM_ID);
-        view.updateTiles(tiles.toArray(Point[]::new));
+    void aGrowingWallKeepsThePiecesItHas() {
+        buildRoom(TILE.x, 8);
 
-        // Reinforced tile by tile from the right, the pieces are counted from the left
-        for (int x = TILE.x + 6; x >= TILE.x; x--) {
+        // Reinforced tile by tile from the right, the first inner tile (16) lines up the others
+        for (int x = TILE.x + 7; x >= TILE.x; x--) {
             terrainIds[x][TILE.y - 1] = WALL_ID;
             view.updateTiles(new Point(x, TILE.y - 1));
         }
+        assertEquals(List.of("Room7", "Room8", "Room7", "Room8", "Room7", "Room8"), northWall(TILE.x + 1, TILE.x + 6));
 
-        List<String> pieces = new ArrayList<>();
-        for (int x = TILE.x + 1; x < TILE.x + 6; x++) {
-            pieces.addAll(wallPieces(new Point(x, TILE.y - 1)));
+        // The wall starts one tile later now, the pieces stay where they are
+        terrainIds[TILE.x][TILE.y - 1] = PATH_ID;
+        view.updateTiles(new Point(TILE.x, TILE.y - 1));
+        assertEquals(List.of("Room8", "Room7", "Room8", "Room7", "Room8"), northWall(TILE.x + 2, TILE.x + 6));
+    }
+
+    @Test
+    void aRoomThatJoinsAnotherOneIsLinedUpWithIt() {
+        for (int x = TILE.x; x < TILE.x + 9; x++) {
+            terrainIds[x][TILE.y - 1] = WALL_ID;
         }
-        assertEquals(List.of("Room8", "Room7", "Room8", "Room7", "Room8"), pieces);
+        buildRoom(TILE.x, 4);
+        buildRoom(TILE.x + 5, 4);
+        assertEquals(List.of("Room8", "Room7"), northWall(TILE.x + 1, TILE.x + 2));
+        assertEquals(List.of("Room8", "Room7"), northWall(TILE.x + 6, TILE.x + 7));
+
+        // The server may tell about it later than the tiles between them come
+        buildRoom(TILE.x + 4, 1);
+        Set<Point> tiles = square(TILE.x, TILE.y, TILE.x + 8, TILE.y + 2);
+        tiles.forEach(p -> roomAlignments.put(p, new Point(1, -1)));
+        view.queueTiles(tiles.toArray(Point[]::new));
+        view.updateQueuedTiles(Vector3f.ZERO);
+
+        assertEquals(1, rooms().size());
+        assertEquals(List.of("Room8", "Room7", "Room8", "Room7", "Room8", "Room7", "Room8"), northWall(TILE.x + 1, TILE.x + 7));
+        assertEquals(Set.of(), rebuilt(() -> view.updateTiles(tiles.toArray(Point[]::new))));
+    }
+
+    @Test
+    void aRoomIsLinedUpTheWayTheServerSays() {
+        Set<Point> tiles = square(TILE.x, TILE.y, TILE.x + 4, TILE.y + 2);
+        tiles.forEach(p -> roomAlignments.put(p, new Point(0, -1)));
+        for (int x = TILE.x; x < TILE.x + 5; x++) {
+            terrainIds[x][TILE.y - 1] = WALL_ID;
+        }
+        buildRoom(TILE.x, 5);
+
+        assertEquals(List.of("Room7", "Room8", "Room7"), northWall(TILE.x + 1, TILE.x + 3));
+
+        // A new room on the same tiles, as when one of them is sold, isn't lined up yet
+        tiles.forEach(p -> roomAlignments.put(p, RoomInstance.UNALIGNED));
+        view.updateTiles(TILE);
+        assertEquals(List.of("Room8", "Room7", "Room8"), northWall(TILE.x + 1, TILE.x + 3));
     }
 
     @Test
@@ -421,6 +494,21 @@ class MapTileUpdateTest {
         assertNotSame(rooms.getFirst(), rooms().getFirst());
     }
 
+    @Test
+    void aDestroyedRoomIsBuiltAgainOnce() {
+        List<Spatial> rooms = buildRoom();
+        Point roomTile = new Point(TILE.x + 1, TILE.y);
+
+        roomDestroyed = true;
+        view.updateTiles(roomTile);
+        List<Spatial> ruin = rooms();
+        assertEquals(1, ruin.size());
+        assertNotSame(rooms.getFirst(), ruin.getFirst());
+
+        view.updateTiles(roomTile);
+        assertSame(ruin.getFirst(), rooms().getFirst());
+    }
+
     /**
      * A 3x3 room to the right of the tile, which becomes Dirt Path
      */
@@ -432,6 +520,23 @@ class MapTileUpdateTest {
         view.updateTiles(tiles.toArray(Point[]::new));
         assertEquals(1, rooms().size());
         return rooms();
+    }
+
+    /**
+     * A room of three rows from the row of the tile on
+     */
+    private void buildRoom(int x, int width) {
+        Set<Point> tiles = square(x, TILE.y, x + width - 1, TILE.y + 2);
+        tiles.forEach(p -> terrainIds[p.x][p.y] = ROOM_ID);
+        view.updateTiles(tiles.toArray(Point[]::new));
+    }
+
+    private List<String> northWall(int fromX, int toX) {
+        List<String> pieces = new ArrayList<>();
+        for (int x = fromX; x <= toX; x++) {
+            pieces.addAll(wallPieces(new Point(x, TILE.y - 1)));
+        }
+        return pieces;
     }
 
     /**
@@ -456,6 +561,13 @@ class MapTileUpdateTest {
 
     private Spatial ceiling() {
         return map.getChild("Ceiling");
+    }
+
+    /**
+     * The ceiling itself stays, the parts of it that change are other ones
+     */
+    private List<Spatial> ceilingChunks() {
+        return List.copyOf(((Node) ceiling()).getChildren());
     }
 
     private static Set<Point> square(int fromX, int fromY, int toX, int toY) {

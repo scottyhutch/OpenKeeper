@@ -39,7 +39,8 @@ public final class GameLoop {
     private final IGameLogicUpdatable gameLoopManager;
     private final Runner loop;
 
-    private final long updateRate;
+    private volatile long updateRate;
+    private volatile float speed = 1;
     private final AtomicBoolean pauseFlag = new AtomicBoolean(false);
     private final ReentrantLock frameLock = new ReentrantLock(true);
 
@@ -119,6 +120,18 @@ public final class GameLoop {
     }
 
     /**
+     * Sets how fast the time runs in the loop
+     *
+     * @param speed how much the time passed to the systems is of the real time,
+     * 1 is real time
+     * @param updateRateNanos the real time between the ticks
+     */
+    public void setSpeed(float speed, long updateRateNanos) {
+        this.speed = speed;
+        this.updateRate = updateRateNanos;
+    }
+
+    /**
      * Use our own thread instead of a java executor because we need more control over the update loop.
      * ScheduledThreadPoolExecutor will try to call makeup frames if it gets behind and we'd rather just drop
      * them. Furthermore, this allows us to 'busy wait' for the next 'frame'.
@@ -183,6 +196,7 @@ public final class GameLoop {
                     }
                 }
 
+                long updateRate = GameLoop.this.updateRate;
                 long time = System.nanoTime();
                 long delta = time - lastTime;
 
@@ -193,7 +207,7 @@ public final class GameLoop {
                         // The time a hold() kept this frame waiting isn't part of the next one
                         time = System.nanoTime();
                         lastTime = time;
-                        gameLoopManager.processTick(delta / 1_000_000_000f);
+                        gameLoopManager.processTick(delta / 1_000_000_000f * speed);
                     } finally {
                         frameLock.unlock();
                     }

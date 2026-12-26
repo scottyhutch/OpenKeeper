@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.game.navigation.steering.CreatureSizing;
 import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -93,7 +94,8 @@ final class ReaperGemWalk implements SummonedReaperSystem.PortalGemFetch {
         }
         GraphPath<IMapTileInformation> path = navigationService.findPath(from, gemTile, reaperController);
         if (path != null) {
-            entityData.setComponent(reaper, new Navigation(gemTile, null, SteeringUtils.pathToList(path)));
+            entityData.setComponent(reaper, new Navigation(gemTile, null, navigationService.smoothPath(SteeringUtils.pathToList(path),
+                    CreatureSizing.getBodyRadius(reaperController.getCreature()), reaperController)));
         }
     }
 

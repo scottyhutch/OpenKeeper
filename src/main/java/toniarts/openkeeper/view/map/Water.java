@@ -126,6 +126,9 @@ public final class Water {
 
                     // Alpha resource, compile such
                     mat = AssetUtils.createLightningSpriteMaterial(resource, assetManager);
+
+                    // The whole surface is water, a dark spot in its picture is no hole
+                    mat.clearParam("AlphaDiscardThreshold");
                     MapViewController.setTerrainMaterialLighting(mat, entityInstances.get(0).getEntity());
                     break;
                 }

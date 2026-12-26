@@ -111,8 +111,12 @@ abstract class CallToArmsContract {
         return (Map<String, Object>) ok("level_status").get("callToArms");
     }
 
-    Keeper keeper() {
-        return game().getLevelInfo().getPlayer(KEEPER);
+    int mana() {
+        return game().getPlayerController(KEEPER).getManaControl().getMana();
+    }
+
+    void setMana(int mana) {
+        game().getPlayerController(KEEPER).getManaControl().addMana(mana - mana());
     }
 
     KeeperSpell spell() {
@@ -125,7 +129,7 @@ abstract class CallToArmsContract {
         var control = game().getPlayerController(KEEPER).getSpellControl();
         control.getTypes().computeIfAbsent(spell(), s -> new PlayerSpell(s.getId()));
         control.setSpellDiscovered(spell(), true);
-        keeper().setMana(mana);
+        setMana(mana);
     }
 
     IMapController map() {
@@ -168,12 +172,12 @@ abstract class CallToArmsContract {
     @Test
     void withoutTheSpellTheCastIsRefusedAndNothingHappens() {
         game().getPlayerController(KEEPER).getSpellControl().getTypes().remove(spell());
-        keeper().setMana(1000);
+        setMana(1000);
         Point p = ownFloor().get(0);
 
         String message = error("level_call_to_arms", "x", p.x, "y", p.y);
         assertTrue(message.contains("not available"), message);
-        assertEquals(1000, keeper().getMana());
+        assertEquals(1000, mana());
         assertNull(banner());
     }
 
@@ -201,7 +205,7 @@ abstract class CallToArmsContract {
         String message = error("level_call_to_arms", "x", rock.x, "y", rock.y);
         assertTrue(message.contains("can't cast Call to Arms there"), message);
         assertTrue(error("level_call_to_arms", "x", 10000, "y", 0).contains("x"));
-        assertEquals(100000, keeper().getMana());
+        assertEquals(100000, mana());
         assertNull(banner());
     }
 
@@ -237,7 +241,7 @@ abstract class CallToArmsContract {
 
         // Casting again moves the one banner, the old one sinks
         run(10);
-        keeper().setMana(100000);
+        setMana(100000);
         Map<String, Object> moved = ok("level_call_to_arms", "x", b.x, "y", b.y);
         assertEquals(true, moved.get("moved"));
         run(1);
@@ -257,12 +261,12 @@ abstract class CallToArmsContract {
         unlock(100000);
         Point p = ownFloor().get(0);
         ok("level_call_to_arms", "x", p.x, "y", p.y);
-        int mana = keeper().getMana();
+        int mana = mana();
 
         if (spell().getRechargeTime() > 0) {
             String message = error("level_call_to_arms", "x", p.x, "y", p.y);
             assertTrue(message.contains("recharging"), message);
-            assertEquals(mana, keeper().getMana());
+            assertEquals(mana, mana());
         }
     }
 
@@ -317,12 +321,12 @@ abstract class CallToArmsContract {
         EntityId banner = bannerInHand(floor.get(0));
         // The spell has recharged and the keeper has the mana, so only the hand is in the way
         run(600);
-        keeper().setMana(100000);
+        setMana(100000);
         assertNotNull(banner().get("calls"));
 
         String message = error("level_call_to_arms", "x", floor.get(1).x, "y", floor.get(1).y);
         assertTrue(message.contains("in the keeper's hand"), message);
-        assertEquals(100000, keeper().getMana());
+        assertEquals(100000, mana());
         assertNotNull(entities().getComponent(banner, InHand.class), "the banner is still in the hand");
         assertNull(banner().get("tile"));
     }

@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.KeeperResult;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -36,6 +37,7 @@ import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.RoomPlacementValidator;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -120,6 +122,17 @@ public interface WorldSource {
     /** The gold of a keeper, read only inside {@link #read} */
     default int gold(short playerId) {
         return game().getPlayerController(playerId).getGoldControl().getGold();
+    }
+
+    /** The mana of a keeper, read only inside {@link #read} */
+    default int mana(short playerId) {
+        return playerMana(playerId).mana;
+    }
+
+    /** The mana of a keeper with its gain and loss, all 0 for a player without mana. Read only inside {@link #read} */
+    default PlayerMana playerMana(short playerId) {
+        PlayerManaControl control = game().getPlayerController(playerId).getManaControl();
+        return control == null ? new PlayerMana() : control.getPlayerMana();
     }
 
     /**

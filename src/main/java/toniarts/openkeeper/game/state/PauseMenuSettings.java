@@ -79,7 +79,7 @@ final class PauseMenuSettings {
     private final Nifty nifty;
     private final Main app;
     private final Screen screen;
-    private final List<SoundSliderControl> parchmentSliders = new ArrayList<>();
+    private final List<SoundSliderControl> settingsSliders = new ArrayList<>();
     private final List<Element> rows = new ArrayList<>();
 
     private final EventTopicSubscriber<DropDownSelectionChangedEvent> resolutionSubscriber = this::onResolutionChanged;
@@ -106,6 +106,7 @@ final class PauseMenuSettings {
         addDropDown(left, "Shadow quality", "shadowQuality", "100px");
         addCheckBox(left, " Enhanced liquids (EMBM)", "embm");
         addCheckBox(left, " DK II unfinished extras", "unfinishedExtras");
+        addCheckBox(left, " System messages", "systemMessages");
 
         addDropDown(right, "Bit depth", "bitDepth", "100px");
         addDropDown(right, "Refresh rate", "refreshRate", "100px");
@@ -207,6 +208,8 @@ final class PauseMenuSettings {
         enableMeshSmoothingControls(backend);
         find("unfinishedExtras", CheckBox.class).setChecked(
                 Main.getUserSettings().getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
+        find("systemMessages", CheckBox.class).setChecked(
+                Main.getUserSettings().getBoolean(Settings.Setting.SYSTEM_MESSAGES));
     }
 
     /**
@@ -244,6 +247,8 @@ final class PauseMenuSettings {
                 find("meshSmoothingMethod", DropDown.class).getSelectedIndex() == 1 ? "PHONG" : "PN");
         settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS,
                 find("unfinishedExtras", CheckBox.class).isChecked());
+        settings.setSetting(Settings.Setting.SYSTEM_MESSAGES,
+                find("systemMessages", CheckBox.class).isChecked());
 
         save();
         app.configureAnimationBackend();
@@ -363,11 +368,11 @@ final class PauseMenuSettings {
         ListBoxScrollbarControl.enableFor(keyboardSetup);
 
         addSlider(right, "${menu.1466}", "mouseSensitivity", null, 0.5f, 2f, 0.1f);
-        addSlider(right, "${menu.1469}", "gameSpeed", null, 0.25f, 4f, 0.25f);
+        addSlider(right, "${menu.1469}", "gameSpeed", null, 0.5f, 4f, 0.25f);
         addSlider(right, "${menu.1468}", "scrollSpeed", null, 0.25f, 4f, 0.25f);
         addCheckBox(right, " ${menu.2840}", "invertMouse");
 
-        // Same as in the main menu, shows the defaults
+        // Same as in the main menu, all but the game speed show the defaults
         ListBox<TableRow> listBox = find("keyboardSetup", ListBox.class);
         int i = 0;
         for (Settings.Setting setting : Settings.Setting.getSettings(Settings.SettingCategory.CONTROLS)) {
@@ -381,7 +386,7 @@ final class PauseMenuSettings {
         listBox.selectItemByIndex(0);
 
         find("mouseSensitivity", Slider.class).setValue((float) Settings.Setting.MOUSE_SENSITIVITY.getDefaultValue());
-        find("gameSpeed", Slider.class).setValue((float) Settings.Setting.GAME_SPEED.getDefaultValue());
+        find("gameSpeed", Slider.class).setValue(Main.getUserSettings().getFloat(Settings.Setting.GAME_SPEED));
         find("scrollSpeed", Slider.class).setValue((float) Settings.Setting.SCROLL_SPEED.getDefaultValue());
         find("invertMouse", CheckBox.class).setChecked((boolean) Settings.Setting.MOUSE_INVERT.getDefaultValue());
     }
@@ -406,13 +411,27 @@ final class PauseMenuSettings {
         save();
     }
 
+    /**
+     * Stores the control settings. The game speed changes at once, in
+     * multiplayer only the host's.
+     */
+    void applyControls() {
+        float gameSpeed = find("gameSpeed", Slider.class).getValue();
+        Main.getUserSettings().setSetting(Settings.Setting.GAME_SPEED, gameSpeed);
+        GameServerState server = app.getStateManager().getState(GameServerState.class);
+        if (server != null) {
+            server.setGameSpeed(gameSpeed);
+        }
+        save();
+    }
+
     // ------------------------------------------------------------- helpers
 
     void cleanup() {
-        for (SoundSliderControl slider : parchmentSliders) {
+        for (SoundSliderControl slider : settingsSliders) {
             slider.cancelDrag();
         }
-        parchmentSliders.clear();
+        settingsSliders.clear();
         nifty.unsubscribe("resolution", resolutionSubscriber);
         nifty.unsubscribe("fullscreen", fullscreenSubscriber);
         nifty.unsubscribe("animationBackend", animationBackendSubscriber);
@@ -561,9 +580,7 @@ final class PauseMenuSettings {
                 }
             }.build(row);
         }
-        if (parchmentLoop) {
-            parchmentSliders.add(slider.getNiftyControl(SoundSliderControl.class));
-        }
+        settingsSliders.add(slider.getNiftyControl(SoundSliderControl.class));
     }
 
     private static EffectBuilder optionClickSound() {

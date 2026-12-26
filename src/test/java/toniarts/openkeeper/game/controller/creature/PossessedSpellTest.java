@@ -59,6 +59,7 @@ import toniarts.openkeeper.game.controller.ShotsController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -104,6 +105,7 @@ class PossessedSpellTest {
     private Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private List<Object> shotTargets;
     private List<Object[]> effects;
+    private List<Object> castSounds;
     private Set<Point> walls;
     private List<Integer> shotDamages;
     private double gameTime;
@@ -119,6 +121,7 @@ class PossessedSpellTest {
         gameSettings = new HashMap<>();
         shotTargets = new ArrayList<>();
         effects = new ArrayList<>();
+        castSounds = new ArrayList<>();
         walls = new HashSet<>();
         shotDamages = new ArrayList<>();
         gameTime = 10;
@@ -152,6 +155,19 @@ class PossessedSpellTest {
         assertEquals(List.of(enemy), shotTargets);
         assertEquals(gameTime, getSpell(FIREBALL).attactStartTime);
         assertEquals(Creature.AnimationType.CAST_SPELL, entityData.getComponent(us, CreatureViewState.class).state);
+    }
+
+    @Test
+    void spellIsHeardOnceACastWithOrWithoutATarget() {
+        CreatureController controller = createController();
+
+        cast(controller, 1);
+        assertEquals(List.of((int) FIREBALL), castSounds);
+
+        createCreature(HERO, new Vector3f(10, 0, 7));
+        gameTime += 10;
+        cast(controller, 1);
+        assertEquals(List.of((int) FIREBALL, (int) FIREBALL), castSounds);
     }
 
     @Test
@@ -551,6 +567,8 @@ class PossessedSpellTest {
                 stub(GameEventService.class, (name, args) -> {
                     if (name.equals("emitEffect")) {
                         effects.add(args);
+                    } else if (name.equals("emit") && args[0] == GameEventType.SHOT_LAUNCH) {
+                        castSounds.add(args[2]);
                     }
                     return null;
                 }));

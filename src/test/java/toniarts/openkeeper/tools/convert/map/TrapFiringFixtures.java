@@ -58,6 +58,11 @@ public final class TrapFiringFixtures {
         return art;
     }
 
+    public static Trap withAnimations(Trap trap, ArtResource idle, ArtResource fire) {
+        trap.setFireResource(fire);
+        return withIdleAnimation(trap, idle);
+    }
+
     public static Trap withIdleAnimation(Trap trap, ArtResource idle) {
         trap.setMeshResource(idle);
         return trap;
@@ -110,6 +115,22 @@ public final class TrapFiringFixtures {
      */
     public static Trap withPowerlessEffect(Trap trap, int powerlessEffectId) {
         trap.setPowerlessEffectId(powerlessEffectId);
+        return trap;
+    }
+
+    /**
+     * Gives the trap an idle effect
+     *
+     * @param trap the trap
+     * @param idleEffectId the effect
+     * @param idleEffectDelay seconds between the effects
+     * @param height how high above the floor the effect is
+     * @return the same trap
+     */
+    public static Trap withIdleEffect(Trap trap, int idleEffectId, float idleEffectDelay, float height) {
+        trap.setIdleEffectId(idleEffectId);
+        trap.setIdleEffectDelay(idleEffectDelay);
+        trap.setHeight(height);
         return trap;
     }
 
@@ -180,6 +201,18 @@ public final class TrapFiringFixtures {
         shot.setProcessType(processType);
         shot.setDamageType(damageType);
         shot.setThreat(threat);
+        return shot;
+    }
+
+    /**
+     * Gives the shot a creation effect
+     *
+     * @param shot the shot
+     * @param creationEffectId the effect
+     * @return the same shot
+     */
+    public static Shot withCreationEffect(Shot shot, int creationEffectId) {
+        shot.setCreationEffectId(creationEffectId);
         return shot;
     }
 

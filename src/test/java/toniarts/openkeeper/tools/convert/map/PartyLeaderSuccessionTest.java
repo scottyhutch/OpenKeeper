@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * When a hero party's leader falls, the first standing member with the
+ * When a hero party's leader falls, the most recently spawned standing member with the
  * follower flag takes over (DKII.EXE 0x4B2CE0).
  */
 class PartyLeaderSuccessionTest {
@@ -40,32 +40,32 @@ class PartyLeaderSuccessionTest {
     private static final PartyController ANY_PARTY = party(new Thing.GoodCreature[0], new ICreatureController[0]);
 
     private boolean leaderDown;
-    private boolean firstFollowerDown;
+    private boolean lastFollowerDown;
     private final Set<ICreatureController> converted = new HashSet<>();
     private final List<ICreatureController> givenObjectives = new ArrayList<>();
 
     @Test
-    void firstFollowerInPartyOrderBecomesLeader() {
+    void lastSpawnedFollowerBecomesLeader() {
         Thing.GoodCreature[] things = {member(Thing.Creature.CreatureFlag.LEADER), member(Thing.Creature.CreatureFlag.WILL_FIGHT),
             member(Thing.Creature.CreatureFlag.FOLLOWER), member(Thing.Creature.CreatureFlag.FOLLOWER)};
-        ICreatureController[] heroes = {hero(() -> leaderDown), hero(() -> false), hero(() -> firstFollowerDown), hero(() -> false)};
+        ICreatureController[] heroes = {hero(() -> leaderDown), hero(() -> false), hero(() -> false), hero(() -> lastFollowerDown)};
         PartyController party = party(things, heroes);
 
         assertSame(heroes[0], party.getPartyLeader());
         leaderDown = true;
-        assertSame(heroes[2], party.getPartyLeader());
+        assertSame(heroes[3], party.getPartyLeader());
     }
 
     @Test
     void deadFollowerIsSkipped() {
         Thing.GoodCreature[] things = {member(Thing.Creature.CreatureFlag.LEADER),
             member(Thing.Creature.CreatureFlag.FOLLOWER), member(Thing.Creature.CreatureFlag.FOLLOWER)};
-        ICreatureController[] heroes = {hero(() -> leaderDown), hero(() -> firstFollowerDown), hero(() -> false)};
+        ICreatureController[] heroes = {hero(() -> leaderDown), hero(() -> false), hero(() -> lastFollowerDown)};
         PartyController party = party(things, heroes);
 
         leaderDown = true;
-        firstFollowerDown = true;
-        assertSame(heroes[2], party.getPartyLeader());
+        lastFollowerDown = true;
+        assertSame(heroes[1], party.getPartyLeader());
     }
 
     @Test
@@ -86,9 +86,9 @@ class PartyLeaderSuccessionTest {
         PartyController party = party(things, heroes);
 
         leaderDown = true;
-        converted.add(heroes[1]);
-        assertSame(heroes[2], party.getPartyLeader());
-        assertEquals(List.of(heroes[2]), givenObjectives);
+        converted.add(heroes[2]);
+        assertSame(heroes[1], party.getPartyLeader());
+        assertEquals(List.of(heroes[1]), givenObjectives);
     }
 
     @Test
@@ -115,6 +115,7 @@ class PartyLeaderSuccessionTest {
 
     private static PartyController party(Thing.GoodCreature[] things, ICreatureController[] heroes) {
         Thing.HeroParty heroParty = new Thing.HeroParty();
+        heroParty.setId((short) 1);
         heroParty.setHeroPartyMembers(List.of(things));
         PartyController party = new PartyController(heroParty);
         for (int i = 0; i < things.length; i++) {

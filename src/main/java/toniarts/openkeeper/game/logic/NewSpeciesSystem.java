@@ -104,7 +104,7 @@ public final class NewSpeciesSystem implements IGameLogicUpdatable {
                 } else {
                     Vector3f position = entityData.getComponent(entity.getId(), Position.class).position;
                     playerService.showMentorMessage(MentorType.SPECIES_CREATURE_ENTERED.getId(), position, (short) 0, ownerId,
-                            60f, 50f, 1);
+                            60f, 50f, 1, null);
                 }
             }
         }

@@ -58,6 +58,27 @@ class CreatureMotionPublicationTest {
         } finally { data.close(); }
     }
 
+    /** DK II stops repeating the walk 0.35 tiles before the end of the way (0x470C80), but not in the cage of a Prison */
+    @Test void theWalkEndsNearTheEndOfTheWay() {
+        var data = new DefaultEntityData();
+        try {
+            var id = data.createEntity();
+            data.setComponents(id, new Position(0, 1, 0, 3), new CreatureViewState((short) 1, 0, AnimationType.WALK),
+                    new Navigation(new toniarts.openkeeper.utils.Point(2, 3), null, java.util.List.of(
+                            new com.badlogic.gdx.math.Vector2(1, 3), new com.badlogic.gdx.math.Vector2(2, 3))));
+            var system = new CreatureViewSystem(data, null, null, true);
+            for (float x : new float[]{1.6f, 1.64f, 1.66f, 1.9f}) {
+                data.setComponent(id, new Position(0, x, 0, 3));
+                system.processTick(.25f);
+                assertEquals(x > 1.65f, data.getComponent(id, CreatureMotion.class).walkEnding, "at " + x);
+            }
+            data.setComponent(id, new CreatureAi(0, toniarts.openkeeper.game.controller.creature.CreatureState.IMPRISONED, (short) 1));
+            system.processTick(.25f);
+            assertFalse(data.getComponent(id, CreatureMotion.class).walkEnding);
+            system.stop();
+        } finally { data.close(); }
+    }
+
     @Test void publicationIsOptInAndBindsObservedRootAndRequestToAuthoritativeTime() {
         var data = new DefaultEntityData();
         try {

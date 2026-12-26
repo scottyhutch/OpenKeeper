@@ -26,7 +26,6 @@ import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
-import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.utils.Utils;
 
@@ -79,14 +78,12 @@ public enum CreatureState implements State<ICreatureController> {
          * again: it stands through an idle animation or takes an idle walk,
          * like DK II's doing nothing states (0x477680, 0x4776C0). DK II also
          * starts a walk to the Dungeon Heart (0x478680), but replaces it on
-         * the same tick, so nobody ever takes it. A hero
-         * stays where it is: in DK II a hero whose objective can't start does
-         * nothing until it tries again (hero idle state 0x477850)
+         * the same tick, so nobody ever takes it
          *
          * @param entity the idle creature
          */
         private static void wander(ICreatureController entity) {
-            if (!entity.playIdleAnimation() && entity.getOwnerId() != Player.GOOD_PLAYER_ID) {
+            if (!entity.playIdleAnimation()) {
                 entity.navigateToRandomPoint();
             }
         }
@@ -116,6 +113,14 @@ public enum CreatureState implements State<ICreatureController> {
 
             // A hero that frees its friends from the enemy Prison it stands in
             if (entity.startJailBreak()) {
+                workResult.accept(true);
+                return;
+            }
+
+            // We have just landed in a room, do its job. For a hero this goes before its objective, a guard that the
+            // level sets on its post stays there (DKII.EXE 0x4E8DA0)
+            if (entity.startDroppedJob()) {
+                entity.getStateMachine().changeState(CreatureState.WORK);
                 workResult.accept(true);
                 return;
             }
@@ -464,12 +469,23 @@ public enum CreatureState implements State<ICreatureController> {
                 EventBus.publish(ServerEvents.KEEPER_ATTACKED, new KeeperAttacked(entity.getOwnerId(), KeeperAttacked.Target.CREATURE,
                         entity.getCreatureCoordinates()));
             }
+
+            // A fight is run, not walked (DK II 0x45EB20 sets movement mode 1, the run speed: 0x4887D0). That is when it
+            // starts and between two spells (0x45F030). A swing is part of the same fight, so the speed stays as it is,
+            // changed by a web or a slap or not
+            if (entity.getStateMachine().getPreviousState() != MELEE_ATTACK) {
+                entity.setMovementSpeed(true);
+            }
         }
 
         @Override
         public void update(ICreatureController entity) {
+            boolean chasing = entity.isChasing();
             IEntityController attackTarget = entity.getAttackTarget();
             if (attackTarget == null) {
+
+                // Back to a walk once the fight is over (DK II 0x47A980)
+                entity.setMovementSpeed(false);
                 entity.getStateMachine().changeState(entity.isCombatPitFighter() ? COMBAT_PIT : IDLE); // Nothing to do
                 return;
             }
@@ -498,8 +514,10 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
-            // If we have reached the target, stop and fight!
-            if (entity.isWithinAttackDistance(attackTarget.getEntityId())) {
+            // If we have reached the target, stop and fight! With its target out of reach the original picks again and
+            // goes after the one it picks in its chase state, even one in reach, so that turn it only sets off (0x45F030,
+            // 0x471D10)
+            if (!chasing && entity.isWithinAttackDistance(attackTarget.getEntityId())) {
 
                 // Attack!! The original stops chasing and attacks from the next turn on, once it faces the target
                 // (0x470E30, 0x45F030)
@@ -599,6 +617,35 @@ public enum CreatureState implements State<ICreatureController> {
         }
 
     },
+    /**
+     * A new Vampire stands in its Graveyard and plays its first idle animation
+     * once before it does anything else (DKII.EXE state 0xC6, 0x45A200).
+     */
+    RISING {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            if (entity.isStateTimeExceeded()) {
+                entity.getStateMachine().changeState(IDLE);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+
+    },
     PICKED_UP {
 
         @Override
@@ -654,6 +701,8 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void exit(ICreatureController entity) {
 
+            // Back to a walk once the withdraw is over (DK II 0x461850)
+            entity.setMovementSpeed(false);
         }
 
         @Override
@@ -676,25 +725,33 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // We withdraw when our time is up or we can't back away, and fight again once we aren't scared (DK II 0x4602E0).
-            // Finding nowhere to withdraw to when our time is up, we go idle (0x4602E0 fails, so 0x476FC0 makes us idle).
-            // With the enemy at one of our Guard Rooms we don't withdraw at all (0x460B50). Once our time is up the
-            // backing off ends there, and we are back in the fight, which weighs our fear again
-            boolean backOffOver = entity.isBackOffOver();
-            if (backOffOver && !entity.isEnemyAtOurGuardRoom()) {
-                if (!entity.flee()) {
-                    entity.getStateMachine().changeState(IDLE);
+            // Fight again once we aren't scared, or when cornered with no way back (DK II 0x4602E0)
+            if (!entity.isBackOffOver()) {
+                if (!entity.isScared() || entity.getAttackTarget() == null) {
+                    entity.getStateMachine().changeState(FIGHT);
+                    return;
                 }
-            } else if (backOffOver || !entity.isScared() || entity.getAttackTarget() == null) {
-                entity.getStateMachine().changeState(FIGHT);
-            } else if (!entity.backOff()) {
-
-                // Cornered, with no way back, it fights on (0x4602E0)
+                if (entity.backOff()) {
+                    return;
+                }
                 if (entity.isCornered()) {
                     entity.getStateMachine().changeState(FIGHT);
-                } else {
-                    entity.flee();
+                    return;
                 }
+            }
+
+            // Our time is up or we can't back away. We withdraw, and finding nowhere to go once our time is up we go idle
+            // (0x4602E0 fails, so 0x476FC0 makes us idle). With the enemy at one of our Guard Rooms we don't withdraw at
+            // all (0x460B50): a scout fetches the guards, and the others go idle too
+            if (entity.isEnemyAtOurGuardRoom()) {
+                if (!entity.fetchGuards()) {
+                    entity.dropOutOfFight();
+                }
+            } else if (!entity.flee() && entity.isBackOffOver()) {
+
+                // The fight was run, idle is walked again
+                entity.setMovementSpeed(false);
+                entity.getStateMachine().changeState(IDLE);
             }
         }
 
@@ -1252,6 +1309,34 @@ public enum CreatureState implements State<ICreatureController> {
         public boolean onMessage(ICreatureController entity, Telegram telegram) {
             return true;
         }
+    }, FETCH_GUARDS {
+
+        @Override
+        public void enter(ICreatureController entity) {
+            entity.resetFollowTarget();
+            entity.unassingCurrentTask();
+            entity.setMovementSpeed(true);
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // It minds no enemy until it gets there (DK II 0x475660)
+            if (entity.isStopped()) {
+                entity.sendGuards();
+                entity.getStateMachine().changeState(IDLE);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+            entity.setMovementSpeed(false);
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
     }, HERO_RECUPERATING {
 
         @Override
@@ -1358,6 +1443,29 @@ public enum CreatureState implements State<ICreatureController> {
         public boolean onMessage(ICreatureController entity, Telegram telegram) {
             return true;
         }
+    }, LEAVING_PRISON {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // A Skeleton that rose in the Prison lets itself out first (DK II state 0x7B, 0x4E30F0)
+            entity.leavePrison();
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
     }, REAPER_HUNT {
 
         @Override
@@ -1446,8 +1554,8 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // A summoned Reaper stands for 12 ticks and takes 8 more to fade in (DK II states 0xEB and 0xEC,
-            // 0x474740 and 0x4747E0), then it roars
+            // A summoned Reaper takes 8 ticks to fade in (DK II states 0xEB and 0xEC, 0x474740 and 0x4747E0), then
+            // it roars
             if (entity.isStateTimeExceeded()) {
                 entity.getStateMachine().changeState(REAPER_ROAR);
             }
@@ -1498,6 +1606,50 @@ public enum CreatureState implements State<ICreatureController> {
         public void update(ICreatureController entity) {
             // Sent for the Portal Gem at the end of a won level, the Reaper only walks to the gem (DK II states 0xE8 and
             // 0xEA, 0x474430 and 0x474F80). SummonedReaperSystem takes him there and has him pick it up
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, REAPER_SENT {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            // Sent for the Portal Gem, the Reaper vanishes and waits unseen where he will appear (DK II states 0xE4 and
+            // 0xE5, 0x473F80 and 0x474100). SummonedReaperSystem takes care of it
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, REAPER_ENTRANCE {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            // The Reaper's grand entrance on his way to the Portal Gem (DK II state 0xE6, 0x4741D0).
+            // SummonedReaperSystem fades him in and has him roar after it
         }
 
         @Override

@@ -30,17 +30,28 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMotion;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SeparationPush;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.game.controller.ObjectsController;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.ServerGameEventService;
+import toniarts.openkeeper.game.sound.GameEventSounds;
+import toniarts.openkeeper.game.state.session.PlayerService;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.animation.MotionHistory;
 
@@ -322,6 +333,7 @@ class MovementSystemTest {
             movement.stop();
         }
     }
+    private final List<GameEvent> events = new ArrayList<>();
 
     /**
      * A creature standing on 15,23 turns on the spot to face 16,25. Facing is
@@ -334,7 +346,7 @@ class MovementSystemTest {
         EntityId creature = entityData.createEntity();
         entityData.setComponents(creature, new Position(rotation, new Vector3f(15, 0, 23)), new Mobile(false, false, false, 1),
                 new Navigation(new Point(15, 23), new Point(16, 25), new ArrayList<>()));
-        MovementSystem movementSystem = new MovementSystem(entityData, map(false, false));
+        MovementSystem movementSystem = movementSystem(entityData, map(false, false));
 
         for (int frame = 0; frame < 180 && entityData.getComponent(creature, Navigation.class) != null; frame++) {
             movementSystem.processTick(1 / 60f);
@@ -446,6 +458,77 @@ class MovementSystemTest {
         assertEquals(1f, walkedInASecond(map(false, false), false, new Health(19, 100), creature(true)), 0.1f);
     }
 
+    @Test
+    void chickenFlapsOnEverySecondArrivalAcrossChickens() {
+        EntityData entityData = new DefaultEntityData();
+        MovementSystem system = movementSystem(entityData, map(false, false));
+        short chickenId = ObjectsController.OBJECT_CHICKEN_ID;
+
+        EntityId first = walker(entityData, chickenId, 20);
+        for (int frame = 0; frame < 20; frame++) {
+            system.processTick(1 / 60f);
+        }
+        assertTrue(events.isEmpty(), "still walking");
+        finishRoute(entityData, system, first);
+        assertTrue(events.isEmpty(), "first arrival is quiet");
+
+        EntityId interrupted = walker(entityData, chickenId, 21);
+        system.processTick(1 / 60f);
+        assertTrue(entityData.removeComponent(interrupted, Navigation.class));
+        system.processTick(1 / 60f);
+        assertTrue(events.isEmpty(), "cancelled route is quiet");
+
+        finishRoute(entityData, system, walker(entityData, (short) 4, 22));
+        assertTrue(events.isEmpty(), "another object cannot advance the cadence");
+
+        EntityId second = walker(entityData, chickenId, 23);
+        finishRoute(entityData, system, second);
+        finishRoute(entityData, system, walker(entityData, chickenId, 24));
+        assertEquals(1, events.size());
+
+        GameEvent flap = events.getFirst();
+        assertEquals(GameEventType.CHICKEN_FLAPPED, flap.type);
+        assertEquals(second, flap.entity);
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> {
+                    assertEquals("getObject", method.getName());
+                    assertEquals((int) chickenId, args[0]);
+                    return SoundFixtures.object("OBJECT_CHICKEN");
+                });
+        assertEquals(List.of(new GameEventSounds.Sound("OBJECT_CHICKEN", 0x110, new Point(12, 23))),
+                GameEventSounds.getSounds(flap, level));
+
+        system.stop();
+        entityData.close();
+    }
+
+    private MovementSystem movementSystem(EntityData entityData, IMapInformation map) {
+        PlayerService playerService = (PlayerService) Proxy.newProxyInstance(PlayerService.class.getClassLoader(),
+                new Class<?>[]{PlayerService.class}, (proxy, method, args) -> {
+                    assertEquals("sendEvent", method.getName());
+                    assertNull(args[7], "positional cue is sent to all players");
+                    events.add(new GameEvent((GameEventType) args[0], (GameEvent.ThingFlag) args[1], (int) args[2],
+                            (GameEvent.ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]));
+                    return null;
+                });
+        return new MovementSystem(entityData, map, null, null, null, new ServerGameEventService(entityData, playerService));
+    }
+
+    private static EntityId walker(EntityData entityData, short objectId, int row) {
+        EntityId entity = entityData.createEntity();
+        entityData.setComponents(entity, new ObjectComponent(objectId, null),
+                new Position(0, new Vector3f(10, 0, row)), new Mobile(false, false, false, 1),
+                new Navigation(new Point(12, row), null, List.of(new Vector2(10, row), new Vector2(12, row))));
+        return entity;
+    }
+
+    private static void finishRoute(EntityData entityData, MovementSystem system, EntityId entity) {
+        for (int frame = 0; frame < 300 && entityData.getComponent(entity, Navigation.class) != null; frame++) {
+            system.processTick(1 / 60f);
+        }
+        assertNull(entityData.getComponent(entity, Navigation.class), "the route should finish");
+    }
+
     private static CreatureComponent creature(boolean worker) {
         CreatureComponent creature = new CreatureComponent();
         creature.worker = worker;
@@ -456,7 +539,7 @@ class MovementSystemTest {
      * Distance walked east at 1 tile a second, in the second after getting up
      * to speed, on logic ticks of a quarter of a second
      */
-    private static float walkedInASecond(IMapInformation map, boolean canFly, EntityComponent... components) {
+    private float walkedInASecond(IMapInformation map, boolean canFly, EntityComponent... components) {
         EntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();
         entityData.setComponents(creature, new Position(0, new Vector3f(10, 0, 23)), new Mobile(canFly, true, true, 1),
@@ -506,8 +589,8 @@ class MovementSystemTest {
 
             // In the order of the logic loop
             for (int tick = 0; tick < 4; tick++) {
-                creatureViewSystem.processTick(1 / 4f);
                 movementSystem.processTick(1 / 4f);
+                creatureViewSystem.processTick(1 / 4f);
                 motionPublication.processTick(1 / 4f);
                 CreatureMotion motion = entityData.getComponent(creature, CreatureMotion.class);
                 assertNotNull(motion, "no motion published for the view");
@@ -527,6 +610,53 @@ class MovementSystemTest {
         assertTrue(history.sample((before.time + after.time) / 2, shown));
         float x = shown.getTranslation().x;
         assertTrue(x > before.x && x < after.x, "shown at " + x + ", not between the ticks at " + before.x + " and " + after.x);
+    }
+
+    /**
+     * DK II chooses the walk at the end of the turn by whether the creature
+     * got on (0x48BE50). The walk is seen for as long as the creature is seen
+     * moving, it doesn't freeze in its stride when it stops.
+     */
+    @Test
+    void theWalkIsShownWhileTheCreatureMovesAndNoLonger() {
+        EntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new Position(0, new Vector3f(15, 1, 23)), new Mobile(false, false, false, 1),
+                new CreatureViewState((short) 1, 0, Creature.AnimationType.STAND_STILL),
+                new CreatureAi(0, CreatureState.IMPRISONED, (short) 1));
+        MovementSystem movementSystem = new MovementSystem(entityData, map(false, false));
+        CreatureViewSystem creatureViewSystem = new CreatureViewSystem(entityData, null, null, true);
+        IGameLogicUpdatable motionPublication = creatureViewSystem.getMotionPublication();
+        MotionHistory history = new MotionHistory(64);
+        try {
+            for (int tick = 0; tick < 24; tick++) {
+                if (tick == 2) {
+                    entityData.setComponent(creature, new Navigation(new Point(16, 23), null,
+                            List.of(new Vector2(15, 23), new Vector2(16, 23))));
+                }
+                movementSystem.processTick(1 / 4f);
+                creatureViewSystem.processTick(1 / 4f);
+                motionPublication.processTick(1 / 4f);
+                history.add(entityData.getComponent(creature, CreatureMotion.class));
+            }
+        } finally {
+            creatureViewSystem.stop();
+            movementSystem.stop();
+        }
+        assertNull(entityData.getComponent(creature, Navigation.class));
+
+        Transform shown = new Transform();
+        int moves = 0;
+        for (int tick = 1; tick < 24; tick++) {
+            history.sample(tick / 4f + 0.1f, shown);
+            float x = shown.getTranslation().x;
+            history.sample(tick / 4f + 0.2f, shown);
+            boolean moving = shown.getTranslation().x - x > 1e-4f;
+            moves += moving ? 1 : 0;
+            assertEquals(moving ? Creature.AnimationType.WALK : Creature.AnimationType.STAND_STILL,
+                    history.getSampledRequest().state, "tick " + tick + " at " + x);
+        }
+        assertTrue(moves > 2, "didn't walk");
     }
 
     /**
