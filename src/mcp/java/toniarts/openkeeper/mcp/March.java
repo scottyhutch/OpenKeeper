@@ -19,16 +19,23 @@ package toniarts.openkeeper.mcp;
 import com.simsilica.es.EntityId;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import toniarts.openkeeper.game.component.Objective;
 import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.game.controller.creature.IPartyController;
+import toniarts.openkeeper.game.data.ActionPoint;
+import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.utils.Point;
 
 /**
  * Sees an army on its way to the keeper's Dungeon Heart long before it is near: {@value #MANY} or more enemy fighters
  * on ground the keeper sees that all came closer over open ground within {@value #LOOK_SECONDS} game seconds, as an
- * army does that follows a Call to Arms. The log gets an {@code army_coming} event. To be read inside
+ * army does that follows a Call to Arms. Heroes that only walk the beat of the level do not count, they turn round again
+ * (see {@link #comes}). The log gets an {@code army_coming} event. To be read inside
  * {@link WorldSource#read}.
  */
 final class March {
@@ -74,7 +81,7 @@ final class March {
         Map<EntityId, Integer> last = before;
         before = steps;
         List<EntityId> army = enemies.stream().filter(id -> steps.containsKey(id) && last.containsKey(id)
-                && last.get(id) - steps.get(id) >= NEARER).sorted(java.util.Comparator.comparingInt((EntityId id) -> steps.get(id))
+                && last.get(id) - steps.get(id) >= NEARER && comes(id, heart)).sorted(java.util.Comparator.comparingInt((EntityId id) -> steps.get(id))
                 .thenComparingLong(EntityId::getId)).toList();
         if (army.size() < MANY || now - told < BETWEEN_SECONDS) {
             return;
@@ -101,6 +108,30 @@ final class March {
                 + fields.get("tile") + ", " + away + " steps away, there in about " + fields.get("seconds") + " seconds. Gather all fighters at the Heart"
                 + (narrow == null ? "" : ". Their way is one tile wide on your land at " + fields.get("narrow") + ": a door or traps there stop the next ones"
                 + " (level_place_door, level_place_trap, a Workshop makes them)"), fields);
+    }
+
+    /**
+     * Whether the way of the enemy ends at the keeper's home. A hero of a level goes from one action point to the next: the
+     * route of a raid ends near the Heart, a patrol's goes round in circles far from it, for some steps towards the Heart
+     * and then away again. A member of a party without an objective of its own goes where its leader goes
+     */
+    boolean comes(EntityId id, Point heart) {
+        Objective way = w.entityData().getComponent(id, Objective.class);
+        IPartyController party = way == null || way.objective == null || way.objective == Thing.HeroParty.Objective.NONE ? w.creatureController(id).getParty() : null;
+        if (party != null && party.getLeader() != null) {
+            way = w.entityData().getComponent(party.getLeader().getEntityId(), Objective.class);
+        }
+        if (way == null || way.objective != Thing.HeroParty.Objective.SEND_TO_ACTION_POINT) {
+            return true;
+        }
+        Set<Integer> been = new HashSet<>();
+        for (ActionPoint point = w.game().getLevelInfo().getActionPoint(way.actionPointId); point != null && been.add(point.getId());
+                point = w.game().getLevelInfo().getActionPoint(point.getNextWaypointId())) {
+            if (point.getPoints().stream().anyMatch(p -> Vigil.distance(p, heart) <= Approach.HEART_STEPS || vigil.approach().home(p))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The tile of the keeper's land on their way where a door fits, the one nearest to them that they have not reached yet */

@@ -24,12 +24,17 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.LevelWorld;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.WallSection;
@@ -52,6 +57,9 @@ final class JobRooms {
     /** The rooms where creatures work at furniture, by what the game calls the one who works there */
     private static final Map<Short, ObjectType> WORK = Map.of(LIBRARY, ObjectType.RESEARCHER, (short) 7, ObjectType.TRAINEE,
             (short) 10, ObjectType.MANUFACTURER);
+
+    /** So many creatures are named that could work and don't */
+    private static final int MOST_NAMED = 3;
 
     private JobRooms() {
     }
@@ -154,6 +162,72 @@ final class JobRooms {
                 : "no " + furniture(w, room) + " fits in, so nothing gets done in this room: " + needs(w, room);
     }
 
+    /**
+     * Why the Workshop stands still while an ordered door or trap waits for it, {@code null} when nothing waits, somebody
+     * is at the bench, or no furniture fits in ({@link #empty} tells that)
+     */
+    static String workshopBlocked(WorldSource w) {
+        List<IRoomController> workshops = own(w, ObjectType.MANUFACTURER);
+        if (w.game().getPlayerController(LevelWorld.KEEPER).getManufactureControl().getOrder() == null
+                || !workshops.isEmpty() && workshops.stream().allMatch(room -> useless(room, ObjectType.MANUFACTURER))) {
+            return null;
+        }
+        String waits = "an ordered door or trap waits and nobody makes it: ";
+        if (workshops.isEmpty()) {
+            return waits + "you have no Workshop";
+        }
+        if (workshops.stream().allMatch(room -> room.getObjectControl(ObjectType.CRATE).isFullCapacity())) {
+            return waits + "the Workshop is full of crates, imps carry them to where they were ordered";
+        }
+        List<EntityId> able = w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && w.entityData().getComponent(id, Death.class) == null
+                && likes(w, id, Creature.JobType.MANUFACTURE)).toList();
+        if (able.isEmpty()) {
+            return waits + "you have no creature that likes to work there ("
+                    + String.join(", ", w.level().getCreatureList().stream().filter(type -> likes(type, Creature.JobType.MANUFACTURE)
+                            && type.getFlags().contains(Creature.CreatureFlag.AVAILABLE_VIA_PORTAL) && !type.getFlags().contains(Creature.CreatureFlag.IS_UNIQUE)).map(Creature::getName).toList())
+                    + "). Another one that you drop on it works for a while";
+        }
+        List<String> busy = new ArrayList<>();
+        for (EntityId id : able) {
+            TaskComponent task = w.entityData().getComponent(id, TaskComponent.class);
+            if (task != null && task.taskType == TaskType.MANUFACTURE) {
+                return null;
+            }
+            busy.add(w.level().getCreature(w.entityData().getComponent(id, CreatureComponent.class).creatureId).getName() + " " + id.getId() + " " + occupation(w, id, task));
+        }
+        return waits + busy.stream().limit(MOST_NAMED).collect(Collectors.joining(", ")) + (busy.size() > MOST_NAMED ? " and " + (busy.size() - MOST_NAMED) + " more" : "");
+    }
+
+    /** What keeps a creature from its work, in a few words */
+    private static String occupation(WorldSource w, EntityId id, TaskComponent task) {
+        String doing = LevelSummary.doing(w, id);
+        if (!doing.equals("working") && !doing.equals("idle")) {
+            return switch (doing) {
+                case "hand" -> "is in your hand";
+                case "captive" -> "is captive";
+                case "unconscious" -> "lies knocked out";
+                case "fleeing" -> "flees";
+                default -> "fights";
+            };
+        }
+        CreatureAi ai = w.entityData().getComponent(id, CreatureAi.class);
+        CreatureState state = ai == null ? null : ai.getCreatureState();
+        TaskType type = task == null ? null : task.taskType;
+        if (state == CreatureState.CALL_TO_ARMS) {
+            return "is under Call to Arms";
+        }
+        if (type == TaskType.GO_TO_EAT || state == CreatureState.EATING) {
+            return "is hungry and goes to eat";
+        }
+        if (type == TaskType.GO_TO_SLEEP || state == CreatureState.SLEEPING || state == CreatureState.RECUPERATING) {
+            return "sleeps";
+        }
+        if (type == TaskType.CLAIM_LAIR) {
+            return "has no lair yet and makes one: leave it alone until it has";
+        }
+        return type == null ? "is idle: drop it on the Workshop" : "is at something else (" + type.name().toLowerCase(Locale.ROOT).replace('_', ' ') + "): drop it on the Workshop";
+    }
+
     /** What to do for the research when nobody is at it */
     static String researchHint(WorldSource w) {
         List<IRoomController> libraries = own(w, ObjectType.RESEARCHER);
@@ -168,12 +242,20 @@ final class JobRooms {
 
     /** Whether a type of creature likes to research */
     static boolean likesResearch(Creature type) {
-        return type.getHappyJobs() != null && Arrays.stream(type.getHappyJobs()).anyMatch(job -> job.getJobType() == Creature.JobType.RESEARCH);
+        return likes(type, Creature.JobType.RESEARCH);
     }
 
     static boolean likesResearch(WorldSource w, EntityId id) {
+        return likes(w, id, Creature.JobType.RESEARCH);
+    }
+
+    private static boolean likes(Creature type, Creature.JobType work) {
+        return type.getHappyJobs() != null && Arrays.stream(type.getHappyJobs()).anyMatch(job -> job.getJobType() == work);
+    }
+
+    private static boolean likes(WorldSource w, EntityId id, Creature.JobType work) {
         Creature type = w.level().getCreature(w.entityData().getComponent(id, CreatureComponent.class).creatureId);
-        return type != null && likesResearch(type);
+        return type != null && likes(type, work);
     }
 
     /** Whether the creature belongs to the keeper's research: it is at it, or likes to and only sleeps, eats or walks now */

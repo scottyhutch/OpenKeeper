@@ -17,10 +17,14 @@
 package toniarts.openkeeper.mcp;
 
 import com.simsilica.es.EntityId;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.controller.LevelWorld;
@@ -46,6 +50,8 @@ final class FloorPlan {
     private static final int EXPOSED_NEAR = 4;
     /** No room is advised within so many tiles of an enemy fighter that the keeper sees, or of what is attacked now */
     private static final int DANGER = 6;
+    /** So many tiles that a room would cut off are an area of the keeper: fewer are a niche or the end of a tunnel */
+    private static final int AREA = 5;
     /** A block that is not ready after this many game seconds is forgotten */
     static final int FORGET_SECONDS = 600;
 
@@ -137,13 +143,58 @@ final class FloorPlan {
                     for (int i = 0; all && i < size[0] * size[1]; i++) {
                         all = free[(y + i / size[0]) * w.width() + x + i % size[0]];
                     }
-                    if (all) {
-                        return List.of(x, y, x + size[0] - 1, y + size[1] - 1);
+                    List<Integer> rect = List.of(x, y, x + size[0] - 1, y + size[1] - 1);
+                    if (all && !onlyWay(w, vigil, rect)) {
+                        return rect;
                     }
                 }
             }
         }
         return null;
+    }
+
+    /**
+     * Whether a room on the rectangle would lie on the only way between two areas of the keeper: a tunnel to a Portal, say,
+     * that everybody walks through and where the enemy comes in. What is tagged for digging is part of its ways already
+     */
+    static boolean onlyWay(WorldSource w, Vigil vigil, List<Integer> rect) {
+        Set<Point> left = new HashSet<>();
+        for (int x = rect.get(0) - 1; x <= rect.get(2) + 1; x++) {
+            for (int y = rect.get(1) - 1; y <= rect.get(3) + 1; y++) {
+                boolean column = x >= rect.get(0) && x <= rect.get(2);
+                boolean row = y >= rect.get(1) && y <= rect.get(3);
+                if (column != row && way(w, vigil, x, y)) {
+                    left.add(new Point(x, y));
+                }
+            }
+        }
+        int areas = 0;
+        while (!left.isEmpty()) {
+            Point first = left.iterator().next();
+            Set<Point> area = new HashSet<>(Set.of(first));
+            Deque<Point> open = new ArrayDeque<>(area);
+            while (!open.isEmpty()) {
+                Point p = open.poll();
+                for (Point q : List.of(new Point(p.x + 1, p.y), new Point(p.x - 1, p.y), new Point(p.x, p.y + 1), new Point(p.x, p.y - 1))) {
+                    if ((q.x < rect.get(0) || q.x > rect.get(2) || q.y < rect.get(1) || q.y > rect.get(3)) && way(w, vigil, q.x, q.y) && area.add(q)) {
+                        open.add(q);
+                    }
+                }
+            }
+            left.removeAll(area);
+            areas += area.size() >= AREA ? 1 : 0;
+        }
+        return areas > 1;
+    }
+
+    /** Whether a way of the keeper leads over the tile, now or when the imps have dug what is tagged */
+    private static boolean way(WorldSource w, Vigil vigil, int x, int y) {
+        if (x < 0 || y < 0 || x >= w.width() || y >= w.height()) {
+            return false;
+        }
+        Point p = new Point(x, y);
+        IMapTileInformation tile = w.map().getMapData().getTile(p);
+        return vigil.sees(p) && w.map().isSolid(p) ? tile.isSelected(LevelWorld.KEEPER) : tile.getOwnerId() == LevelWorld.KEEPER || vigil.taggedBlind(p);
     }
 
     /**
@@ -206,7 +257,7 @@ final class FloorPlan {
                         continue;
                     }
                     double value = sum + FAR * Math.hypot(x + size[0] / 2.0 - heart.x, y + size[1] / 2.0 - heart.y);
-                    if (value < least) {
+                    if (value < least && !onlyWay(w, vigil, List.of(x, y, x + size[0] - 1, y + size[1] - 1))) {
                         least = value;
                         best = List.of(x, y, x + size[0] - 1, y + size[1] - 1);
                     }

@@ -117,7 +117,7 @@ final class LevelSummary {
                 + "fighters {angry, unhappy, close: {n, and how many of them by reason: hunger, lair, work, pay, other, general}} "
                 + "(close: not unhappy yet, but a reason is at " + Satisfaction.CLOSE_PERCENT + "% of the unhappy threshold or over; "
                 + "angry ones leave or turn on you, see level_creatures), imps the same with "
-                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, prison (only when its door is closed), portal ('creatures/limit'), portalSearch {yours, seen: the unclaimed Portals you see {tile, distance}, mirrored: with one or two Portals and none near in sight, where the next may lie when the map is laid out alike on both sides [{tile, distance, tag: the way there for level_tag_tiles}], and when you see none, or have none and see none near, tunnels: the next ones to dig, near your Heart first and laid so that no Portal can hide between them {tag: [x1, y1, x2, y2] for level_tag_tiles, tiles}, ordered: tagged tiles that search already, far: how many of those lead away from unsearched ground near your Heart, wayOrdered: the way to the nearest seen one is tagged or open already, sightOfEvil: where to cast it, searched: true when your imps can dig to nothing more}, nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
+                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {'room kind': 'used/capacity'}, workshop (why it stands still while an ordered door or trap waits), prison (only when its door is closed), portal ('creatures/limit'), portalSearch {yours, seen: the unclaimed Portals you see {tile, distance}, mirrored: with one or two Portals and none near in sight, where the next may lie when the map is laid out alike on both sides [{tile, distance, tag: the way there for level_tag_tiles}], and when you see none, or have none and see none near, tunnels: the next ones to dig, near your Heart first and laid so that no Portal can hide between them {tag: [x1, y1, x2, y2] for level_tag_tiles, tiles}, ordered: tagged tiles that search already, far: how many of those lead away from unsearched ground near your Heart, wayOrdered: the way to the nearest seen one is tagged or open already, sightOfEvil: where to cast it, searched: true when your imps can dig to nothing more}, nextCreatureIn (game seconds for each Portal, not when the limit is reached), "
                 + "enemies {near: by type and owner on or within " + NEAR + " tiles of our land, elsewhere: the number of the others}, "
                 + "strength {ourFighters and knownEnemies: n, health (sum), meleeDamage (sum of one hit of each), levels (sum)}: sums "
                 + "only, no prediction, push (the level_push order that is on), roomOrders (the rooms ordered with level_build_room dig=true that are not done: {room, rect, toDig, toClaim, built, costs, waitsFor: imps or gold}), boxes (the special boxes you see), attack (what is attacked now, as level_wait tells it, home: false when it is all away from your rooms), approaching {count, types, tile and steps of the nearest, to: the Dungeon Heart or room it is near, fightersAtHome, home: are they stronger, unclear, weaker or noFighter} (enemy fighters that can walk to the Heart in " + Approach.HEART_STEPS + " steps or to a room in " + Approach.ROOM_STEPS + " over ground you see, also told by an enemies_near event), todo (at most " + MAX_TODO + " lines: what a player would see at a glance and act on, the most urgent first; only when there is something), events since the last "
@@ -714,8 +714,10 @@ final class LevelSummary {
         if (verdict.equals("weaker") && w.time() < LATE_SECONDS) {
             return null;
         }
+        List<List<Integer>> tags = front.steps() < 0 ? LevelPathTools.tags(w, vigil, enemy) : List.of();
         return "You have " + fit.size() + " fit fighters and know the enemy Dungeon Heart at [" + enemy.x + ", " + enemy.y + "]"
-                + (front.steps() < 0 ? ", but no open way there: tag " + LevelPathTools.tags(w, vigil, enemy) + " (level_tag_tiles), then attack with level_push."
+                + (front.steps() < 0 && tags.isEmpty() ? ", but no way there that can be dug: level_dig_path to it says what lies between (water and lava need a bridge)."
+                : front.steps() < 0 ? ", but no open way there: tag " + tags + " (level_tag_tiles), then attack with level_push."
                 : ", " + front.steps() + " open steps from your land: attack it now with level_push (guard=2), one order that keeps the whole group at the front.");
     }
 
@@ -845,7 +847,7 @@ final class LevelSummary {
             }
             return (yours == 0 ? "You have no Portal and no creature comes without one" : "One more Portal brings creatures faster and raises their limit")
                     + ": there is an unclaimed one at " + nearest.get("tile") + ", " + nearest.get("distance") + " tiles from your Heart. Tag a way to it"
-                    + " (level_dig_path), your imps claim it." + (search.get("tunnels") instanceof List<?> tunnels && (Integer) search.getOrDefault("ordered", 0) < ENOUGH_ORDERS
+                    + " (level_dig_path), your imps claim it." + (search.get("tunnels") instanceof List<?> tunnels && !tunnels.isEmpty() && (Integer) search.getOrDefault("ordered", 0) < ENOUGH_ORDERS
                     ? " It is far and others may be faster: search near your Heart too, tag " + tags(tunnels) + "." : "");
         }
         if (yours > 0) {
@@ -859,7 +861,7 @@ final class LevelSummary {
         }
         int ordered = (Integer) search.getOrDefault("ordered", 0);
         int far = (Integer) search.getOrDefault("far", 0);
-        if (!(search.get("tunnels") instanceof List<?> tunnels) || far == 0 && ordered >= ENOUGH_ORDERS) {
+        if (!(search.get("tunnels") instanceof List<?> tunnels) || tunnels.isEmpty() || far == 0 && ordered >= ENOUGH_ORDERS) {
             // The imps are at it
             return sight.isEmpty() ? null : none + "." + sight;
         }
@@ -980,6 +982,10 @@ final class LevelSummary {
             Map<String, String> room = new LinkedHashMap<>();
             use.forEach((name, sum) -> room.put(name, sum[0] + "/" + sum[1]));
             result.put("roomUse", room);
+        }
+        String workshop = JobRooms.workshopBlocked(w);
+        if (workshop != null) {
+            result.put("workshop", workshop);
         }
         if (prisonClosed) {
             result.put("prison", "closed: it takes no new prisoners");
