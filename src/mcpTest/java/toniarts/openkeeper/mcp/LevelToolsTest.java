@@ -40,7 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 class LevelToolsTest {
 
     private static final List<String> LEVEL_TOOLS = List.of("load_level", "level_step", "level_status", "level_summary", "level_creatures",
-            "level_map", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_tag_tiles", "level_build_room", "level_pick_up", "level_drop", "level_drop_all", "level_gather_fighters", "level_slap", "level_camera", "level_pause", "level_resume", "level_call_to_arms", "level_cancel_call_to_arms", "level_cast_spell", "level_place_door", "level_place_trap", "level_sell", "level_lock_door", "level_events");
+            "level_map", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_tag_tiles", "level_build_room", "level_pick_up", "level_drop", "level_drop_gold", "level_drop_chicken", "level_drop_all", "level_gather_fighters", "level_dismiss", "level_slap", "level_camera", "level_pause", "level_resume", "level_call_to_arms", "level_cancel_call_to_arms", "level_cast_spell", "level_place_door", "level_place_trap", "level_sell", "level_lock_door", "level_events", "level_possess", "level_possessed", "level_release", "level_possessed_walk", "level_possessed_attack", "level_possessed_cast");
 
     private WorldTools tools(String dk2, String assets) {
         return new WorldTools(McpWorldServer.jsonMapper(), () -> new LevelConfig(dk2, assets));

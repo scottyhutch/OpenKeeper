@@ -136,8 +136,11 @@ the three servers, their order, the tests that go through every tool and this ta
 | `level_build_room` | headless, game | `type`, `x1`, `x2`, `y1`, `y2` |
 | `level_pick_up` | headless, game | `id` |
 | `level_drop` | headless, game | `id`, `x`, `y` |
+| `level_drop_gold` | headless, game | `all`, `amount`, `id`, `x`, `y` |
+| `level_drop_chicken` | headless, game | `all`, `count`, `id`, `x`, `y` |
 | `level_drop_all` | headless, game | `fighters`, `x`, `y` |
 | `level_gather_fighters` | headless, game | `guard`, `minHealth`, `x`, `y` |
+| `level_dismiss` | headless, game | `id`, `where` |
 | `level_slap` | headless, game | `id` |
 | `level_camera` | headless, game | `auto`, `dx`, `dy`, `follow`, `height`, `view`, `x`, `y`, `zoom` |
 | `level_pause` | headless, game | none |
@@ -151,6 +154,12 @@ the three servers, their order, the tests that go through every tool and this ta
 | `level_lock_door` | headless, game | `locked`, `x`, `y` |
 | `level_wait` | game | `heartDistance`, `seconds`, `ticks`, `timeoutSeconds`, `untilBuildable`, `untilEnemyNearHeart`, `untilEvent`, `untilGold`, `untilUntagged`, `waitForGold`, `wakeOnAttack`, `x1`, `x2`, `y1`, `y2` |
 | `level_events` | headless, game, read only | `after`, `fromTick`, `kind`, `limit`, `toTick` |
+| `level_possess` | headless, game | `id`, `idleSeconds`, `minHealth`, `waitSeconds` |
+| `level_possessed` | headless, game | `id`, `waitSeconds` |
+| `level_release` | headless, game | `id` |
+| `level_possessed_walk` | headless, game | `id`, `idleSeconds`, `minHealth`, `path`, `speed`, `waitSeconds`, `x`, `y` |
+| `level_possessed_attack` | headless, game | `id`, `idleSeconds`, `maxSeconds`, `minHealth`, `target`, `waitSeconds` |
+| `level_possessed_cast` | headless, game | `id`, `idleSeconds`, `minHealth`, `spell`, `target`, `waitSeconds`, `x`, `y` |
 <!-- tools:end -->
 
 The level tools (`level_*`) are written once against `WorldSource`, the headless `LevelWorld` and the running game
@@ -165,7 +174,8 @@ that is an open question for the game code, not a copy in a tool.
 
 1. Pick the group the tool belongs to and add one `r.tool(...)` call to its `register` method, at the place in the
    order where it should appear in the lists: `SyntheticTools` (the synthetic world), `LevelTools` (load and step of
-   the headless level), `LevelReadTools` (reads of a game) or `LevelActionTools` (actions, camera, pause, wait).
+   the headless level), `LevelReadTools` (reads of a game), `LevelActionTools` (actions, camera, pause, wait) or
+   `LevelPossessionTools`.
    The call takes the name, the description, the argument schemas, the names of the required arguments, the
    surfaces (`ToolRegistry.LEVEL` for a tool that both the headless level and the running game serve,
    `LEVEL_READ` for a read tool that is also served read only, `GAME_ONLY`, `HEADLESS_ONLY`) and a binder, for
@@ -493,14 +503,37 @@ the first entry of the level's order that is not researched yet, then upgrades t
 (`PlayerResearchControl.setNextResearchTarget`); a player can only get entries researched earlier by the level script or by
 finding them. A tool that picks the next entry would change the game, not drive it, so it is not built (documented gap).
 
-### Possession (gap)
+### level_possess, level_possessed, level_release, level_possessed_walk, level_possessed_attack, level_possessed_cast
 
-There is no `level_possess` and no tool to steer a possessed creature. The cast of the spell works (`level_cast_spell` with
-`Possession` and a creature `id`, with all the checks of the game), but the game then only tells the client, which takes the
-creature over (`GameController.setPossession`); moving it, attacking and ending the possession are messages of a client
-session (`setPossessedMovement`, `setPossessedAttack`, `endPossession`), which neither the headless world (it has no client and
-leaves possession out of its loop) nor the bridge has a way to send. Building it means a client session in the headless world,
-which is a part of its own; it is not verified here and has to be asked for as its own issue.
+An agent takes over one of its creatures and leads it with commands that run by themselves on the game thread, one step
+each logic tick. It is the game's own possession: the Possession spell (it must be researched,
+the cast and then the mana every second are paid, the creature's AI is off), and the movement, melee and spells go
+through the same methods as the input of a player. What differs: the game's client is **not told**, so in the running
+game the watching user's view stays where it is, the keeper does not count as being in a creature (level camera moves
+play as usual) and the possession screen is not shown. A player who casts Possession while the agent holds a creature
+takes precedence: the agent's creature is released. While the player possesses, `level_possess` is refused.
+`level_cast_spell` refuses Possession.
+
+| Tool | Example | What it does |
+| --- | --- | --- |
+| `level_possess` | `{"id": 41}` | Casts Possession and waits until it takes hold |
+| `level_possessed_walk` | `{"x": 20, "y": 31}` or `{"path": [[20,30],[21,30]]}` | Walks by path finding, or exactly along the tiles (no diagonals; a blocked one ends it with `blocked at [x, y]`, no way round). `speed`: run (default), walk, creep |
+| `level_possessed_attack` | `{"target": 57}` | Follows an enemy creature and hits it until `defeated` |
+| `level_possessed_cast` | `{"spell": 1, "target": 57}` or `{"spell": "...", "x": 20, "y": 31}` | Turns and casts one of the creature's spells once (`spells` in the answers: name, aims, range, ready). Creature spells cost no mana, they recharge. A spell flies at a creature in view near the tile, as for a player. It does not walk into range |
+| `level_possessed` | `{"waitSeconds": 10}` | State, health, tile, mana, the command and `lastCommand {kind, result}` |
+| `level_release` | `{}` | Gives the creature back to its AI |
+
+A new command replaces the running one. Each command waits up to `waitSeconds` (default 10) game seconds for its end.
+The creature is **released by itself**, and then fights or flees by its own AI, when its health falls below
+`minHealth` percent (default 30), when it is attacked while no command runs, after `idleSeconds` (default 60 game
+seconds) without a command, when the mana runs out, or when it dies, is knocked out or picked up. `reason` says which.
+In a running game time goes on between two calls: a creature possessed in the middle of a fight is released as
+"attacked" unless its command is there at once, so possess before the fight.
+
+Two limits are strict and can only be loosened at the start, no tool changes them: the system properties
+`-DmcpWorld.possessionFree=true` (no mana, neither cast nor drain; the spell must still be researched) and
+`-DmcpWorld.possessionMany=true` (several creatures at once, then give `id`). For the game:
+`./gradlew runWithMcp -PmcpPossessionFree -PmcpPossessionMany`.
 
 ### level_attacks
 
@@ -760,10 +793,43 @@ may become available later in the level, see `level_available`.
 
 `level_pick_up` takes a creature of the keeper, or a prisoner it holds, into its hand, `level_drop` puts it down on a tile (`id`, `x`, `y`). The
 creature stays in the hand while time runs. The rules of the hand apply: own claimed land (workers also unclaimed
-floor), never solid ground, water, lava or a door. A refusal names the reason and the nearest tile where it works. Only
+floor), never solid ground, water, lava or a door. Where the creature would be gone for good (the middle of the own
+Portal, imps excepted; the sacrifice pool of a Temple, imps included) the drop is refused, see `level_dismiss`;
+`level_drop_all` and `level_gather_fighters` don't drop there either (they use the nearest safe tile and say so in
+`note`). A refusal names the reason and the nearest tile where it works. Only
 the creature on top of the hand can be dropped (last in, first out); `level_status` lists the whole hand as `hand`, top first.
 
 A prisoner keeps the `owner` it had. Where it is dropped decides what happens to it, as for a click of the player.
+
+### level_drop_gold and level_drop_chicken
+Gold and chickens from the keeper's hand, on a creature or on the ground. Both use the game's own hand (`getGold`,
+`pickUp`, `drop`) and its drop rules: own claimed land, not on water, lava or a door. The rules are checked **before**
+anything is taken into the hand, so a refusal leaves gold, Hatchery and hand as they were. What is in the hand already
+stays there. Give exactly one target: `id`, `all: true`, or `x` and `y`.
+
+```json
+{"name": "level_drop_gold", "arguments": {"all": true}}
+{"name": "level_drop_gold", "arguments": {"id": 5119}}
+{"name": "level_drop_gold", "arguments": {"x": 14, "y": 25, "amount": 500}}
+{"name": "level_drop_chicken", "arguments": {"all": true}}
+{"name": "level_drop_chicken", "arguments": {"x": 20, "y": 9, "count": 4}}
+```
+
+- **Gold on a creature** is its pay, where it stands. Any `amount` clears all it is owed and its anger about pay (the
+  game's rule); the default is its pay. A treasury with less than the amount is a refusal, as is an amount above what
+  the hand holds at once. `all` pays own creatures that are owed or angry about pay. The answer has `paid`
+  (`id`, `type`, `tile`, `cost`), `skipped` with the reason, `cost`, `gold` and `stillOwed` (`id`, `unpaid`).
+- **Gold on a tile** (`amount` needed) becomes a loose pile, on a Treasury or the Heart it is stored again (`stored`).
+  Without `amount` it drops the gold that is on top of the hand already.
+- **Chicken on a creature** (own, or a prisoner you hold): it eats it. It comes from your Hatchery, the nearest
+  chicken, or the one on top of the hand. A creature that eats none, is not hungry or unconscious is refused. `all`
+  gives one chicken to each hungry one; who needs more gets it with the next call, after a `level_wait`.
+- **Chicken on a tile** (`count`, up to 16): it stays alive and yours. Hungry creatures of yours that can walk there
+  fetch it; it steps only about your own claimed floor. On the cage of a Prison the prisoners eat it. It does not go
+  back into a Hatchery by being dropped there.
+
+In the running game the hand takes and drops in two steps. If the game is paused right between them, the gold or
+chicken stays in the hand (see `hand` in `level_status`); a call with a tile and no `amount` puts the gold down.
 
 ### level_drop_all
 
@@ -792,6 +858,21 @@ hand), `homeGuard`, `notPickedUp` `[{id, why}]` (the game did not let the hand t
 Workers are only counted. A drop the game refuses is tried at the nearest tile where it works, as `level_drop_all` does,
 then where the creature was picked up; it is listed in `refused` with `nowAt` (`"hand"` if it is still held: use
 `level_drop`), and `stopped` says so.
+
+### level_dismiss
+
+Loses one creature on purpose, as a player can: `id`, and `where` = `portal` (default: it leaves the dungeon when it
+has fallen through, so let time run) or `temple` (sacrificed at once). It works for a creature standing somewhere or
+on top of the hand; the tool finds the tile on your own Portal or Temple. Own creatures only, for the Temple also
+prisoners you hold; no imp for the Portal. A refusal comes before anything is picked up.
+
+```json
+{"name": "level_dismiss", "arguments": {"id": 41}}
+{"name": "level_dismiss", "arguments": {"id": 42, "where": "temple"}}
+```
+
+The answer has `id`, `type`, `where`, `tile` and `note`, for the Temple also `got`: the `creatures`, `objects` and
+`gold` that appeared (empty if nothing did; a reward of mana shows only in `level_status`). Recipes are not told.
 
 ### level_call_to_arms, level_cancel_call_to_arms
 
@@ -828,15 +909,15 @@ the slap. The answer is the creature as `level_creatures` lists it.
 `level_cast_spell` casts a spell of the keeper, through the game's own cast (`castKeeperSpell`), as a click of the player
 with the spell in the hand does. `spell` is the name of the spell as the level has it (spaces and case don't matter:
 `Create Imp`, `thunderbolt`), and the place is either a tile (`x`, `y`) for the spells for land, or a creature (`id`) for the
-spells for creatures (Heal, Chicken, Thunderbolt, Possession), not both. Every spell works but Call to Arms, which
-keeps `level_call_to_arms` and `level_cancel_call_to_arms` (it is a banner that is moved and taken down). It works in the
+spells for creatures (Heal, Chicken, Thunderbolt), not both. Every spell works but Call to Arms, which
+keeps `level_call_to_arms` and `level_cancel_call_to_arms` (it is a banner that is moved and taken down), and
+Possession, which is `level_possess`. It works in the
 headless world and in the running game, and is refused while the running game is paused.
 
 The game drops a cast that fails a check without a word, so the tool asks first (`KeeperActions.castRefusal`, which uses
 `GameWorldController.isCastValid`, the check of the server itself) and answers with the reason: the spell is not in the
 level or not researched, not enough mana (with the cost), the recharge has not passed, the ground or creature does not
-fit the cast rule and target rule of the spell (own creatures only, no Horned Reaper or chicken
-to possess, no second Horned Reaper), a creature that is in the hand or does not exist. The answer is `spell`, `cost`
+fit the cast rule and target rule of the spell (own creatures only, no second Horned Reaper), a creature that is in the hand or does not exist. The answer is `spell`, `cost`
 (the mana of the cast, Create Imp grows with the number of imps), `mana` (left), `tile`, `target` and a `note`. The effect
 comes with the next ticks, so `level_wait` after it and look with `level_creatures`, `level_tile` and `level_status`.
 
@@ -846,8 +927,7 @@ processor in `ShotsController`, so no spell is without an effect in OpenKeeper a
 spells with their shot types); if a later level or a change of the game adds a spell whose shot type has no processor, the
 cast goes through (mana is paid) and nothing happens: that is a gap of the game, not of the tool. The spells for enemy
 creatures (Thunderbolt, Turncoat) can only be cast on a creature of another keeper, which level 1 does not have at its start,
-so the tests cover their refusal, not their effect. Possession can be cast through this tool too (the cast is checked and paid), but
-steering the creature afterwards is a gap, see "Possession" below.
+so the tests cover their refusal, not their effect. Possession is not cast through this tool, see "level_possess" above.
 
 ### level_place_door, level_place_trap
 
@@ -1145,9 +1225,12 @@ arguments and answers, the sections above explain them. In short:
 | `level_build_room` | Builds a room on a rectangle of own claimed floor |
 | `level_pick_up`, `level_drop` | Moves a creature with the keeper's hand |
 | `level_drop_all` | Drops the whole hand on a tile, in order; each creature that can't go there goes to the nearest tile where it works (`fighters`: a worker or prisoner on top stops the drops) |
+| `level_drop_gold`, `level_drop_chicken` | Pays or feeds creatures with the hand where they stand, or puts gold or chickens on the ground |
 | `level_gather_fighters` | Picks up all fit fighters and drops them on a tile, in as many rounds as needed; says who stayed and why |
+| `level_dismiss` | Loses one creature on purpose: through the own Portal, or sacrificed in the own Temple |
 | `level_call_to_arms`, `level_cancel_call_to_arms` | Sets, moves or takes down the Call to Arms banner |
 | `level_cast_spell` | Casts any spell of the keeper (but Call to Arms) on a tile or a creature |
+| `level_possess`, `level_possessed_walk`, `level_possessed_attack`, `level_possessed_cast`, `level_possessed`, `level_release` | Takes over a creature with Possession and leads it, see above |
 | `level_place_door`, `level_place_trap` | Places a door or a trap blueprint of the keeper on its own floor |
 | `level_sell` | Sells a trap, a door or room tiles of the keeper |
 | `level_lock_door` | Locks or unlocks a built door of the keeper |
@@ -1202,12 +1285,13 @@ The tools are the same read tools and actions as for a headless level, with the 
   limits are the next five points. The synthetic level defines just enough: a few terrains, ten room types, four creature types (Imp, Goblin, Warlock, Troll) and the room
   furniture as plain objects. The creature stats are the same for all types.
 - No graphics, sound or user interface. In the running game (bridge) there are screen-less read tools and the five
-  actions above, which is what the headless levels have. No possession and no menu control (the player starts the
+  actions above, which is what the headless levels have. No menu control (the player starts the
   level).
 - No dungeon heart and no portal, so there is no mana and no new creatures arrive. Most rooms have no usable
   capacity on this level (a Training Room or Library has no training posts or bookcases), so the creatures other
   than the imps mostly stay idle. The imps claim and reinforce walls.
-- Left out of the game loop: the keeper AI, level scripts and triggers, possession and the dungeon heart.
+- Left out of the game loop: the keeper AI, level scripts and triggers, possession and the dungeon heart (the possession
+  tools are for levels).
 - The seed sets the game's shared random (`FastMath.rand`), but a run is **not deterministic**: several systems use
   their own unseeded randoms, `FastMath.rand` is shared with the synthetic world, and the GdxAI timepiece is global.
   Two runs with the same seed can differ.
@@ -1215,7 +1299,7 @@ The tools are the same read tools and actions as for a headless level, with the 
 - The things on a tile are known only after the first tick of a new world.
 - The real level runs the game's own logic systems and the level's triggers, but without a client: no camera, sound,
   fog of war display or user interface, so what the game would show (speech, messages) is only in `level_events`.
-  Not available as tools: possessing a creature (see "Possession (gap)"), setting the research order (the game has no
+  Not available as tools: setting the research order (the game has no
   such action), the keeper's interaction with objects. The keeper is always
   player 3, and a level with another human player is played the same way. The rival keepers are driven by the
   game's keeper AI (`KeeperAiSystem`) when the game setting `COMPUTER_PLAYER` is on (the default), as well as by the

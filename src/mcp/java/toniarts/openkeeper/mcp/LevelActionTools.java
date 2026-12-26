@@ -28,6 +28,10 @@ import java.util.function.Supplier;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.controller.room.TempleController;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.RoomPlacementValidator;
@@ -91,7 +95,7 @@ final class LevelActionTools {
         return Map.of("type", "integer", "minimum", 0, "description", "The entity id of a creature");
     }
 
-    /** Registers the action tools, level_wait last: level_tag_tiles, level_build_room, level_pick_up, level_drop, level_drop_all, level_gather_fighters, level_slap, level_camera, level_pause, level_resume, level_call_to_arms, level_cancel_call_to_arms and level_wait */
+    /** Registers the action tools, level_wait last: level_tag_tiles, level_build_room, level_pick_up, level_drop, level_drop_gold, level_drop_chicken, level_drop_all, level_gather_fighters, level_dismiss, level_slap, level_camera, level_pause, level_resume, level_call_to_arms, level_cancel_call_to_arms and level_wait */
     static void register(ToolRegistry r) {
         define(r);
         camera(r);
@@ -120,8 +124,9 @@ final class LevelActionTools {
         r.tool("level_drop", "Drops a creature from the keeper's hand on a tile, by the rules of the hand: own claimed land (workers also on "
                 + "unclaimed floor), never on solid ground, water, lava, a door or (for a fighter) the middle 3x3 of the Dungeon Heart; only the creature on top of the hand can be dropped (last in, first out). "
                 + "A prisoner is tortured when dropped in a Torture Chamber and held again on the cage tiles of the Prison, "
-                + "anywhere else (but in the Combat Pit) it is free again. A refusal names the reason and the nearest tile where it works. Returns the creature as level_creatures lists it", Map.of("id", id(), "x", x(), "y", y()),
+                + "anywhere else (but in the Combat Pit) it is free again. Refused where the creature would be gone for good (middle of the own Portal, Temple pool), see level_dismiss. A refusal names the reason and the nearest tile where it works. Returns the creature as level_creatures lists it", Map.of("id", id(), "x", x(), "y", y()),
                 List.of("id", "x", "y"), ToolRegistry.LEVEL, env -> env.actions()::drop);
+        LevelGiftTools.register(r);
         r.tool("level_drop_all", "Drops everything in the keeper's hand, the top first (the order of the hand, see hand in level_status), on tile x, y. "
                 + "A creature that can't go there (the middle of the Dungeon Heart for a fighter, a door, land that is not the keeper's) goes to the "
                 + "nearest tile where a drop works, as the reason of level_drop names it. With 'fighters': true the workers (imps) and prisoners are not dropped; "
@@ -132,7 +137,7 @@ final class LevelActionTools {
                 Map.of("x", x(), "y", y(), "fighters", Map.of("type", "boolean", "description", "true drops fighters only: a worker or prisoner on top stays in the hand and stops the drops, default false")),
                 List.of("x", "y"), ToolRegistry.LEVEL, env -> env.actions()::dropAll);
         r.tool("level_gather_fighters", "Picks up all fit fighters of the keeper and drops them on tile x, y, through the same pickUp and drop "
-                + "as level_pick_up and level_drop, in as many rounds as the hand needs. Left out: imps (and other workers), fighters "
+                + "as level_pick_up and level_drop, in as many rounds as the hand needs. Where they would be gone for good (see level_drop) they go to the nearest safe tile. Left out: imps (and other workers), fighters "
                 + "at or below minHealth percent of their health, unconscious, captive, fighting or fleeing ones, what is in the hand "
                 + "already (it stays there), and as a home guard the 'guard' fit fighters nearest to the Dungeon Heart. A drop the "
                 + "game refuses is tried at the nearest tile where it works, then where the creature was picked up, and no further round "
@@ -144,6 +149,12 @@ final class LevelActionTools {
                         "guard", Map.of("type", "integer", "minimum", 0,
                                 "description", "How many fit fighters nearest to the Dungeon Heart stay as a home guard, default 0")),
                 List.of("x", "y"), ToolRegistry.LEVEL, env -> env.actions()::gatherFighters);
+        r.tool("level_dismiss", "Gets rid of one creature for good, on purpose: drops it on the middle of an own Portal (it leaves the "
+                + "dungeon) or, with where 'temple', into the pool of an own Temple (sacrifice). Takes one standing somewhere or on top "
+                + "of the hand, the tool finds the tile. Own creatures (not an imp for the Portal), for the Temple also prisoners you "
+                + "hold. Returns id, type, where, tile, note and for the Temple got (what appeared: creatures, objects, gold)",
+                Map.of("id", id(), "where", Map.of("type", "string", "enum", List.of("portal", "temple"), "description", "Default portal")),
+                List.of("id"), ToolRegistry.LEVEL, env -> env.actions()::dismiss);
         r.tool("level_slap", "Slaps a creature of the keeper with the keeper's hand, through the game's own slap, as a click of the player "
                 + "does. Own creatures and prisoners the keeper holds only; not one in the hand, not one that is unconscious or still falling "
                 + "after a drop. The damage and the "
@@ -167,8 +178,8 @@ final class LevelActionTools {
     /** Defines level_cast_spell */
     private static void spells(ToolRegistry r) {
         r.tool("level_cast_spell", "Casts a spell of the keeper on a tile or on a creature, through the game's own cast, as a click of the player "
-                + "with the spell in the hand does: any spell of the level but Call to Arms (that one has level_call_to_arms): Create Imp, "
-                + "Thunderbolt, Heal, Chicken, Possession and the like. The game checks what it checks for a player: the spell must be researched, "
+                + "with the spell in the hand does: any spell of the level but Call to Arms (that one has level_call_to_arms) and Possession (level_possess): Create Imp, "
+                + "Thunderbolt, Heal, Chicken and the like. The game checks what it checks for a player: the spell must be researched, "
                 + "recharged, paid with mana, and the ground or creature must fit its cast and target rule (a spell for creatures needs 'id', "
                 + "one for land needs 'x' and 'y'). The effect comes with the next ticks, see level_wait. Some spells have no effect in "
                 + "OpenKeeper yet, see docs/mcp-world.md. Returns spell, cost (mana of the cast), mana (left), tile, target and note",
@@ -317,7 +328,7 @@ final class LevelActionTools {
     }
 
     /** Runs an action, a failure of the game logic to process it is a tool error */
-    private static <T> T act(Supplier<T> action) {
+    static <T> T act(Supplier<T> action) {
         try {
             return action.get();
         } catch (LevelWorld.LevelException e) {
@@ -419,11 +430,86 @@ final class LevelActionTools {
         return w.read(() -> LevelReadTools.creatureInfo(w, id));
     }
 
+    private Object dismiss(ToolArgs args) {
+        WorldSource w = acting();
+        EntityId id = creature(w, args);
+        String place = args.has("where") ? args.string("where") : "portal";
+        KeeperActions.Loss where = switch (place) {
+            case "portal" -> KeeperActions.Loss.PORTAL;
+            case "temple" -> KeeperActions.Loss.TEMPLE;
+            default -> throw new ToolException("'where' is portal or temple");
+        };
+        String type = w.read(() -> type(w, id));
+        Set<EntityId> creatures = w.read(() -> ownCreatures(w));
+        Set<EntityId> objects = w.read(() -> templeObjects(w));
+        int gold = gold(w);
+        KeeperActions.Dismissal done = act(() -> w.dismiss(id, where));
+        if (done.refusal() != null) {
+            throw new ToolException(done.refusal());
+        }
+        lookAt(w, done.tile());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", id.getId());
+        result.put("type", type);
+        result.put("where", place);
+        result.put("tile", List.of(done.tile().x, done.tile().y));
+        if (where == KeeperActions.Loss.PORTAL) {
+            result.put("note", "it is falling through the Portal and leaves your dungeon for good, it is gone once time has run");
+            return result;
+        }
+        Map<String, Object> got = new LinkedHashMap<>();
+        w.read(() -> {
+            List<Object> newCreatures = ownCreatures(w).stream().filter(c -> !creatures.contains(c))
+                    .map(c -> (Object) Map.of("id", c.getId(), "type", type(w, c))).toList();
+            List<Object> newObjects = templeObjects(w).stream().filter(o -> !objects.contains(o))
+                    .map(o -> (Object) Map.of("id", o.getId(), "type", w.level().getObject(
+                    w.entityData().getComponent(o, ObjectComponent.class).objectId).getName())).toList();
+            if (!newCreatures.isEmpty()) {
+                got.put("creatures", newCreatures);
+            }
+            if (!newObjects.isEmpty()) {
+                got.put("objects", newObjects);
+            }
+            return null;
+        });
+        if (gold(w) > gold) {
+            got.put("gold", gold(w) - gold);
+        }
+        result.put("got", got);
+        result.put("note", "sacrificed, it is gone for good" + (got.isEmpty()
+                ? ". Nothing has appeared; a reward of mana would show only in level_status" : ""));
+        return result;
+    }
+
+    private static Set<EntityId> ownCreatures(WorldSource w) {
+        Set<EntityId> result = new HashSet<>();
+        for (EntityId id : w.creatures()) {
+            if (w.ownerOf(id) == LevelWorld.KEEPER) {
+                result.add(id);
+            }
+        }
+        return result;
+    }
+
+    /** The objects lying in the keeper's Temples, where a sacrifice puts an object it gives */
+    private static Set<EntityId> templeObjects(WorldSource w) {
+        Set<EntityId> result = new HashSet<>();
+        for (EntityId id : w.entityData().findEntities(null, ObjectComponent.class, Position.class)) {
+            Point tile = WorldUtils.vectorToPoint(w.entityData().getComponent(id, Position.class).position);
+            if (w.map().getRoomControllerByCoordinates(tile) instanceof TempleController temple
+                    && temple.getRoomInstance().getOwnerId() == LevelWorld.KEEPER) {
+                result.add(id);
+            }
+        }
+        return result;
+    }
+
     Object dropAll(ToolArgs args) {
         WorldSource w = acting();
         Point p = LevelReadTools.tile(w, args, "x", "y");
         boolean fightersOnly = args.has("fighters") && args.bool("fighters");
         List<Object> dropped = new ArrayList<>();
+        KeeperActions.Loss avoided = null;
         String stopped = null;
         while (stopped == null) {
             List<Object> hand = w.read(() -> LevelReadTools.hand(w));
@@ -450,6 +536,9 @@ final class LevelActionTools {
             int[] near = failure == null ? null : Rejections.nearestTile(failure);
             if (near != null) {
                 String nearFailure = act(() -> w.drop(id, near[0], near[1]));
+                if (nearFailure == null && Rejections.isDropLoss(failure)) {
+                    avoided = w.read(() -> KeeperActions.loss(w, id, p));
+                }
                 failure = nearFailure;
                 moved = nearFailure == null;
             }
@@ -471,9 +560,17 @@ final class LevelActionTools {
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dropped", dropped);
+        if (avoided != null) {
+            result.put("note", safeTileNote(p, avoided));
+        }
         result.put("stopped", stopped);
         result.put("hand", w.read(() -> LevelReadTools.hand(w)));
         return result;
+    }
+
+    private static String safeTileNote(Point p, KeeperActions.Loss loss) {
+        return "not on [" + p.x + ", " + p.y + "], " + (loss == KeeperActions.Loss.PORTAL ? "the middle of your Portal" : "a Temple pool")
+                + " where they would be gone for good: put on the nearest safe tile (level_dismiss does it on purpose)";
     }
 
     /** A creature that level_gather_fighters has in the hand, and where it took it from */
@@ -491,6 +588,7 @@ final class LevelActionTools {
         homeGuard(w, fit, guard, leftOut);
 
         List<Object> moved = new ArrayList<>();
+        KeeperActions.Loss avoided = null;
         List<Object> refused = new ArrayList<>();
         String stopped = null;
         int rounds = 0;
@@ -517,6 +615,7 @@ final class LevelActionTools {
             for (int i = picked.size() - 1; i >= 0; i--) {
                 Picked creature = picked.get(i);
                 EntityId id = creature.id();
+                KeeperActions.Loss loss = w.read(() -> KeeperActions.loss(w, id, p));
                 String failure = dropNear(w, id, p);
                 if (failure == null) {
                     Map<String, Object> entry = new LinkedHashMap<>();
@@ -524,6 +623,7 @@ final class LevelActionTools {
                     entry.put("type", creature.type());
                     entry.put("tile", tileList(w, id));
                     moved.add(entry);
+                    avoided = loss != null ? loss : avoided;
                     continue;
                 }
                 stopped = "a drop on [" + p.x + ", " + p.y + "] was refused, see refused";
@@ -544,6 +644,9 @@ final class LevelActionTools {
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("moved", moved);
+        if (avoided != null) {
+            result.put("note", safeTileNote(p, avoided));
+        }
         result.put("rounds", rounds);
         result.put("leftOut", leftOut);
         result.put("workers", workers[0]);
@@ -664,6 +767,9 @@ final class LevelActionTools {
         if (spell.getId() == KeeperActions.CALL_TO_ARMS_SPELL_ID) {
             throw new ToolException("Call to Arms has its own tools: level_call_to_arms and level_cancel_call_to_arms");
         }
+        if (spell.getTargetRule() == KeeperSpell.TargetRule.POSESSION) {
+            throw new ToolException("Possession has its own tool, so that the creature can be steered: level_possess");
+        }
         boolean creature = args.has("id");
         boolean tile = args.has("x") || args.has("y");
         if (creature && tile) {
@@ -693,7 +799,7 @@ final class LevelActionTools {
         return result;
     }
 
-    private static String normalized(String name) {
+    static String normalized(String name) {
         return name.replaceAll("[ _-]", "").toLowerCase(java.util.Locale.ROOT);
     }
 
@@ -799,7 +905,7 @@ final class LevelActionTools {
     }
 
     /** With the automatic camera on, looks at the target of an action that went through */
-    private static void lookAt(WorldSource w, Point tile) {
+    static void lookAt(WorldSource w, Point tile) {
         CameraControl camera = w.camera();
         if (camera != null && camera.auto()) {
             camera.show(tile);

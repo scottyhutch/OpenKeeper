@@ -55,12 +55,12 @@ Read every speech and message as it comes (`level_events`) and act on it before 
 
 ## Casting spells
 
-- **One tool for every spell but one:** `level_cast_spell {"spell":"<name>", ...}` with `"id"` for a spell on a creature (Heal, Thunderbolt, Possession) or `"x"`, `"y"` for a spell on a tile (Create Imp), not both. **Call to Arms** has its own tools, `level_call_to_arms {x, y}` and `level_cancel_call_to_arms`. **[C]**
+- **One tool for every spell but one:** `level_cast_spell {"spell":"<name>", ...}` with `"id"` for a spell on a creature (Heal, Thunderbolt) or `"x"`, `"y"` for a spell on a tile (Create Imp), not both. **Call to Arms** has its own tools, `level_call_to_arms {x, y}` and `level_cancel_call_to_arms`. **[C]**
   - `level_cast_spell {"spell":"Thunderbolt","id":123}`
   - `level_cast_spell {"spell":"Create Imp","x":20,"y":30}` (a tile of your claimed land; a refusal says why)
   - `level_cast_spell {"spell":"Heal","id":123}`
 - **What you can cast now:** `level_available` lists the spells with their mana cost and `affordable`; recharge is not told. A refused cast says why (not researched, mana, recharge, wrong ground or target). The effect comes with the next ticks. **[C]**
-- Possession can be cast, but no tool steers the creature. **[C]**
+- Possession has its own tools: `level_possess {id}` takes a creature over, `level_possessed_walk`, `level_possessed_attack` and `level_possessed_cast` steer it, `level_release` lets it go. It costs mana while it lasts. **[C]**
 - **Tremor breaks reinforced walls:** `level_cast_spell {"spell":"Tremor","x":…,"y":…}`. **[C]** **[O]**
   - For some time it shakes random spots up to 5 tiles around the target and damages the claimed walls there, of every keeper, **yours too**. A broken wall is plain rock again and must still be dug. Plain rock and neutral walls stay as they are.
   - It does no damage to creatures, so it is no weapon in a fight. Never cast it near your own rooms.

@@ -23,6 +23,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -38,6 +39,7 @@ import toniarts.openkeeper.game.logic.GameLogicManager;
 import toniarts.openkeeper.game.state.loop.GameLoopManager;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.mcp.AttackWatcher;
+import toniarts.openkeeper.mcp.Steering;
 import toniarts.openkeeper.mcp.Vigil;
 import toniarts.openkeeper.mcp.WorldSource;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -100,11 +102,14 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     private final EventLog events;
     private final AttackWatcher attacks;
     private final Vigil vigil;
+    private final Steering steering = new Steering();
     private final int[] flags = new int[FLAGS];
     private final float ticksPerSecond;
     private final int substeps;
     private final long seed;
     private long ticks;
+
+    private final List<BooleanSupplier> tickers = new ArrayList<>();
 
     /**
      * Loads a level and starts its game logic
@@ -255,6 +260,16 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
             }
 
             @Override
+            public void dropOn(EntityId entity, Point tile, Vector2f coordinates, EntityId target) {
+                world().drop(entity, tile, coordinates, target, KEEPER);
+            }
+
+            @Override
+            public void getGold(int amount) {
+                world().getGold(amount, KEEPER);
+            }
+
+            @Override
             public void castSpell(short keeperSpellId, EntityId target, Point tile, Vector2f position) {
                 world().castKeeperSpell(keeperSpellId, target, tile, position, KEEPER);
             }
@@ -296,6 +311,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     }
 
     @Override
+    public Steering steering() {
+        return steering;
+    }
+
+    @Override
     public Vigil vigil() {
         return vigil;
     }
@@ -309,6 +329,7 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     public void step(int count) {
         float tpf = 1f / ticksPerSecond / substeps;
         for (int i = 0; i < count; i++) {
+            tickers.removeIf(ticker -> !ticker.getAsBoolean());
             for (int s = 0; s < substeps; s++) {
                 driver.step(tpf, this::error);
             }
@@ -323,6 +344,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
                 }
             }
         }
+    }
+
+    @Override
+    public void eachTick(BooleanSupplier ticker) {
+        tickers.add(ticker);
     }
 
     private void error(String source, Exception e) {
@@ -453,6 +479,21 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     @Override
     public String drop(EntityId creature, int x, int y) {
         return actions.drop(creature, x, y);
+    }
+
+    @Override
+    public KeeperActions.Dismissal dismiss(EntityId creature, KeeperActions.Loss where) {
+        return actions.dismiss(creature, where);
+    }
+
+    @Override
+    public String dropGold(EntityId target, Point at, int amount) {
+        return actions.dropGold(target, at, amount);
+    }
+
+    @Override
+    public String dropChicken(EntityId target, Point at) {
+        return actions.dropChicken(target, at);
     }
 
     @Override

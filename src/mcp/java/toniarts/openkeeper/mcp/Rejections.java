@@ -189,6 +189,22 @@ public final class Rejections {
         return m.find() ? new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2))} : null;
     }
 
+    /** What marks a {@link #dropLoss} refusal */
+    private static final String ON_PURPOSE = "To do that on purpose use level_dismiss";
+
+    /** Why the hand does not drop a creature where it would be gone for good */
+    public static String dropLoss(toniarts.openkeeper.game.controller.KeeperActions.Loss loss) {
+        return (switch (loss) {
+            case PORTAL -> "this is the middle of your Portal: the creature would fall through and leave your dungeon for good. ";
+            case TEMPLE -> "this is the pool of a Temple: the creature would be sacrificed and be gone for good. ";
+        }) + ON_PURPOSE;
+    }
+
+    /** Whether the reason is a {@link #dropLoss} */
+    public static boolean isDropLoss(String reason) {
+        return reason.contains(ON_PURPOSE);
+    }
+
     /** Adds the nearest tile where the drop works to a refusal, if there is one */
     public static String withNearby(String reason, int x, int y) {
         return reason + ". Nearest tile where it works: x " + x + ", y " + y;

@@ -76,6 +76,12 @@ final class ToolArgs {
         return values.get(name) != null;
     }
 
+    /** The argument as it was given, for a tool that checks a structure itself */
+    Object value(String name) {
+        declared(name);
+        return values.get(name);
+    }
+
     long integer(String name, long min, long max) {
         declared(name);
         Object value = values.get(name);

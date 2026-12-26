@@ -98,6 +98,7 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
     private final AttackWatcher attacks;
     private volatile Runnable resultListener;
     private final Vigil vigil;
+    private final Steering steering = new Steering();
     /** Cancels what the click in progress has queued, see {@link #settle} */
     private AtomicBoolean cancellation;
 
@@ -208,6 +209,11 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
         float ticksPerSecond = level.getGameLevel().getTicksPerSec();
         return new EventLog(level, texts, () -> game.getGameTimer().getGameTime(),
                 () -> Math.round(game.getGameTimer().getGameTime() * ticksPerSecond));
+    }
+
+    @Override
+    public Steering steering() {
+        return steering;
     }
 
     @Override
@@ -381,6 +387,16 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
             }
 
             @Override
+            public void dropOn(EntityId entity, Point tile, Vector2f coordinates, EntityId target) {
+                send(() -> session.drop(entity, tile, coordinates, target));
+            }
+
+            @Override
+            public void getGold(int amount) {
+                send(() -> session.getGold(amount));
+            }
+
+            @Override
             public void castSpell(short keeperSpellId, EntityId target, Point tile, Vector2f position) {
                 send(() -> session.castKeeperSpell(keeperSpellId, target, tile, position));
             }
@@ -485,6 +501,21 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
     }
 
     @Override
+    public KeeperActions.Dismissal dismiss(EntityId creature, KeeperActions.Loss where) {
+        return actions.dismiss(creature, where);
+    }
+
+    @Override
+    public String dropGold(EntityId target, Point at, int amount) {
+        return actions.dropGold(target, at, amount);
+    }
+
+    @Override
+    public String dropChicken(EntityId target, Point at) {
+        return actions.dropChicken(target, at);
+    }
+
+    @Override
     public String callToArms(int x, int y) {
         return actions.callToArms(x, y);
     }
@@ -522,6 +553,19 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
     @Override
     public KeeperActions.Sale sell(int x1, int y1, int x2, int y2) {
         return actions.sell(x1, y1, x2, y2);
+    }
+
+    /** A player action that queues itself again: the game drains its queue once a tick */
+    @Override
+    public void eachTick(BooleanSupplier ticker) {
+        loop.runPlayerAction(new Runnable() {
+            @Override
+            public void run() {
+                if (!loop.isStopped() && ticker.getAsBoolean()) {
+                    loop.runPlayerAction(this);
+                }
+            }
+        });
     }
 
     /**

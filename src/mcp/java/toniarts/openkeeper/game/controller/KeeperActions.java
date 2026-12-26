@@ -19,29 +19,38 @@ package toniarts.openkeeper.game.controller;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import java.util.List;
 import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.DoorComponent;
-import toniarts.openkeeper.game.component.TrapComponent;
-import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
-import toniarts.openkeeper.game.data.ResearchableEntity;
-import toniarts.openkeeper.mcp.Rejections;
-import toniarts.openkeeper.tools.convert.map.Door;
-import toniarts.openkeeper.tools.convert.map.Room;
-import java.util.List;
-import toniarts.openkeeper.tools.convert.map.Trap;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.KeeperSpellCast;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Slapped;
-import toniarts.openkeeper.game.component.KeeperSpellCast;
+import toniarts.openkeeper.game.component.Stored;
+import toniarts.openkeeper.game.component.TrapComponent;
+import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.controller.player.PlayerHandControl;
+import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.TempleController;
+import toniarts.openkeeper.game.controller.room.ThreeByThreeController;
 import toniarts.openkeeper.game.data.Keeper;
-import toniarts.openkeeper.tools.convert.map.KeeperSpell;
-import toniarts.openkeeper.tools.convert.map.Variable;
+import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.mcp.Rejections;
 import toniarts.openkeeper.mcp.WorldSource;
+import toniarts.openkeeper.tools.convert.map.Door;
+import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.Trap;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -70,6 +79,12 @@ public final class KeeperActions {
         void pickUp(EntityId entity);
 
         void drop(EntityId entity, Point tile, Vector2f coordinates);
+
+        /** Drops a thing of the hand on a creature */
+        void dropOn(EntityId entity, Point tile, Vector2f coordinates, EntityId target);
+
+        /** Takes gold from the keeper's treasury into the hand */
+        void getGold(int amount);
 
         /** Casts a spell on a tile, the cursor at {@code position}, on a creature if {@code target} is not {@code null} */
         void castSpell(short keeperSpellId, EntityId target, Point tile, Vector2f position);
@@ -107,6 +122,23 @@ public final class KeeperActions {
 
     /** How far from a refused tile the drop looks for a tile where it works */
     private static final int DROP_SEARCH_RADIUS = 4;
+
+    /** The same if the tile would take the creature for good: the pool of a large Temple reaches further */
+    private static final int LOSS_SEARCH_RADIUS = 16;
+
+    /** Where a dropped creature is gone for good */
+    public enum Loss {
+        PORTAL, TEMPLE
+    }
+
+    /**
+     * What {@link #dismiss} did
+     *
+     * @param refusal why the creature was not dismissed, {@code null} if it was
+     * @param tile where it was dropped
+     */
+    public record Dismissal(String refusal, Point tile) {
+    }
 
     private final WorldSource source;
     private final Clicks clicks;
@@ -248,7 +280,11 @@ public final class KeeperActions {
             if (reason == null) {
                 return null;
             }
-            Point near = nearestDropTile(creature, tile);
+            java.util.function.Predicate<IMapTileInformation> allowed = other -> dropRefusal(creature, other) == null;
+            Point near = nearestDropTile(tile, allowed, DROP_SEARCH_RADIUS);
+            if (near == null && Rejections.isDropLoss(reason)) {
+                near = nearestDropTile(tile, allowed, LOSS_SEARCH_RADIUS);
+            }
             return near == null ? reason : Rejections.withNearby(reason, near.x, near.y);
         });
         if (refusal != null) {
@@ -259,9 +295,350 @@ public final class KeeperActions {
         return source.read(() -> source.inHand(creature) ? "the drop was refused by the game, the creature is still in the hand" : null);
     }
 
+    /**
+     * Where a creature dropped on the tile is gone for good, {@code null} if the game keeps it. The rooms are asked
+     * the same way the game's own drop asks them. To be read inside {@link WorldSource#read}
+     */
+    public static Loss loss(WorldSource source, EntityId creature, Point tile) {
+        CreatureComponent component = source.entityData().getComponent(creature, CreatureComponent.class);
+        Owner owner = source.entityData().getComponent(creature, Owner.class);
+        if (component == null || owner == null) {
+            return null;
+        }
+        IRoomController room = source.map().getRoomControllerByCoordinates(tile);
+        if (room instanceof TempleController temple && temple.isSacrificePool(tile)) {
+            return Loss.TEMPLE;
+        }
+        boolean imp = component.creatureId == source.level().getImp().getCreatureId();
+        if (room instanceof ThreeByThreeController portal && portal.isLeavingDungeon(tile, owner.ownerId, imp)) {
+            return Loss.PORTAL;
+        }
+        return null;
+    }
+
+    /**
+     * Drops a creature where it is gone for good, on purpose: on the middle of an own Portal it leaves the dungeon, in
+     * the pool of an own Temple it is sacrificed. The creature is picked up unless it is on top of the hand. Everything
+     * is checked before it is picked up
+     */
+    public Dismissal dismiss(EntityId creature, Loss where) {
+        Point[] at = new Point[1];
+        Point[] from = new Point[1];
+        boolean[] held = new boolean[1];
+        String refusal = source.read(() -> {
+            EntityData data = source.entityData();
+            CreatureComponent component = data.getComponent(creature, CreatureComponent.class);
+            if (component == null) {
+                return "no such creature";
+            }
+            Owner owner = data.getComponent(creature, Owner.class);
+            if (!EntityPickupValidator.isValidOwner(null, owner, LevelWorld.KEEPER, GameWorldController.isTool(creature, data))) {
+                return "only your own creatures (in a Temple also prisoners you hold) can be dismissed";
+            }
+            if (where == Loss.PORTAL && owner.ownerId != LevelWorld.KEEPER) {
+                return "only your own creatures leave through your Portal, a prisoner does not";
+            }
+            if (where == Loss.PORTAL && component.creatureId == source.level().getImp().getCreatureId()) {
+                return "an imp does not leave through the Portal, the game keeps it there";
+            }
+            held[0] = source.inHand(creature);
+            if (held[0]) {
+                EntityId top = hand().peek();
+                if (top != null && !top.equals(creature)) {
+                    return Rejections.dropNotOnTop(top.getId());
+                }
+            } else if (hand().isFull()) {
+                return "the hand is full, empty it with level_drop_all";
+            }
+            from[0] = held[0] ? null : source.tileOf(creature);
+            at[0] = lossTile(creature, where, from[0]);
+            if (at[0] == null) {
+                return where == Loss.PORTAL
+                        ? "you have no Portal whose middle the hand can drop it on"
+                        : "you have no Temple with a sacrifice pool (a tile with Temple on all 8 sides) the hand can drop it in";
+            }
+            return null;
+        });
+        if (refusal != null) {
+            return new Dismissal(refusal, null);
+        }
+        if (!held[0]) {
+            String failure = pickUp(creature);
+            if (failure != null) {
+                return new Dismissal(failure, null);
+            }
+        }
+        clicks.drop(creature, at[0], WorldUtils.pointToVector2f(at[0]));
+        settle.run();
+        if (!source.read(() -> source.inHand(creature))) {
+            return new Dismissal(null, at[0]);
+        }
+        if (from[0] != null && source.read(() -> loss(source, creature, from[0]) == null)) {
+            clicks.drop(creature, from[0], WorldUtils.pointToVector2f(from[0]));
+            settle.run();
+        }
+        return new Dismissal("the game did not take the drop, the creature is "
+                + (source.read(() -> source.inHand(creature)) ? "still in the hand" : "back where it was"), null);
+    }
+
+    /** The tile of the keeper's own Portal or Temple that takes the creature, the nearest to {@code near} */
+    private Point lossTile(EntityId creature, Loss where, Point near) {
+        Point best = null;
+        int bestDistance = Integer.MAX_VALUE;
+        for (int y = 0; y < source.height(); y++) {
+            for (int x = 0; x < source.width(); x++) {
+                Point tile = new Point(x, y);
+                int distance = near == null ? 0 : (x - near.x) * (x - near.x) + (y - near.y) * (y - near.y);
+                if (distance >= bestDistance || loss(source, creature, tile) != where
+                        || source.map().getRoomControllerByCoordinates(tile).getRoomInstance().getOwnerId() != LevelWorld.KEEPER
+                        || handRefusal(source.entityData().getComponent(creature, Interaction.class), creature,
+                                source.map().getMapData().getTile(tile)) != null) {
+                    continue;
+                }
+                best = tile;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
+    // ---------------------------------------------------------------- gold and chickens from the hand
+    /**
+     * Takes gold into the hand and drops it on a creature of the keeper, which pays it, or on a tile. Everything is
+     * checked before the gold is taken. Gold that is on top of the hand already is dropped if {@code amount} is 0
+     *
+     * @param target the creature to pay, {@code null} to drop on {@code at}
+     * @param at the tile, {@code null} with a target
+     * @param amount the gold to take from the treasury
+     * @return why it can't be done, {@code null} if it was
+     */
+    public String dropGold(EntityId target, Point at, int amount) {
+        String refusal = source.read(() -> goldRefusal(target, at, amount));
+        if (refusal != null) {
+            return refusal;
+        }
+        EntityId gold = source.read(() -> amount == 0 ? heldGold() : null);
+        if (gold == null) {
+            EntityId before = source.read(() -> hand().peek());
+            clicks.getGold(amount);
+            settle.run();
+            gold = source.read(() -> {
+                EntityId top = hand().peek();
+                return top == null || top.equals(before) ? null : top;
+            });
+            if (gold == null) {
+                return "the game did not give the gold into the hand";
+            }
+        }
+        Point home = source.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getDungeonHeartLocation();
+        return place(gold, target, at, home, "the gold went to your Dungeon Heart", "the gold is still in the hand");
+    }
+
+    /**
+     * Takes a chicken of one of the keeper's Hatcheries (or the one on top of the hand) and drops it on a creature, which
+     * eats it, or on a tile. Everything is checked before the chicken is taken
+     *
+     * @param target the creature to feed, {@code null} to drop on {@code at}
+     * @param at the tile, {@code null} with a target
+     * @return why it can't be done, {@code null} if it was
+     */
+    public String dropChicken(EntityId target, Point at) {
+        EntityId[] found = new EntityId[1];
+        Point[] from = new Point[1];
+        String refusal = source.read(() -> {
+            String reason = target == null ? null : feedRefusal(target);
+            if (reason != null) {
+                return reason;
+            }
+            Point tile = target == null ? at : source.tileOf(target);
+            EntityId held = hand().peek();
+            found[0] = held != null && isChicken(held) ? held : hatcheryChicken(tile);
+            if (found[0] == null) {
+                return "there is no chicken in a Hatchery of yours";
+            }
+            if (found[0] != held && hand().isFull()) {
+                return "the hand is full, empty it with level_drop_all";
+            }
+            from[0] = found[0] == held ? null : source.tileOf(found[0]);
+            return tileRefusal(source.entityData().getComponent(found[0], Interaction.class), found[0], tile, target != null);
+        });
+        if (refusal != null) {
+            return refusal;
+        }
+        EntityId chicken = found[0];
+        if (!source.read(() -> source.inHand(chicken))) {
+            clicks.pickUp(chicken);
+            settle.run();
+            if (!source.read(() -> source.inHand(chicken))) {
+                return "the keeper can't pick the chicken up";
+            }
+        }
+        return place(chicken, target, at, from[0], "the chicken went back", "the chicken is still in the hand");
+    }
+
+    /**
+     * Drops the thing on top of the hand on the creature (where it stands now) or the tile. If the game does not take
+     * it there, it is put on {@code back}, so that nothing stays in the hand
+     */
+    private String place(EntityId thing, EntityId target, Point at, Point back, String returned, String stuck) {
+        Point tile = target == null ? at : source.read(() -> source.tileOf(target));
+        if (tile != null) {
+            if (target == null) {
+                clicks.drop(thing, tile, WorldUtils.pointToVector2f(tile));
+            } else {
+                clicks.dropOn(thing, tile, WorldUtils.pointToVector2f(tile), target);
+            }
+            settle.run();
+            if (!source.read(() -> source.inHand(thing))) {
+                return null;
+            }
+        }
+        if (back != null) {
+            clicks.drop(thing, back, WorldUtils.pointToVector2f(back));
+            settle.run();
+        }
+        return "the game did not take the drop (the creature or the land changed meanwhile), "
+                + (source.read(() -> source.inHand(thing)) ? stuck : returned);
+    }
+
+    private String goldRefusal(EntityId target, Point at, int amount) {
+        EntityData data = source.entityData();
+        Point tile = at;
+        if (target != null) {
+            CreatureComponent creature = data.getComponent(target, CreatureComponent.class);
+            Owner owner = data.getComponent(target, Owner.class);
+            if (creature == null || data.getComponent(target, Health.class) == null) {
+                return "no such living creature";
+            }
+            if (owner == null || owner.ownerId != LevelWorld.KEEPER) {
+                return "only your own creatures are paid";
+            }
+            if (creature.pay <= 0) {
+                return "this creature takes no pay";
+            }
+            if (source.inHand(target)) {
+                return "the creature is in the hand, put it down first";
+            }
+            tile = source.tileOf(target);
+        }
+        if (amount == 0) {
+            if (heldGold() == null) {
+                return "give 'amount': there is no gold on top of the hand";
+            }
+        } else {
+            int most = (int) source.level().getVariables().get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue();
+            int has = source.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getGold();
+            if (amount > most) {
+                return "the hand takes at most " + most + " gold at once";
+            }
+            if (has < amount) {
+                return "not enough gold: " + amount + " wanted, you have " + has;
+            }
+            if (hand().isFull()) {
+                return "the hand is full, empty it with level_drop_all";
+            }
+        }
+        Interaction interaction = ObjectsController.interactionOf(source.level().getObject(ObjectsController.OBJECT_GOLD_ID));
+        return tileRefusal(interaction, EntityId.NULL_ID, tile, target != null);
+    }
+
+    private String feedRefusal(EntityId target) {
+        EntityData data = source.entityData();
+        CreatureComponent creature = data.getComponent(target, CreatureComponent.class);
+        Owner owner = data.getComponent(target, Owner.class);
+        if (creature == null || data.getComponent(target, Health.class) == null) {
+            return "no such living creature";
+        }
+        if (!EntityPickupValidator.isValidOwner(null, owner, LevelWorld.KEEPER, false)) {
+            return "only your own creatures and prisoners you hold are fed";
+        }
+        if (creature.hungerFill <= 0) {
+            return "this creature eats no chickens";
+        }
+        if (source.inHand(target)) {
+            return "the creature is in the hand, put it down first";
+        }
+        if (data.getComponent(target, Unconscious.class) != null) {
+            return "the creature is unconscious, it can't eat";
+        }
+        if (!world().getCreaturesController().createController(target).isHungry()) {
+            return "the creature is not hungry, the chicken would be gone for nothing";
+        }
+        return null;
+    }
+
+    /** Why the tile does not take a thing from the hand, with the nearest one that does for a drop on a tile */
+    private String tileRefusal(Interaction interaction, EntityId thing, Point tile, boolean creature) {
+        IMapTileInformation mapTile = tile == null ? null : source.map().getMapData().getTile(tile);
+        if (mapTile == null) {
+            return "the tile is outside the map";
+        }
+        String reason = dropRefusal(interaction, thing, mapTile);
+        if (reason == null) {
+            return null;
+        }
+        if (creature) {
+            return "nothing can be dropped where the creature stands (" + tile.x + ", " + tile.y + "): " + reason;
+        }
+        Point near = nearestDropTile(tile, other -> dropRefusal(interaction, thing, other) == null, DROP_SEARCH_RADIUS);
+        return near == null ? reason : Rejections.withNearby(reason, near.x, near.y);
+    }
+
+    private PlayerHandControl hand() {
+        return source.game().getPlayerController(LevelWorld.KEEPER).getHandControl();
+    }
+
+    /** The gold on top of the hand, {@code null} if there is none there */
+    private EntityId heldGold() {
+        EntityId top = hand().peek();
+        return top != null && source.entityData().getComponent(top, ObjectComponent.class) != null
+                && source.entityData().getComponent(top, Gold.class) != null ? top : null;
+    }
+
+    private boolean isChicken(EntityId thing) {
+        ObjectComponent object = source.entityData().getComponent(thing, ObjectComponent.class);
+        return object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID;
+    }
+
+    /**
+     * The chicken of the keeper's Hatcheries nearest to a tile, {@code null} if there is none. Found by what the
+     * chickens say they are stored in, the rooms' own lists are not kept by the tile the chicken is on
+     */
+    private EntityId hatcheryChicken(Point near) {
+        EntityData data = source.entityData();
+        EntityId best = null;
+        int bestDistance = Integer.MAX_VALUE;
+        for (EntityId chicken : data.findEntities(null, ObjectComponent.class, Stored.class, Position.class, Owner.class)) {
+            if (!isChicken(chicken) || data.getComponent(chicken, Owner.class).ownerId != LevelWorld.KEEPER
+                    || data.getComponent(chicken, Interaction.class) == null) {
+                continue;
+            }
+            Point p = source.tileOf(chicken);
+            int distance = near == null || p == null ? 0 : (p.x - near.x) * (p.x - near.x) + (p.y - near.y) * (p.y - near.y);
+            if (distance < bestDistance) {
+                best = chicken;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
     /** Why a creature in the hand can't be dropped on a tile, {@code null} if it can. To be read inside {@link WorldSource#read} */
     private String dropRefusal(EntityId creature, IMapTileInformation mapTile) {
-        Interaction interaction = source.entityData().getComponent(creature, Interaction.class);
+        return dropRefusal(source.entityData().getComponent(creature, Interaction.class), creature, mapTile);
+    }
+
+    private String dropRefusal(Interaction interaction, EntityId creature, IMapTileInformation mapTile) {
+        String reason = handRefusal(interaction, creature, mapTile);
+        if (reason != null) {
+            return reason;
+        }
+        Loss loss = loss(source, creature, new Point(mapTile.getX(), mapTile.getY()));
+        return loss == null ? null : Rejections.dropLoss(loss);
+    }
+
+    /** Why the game's hand does not put a thing on a tile, {@code null} if it does */
+    private String handRefusal(Interaction interaction, EntityId creature, IMapTileInformation mapTile) {
         DropValidator.LandRefusal land = DropValidator.landRefusal(interaction, GameWorldController.isTool(creature, source.entityData()),
                 mapTile, source.map().getTerrain(mapTile), LevelWorld.KEEPER);
         if (land != DropValidator.LandRefusal.NONE) {
@@ -270,15 +647,15 @@ public final class KeeperActions {
         return Rejections.dropBlocker(world().dropBlocker(creature, new Point(mapTile.getX(), mapTile.getY())));
     }
 
-    /** The tile nearest to a tile (up to 4 tiles away) where a creature can be dropped, {@code null} if there is none */
-    private Point nearestDropTile(EntityId creature, Point from) {
+    /** The tile nearest to a tile (up to {@code radius} tiles away) where a creature can be dropped, {@code null} if there is none */
+    private Point nearestDropTile(Point from, java.util.function.Predicate<IMapTileInformation> allowed, int radius) {
         Point best = null;
         int bestDistance = Integer.MAX_VALUE;
-        for (int dx = -DROP_SEARCH_RADIUS; dx <= DROP_SEARCH_RADIUS; dx++) {
-            for (int dy = -DROP_SEARCH_RADIUS; dy <= DROP_SEARCH_RADIUS; dy++) {
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -radius; dy <= radius; dy++) {
                 IMapTileInformation mapTile = source.map().getMapData().getTile(from.x + dx, from.y + dy);
                 int distance = dx * dx + dy * dy;
-                if (mapTile != null && distance < bestDistance && dropRefusal(creature, mapTile) == null) {
+                if (mapTile != null && distance < bestDistance && allowed.test(mapTile)) {
                     best = new Point(from.x + dx, from.y + dy);
                     bestDistance = distance;
                 }
