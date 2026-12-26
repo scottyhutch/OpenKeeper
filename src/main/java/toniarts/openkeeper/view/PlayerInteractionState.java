@@ -92,6 +92,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState;
@@ -99,7 +100,6 @@ import toniarts.openkeeper.view.PlayerInteractionState.InteractionState.Type;
 import toniarts.openkeeper.view.animation.AnimationLoader;
 import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.IEntityViewControl;
-import toniarts.openkeeper.view.control.UnitFlowerControl;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.lighting.LightConstants;
@@ -660,7 +660,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
             // Only the meshes of the model have a circle, not its sparks or the flower above it
             if (!(spatial instanceof Geometry geometry) || geometry instanceof ParticleEmitter
-                    || geometry.getControl(UnitFlowerControl.class) != null || geometry.getWorldBound() == null
+                    || Boolean.FALSE.equals(geometry.getUserData(AssetUtils.USER_DATA_KEY_REMOVABLE)) || geometry.getWorldBound() == null
                     || geometry.getCullHint() == Spatial.CullHint.Always || (control = findEntityViewControl(geometry)) == null
                     || (objectsOnly && control.getDataObject() instanceof Creature)) {
                 return;
@@ -1230,10 +1230,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         if (!canCastSpell(keeperSpell, object, tile)) {
             return false;
         }
-
-        // Like in DK II (0x5177B0), a spell that isn't for creatures goes to the pointed tile, whatever is near the cursor
-        boolean castOnTile = keeperSpell.getTargetRule() == KeeperSpell.TargetRule.LAND || keeperSpell.getTargetRule() == KeeperSpell.TargetRule.ALL;
-        gameClientState.getGameClientService().castKeeperSpell(keeperSpell.getId(), object != null && !castOnTile ? object.getEntityId() : null, tile, position);
+        gameClientState.getGameClientService().castKeeperSpell(keeperSpell.getId(), getSpellTarget(keeperSpell, object), tile, position);
 
         // The hand plays its cast animation for every spell but Possession, like DK II (0x4075E0, interaction state 8)
         if (keeperSpell.getTargetRule() != KeeperSpell.TargetRule.POSESSION) {
@@ -1242,6 +1239,22 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
 
         return true;
+    }
+
+    /**
+     * Finds what a spell is cast on. Like in DK II (0x5177B0), a spell that
+     * isn't for creatures goes to the pointed tile, whatever the hand points
+     * at.
+     *
+     * @param keeperSpell the spell
+     * @param object pointed object, can be null
+     * @return the target, {@code null} for the pointed tile
+     */
+    static EntityId getSpellTarget(KeeperSpell keeperSpell, IEntityViewControl<?, ?> object) {
+        return switch (keeperSpell.getTargetRule()) {
+            case LAND, ALL -> null;
+            default -> object != null ? object.getEntityId() : null;
+        };
     }
 
     private boolean canCastSpell(KeeperSpell keeperSpell, IEntityViewControl object, Point tile) {

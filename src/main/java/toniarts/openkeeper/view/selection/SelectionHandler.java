@@ -53,6 +53,7 @@ public abstract class SelectionHandler {
     private Point pointedTileIndex = new Point(); // Could be just point...
     private Vector2f pointedTilePosition = new Vector2f(Vector2f.ZERO); // Could be just point...
     private final Vector2f pointedPosition = new Vector2f(Vector2f.ZERO);
+    private boolean onTopOfBlock;
     private final Vector3f rayNear = new Vector3f();
     private final Vector3f rayDirection = new Vector3f();
     private final Predicate<Point> blocks = this::isBlock;
@@ -93,6 +94,7 @@ public abstract class SelectionHandler {
         }
 
         pointedPosition.set(pick.position());
+        onTopOfBlock = pick.onTopOfBlock();
         if (pick.tile().equals(pointedTileIndex)) {
             return false;
         }
@@ -128,8 +130,7 @@ public abstract class SelectionHandler {
      * @return is the pointed spot the top of a block
      */
     public boolean isOnTopOfBlock() {
-        return isBlock(pointedTileIndex)
-                && pointedTileIndex.equals(WorldUtils.vectorToPoint(getPointedPositionAtHeight(WorldUtils.TOP_HEIGHT)));
+        return onTopOfBlock;
     }
 
     /**
