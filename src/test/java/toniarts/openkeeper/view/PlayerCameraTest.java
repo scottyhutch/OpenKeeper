@@ -373,7 +373,7 @@ class PlayerCameraTest {
     }
 
     private static PlayerCameraState cameraState(PlayerCamera playerCamera) throws ReflectiveOperationException {
-        PlayerCameraState state = new PlayerCameraState(null);
+        PlayerCameraState state = new PlayerCameraState(null, null);
         Field cameraField = PlayerCameraState.class.getDeclaredField("camera");
         cameraField.setAccessible(true);
         cameraField.set(state, playerCamera);

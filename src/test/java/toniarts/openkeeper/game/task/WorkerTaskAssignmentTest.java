@@ -589,7 +589,7 @@ class WorkerTaskAssignmentTest {
     void workerKeepsTheBonusWhenItClaimsFloorOnTheWay() {
         addLand(0, 20, 10);
         TaskManager taskManager = taskManager();
-        taskManager.addTask(PLAYER_ID, new ClaimTileTask(navigationService, mapController, new Point(5, 10), PLAYER_ID, true));
+        taskManager.addTask(PLAYER_ID, new ClaimTileTask(navigationService, mapController, new Point(5, 10), PLAYER_ID, 4, true));
         ICreatureController imp = walkingImp(new Point(5, 10), new AtomicReference<>(work(TaskType.DIG_TILE, new Point(12, 10))));
         entityData.setComponent(imp.getEntityId(), new CreatureEfficiency(90));
         JobPicked digging = new JobPicked(TaskType.DIG_TILE, null);

@@ -322,7 +322,7 @@ class SlapSystemTest {
     void slapBonusComesOnTopOfTheBonusForADroppedJob() {
         EntityId creature = slappedCreature(2f);
         entityData.setComponent(creature, new CreatureEfficiency(80));
-        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController());
+        slapSystem.processTick(0.25f);
         entityData.setComponent(creature, new DroppedJob(Creature.JobType.TRAIN, true));
         EntityController.addEfficiency(entityData, creature, CreatureEfficiency.WORK_BONUS);
         assertEquals(100, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
