@@ -166,6 +166,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private EntitySet battles;
     private Element battleButton;
     private final BattleAlarm battleAlarm = new BattleAlarm();
+    private EntitySet crownHolders;
     private int battleIndex = -1;
     private CreatureCardManager creatureCardManager;
     private EntitySet payDayClocks;
@@ -245,6 +246,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             if (battles != null && battles.applyChanges()) {
                 showBattleButton();
+            }
+            if (crownHolders != null && crownHolders.applyChanges()) {
+                showCrownHolder();
             }
             updatePossessedCreature();
             updateCallToArms();
@@ -512,6 +516,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
         if (battles != null) {
             battles.release();
             battles = null;
+        }
+        if (crownHolders != null) {
+            crownHolders.release();
+            crownHolders = null;
         }
         if (callToArmsBanners != null) {
             callToArmsBanners.release();
@@ -1312,6 +1320,27 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
+     * The crown holder panel shows the name of the player that the level
+     * script named, for as long as there is one (DKII.EXE 0x427BA0, 0x4274C0)
+     */
+    private void showCrownHolder() {
+        Element panel = nifty.getScreen(SCREEN_HUD_ID).findElementById("crownHolder");
+        if (panel == null) {
+            return;
+        }
+        for (Entity entity : crownHolders) {
+            short holderId = entity.get(CrownHolder.class).playerId;
+            GameClientState gameState = state.stateManager.getState(GameClientState.class);
+            Keeper keeper = holderId < Player.KEEPER1_ID ? null : gameState.getPlayer(holderId);
+            panel.findNiftyControl("crownHolderName", Label.class).setText(keeper != null
+                    ? gameState.getPlayerName(keeper) : state.getKwdFile().getPlayer(holderId).getName());
+        }
+        if (panel.isVisible() == crownHolders.isEmpty()) {
+            panel.setVisible(!crownHolders.isEmpty());
+        }
+    }
+
+    /**
      * The Battle tab, the flashing crossed blades, shows while our creatures
      * fight. DK II flies an icon to the tab with two sounds when the first of
      * our creatures joins a battle, we just play the sounds.
@@ -1830,6 +1859,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
         battleButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("battleButton");
         battles = entityData.getEntities(Battle.class);
         showBattleButton();
+        if (crownHolders != null) {
+            crownHolders.release();
+        }
+        crownHolders = entityData.getEntities(CrownHolder.class);
+        showCrownHolder();
         callToArmsBanners = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()),
                 CallToArms.class, ObjectViewState.class, Position.class, Owner.class);
         keeperCreatures = entityData.getEntities(CreatureComponent.class, CreatureExperience.class, CreatureMood.class, Owner.class);

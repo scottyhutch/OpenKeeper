@@ -77,6 +77,7 @@ import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureTypeAttraction;
 import toniarts.openkeeper.game.component.CreatureTypePenalty;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.CrownHolder;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Decay;
@@ -362,6 +363,7 @@ public final class NetworkServer {
             Serializer.registerClass(CreatureViewState.class, new FieldSerializer());
             Serializer.registerClass(toniarts.openkeeper.game.component.SimulationTime.class, new FieldSerializer());
             Serializer.registerClass(toniarts.openkeeper.game.component.CreatureMotion.class, new FieldSerializer());
+            Serializer.registerClass(CrownHolder.class, new FieldSerializer());
             Serializer.registerClass(Damage.class, new FieldSerializer());
             Serializer.registerClass(Death.class, new FieldSerializer());
             Serializer.registerClass(Decay.class, new FieldSerializer());

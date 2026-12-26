@@ -22,6 +22,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.CrownHolder;
 import toniarts.openkeeper.game.component.GameEnded;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.HauledBy;
@@ -602,6 +603,18 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         } else {
             levelInfo.getDisabledEffectGenerators().add(generatorId);
         }
+    }
+
+    @Override
+    public void setCrownHolder(short playerId) {
+        EntityId entity = entityData.findEntity(null, CrownHolder.class);
+        if (playerId == 0) {
+            if (entity != null) {
+                entityData.removeEntity(entity);
+            }
+            return;
+        }
+        entityData.setComponent(entity != null ? entity : entityData.createEntity(), new CrownHolder(playerId));
     }
 
     @Override
