@@ -45,6 +45,7 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.MapInformation;
+import toniarts.openkeeper.utils.Color;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.effect.EffectManagerState;
@@ -85,6 +86,7 @@ class MapTileUpdateTest {
     private int health = 100;
     private boolean roomDestroyed;
 
+    private Terrain wall;
     private Terrain roomTerrain;
     private MapViewController view;
     private Node map;
@@ -113,7 +115,7 @@ class MapTileUpdateTest {
                 Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER), 0, 0, 0, LAVA_ID);
         Terrain claimedPath = TerrainFixtures.terrain(CLAIMED_PATH_ID, TerrainFixtures.flags(), 0, 0, 0, CLAIMED_PATH_ID);
         claimedPath.setWibbleH((short) 100);
-        Terrain wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
+        wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
                 Terrain.TerrainFlag.ALLOW_ROOM_WALLS), 0, 0, 0, WALL_ID);
         roomTerrain = TerrainFixtures.terrain(ROOM_ID, TerrainFixtures.flags(Terrain.TerrainFlag.ROOM), 0, 0, 0, ROOM_ID);
         Room room = RoomFixtures.room("Treasury", ROOM_ID, ROOM_ID, Room.TileConstruction.QUAD, Room.RoomFlag.HAS_WALLS);
@@ -122,6 +124,9 @@ class MapTileUpdateTest {
         }
         ArtResource model = new ArtResource("MapTileUpdateTest", ArtResource.ArtResourceType.MESH);
         room.setCompleteResource(new ArtResource("Room", ArtResource.ArtResourceType.MESH));
+        room.setTorchColor(new Color(44, 44, 44));
+        room.setTorchRadius(3);
+        room.setTorchIntensity((short) 128);
         for (Terrain terrain : List.of(rock, path, lava, claimedPath, wall)) {
             terrain.setCompleteResource(model);
             terrain.setTopResource(model);
@@ -196,7 +201,7 @@ class MapTileUpdateTest {
             }
         };
         view = new MapViewController(assetManager, kwdFile, new MapInformation<>(map(), kwdFile, List.of(), tile -> false), fog,
-                new EffectManagerState(kwdFile, assetManager), VIEWER, false, true) {
+                new EffectManagerState(kwdFile, assetManager), VIEWER, true, true) {
             @Override
             protected void updateProgress(float progress) {
             }
@@ -264,6 +269,23 @@ class MapTileUpdateTest {
     void aDoorStraightensTheWallsAroundIt() {
         assertEquals(square(TILE.x - 1, TILE.y - 1, TILE.x + 1, TILE.y + 1),
                 rebuilt(() -> view.setDoor(TILE.x, TILE.y, true)));
+    }
+
+    @Test
+    void aDoorPutsOutTheTorchOverItsTile() {
+        wall.getFlags().add(Terrain.TerrainFlag.TORCH);
+        wall.getFlags().add(Terrain.TerrainFlag.IMPENETRABLE);
+        Point doorway = new Point(TILE.x + 1, TILE.y);
+        terrainIds[doorway.x][doorway.y - 1] = WALL_ID;
+        buildRoom();
+        Vector3f place = new Vector3f(doorway.x, 1.5f, doorway.y);
+        float lit = view.getLightRules().computeFlatLight(place).r;
+
+        view.setDoor(doorway.x, doorway.y, true);
+        assertTrue(view.getLightRules().computeFlatLight(place).r < lit);
+
+        view.setDoor(doorway.x, doorway.y, false);
+        assertEquals(lit, view.getLightRules().computeFlatLight(place).r);
     }
 
     @Test
