@@ -778,6 +778,17 @@ class MatchToolsTest {
     }
 
     @Test
+    void inOpenModeAPushKnowsTheWayBehindTheFog() {
+        small();
+        ok("load_level", "level", "level11C");
+        ok("level_step", "seconds", 1);
+        ok("setup_terrain", "x1", 40, "y1", 40, "x2", 41, "y2", 40, "to", "claimed");
+        Map<String, Object> push = ok("level_push", "x", 38, "y", 34, "guard", 0);
+        assertEquals(List.of(40, 40), push.get("front"), push.toString());
+        assertTrue(push.get("stepsToTarget") instanceof Integer steps && steps < 12, push.toString());
+    }
+
+    @Test
     void aPushEndsWithTheHeartItWentForAndItsRuinIsClaimed() {
         small();
         ok("load_level", "level", "level11C");

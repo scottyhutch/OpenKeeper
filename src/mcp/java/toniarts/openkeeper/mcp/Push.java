@@ -68,6 +68,8 @@ final class Push {
     static final double IMP_SECONDS = 20;
     /** New imps are only made for the front with this much mana left after it */
     static final int MANA_RESERVE = 10000;
+    /** A banner that stands takes the last steps to the target with only this much mana left after it */
+    static final int LAST_RESERVE = 1000;
     /** It ends when so little of the group that began is left that can fight, in percent */
     static final int BROKEN_PERCENT = 40;
     /** How many steps the Call to Arms banner goes on at a time towards an enemy that is seen ... */
@@ -149,7 +151,7 @@ final class Push {
      * @return {@code null} when the keeper has no land that takes the creature
      */
     Front front(Point to, EntityId who) {
-        Steps ways = Steps.from(w, vigil::sees, to, Steps.WALKER, Integer.MAX_VALUE);
+        Steps ways = Steps.from(w, this::known, to, Steps.WALKER, Integer.MAX_VALUE);
         List<Point> land = LevelSummary.ownLand(w).stream().filter(p -> !w.map().isSolid(p)).sorted(Comparator
                 .comparingInt((Point p) -> ways.reaches(p) ? ways.to(p) : Integer.MAX_VALUE / 2)
                 .thenComparingInt(p -> square(p, to)).thenComparingInt(p -> p.y).thenComparingInt(p -> p.x)).toList();
@@ -157,7 +159,7 @@ final class Push {
         if (first == null || ways.reaches(first)) {
             return first == null ? null : new Front(first, ways.to(first), to);
         }
-        Steps open = Steps.from(w, vigil::sees, first, Steps.WALKER, Integer.MAX_VALUE);
+        Steps open = Steps.from(w, this::known, first, Steps.WALKER, Integer.MAX_VALUE);
         Point end = first;
         for (int y = 0; y < w.height(); y++) {
             for (int x = 0; x < w.width(); x++) {
@@ -168,10 +170,15 @@ final class Push {
                 }
             }
         }
-        Steps back = Steps.from(w, vigil::sees, end, Steps.WALKER, Integer.MAX_VALUE);
+        Steps back = Steps.from(w, this::known, end, Steps.WALKER, Integer.MAX_VALUE);
         Point nearest = land.stream().filter(p -> back.reaches(p) && KeeperActions.dropSpot(w, who, p).refusal() == null)
                 .min(Comparator.comparingInt(back::to)).orElse(first);
         return new Front(nearest, -1, end);
+    }
+
+    /** Whether the way over a tile is known: in open mode as in level_dig_path, else what the keeper sees */
+    private boolean known(Point p) {
+        return !Sight.fog() || vigil.sees(p);
     }
 
     private static int square(Point a, Point b) {
@@ -439,7 +446,7 @@ final class Push {
 
     /** Where the enemy fighters stand that are in sight */
     private Stream<Point> enemies() {
-        return w.creatures().stream().filter(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && vigil.sees(w.tileOf(id))
+        return w.creatures().stream().filter(id -> Vigil.enemy(w.ownerOf(id)) && w.tileOf(id) != null && known(w.tileOf(id))
                 && Vigil.active(w, id) && Vigil.fighter(w, id)).map(w::tileOf);
     }
 
@@ -450,13 +457,14 @@ final class Push {
      */
     private Point ahead(Point from) {
         KeeperSpell call = SpellWatch.own(w).stream().filter(s -> s.getKeeperSpellId() == KeeperActions.CALL_TO_ARMS_SPELL_ID).findFirst().orElse(null);
-        if (from == null || call == null || w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana() < KeeperActions.callToArmsCost(w) + MANA_RESERVE) {
+        int left = w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER).getMana() - KeeperActions.callToArmsCost(w);
+        if (from == null || call == null || left < LAST_RESERVE) {
             return null;
         }
-        Steps ways = Steps.from(w, vigil::sees, aim, Steps.WALKER, Integer.MAX_VALUE);
+        Steps ways = Steps.from(w, this::known, aim, Steps.WALKER, Integer.MAX_VALUE);
         int last = aim.equals(target) ? 1 : 0;
         int unseen = Vigil.distance(aim, target);
-        if (!ways.reaches(from)) {
+        if (!ways.reaches(from) || left < MANA_RESERVE && (last == 0 || KeeperActions.callToArms(w) == null || ways.to(from) > BANNER_STEPS)) {
             return null;
         }
         Point best = null;
@@ -556,7 +564,7 @@ final class Push {
             result.put("impMana", impMana);
         }
         if (banner != null) {
-            Steps ways = Steps.from(w, vigil::sees, target, Steps.WALKER, Integer.MAX_VALUE);
+            Steps ways = Steps.from(w, this::known, target, Steps.WALKER, Integer.MAX_VALUE);
             result.put("banner", List.of(banner.x, banner.y));
             result.put("atBanner", group.stream().filter(id -> Vigil.distance(w.tileOf(id), banner) <= IMP_PEACE).count());
             if (ways.reaches(banner)) {
