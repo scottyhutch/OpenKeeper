@@ -210,7 +210,7 @@ public final class Rejections {
             return "can't build there: a door, trap or obstacle stands on the rectangle: " + things;
         }
         return "can't build there: no water or lava tile of the rectangle joins your land, and a bridge grows only from a tile that is yours (floor, room or bridge) or from another tile of the same order"
-                + (things.isEmpty() ? "" : ". In the way: " + things + ". No bridge goes over these, lay it round them or take them first")
+                + (things.isEmpty() ? "" : ". In the way: " + things + ". No bridge goes over these. One of another player that touches your land is claimed by your imps: drop some beside it, with fighters if enemies are near")
                 + (nearestOwn == null ? "" : ". Your nearest tile is [" + nearestOwn.x + ", " + nearestOwn.y + "], start the rectangle beside it, or dig and claim what lies between first");
     }
 

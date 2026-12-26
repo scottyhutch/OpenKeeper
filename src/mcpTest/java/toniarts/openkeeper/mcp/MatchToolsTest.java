@@ -170,7 +170,11 @@ class MatchToolsTest {
         assertTrue(todo.get(0).startsWith("You have no Portal"), todo.toString());
         assertTrue(todo.get(1).startsWith("16000 gold lies unspent. Order the next room now"), todo.toString());
         assertTrue(todo.get(3).startsWith("Your Treasuries are full (16000 gold)"), todo.toString());
-        assertTrue(todo.get(3).contains("Mana is at its maximum (") && todo.get(3).contains("Create Imp "), todo.toString());
+        assertFalse(todo.get(3).contains("Create Imp "), "those there are stand idle: " + todo);
+        List<Object> imps = ((List<Map<String, Object>>) ok("level_creatures", "owner", "me", "type", "Imp").get("creatures")).stream().limit(3).map(c -> c.get("id")).toList();
+        ok("level_pick_up", "ids", imps);
+        assertTrue(todo().get(3).contains("Mana is at its maximum (") && todo().get(3).contains("Create Imp "), todo().toString());
+        ok("level_drop", "ids", imps, "x", 12, "y", 15);
         ok("level_step", "seconds", 130);
         assertTrue(todo().get(3).startsWith("Your Treasuries are full (16000 gold, for 2 minutes now)"), todo().toString());
 
@@ -623,6 +627,80 @@ class MatchToolsTest {
         ok("level_push", "stop", true);
         ok("level_step", "seconds", 6);
         assertFalse(ok("level_status").containsKey("callToArms") && ok("level_status").get("callToArms") != null, "the push takes its banner down");
+    }
+
+    @Test
+    void aPushSaysWhoIsStillOnTheWayToItsBanner() {
+        small();
+        ok("setup_terrain", "x1", 13, "y1", 15, "x2", 32, "y2", 15, "to", "claimed");
+        goblins(2, 30);
+        goblins(2, 14);
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 190000);
+        ok("level_call_to_arms", "x", 32, "y", 15);
+        ok("level_step", "ticks", 1);
+        Map<String, Object> push = ok("level_push", "x", 32, "y", 15, "guard", 0, "imps", 0);
+        assertEquals(2, ((Number) push.get("atBanner")).intValue(), push.toString());
+        assertEquals(Map.of("n", 2, "last", List.of(14, 15)), push.get("onTheWay"));
+        assertFalse(push.containsKey("atFront"), "near the front is not at the fight: " + push);
+    }
+
+    @Test
+    void theBannerCallTakesTheBannerDownToo() {
+        small();
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 190000);
+        ok("setup_terrain", "x1", 13, "y1", 15, "x2", 20, "y2", 15, "to", "claimed");
+        assertTrue(error("level_call_to_arms").contains("missing argument 'x'"));
+        ok("level_call_to_arms", "x", 20, "y", 15);
+        ok("level_step", "seconds", 6);
+        assertEquals(List.of(20, 15), ok("level_call_to_arms", "cancel", true).get("tile"));
+        assertNull(ok("level_status").get("callToArms"));
+    }
+
+    @Test
+    void aVolleyHitsWhoCanBeHitAndSaysOnceWhyTheOthersCanNot() {
+        small();
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 190000);
+        ok("setup_terrain", "x1", 13, "y1", 15, "x2", 20, "y2", 15, "to", "claimed");
+        ok("setup_terrain", "x1", 21, "y1", 15, "x2", 24, "y2", 15, "to", "dug");
+        List<Long> enemies = new ArrayList<>();
+        for (int x : List.of(18, 22, 23, 19)) {
+            enemies.add(((Number) ok("setup_spawn", "creature", "Troll", "owner", 4, "x", x, "y", 15).get("entity")).longValue());
+        }
+        ok("level_step", "ticks", 1);
+        List<Object> ids = new ArrayList<>(enemies);
+        ids.add(999999L);
+        Map<String, Object> volley = ok("level_cast_spell", "spell", "Thunderbolt", "ids", ids);
+        assertEquals(List.of(enemies.get(0), enemies.get(3)), ((List<?>) volley.get("cast")).stream().map(n -> ((Number) n).longValue()).toList(), volley.toString());
+        Map<String, List<Object>> refused = get(volley, "refused");
+        assertEquals(2, refused.size(), "one line for a reason: " + refused);
+        assertTrue(refused.keySet().stream().anyMatch(why -> why.contains("its tile is not your land")), refused.toString());
+        assertTrue(error("level_cast_spell", "spell", "Thunderbolt", "ids", List.of(enemies.get(1))).startsWith("no Thunderbolt was cast"));
+        assertTrue(error("level_cast_spell", "spell", "Thunderbolt", "ids", List.of(enemies.get(1)), "x", 1, "y", 1).contains("not both"));
+    }
+
+    @Test
+    void theMiddleOfTheOwnPortalSwallowsNobody() {
+        small();
+        LevelWorld w = tools.level();
+        List<Point> tiles = w.map().getRoomControllers().stream().filter(room -> PortalAdvice.isEntrance(w, room.getRoom())).findFirst().orElseThrow()
+                .getRoomInstance().getCoordinates();
+        Point middle = tiles.stream().filter(p -> tiles.stream().allMatch(q -> Vigil.distance(p, q) <= 1)).findFirst().orElseThrow();
+        ok("setup_room", "x1", middle.x, "y1", middle.y);
+        ok("setup_terrain", "x1", 13, "y1", 15, "x2", 20, "y2", 15, "to", "claimed");
+        goblins(3, 14);
+        ok("level_gather_fighters", "x", middle.x, "y", middle.y);
+        ok("level_step", "seconds", 5);
+        assertEquals(3, ok("level_creatures", "type", "Goblin", "owner", "me").get("count"), "beside it, not on it");
+
+        Object id = ((List<Map<String, Object>>) ok("level_creatures", "type", "Goblin", "owner", "me").get("creatures")).get(0).get("id");
+        ok("level_pick_up", "id", id);
+        String moved = get(ok("level_drop", "id", id, "x", middle.x, "y", middle.y), "moved");
+        assertTrue(moved.contains("leaves your dungeon for good"), moved);
+        ok("level_step", "seconds", 5);
+        assertEquals(3, ok("level_creatures", "type", "Goblin", "owner", "me").get("count"));
     }
 
     @Test

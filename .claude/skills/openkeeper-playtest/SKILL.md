@@ -64,8 +64,8 @@ The headless MCP server (`docs/mcp-world.md`) runs its own world, not the game o
 | know what I can build or cast | `level_available {}` |
 | build a room as soon as possible | `level_wait {"ticks":60,"timeoutSeconds":30,"untilBuildable":"lair","x1":…,"y1":…,"x2":…,"y2":…}` (repeat; `buildable.missing` says what lacks), then `level_build_room {"type":"lair", same rectangle}` |
 | dig a way to a place | `level_dig_path {"toX":…,"toY":…}`, then `level_tag_tiles {"x1":…,"y1":…,"x2":…,"y2":…}` for each rectangle of `tag` |
-| thunderbolt an enemy again and again | `level_cast_spell {"spell":"Thunderbolt","id":…}` once per bolt, a short `level_wait` between |
-| heal my fighters before the next fight | `level_cast_spell {"spell":"Heal","id":…}` on each hurt one, most hurt first |
+| thunderbolt enemies | `level_cast_spell {"spell":"Thunderbolt","ids":[…]}`: one bolt on each that stands on your land, the others cost nothing. Never one call per creature |
+| heal my fighters before the next fight | `level_cast_spell {"spell":"Heal","ids":[…]}`, most hurt first |
 | gather my fighters | `level_gather_fighters {"x":…,"y":…,"guard":2}` (`guard`: how many stay by the Heart; `"except":["Troll"]` leaves the Workshop going) |
 | attack the enemy Heart and keep at it | `level_push {"guard":3}` (`"stop":true` ends it; `"keepGoing":true` when it is his Heart or yours) |
 | pick up or drop several creatures | `level_pick_up {"ids":[…]}`, `level_drop {"ids":[…],"x":…,"y":…}` |

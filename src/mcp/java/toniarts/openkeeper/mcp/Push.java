@@ -567,7 +567,9 @@ final class Push {
             result.put("keepGoing", true);
         }
         result.put("stay", Map.of("guard", guard, "researchers", atBooks().size()));
-        result.put("atFront", group.stream().filter(id -> Vigil.distance(w.tileOf(id), front) <= AT_FRONT).count());
+        if (banner == null) {
+            result.put("atFront", group.stream().filter(id -> Vigil.distance(w.tileOf(id), front) <= AT_FRONT).count());
+        }
         result.put("regathers", regathers);
         if (held >= 0) {
             result.put("waits", "your hand is not empty, so nobody is carried: drop what it holds (level_drop_all), or it is put down in a moment");
@@ -582,7 +584,13 @@ final class Push {
         if (banner != null) {
             Steps ways = Steps.from(w, this::known, target, Steps.WALKER, Integer.MAX_VALUE);
             result.put("banner", List.of(banner.x, banner.y));
-            result.put("atBanner", group.stream().filter(id -> Vigil.distance(w.tileOf(id), banner) <= IMP_PEACE).count());
+            // Who is near the front can still queue before a hole in a wall: only at the banner they fight
+            List<Point> behind = group.stream().map(w::tileOf).filter(p -> Vigil.distance(p, banner) > IMP_PEACE).toList();
+            result.put("atBanner", group.size() - behind.size());
+            if (!behind.isEmpty()) {
+                Point last = behind.stream().max(Comparator.comparingInt((Point p) -> ways.reaches(p) ? ways.to(p) : Integer.MAX_VALUE)).orElseThrow();
+                result.put("onTheWay", Map.of("n", behind.size(), "last", List.of(last.x, last.y)));
+            }
             if (ways.reaches(banner)) {
                 result.put("stepsFromBanner", ways.to(banner));
             }

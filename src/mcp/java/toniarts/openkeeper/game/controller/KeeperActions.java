@@ -25,12 +25,16 @@ import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.ThreeByThreeController;
+import toniarts.openkeeper.game.controller.room.TortureChamberController;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.mcp.Rejections;
 import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.Room;
 import java.util.List;
+import java.util.stream.Stream;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Interaction;
@@ -109,6 +113,9 @@ public final class KeeperActions {
 
     /** How far from a refused tile the drop looks for a tile where it works */
     private static final int DROP_SEARCH_RADIUS = 4;
+    /** What stands under the wheels on the wall of a Torture Chamber */
+    private static final short TORTURE_COALS_OBJECT_ID = 62;
+    private static final short TORTURE_WATER_OBJECT_ID = 63;
 
     private final WorldSource source;
     private final Clicks clicks;
@@ -283,24 +290,55 @@ public final class KeeperActions {
 
     /** Why a creature can't be dropped on a tile, {@code null} if it can. To be read inside {@link WorldSource#read} */
     private static String dropRefusal(WorldSource source, EntityId creature, IMapTileInformation mapTile) {
+        Point tile = new Point(mapTile.getX(), mapTile.getY());
         Interaction interaction = source.entityData().getComponent(creature, Interaction.class);
         DropValidator.LandRefusal land = DropValidator.landRefusal(interaction, GameWorldController.isTool(creature, source.entityData()),
                 mapTile, source.map().getTerrain(mapTile), LevelWorld.KEEPER);
         if (land != DropValidator.LandRefusal.NONE) {
             return Rejections.dropLand(land);
         }
-        return Rejections.dropBlocker(((GameWorldController) source.game().getGameWorldController()).dropBlocker(creature, new Point(mapTile.getX(), mapTile.getY())));
+        String blocker = Rejections.dropBlocker(((GameWorldController) source.game().getGameWorldController()).dropBlocker(creature, tile));
+        if (blocker != null) {
+            return blocker;
+        }
+
+        // The game does as it is told in these two places, and the creature is lost
+        IRoomController room = source.map().getRoomControllerByCoordinates(tile);
+        boolean imp = source.entityData().getComponent(creature, CreatureComponent.class).creatureId == source.level().getImp().getCreatureId();
+        if (room instanceof ThreeByThreeController portal && portal.isLeavingDungeon(tile, source.ownerOf(creature), imp)) {
+            return "that is the middle tile of your Portal: a creature dropped there leaves your dungeon for good";
+        }
+        return prisonersChamber(source, creature, tile) != null && !freeDevice(source, room, tile)
+                ? "no free torture device stands on that tile: a prisoner dropped there walks free" : null;
     }
 
-    /** The tile nearest to a tile (up to 4 tiles away) where a creature can be dropped, {@code null} if there is none */
+    /** The keeper's Torture Chamber on a tile if the creature is a prisoner, {@code null} otherwise */
+    private static IRoomController prisonersChamber(WorldSource source, EntityId creature, Point tile) {
+        return source.ownerOf(creature) != LevelWorld.KEEPER && source.map().getRoomControllerByCoordinates(tile) instanceof TortureChamberController chamber ? chamber : null;
+    }
+
+    /** Whether a device that takes a prisoner stands on the tile and nobody is on it. The coals and the water beside the wheels take none */
+    private static boolean freeDevice(WorldSource source, IRoomController chamber, Point tile) {
+        return Stream.concat(chamber.getFloorFurniture().stream(), chamber.getWallFurniture().stream())
+                .filter(id -> tile.equals(source.tileOf(id))).map(id -> source.entityData().getComponent(id, ObjectComponent.class).objectId)
+                .anyMatch(id -> id != TORTURE_COALS_OBJECT_ID && id != TORTURE_WATER_OBJECT_ID)
+                && source.creatures().stream().noneMatch(id -> tile.equals(source.tileOf(id)));
+    }
+
+    /**
+     * The tile nearest to a tile (up to 4 tiles away) where a creature can be dropped, {@code null} if there is none. For
+     * a prisoner over a Torture Chamber only one in there will do
+     */
     private static Point nearestDropTile(WorldSource source, EntityId creature, Point from) {
+        IRoomController chamber = prisonersChamber(source, creature, from);
         Point best = null;
         int bestDistance = Integer.MAX_VALUE;
         for (int dx = -DROP_SEARCH_RADIUS; dx <= DROP_SEARCH_RADIUS; dx++) {
             for (int dy = -DROP_SEARCH_RADIUS; dy <= DROP_SEARCH_RADIUS; dy++) {
                 IMapTileInformation mapTile = source.map().getMapData().getTile(from.x + dx, from.y + dy);
                 int distance = dx * dx + dy * dy;
-                if (mapTile != null && distance < bestDistance && dropRefusal(source, creature, mapTile) == null) {
+                if (mapTile != null && distance < bestDistance && dropRefusal(source, creature, mapTile) == null
+                        && (chamber == null || source.map().getRoomControllerByCoordinates(new Point(mapTile.getX(), mapTile.getY())) == chamber)) {
                     best = new Point(from.x + dx, from.y + dy);
                     bestDistance = distance;
                 }

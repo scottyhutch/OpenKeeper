@@ -1484,6 +1484,11 @@ abstract class ActionToolsContract {
         String blocked = error("level_build_room", "type", bridge.getName(), "x1", floor.get(0), "y1", floor.get(1), "x2", floor.get(0), "y2", floor.get(1));
         assertTrue(blocked.contains(source().level().getDoors().get(0).getName() + " of the heroes on " + joined), blocked);
         entities().removeEntity(door);
+        run(1);
+
+        // Nobody digs for a bridge, so to order it ahead is to build it
+        Map<String, Object> ahead = ok("level_build_room", "type", bridge.getName(), "x1", floor.get(0), "y1", floor.get(1), "x2", floor.get(0), "y2", floor.get(1), "dig", true);
+        assertEquals(1, ahead.get("tilesOrdered"), ahead::toString);
 
         mapTile(1, 1).setTerrainId(water);
         String alone = error("level_build_room", "type", bridge.getName(), "x1", 1, "y1", 1, "x2", 1, "y2", 1);
@@ -1784,7 +1789,11 @@ abstract class ActionToolsContract {
 
         Map<String, Object> picked = ok("level_pick_up", "id", prisoner.getId());
         assertEquals(true, picked.get("inHand"));
-        ok("level_drop", "id", prisoner.getId(), "x", corner.x + 2, "y", corner.y + 2);
+        // On a tile without a device it would walk free
+        String bare = error("level_drop", "id", prisoner.getId(), "x", corner.x, "y", corner.y);
+        assertTrue(bare.contains("no free torture device stands on that tile"), bare);
+        int[] device = Rejections.nearestTile(bare);
+        ok("level_drop", "id", prisoner.getId(), "x", device[0], "y", device[1]);
 
         assertNotNull(entities().getComponent(prisoner, toniarts.openkeeper.game.component.CreatureTortured.class),
                 "the prisoner is tortured");

@@ -137,7 +137,7 @@ final class LevelActionTools {
                 + "and level_tag_tiles with tag=false takes one back. Without dig: returns room, tilesOrdered (the tiles queued, not built yet), "
                 + "tilesLeftOut (only if not 0), cost (of the ordered tiles), gold (left), warning (only when a Library, Training Room or Workshop has no place for its furniture, which takes a block of 3 x 3 or, but for the Library, a straight wall along 3 tiles) and a note",
                 Map.of("type", Map.of("type", "string", "description", "Room type name, see load_level, spaces and case don't matter"),
-                        "x1", x(), "y1", y(), "x2", x(), "y2", y(), "dig", Map.of("type", "boolean", "description", "true: tag what is not dug and build by itself when it is ready, default false")),
+                        "x1", x(), "y1", y(), "x2", x(), "y2", y(), "dig", Map.of("type", "boolean", "description", "true: tag what is not dug and build by itself when it is ready, default false. A bridge has nothing to dig, it is built at once")),
                 List.of("type", "x1", "y1", "x2", "y2"), ToolRegistry.LEVEL, env -> env.actions()::buildRoom);
         r.tool("level_pick_up", "Picks a creature of the keeper, or a prisoner it holds, up with the keeper's hand, through the game's own "
                 + "pickUp. The creature stays in the hand, also while time runs, until level_drop. Returns the creature as level_creatures lists it. "
@@ -145,7 +145,8 @@ final class LevelActionTools {
                 Map.of("id", id(), "ids", ids()), List.of(), ToolRegistry.LEVEL, env -> env.actions()::pickUp);
         r.tool("level_drop", "Drops a creature from the keeper's hand on a tile, by the rules of the hand: own claimed land (workers also on "
                 + "unclaimed floor), never on solid ground, water, lava, a door or (for a fighter) the middle 3x3 of the Dungeon Heart; only the creature on top of the hand can be dropped (last in, first out). "
-                + "A prisoner is tortured when dropped in a Torture Chamber and held again on the cage tiles of the Prison, "
+                + "The middle tile of your Portal takes only imps: any other creature would leave the dungeon for good. "
+                + "A prisoner is tortured when dropped on a free torture device in a Torture Chamber (a tile without one is refused and the nearest with one named) and held again on the cage tiles of the Prison, "
                 + "anywhere else (but in the Combat Pit) it is free again. When the place takes no creature of yours but a tile at most " + DROP_BESIDE + " beside it does, it is dropped there and moved says so; else a refusal names the reason and the nearest tile where it works. Returns the creature as level_creatures lists it. "
                 + "With 'ids' several in one call, in any order: they must be the topmost ones of the hand. Returns dropped [{id, type, tile}], refused [{id, why}] and hand (what is left)",
                 Map.of("id", id(), "ids", ids(), "x", x(), "y", y()),
@@ -190,7 +191,7 @@ final class LevelActionTools {
                 + "'stop': true ends it. Once you have Call to Arms and the mana (" + Push.MANA_RESERVE + " more than it costs) it leads them with the banner, over the enemy's land too, "
                 + Push.BANNER_STEPS + " steps on (" + Push.BANNER_FAR + " where you see no enemy and it is still far, each move costs the spell again) whenever most have caught up and no enemy is beside it (the banner calls the guard too). A banner that you put up it leads on in the same way, "
                 + "and it takes the banner down at the end. Returns target, front, stepsToTarget (over open ground you see), "
-                + "fighters (how many go now), began (how many it had at its best), stay {guard, researchers}, atFront, regathers, waits (your hand is not empty: what is still in it after " + (int) Push.HAND_SECONDS + " seconds is put down, putDown counts it), impsMade, impMana, banner, atBanner, stepsFromBanner, warning (too small a group), and when no open way to the target is seen: leadsTo (the end of the way that is seen, "
+                + "fighters (how many go now), began (how many it had at its best), stay {guard, researchers}, atFront (without a banner), regathers, waits (your hand is not empty: what is still in it after " + (int) Push.HAND_SECONDS + " seconds is put down, putDown counts it), impsMade, impMana, banner, atBanner (who can fight there), onTheWay {n, last: the tile of the hindmost}, stepsFromBanner, warning (too small a group), and when no open way to the target is seen: leadsTo (the end of the way that is seen, "
                 + "they go there and see on) or, at that end, way (the rectangles to tag for level_tag_tiles). level_summary shows it as push",
                 Map.of("x", x(), "y", y(),
                         "guard", Map.of("type", "integer", "minimum", 0, "description", "How many fit fighters nearest to the Dungeon Heart stay at home, default 2"),
@@ -214,7 +215,8 @@ final class LevelActionTools {
                 + "room's work) walk to the banner and stay there while it is up; the banner costs mana to keep. While it is up none of them begins a fight "
                 + "farther than 5 tiles from it, not even when hit: set it on the enemies on the way first, and on the last target when they lie. Returns tile, cost (mana "
                 + "of the cast), mana (left), moved (the banner was up elsewhere) and note. level_status shows the banner as callToArms",
-                Map.of("x", x(), "y", y()), List.of("x", "y"), ToolRegistry.LEVEL, env -> env.actions()::setCallToArms);
+                Map.of("x", x(), "y", y(), "cancel", Map.of("type", "boolean", "description", "true instead of 'x' and 'y': takes it down, as level_cancel_call_to_arms")),
+                List.of(), ToolRegistry.LEVEL, env -> env.actions()::setCallToArms);
         r.tool("level_cancel_call_to_arms", "Takes the keeper's Call to Arms banner down, as the cancel button of the player does. "
                 + "A tool error if none is up, or if it is still rising from the ground (try again in a moment). Returns cancelled and the tile it stood on",
                 Map.of(), List.of(), ToolRegistry.LEVEL, env -> env.actions()::cancelCallToArms);
@@ -227,9 +229,11 @@ final class LevelActionTools {
                 + "Thunderbolt, Heal, Chicken, Possession and the like. The game checks what it checks for a player: the spell must be researched, "
                 + "recharged, paid with mana, and the ground or creature must fit its cast and target rule (a spell for creatures needs 'id', "
                 + "one for land needs 'x' and 'y'). The effect comes with the next ticks, see level_wait. Some spells have no effect in "
-                + "OpenKeeper yet, see docs/mcp-world.md. Returns spell, cost (mana of the cast), mana (left), tile, target, stays (Summon Horny only: how long the Reaper stays) and note",
+                + "OpenKeeper yet, see docs/mcp-world.md. Returns spell, cost (mana of the cast), mana (left), tile, target, stays (Summon Horny only: how long the Reaper stays) and note. With 'ids' a volley in one call: one cast on each that "
+                + "the spell can hit now, in this order, the others cost nothing. Returns spell, cast [ids], refused {why: [ids]} and mana",
                 Map.of("spell", Map.of("type", "string", "description", "The name of the spell, spaces and case don't matter, e.g. 'Create Imp' or 'thunderbolt'"),
-                        "x", x(), "y", y(), "id", Map.of("type", "integer", "minimum", 0, "description", "The entity id of the creature to cast it on, instead of x and y")),
+                        "x", x(), "y", y(), "id", Map.of("type", "integer", "minimum", 0, "description", "The entity id of the creature to cast it on, instead of x and y"),
+                        "ids", ids()),
                 List.of("spell"), ToolRegistry.LEVEL, env -> env.actions()::castSpell);
     }
 
@@ -573,7 +577,8 @@ final class LevelActionTools {
     private Object buildRoom(ToolArgs args) {
         WorldSource w = acting();
         Room room = room(w, args.string("type"));
-        boolean dig = args.has("dig") && args.bool("dig");
+        // A bridge goes over what nobody digs
+        boolean dig = args.has("dig") && args.bool("dig") && !Approach.bridge(room);
         Point a = dig ? LevelReadTools.tile(w, args, "x1", "y1") : seenTile(w, args, "x1", "y1");
         Point b = dig ? LevelReadTools.tile(w, args, "x2", "y2") : seenTile(w, args, "x2", "y2");
         // The game's build does not ask this, only the room tab of a player does
@@ -652,7 +657,8 @@ final class LevelActionTools {
                 }
                 short owner = w.map().getMapData().getTile(p).getOwnerId();
                 IRoomController there = w.map().getRoomControllerByCoordinates(p);
-                String what = KeeperActions.constructionBlocked(w).test(p) ? obstacle(w, p) : null;
+                boolean inside = RoomOrders.tiles(rect).contains(p);
+                String what = inside && KeeperActions.constructionBlocked(w).test(p) ? obstacle(w, p) : null;
                 if (what == null && there != null && owner != LevelWorld.KEEPER) {
                     what = "a " + there.getRoom().getName() + whose(owner);
                 }
@@ -1466,6 +1472,9 @@ final class LevelActionTools {
     }
 
     private Object setCallToArms(ToolArgs args) {
+        if (args.has("cancel") && args.bool("cancel")) {
+            return cancelCallToArms(args);
+        }
         WorldSource w = acting();
         Point p = seenTile(w, args, "x", "y");
         boolean moved = w.read(() -> KeeperActions.callToArms(w) != null);
@@ -1512,8 +1521,11 @@ final class LevelActionTools {
         }
         boolean creature = args.has("id");
         boolean tile = args.has("x") || args.has("y");
-        if (creature && tile) {
-            throw new ToolException("give a tile ('x' and 'y') or a creature ('id'), not both");
+        if ((creature || args.has("ids")) && tile || creature && args.has("ids")) {
+            throw new ToolException("give a tile ('x' and 'y') or a creature ('id', or 'ids' for several), not both");
+        }
+        if (args.has("ids")) {
+            return volley(w, spell, args.integers("ids").stream().distinct().map(EntityId::new).toList());
         }
         if (!creature && !(args.has("x") && args.has("y"))) {
             throw new ToolException("give the place of the cast: a tile ('x' and 'y') or a creature ('id')");
@@ -1544,6 +1556,36 @@ final class LevelActionTools {
             result.put("stays", ReaperWatch.stay(spell, (Integer) result.get("mana")));
         }
         result.put("note", "the effect comes when time runs, see level_wait. A spell_ready event tells when it can be cast again, if that takes a while");
+        return result;
+    }
+
+    /** One cast on each of the creatures that takes it */
+    private Object volley(WorldSource w, KeeperSpell spell, List<EntityId> targets) {
+        List<Object> cast = new ArrayList<>();
+        Map<String, List<Object>> refused = new LinkedHashMap<>();
+        for (EntityId id : targets) {
+            // One that has died since it was listed does not stop the rest
+            boolean gone = w.read(() -> w.entityData().getComponent(id, CreatureComponent.class) == null);
+            String failure = gone ? "no such creature any more" : act(() -> w.castSpell(spell.getId(), id, 0, 0));
+            if (failure == null) {
+                cast.add(id.getId());
+            } else {
+                // The tile differs from one to the next, the rule does not
+                refused.computeIfAbsent(failure.replaceAll("\\[\\d+, \\d+\\] ", "its tile "), k -> new ArrayList<>()).add(id.getId());
+            }
+        }
+        if (cast.isEmpty()) {
+            throw new ToolException("no " + spell.getName() + " was cast: " + refused);
+        }
+        Point at = w.read(() -> w.tileOf(new EntityId((Long) cast.get(0))));
+        if (at != null) {
+            lookAt(w, at);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("spell", spell.getName());
+        result.put("cast", cast);
+        result.put("refused", refused);
+        result.put("mana", w.read(() -> keeper(w).getMana()));
         return result;
     }
 

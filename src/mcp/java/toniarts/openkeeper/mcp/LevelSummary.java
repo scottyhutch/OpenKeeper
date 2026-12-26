@@ -662,7 +662,8 @@ final class LevelSummary {
         }
         KeeperSpell imp = castable(w, "Create Imp", mana, WORTH_MANA);
         int imps = w.game().getPlayerController(LevelWorld.KEEPER).getCreatureControl().getImpCount();
-        if (imp != null && imps < MANY_IMPS) {
+        long idle = w.creatures().stream().filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id) && !Vigil.fighter(w, id) && doing(w, id).equals("idle")).count();
+        if (imp != null && imps < MANY_IMPS && idle < IDLE_IMPS) {
             return priced(w, imp) + (front == null ? ", near what is to be dug: you have " + imps + " imps and each one more digs, claims and carries."
                     : vigil.push().on() ? ": the push makes them at its front by itself, or cast more at [" + front.tile().x + ", " + front.tile().y + "]."
                     : " at your foremost tile [" + front.tile().x + ", " + front.tile().y + "]: they claim on towards the enemy Dungeon Heart, and fighters can only be dropped on claimed land.");

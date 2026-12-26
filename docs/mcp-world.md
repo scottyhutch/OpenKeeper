@@ -146,9 +146,9 @@ the three servers, their order, the tests that go through every tool and this ta
 | `level_camera` | headless, game | `auto`, `dx`, `dy`, `follow`, `height`, `view`, `x`, `y`, `zoom` |
 | `level_pause` | headless, game | none |
 | `level_resume` | headless, game | none |
-| `level_call_to_arms` | headless, game | `x`, `y` |
+| `level_call_to_arms` | headless, game | `cancel`, `x`, `y` |
 | `level_cancel_call_to_arms` | headless, game | none |
-| `level_cast_spell` | headless, game | `id`, `spell`, `x`, `y` |
+| `level_cast_spell` | headless, game | `id`, `ids`, `spell`, `x`, `y` |
 | `level_place_door` | headless, game | `door`, `x`, `y` |
 | `level_place_trap` | headless, game | `trap`, `x`, `y` |
 | `level_sell` | headless, game | `x1`, `x2`, `y1`, `y2` |
@@ -931,7 +931,7 @@ tiles by reason (and when the whole room costs more than the Treasuries hold, th
 **`dig: true` orders the room ahead.** The ground need not be the keeper's yet, or even seen. What is rock of the rectangle is tagged, and the room is built by itself, through
 the same build, once the imps have dug and claimed all of it and the gold is there. Up to 4 such orders stand at a time and are built in the order they were given as they
 become ready; while the first ready one waits for gold only a Lair goes before it. A room that costs more than the Treasuries hold is built row by row. When no more of the ground has
-become the keeper's for 60 game seconds, what is ready is built on. The answer is `room`, `rect`, `toDig`, `toClaim`, `costs`, `waitsFor` (`imps` or `gold`), `gold`, `neverRoom` (tiles that can't take it),
+become the keeper's for 60 game seconds, what is ready is built on. For a bridge `dig` is as if it were not given: nobody digs for it. The answer is `room`, `rect`, `toDig`, `toClaim`, `costs`, `waitsFor` (`imps` or `gold`), `gold`, `neverRoom` (tiles that can't take it),
 `warning` and a `note`; `level_summary.roomOrders` shows the same later. When the ground touches no floor of yours, so that no imp can get to it or claim it, a way to it from your land is tagged (`way` of the order); a way of more than 20 tiles, or lava or water between, gives a `warning` instead. A `room_built` event tells when it is done, `room_incomplete` when a part of the ground never took it.
 `level_tag_tiles` with `tag: false` on a tile of it takes the order back, a new order over it takes its place. It is the player's own hand: each order to the game takes 2 game seconds, as in `level_push`.
 
@@ -940,8 +940,8 @@ A room type that `level_available` does not list is a tool error that names the 
 see level_available)`): nothing is built and no gold is taken. Bridges are rooms and are refused the same way. The room
 may become available later in the level, see `level_available`.
 
-A bridge of which no tile joins the keeper's land is refused with the things in the way and beside the rectangle (`a Wooden
-Door of the heroes on [29, 37]`, another player's bridge) and the keeper's nearest tile; so is a room on whose only tiles a
+A bridge of which no tile joins the keeper's land is refused with the things in the way (`a Wooden Door of the heroes on [29, 37]`),
+another player's room or bridge beside it (imps claim such a bridge once it touches the keeper's land) and the keeper's nearest tile; so is a room on whose only tiles a
 door, trap or other obstacle stands.
 
 ### level_pick_up and level_drop
@@ -949,7 +949,9 @@ door, trap or other obstacle stands.
 `level_pick_up` takes a creature of the keeper, or a prisoner it holds, into its hand, `level_drop` puts it down on a tile (`id`, `x`, `y`). The
 creature stays in the hand while time runs. The rules of the hand apply: own claimed land (workers also unclaimed
 floor), never solid ground, water, lava or a door. When the place takes no creature of the keeper's but a tile at most 2 beside it does (the
-ring round the middle of the Dungeon Heart, say), it is dropped there and `moved` says so; else a refusal names the reason and the nearest tile where it works. Only
+ring round the middle of the Dungeon Heart, say), it is dropped there and `moved` says so; else a refusal names the reason and the nearest tile where it works. The same goes for two places where
+the game would take the creature and it would be lost: the middle tile of the keeper's own Portal (only imps stay), and for a prisoner a tile of a Torture Chamber
+without a free device on it. So no tool sends a creature away through the Portal. Only
 the creature on top of the hand can be dropped (last in, first out); `level_status` lists the whole hand as `hand`, top first.
 
 Both take `ids` instead of `id` for several creatures in one call: `level_pick_up` as many as the hand holds, `level_drop` the topmost ones of the
@@ -1019,7 +1021,7 @@ without hitting back: set the banner on those enemies first, then on the target,
 
 `level_cancel_call_to_arms` takes the banner down, as the cancel button of the player does (`cancelCallToArms`). It is a
 tool error when none is up, or when it is still rising from the ground (the game ignores a cancel then; try again after a
-moment). It returns `cancelled` and the `tile` it stood on. `level_status` shows the banner as `callToArms`. Both work
+moment). It returns `cancelled` and the `tile` it stood on. `level_call_to_arms` with `cancel: true` is the same. `level_status` shows the banner as `callToArms`. Both work
 in the headless world and in the running game, and are refused while the running game is paused.
 
 ### level_slap
@@ -1035,7 +1037,8 @@ the slap. The answer is the creature as `level_creatures` lists it.
 `level_cast_spell` casts a spell of the keeper, through the game's own cast (`castKeeperSpell`), as a click of the player
 with the spell in the hand does. `spell` is the name of the spell as the level has it (spaces and case don't matter:
 `Create Imp`, `thunderbolt`), and the place is either a tile (`x`, `y`) for the spells for land, or a creature (`id`) for the
-spells for creatures (Heal, Chicken, Thunderbolt, Possession), not both. Every spell works but Call to Arms, which
+spells for creatures (Heal, Chicken, Thunderbolt, Possession), not both. `ids` instead of `id` is a volley: one cast on each creature that the spell can hit now, in this order;
+the answer has `cast` (the ids), `refused` (`{why: [ids]}`) and `mana`, and it is a tool error only when none was hit. Every spell works but Call to Arms, which
 keeps `level_call_to_arms` and `level_cancel_call_to_arms` (it is a banner that is moved and taken down). It works in the
 headless world and in the running game, and is refused while the running game is paused.
 
@@ -1284,7 +1287,7 @@ nearest enemy Heart that the keeper has seen (it is remembered). While time runs
 
 Once the keeper has Call to Arms and 10000 mana more than it costs (1000 for the last steps to the target of a banner that stands), the push leads them with the banner, over the enemy's land too and to the end of the way that is seen: five steps beyond the front (ten where no enemy is seen and more than 24 are left, since each move costs the spell again), and as far
 on whenever most of the group have caught up and no enemy fighter near it would then be more than 5 tiles from it, where nobody fights it (one behind a wall does not count). Then only those far behind are carried, and those that the banner calls but that have not moved for 20 seconds, wedged in a crowd. The banner calls every free creature,
-the guard too. A banner that the player has put up it leads on in the same way. It takes the banner down when it ends. `banner` is where it stands, `atBanner` how many of the group are there, `stepsFromBanner` how far it is from there to the target.
+the guard too. A banner that the player has put up it leads on in the same way. It takes the banner down when it ends. `banner` is where it stands, `atBanner` how many of the group are there and can fight, `onTheWay` `{n, last}` the others and the tile of the hindmost (they can queue before a hole in a wall), `atFront` (how many are near the front) is only told without a banner, `stepsFromBanner` how far it is from there to the target.
 
 It is the player's own hand and mana: every regather takes 2 game seconds, at least 4 pass between two, and in test mode the next call of the player waits
 until the hand is free. With something in the hand it can carry nobody: `waits` says so, and what still lies there after 10 seconds it puts down, a fighter at the front, an imp near the Heart (`putDown` counts them). It digs nothing: when the seen way ends before the target, `way` has the rectangles for `level_tag_tiles`.

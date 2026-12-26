@@ -28,8 +28,8 @@ Playtest procedure and modes: see [SKILL.md](SKILL.md) in this folder.
 | `level_drop_all` | `x y [fighters]` |
 | `level_gather_fighters` | `x y [guard] [minHealth] [researchers] [except]` |
 | `level_push` | `[x y] [guard] [researchers] [imps] [keepGoing]` or `stop`: keeps the attack going by itself |
-| `level_cast_spell` | `spell` + `id` or `x y`: **every spell but Call to Arms**, also Create Imp and Heal |
-| `level_call_to_arms` | `x y` |
+| `level_cast_spell` | `spell` + `id`, `ids` (one cast on each that it can hit) or `x y`: **every spell but Call to Arms**, also Create Imp and Heal |
+| `level_call_to_arms` | `x y`, or `cancel:true` |
 | `level_cancel_call_to_arms` | none |
 | `level_place_door` | `door x y` |
 | `level_place_trap` | `trap x y` |
