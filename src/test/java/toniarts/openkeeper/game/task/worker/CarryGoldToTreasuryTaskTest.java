@@ -32,6 +32,8 @@ import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A creature putting gold in a Treasury makes the coins clink only when there was room for some of it, and that much
@@ -73,8 +75,45 @@ class CarryGoldToTreasuryTaskTest {
         assertEquals(List.of("substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE, "showGoldCollected 300"), calls);
     }
 
+    /**
+     * The room is only looked at again once the creature is there, one that
+     * fills up on the way doesn't turn it around (0x470C80)
+     */
+    @Test
+    void walksOnWhenTheTreasuryFillsUp() {
+        CarryGoldToTreasuryTask task = task(300, room(KEEPER));
+
+        assertTrue(task.isValid(creature(300)));
+
+        task.executeTask(creature(300), 0);
+
+        assertFalse(task.isValid(creature(300)), "The trip ends at the Treasury, full or not");
+    }
+
+    @Test
+    void turnsAroundWhenTheTreasuryIsLost() {
+        assertFalse(task(0, room((short) (KEEPER + 1))).isValid(creature(300)));
+    }
+
+    /**
+     * A Treasury with no space left
+     */
+    private IRoomController room(short ownerId) {
+        IRoomObjectControl<?> full = (IRoomObjectControl<?>) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IRoomObjectControl.class},
+                (proxy, method, args) -> method.getName().equals("isFullCapacity"));
+        return (IRoomController) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IRoomController.class},
+                (proxy, method, args) -> switch (method.getName()) {
+            case "getOwnerId" ->
+                ownerId;
+            case "getObjectControl" ->
+                full;
+            default ->
+                false;
+        });
+    }
+
     private CarryGoldToTreasuryTask task(int goldLeft) {
-        return task(goldLeft, null);
+        return task(goldLeft, (Integer) null);
     }
 
     /**
@@ -82,6 +121,22 @@ class CarryGoldToTreasuryTaskTest {
      * @param heartGold the gold in the Dungeon Heart after the creature's visit, {@code null} for a Treasury
      */
     private CarryGoldToTreasuryTask task(int goldLeft, Integer heartGold) {
+        IRoomObjectControl goldControl = (IRoomObjectControl) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IRoomObjectControl.class},
+                (proxy, method, args) -> method.getName().equals("getCurrentCapacity") ? heartGold : null);
+        IRoomController room = (IRoomController) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "isDungeonHeart" ->
+                heartGold != null;
+            case "getObjectControl" ->
+                goldControl;
+            default ->
+                null;
+        });
+        return task(goldLeft, room);
+    }
+
+    private CarryGoldToTreasuryTask task(int goldLeft, IRoomController room) {
         IGameWorldController gameWorldController = (IGameWorldController) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IGameWorldController.class},
                 (proxy, method, args) -> {
@@ -97,18 +152,6 @@ class CarryGoldToTreasuryTaskTest {
                     }
                     return null;
                 });
-        IRoomObjectControl goldControl = (IRoomObjectControl) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{IRoomObjectControl.class},
-                (proxy, method, args) -> method.getName().equals("getCurrentCapacity") ? heartGold : null);
-        IRoomController room = (IRoomController) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
-            case "isDungeonHeart" ->
-                heartGold != null;
-            case "getObjectControl" ->
-                goldControl;
-            default ->
-                null;
-        });
         return new CarryGoldToTreasuryTask(null, null, TILE, KEEPER, room, gameWorldController, objectsController, Map.of(
                 MiscType.MAX_GOLD_PER_TREASURY_TILE, VariableFixtures.miscVariable(MiscType.MAX_GOLD_PER_TREASURY_TILE, 3000),
                 MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, VariableFixtures.miscVariable(MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 250)));
