@@ -199,11 +199,6 @@ public final class KeeperSpellCastValidator {
                 if (fullHealth && keeperSpell.getKeeperSpellId() == HEAL_ID) {
                     return false;
                 }
-
-                // Like DK II, Heal can't be cast on a creature that is already at full health (0x4075E0)
-                if (fullHealth && keeperSpell.getKeeperSpellId() == HEAL_ID) {
-                    return false;
-                }
             }
             case POSESSION -> {
 

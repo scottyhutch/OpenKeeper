@@ -19,7 +19,9 @@ package toniarts.openkeeper.view;
 import com.jme3.app.Application;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
+import com.jme3.bounding.BoundingBox;
 import com.jme3.collision.CollisionResults;
+import com.jme3.effect.ParticleEmitter;
 import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
@@ -97,6 +99,7 @@ import toniarts.openkeeper.view.PlayerInteractionState.InteractionState.Type;
 import toniarts.openkeeper.view.animation.AnimationLoader;
 import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.IEntityViewControl;
+import toniarts.openkeeper.view.control.UnitFlowerControl;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.lighting.LightConstants;
@@ -654,7 +657,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         Vector3f store = new Vector3f();
         root.depthFirstTraversal(spatial -> {
             IEntityViewControl<?, ?> control;
-            if (!(spatial instanceof Geometry geometry) || geometry.getWorldBound() == null
+
+            // Only the meshes of the model have a circle, not its sparks or the flower above it
+            if (!(spatial instanceof Geometry geometry) || geometry instanceof ParticleEmitter
+                    || geometry.getControl(UnitFlowerControl.class) != null || geometry.getWorldBound() == null
                     || geometry.getCullHint() == Spatial.CullHint.Always || (control = findEntityViewControl(geometry)) == null
                     || (objectsOnly && control.getDataObject() instanceof Creature)) {
                 return;
@@ -710,7 +716,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                     radius = Math.max(radius, center.distanceSquared(position.set(positions.get(i), positions.get(i + 1), positions.get(i + 2))));
                 }
             }
-            return (float) Math.sqrt(radius);
+
+            // The vertices may be shared with other parts of the model, the box is only around the ones the mesh draws
+            return Math.min((float) Math.sqrt(radius), m.getBound() instanceof BoundingBox box
+                    ? box.getExtent(null).length() : Float.MAX_VALUE);
         });
     }
 
@@ -1221,7 +1230,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         if (!canCastSpell(keeperSpell, object, tile)) {
             return false;
         }
-        gameClientState.getGameClientService().castKeeperSpell(keeperSpell.getId(), object != null ? object.getEntityId() : null, tile, position);
+
+        // Like in DK II (0x5177B0), a spell that isn't for creatures goes to the pointed tile, whatever is near the cursor
+        boolean castOnTile = keeperSpell.getTargetRule() == KeeperSpell.TargetRule.LAND || keeperSpell.getTargetRule() == KeeperSpell.TargetRule.ALL;
+        gameClientState.getGameClientService().castKeeperSpell(keeperSpell.getId(), object != null && !castOnTile ? object.getEntityId() : null, tile, position);
 
         // The hand plays its cast animation for every spell but Possession, like DK II (0x4075E0, interaction state 8)
         if (keeperSpell.getTargetRule() != KeeperSpell.TargetRule.POSESSION) {

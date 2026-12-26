@@ -16,7 +16,10 @@
  */
 package toniarts.openkeeper.view;
 
+import com.jme3.bounding.BoundingBox;
 import com.jme3.collision.CollisionResults;
+import com.jme3.effect.ParticleEmitter;
+import com.jme3.effect.ParticleMesh;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
@@ -111,6 +114,26 @@ class PlayerInteractionStateTest {
         // On the circle of the creature, with the gold less than half a tile away
         assertSame(gold, pick(0, 0, 0, 0, true));
         assertNull(pick(0, 0, -0.2f, 0, true));
+    }
+
+    @Test
+    void theCircleIsAroundWhatTheModelDraws() {
+        var model = add(PassiveExperienceFixtures.creature((short) 1), new Box(0.01f, 0.01f, 0.01f), 5, 0).getSpatial();
+
+        // A mesh that shares the vertices of the whole model but draws only the middle of it
+        var part = new Box(0.3f, 0.01f, 0.3f);
+        part.setBound(new BoundingBox(Vector3f.ZERO, 0.05f, 0.05f, 0.05f));
+        ((Node) model).attachChild(new Geometry("Part", part));
+
+        // Sparks aren't part of the model, however far they fly
+        var sparks = new ParticleEmitter("Sparks", ParticleMesh.Type.Triangle, 1);
+        sparks.setMesh(new Box(3, 0.01f, 3));
+        ((Node) model).attachChild(sparks);
+        model.setLocalTranslation(0, 0, 0);
+        root.updateGeometricState();
+
+        assertNull(pick(0.2f, 0, 5, 5));
+        assertNotNull(pick(0.05f, 0, 5, 5));
     }
 
     private <T> EntityViewControl<T, Void> add(T data, Box shape, float x, float z) {
