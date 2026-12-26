@@ -106,7 +106,7 @@ class KeeperDefeatSystemTest {
     private Map<Short, EntityId> hearts;
     private Map<Short, IPlayerController> playerControllers;
     private List<String> endings;
-    private List<Point> ruinedHearts;
+    private List<String> ruinedHearts;
     private List<String> events;
     private List<String> createdObjects;
     private GameLevel level;
@@ -422,7 +422,7 @@ class KeeperDefeatSystemTest {
         entityData.removeEntity(hearts.get(RIVAL));
         system.processTick(0.25f);
 
-        assertEquals(List.of(heartTile(RIVAL)), ruinedHearts);
+        assertEquals(List.of(heartTile(RIVAL).toString()), ruinedHearts);
     }
 
     @Test
@@ -682,6 +682,10 @@ class KeeperDefeatSystemTest {
                 alteredTiles.put((Point) args[0], "terrain " + args[1] + " for " + args[2]);
                 yield null;
             }
+            case "destroyRoom" -> {
+                ruinedHearts.add(args[0].toString());
+                yield null;
+            }
             case "transferRoom" -> {
                 transferredRooms.add(args[0] + " to " + args[1]);
                 yield null;
@@ -729,13 +733,10 @@ class KeeperDefeatSystemTest {
 
     private IRoomController heartRoom(Point tile) {
         return stub(IRoomController.class, (name, args) -> switch (name) {
+            case "toString" -> tile.toString();
             case "isDungeonHeart" -> true;
             case "getUsedCapacity" -> HEART_GOLD;
             case "getMaxCapacity" -> HEART_CAPACITY;
-            case "destroy" -> {
-                ruinedHearts.add(tile);
-                yield null;
-            }
             default -> null;
         });
     }
