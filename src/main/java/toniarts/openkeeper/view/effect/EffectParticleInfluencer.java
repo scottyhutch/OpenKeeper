@@ -22,6 +22,7 @@ import com.jme3.effect.influencers.ParticleInfluencer;
 import com.jme3.effect.shapes.EmitterShape;
 import com.jme3.export.JmeExporter;
 import com.jme3.export.JmeImporter;
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.jme3.util.clone.Cloner;
 import toniarts.openkeeper.tools.convert.map.EffectElement;
@@ -43,6 +44,9 @@ public class EffectParticleInfluencer implements ParticleInfluencer {
 
     private EffectElement element;
     private Vector3f carried;
+    private boolean authoredRotation;
+    private int orientationRange;
+    private int spinRateRange;
 
     /**
      * For serialization only. Do not use.
@@ -64,6 +68,19 @@ public class EffectParticleInfluencer implements ParticleInfluencer {
         this.carried = carried;
     }
 
+    public EffectParticleInfluencer(EffectElement element,
+            int orientationRange, int spinRateRange) {
+        this(element, null, orientationRange, spinRateRange);
+    }
+
+    public EffectParticleInfluencer(EffectElement element, Vector3f carried,
+            int orientationRange, int spinRateRange) {
+        this(element, carried);
+        this.authoredRotation = true;
+        this.orientationRange = orientationRange;
+        this.spinRateRange = spinRateRange;
+    }
+
     @Override
     public void influenceParticle(Particle particle, EmitterShape emitterShape) {
         emitterShape.getRandomPoint(particle.position);
@@ -72,6 +89,15 @@ public class EffectParticleInfluencer implements ParticleInfluencer {
         particle.velocity.set(velocity);
         if (carried != null) {
             particle.velocity.addLocal(carried);
+        }
+
+        if (authoredRotation) {
+            // CUBE_GEN samples the initial sprite angle around the parent
+            // orientation (DKII.EXE 0x438F71).
+            particle.angle = FastMath.PI
+                    + EffectControl.randomSpread(orientationRange)
+                    * FastMath.TWO_PI / 2048f;
+            particle.rotateSpeed = EffectControl.randomSpinRate(spinRateRange);
         }
     }
 

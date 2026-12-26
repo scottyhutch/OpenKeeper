@@ -112,6 +112,22 @@ class GameEventTest {
     }
 
     @Test
+    void keeperHealPlaysTheChoirOnceFromTheSpellBank() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getKeeperSpellById" -> (int) args[0] == 10 ? SoundFixtures.keeperSpell("KEEPER_SPELL_HEAL") : null;
+                    case "getShotById" -> ShotFixtures.healShot((short) 4, 54);
+                    default -> null;
+                });
+        Point tile = new Point(2, 3);
+        GameEvent launch = new GameEvent(GameEventType.SHOT_LAUNCH, ThingFlag.KEEPER_SPELL, 10, null, 0, null, tile);
+        GameEvent hit = new GameEvent(GameEventType.SHOT_HIT, ThingFlag.SHOT, 4, ThingFlag.CREATURE, 1, new EntityId(1), tile);
+
+        assertEquals(List.of(new GameEventSounds.Sound("KEEPER_SPELL_HEAL", 239, tile)), GameEventSounds.getSounds(launch, level));
+        assertTrue(GameEventSounds.getSounds(hit, level).isEmpty());
+    }
+
+    @Test
     void aGenericShotLaunchStillUsesItsOrdinaryLaunchEvent() {
         IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> method.getName().equals("getShotById")
@@ -496,6 +512,16 @@ class GameEventTest {
         // the default one, "You do not have enough gold"
         assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, MentorType.GOLD002.getId(), null)),
                 GameEventSounds.getSounds(new GameEvent(GameEventType.NOT_ENOUGH_GOLD, null, 0, null, 0, null, null), null));
+    }
+
+    @Test
+    void shakenTileRumblesFromTheTremorSpellsBank() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getKeeperSpellById") ? SoundFixtures.keeperSpell("KEEPER_SPELL_TREMOR") : null);
+        GameEvent event = new GameEvent(GameEventType.TREMOR_SHAKE, ThingFlag.KEEPER_SPELL, 8, null, 0, null, new Point(3, 4));
+
+        // DK II (0x510440) plays sound 0x2EC from the spell's bank
+        assertEquals(List.of(new GameEventSounds.Sound("KEEPER_SPELL_TREMOR", 0x2EC, new Point(3, 4))), GameEventSounds.getSounds(event, kwdFile));
     }
 
     @Test
