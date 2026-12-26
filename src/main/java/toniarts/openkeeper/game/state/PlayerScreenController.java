@@ -59,6 +59,7 @@ import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.data.ResearchableEntity;
+import toniarts.openkeeper.game.data.Settings.Setting;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.state.session.SaveGameFolder;
 import toniarts.openkeeper.game.sound.GlobalCategory;
@@ -605,6 +606,30 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
         }
         return hud.findElementById(id);
+    }
+
+    /**
+     * Picks the creature of the lowest or the highest level. DK II (0x418080)
+     * goes through the keeper's creatures from the one that joined last to the
+     * one that joined first and takes the first of that level, so of several
+     * creatures of the same level the one that joined last is picked.
+     *
+     * @param creatures the creatures to pick from, in the order they joined
+     * @param highest {@code true} for the highest level, {@code false} for
+     * the lowest
+     * @return the picked creature, {@code null} if there are none
+     */
+    static Entity getCreatureByLevel(Collection<? extends Entity> creatures, boolean highest) {
+        Entity picked = null;
+        int pickedLevel = 0;
+        for (Entity entity : creatures) {
+            int level = entity.get(CreatureExperience.class).level;
+            if (picked == null || (highest ? level >= pickedLevel : level <= pickedLevel)) {
+                picked = entity;
+                pickedLevel = level;
+            }
+        }
+        return picked;
     }
 
     private static Element getCreatureTabButton(Screen hud) {
@@ -2772,7 +2797,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             Set<Entity> added = new LinkedHashSet<>();
             for (Entity entity : entities) {
                 WatchedEntity watchedEntity = entityData.watchEntity(entity.getId(), new Class[]{CreatureAi.class, CreatureComponent.class,
-                    AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class});
+                    AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class,
+                    CreatureExperience.class});
                 creatureEntities.put(entity.getId(), watchedEntity);
                 added.add(watchedEntity);
             }
@@ -3023,10 +3049,31 @@ public final class PlayerScreenController implements IPlayerScreenController {
             @Override
             public void pickUp(short creatureId, CreatureUIState uiState) {
                 creatureButtonPressed(creatureId);
-                Entity entity = getNextCreature(creatureId, uiState);
+
+                // Like DK II (0x418080), with a key held the click takes the lowest or the highest level creature
+                Entity entity;
+                if (state.interactionState.isKeyHeld(Setting.PICKUP_LOW_LEVEL_CREATURE)) {
+                    entity = getCreatureByLevel(getCreatures(creatureId, uiState), false);
+                } else if (state.interactionState.isKeyHeld(Setting.PICKUP_HIGH_LEVEL_CREATURE)) {
+                    entity = getCreatureByLevel(getCreatures(creatureId, uiState), true);
+                } else {
+                    entity = getNextCreature(creatureId, uiState);
+                }
                 if (entity != null) {
                     pickUpEntity(entity.getId());
                 }
+            }
+
+            private List<Entity> getCreatures(short creatureId, CreatureUIState state) {
+                List<Entity> creatures = new ArrayList<>();
+                for (EntityId entityId : creaturesByTypes.getOrDefault(creatureId, Set.of())) {
+                    Entity entity = creatureEntities.get(entityId);
+                    if (entity.get(Position.class) != null
+                            && (state == null || state.matches(entity, unhappyThreshold(creatureId)))) {
+                        creatures.add(entity);
+                    }
+                }
+                return creatures;
             }
 
             /**
