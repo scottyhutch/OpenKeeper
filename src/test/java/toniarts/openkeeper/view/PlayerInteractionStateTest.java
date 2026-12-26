@@ -31,8 +31,10 @@ import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.shape.Box;
 import com.jme3.scene.shape.Sphere;
+import com.jme3.util.BufferUtils;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.es.base.DefaultEntityData;
@@ -161,6 +163,7 @@ class PlayerInteractionStateTest {
         ((Node) add(PassiveExperienceFixtures.creature((short) 1), new Box(0.01f, 0.01f, 0.01f), 2, 2).getSpatial()).attachChild(model);
         var mesh = new Geometry("Imp_Run_0", new Box(0.01f, 0.01f, 0.01f));
         model.attachChild(mesh);
+        mesh.getMesh().setBuffer(VertexBuffer.Type.BindPosePosition, 3, BufferUtils.clone(mesh.getMesh().getFloatBuffer(VertexBuffer.Type.Position)));
 
         // In a later frame a vertex reaches out to 0.4, the circle is 0.205 around 0.195
         var pose = new Pose("Reach", new Vector3f[]{new Vector3f(0.4f, 0, 0)}, new int[]{0});
