@@ -29,7 +29,6 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.mesh.IndexBuffer;
-import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
 
@@ -229,27 +228,70 @@ final class Silhouette {
             return;
         }
 
-        // A subsample is sampled at its centre
-        int firstRow = Math.max(0, (int) Math.ceil(Math.min(y0, Math.min(y1, y2)) - 0.5f));
-        int lastRow = Math.min(UNITS - 1, (int) Math.floor(Math.max(y0, Math.max(y1, y2)) - 0.5f));
-        float[][] edges = {{x0, y0, x1, y1}, {x1, y1, x2, y2}, {x2, y2, x0, y0}};
-        for (int row = firstRow; row <= lastRow; row++) {
-            float y = row + 0.5f;
-            float left = Float.POSITIVE_INFINITY;
-            float right = Float.NEGATIVE_INFINITY;
-            for (float[] e : edges) {
-                if ((e[1] <= y && y < e[3]) || (e[3] <= y && y < e[1])) {
-                    float x = e[0] + (y - e[1]) * (e[2] - e[0]) / (e[3] - e[1]);
-                    left = Math.min(left, x);
-                    right = Math.max(right, x);
-                }
-            }
+        // From the top corner down to the bottom one
+        if (y1 < y0) {
+            triangle(x1, y1, x0, y0, x2, y2);
+            return;
+        }
+        if (y2 < y1) {
+            triangle(x0, y0, x2, y2, x1, y1);
+            return;
+        }
 
-            int firstColumn = Math.max(0, (int) Math.ceil(left - 0.5f));
-            int lastColumn = Math.min(UNITS - 1, (int) Math.floor(right - 0.5f));
-            for (int column = firstColumn; column <= lastColumn; column++) {
-                coverage[(row / SUBSAMPLES) * SIZE + column / SUBSAMPLES] += 4;
+        // The long side, and across from it first the one short side, then the other
+        int top = Math.max(0, getFirstRow(y0));
+        int bottom = Math.min(UNITS, getFirstRow(y2));
+        if (top >= bottom) {
+            return;
+        }
+        int middle = Math.clamp(getFirstRow(y1), top, bottom);
+        double longStep = (double) (x2 - x0) / (y2 - y0);
+        double longSide = x0 + (top + 0.5 - y0) * longStep;
+        if (middle > top) {
+            double step = (double) (x1 - x0) / (y1 - y0);
+            rows(top, middle, longSide, longStep, x0 + (top + 0.5 - y0) * step, step);
+        }
+        if (bottom > middle) {
+            double step = (double) (x2 - x1) / (y2 - y1);
+            rows(middle, bottom, longSide + (middle - top) * longStep, longStep, x1 + (middle + 0.5 - y1) * step, step);
+        }
+    }
+
+    /**
+     * The first row of subsamples below a height, a subsample is sampled at its centre
+     */
+    private static int getFirstRow(float y) {
+        return (int) Math.ceil(y - 0.5f);
+    }
+
+    /**
+     * Adds the subsamples between two sides that do not cross
+     *
+     * @param left where the one side is in the first row
+     * @param leftStep how far it goes sideways per row
+     */
+    private void rows(int row, int end, double left, double leftStep, double right, double rightStep) {
+        if (left > right || left == right && leftStep > rightStep) {
+            rows(row, end, right, rightStep, left, leftStep);
+            return;
+        }
+        for (; row < end; row++, left += leftStep, right += rightStep) {
+            int column = Math.max(0, (int) (left + 0.5));
+            int last = Math.min(UNITS, (int) (right + 0.5)) - 1;
+            if (column > last) {
+                continue;
             }
+            int pixel = row / SUBSAMPLES * SIZE + column / SUBSAMPLES;
+            int lastPixel = row / SUBSAMPLES * SIZE + last / SUBSAMPLES;
+            if (pixel == lastPixel) {
+                coverage[pixel] += 4 * (last - column + 1);
+                continue;
+            }
+            coverage[pixel] += 4 * (SUBSAMPLES - column % SUBSAMPLES);
+            for (int i = pixel + 1; i < lastPixel; i++) {
+                coverage[i] += 4 * SUBSAMPLES;
+            }
+            coverage[lastPixel] += 4 * (last % SUBSAMPLES + 1);
         }
     }
 
@@ -261,14 +303,13 @@ final class Silhouette {
     }
 
     /**
-     * Writes the coverage as the alpha of black RGBA pixels, row 0 first
+     * @return the coverage of all pixels, row 0 first
      */
-    void writeTo(ByteBuffer rgba) {
+    byte[] toBytes() {
+        byte[] bytes = new byte[coverage.length];
         for (int i = 0; i < coverage.length; i++) {
-            rgba.put(i * 4, (byte) 0);
-            rgba.put(i * 4 + 1, (byte) 0);
-            rgba.put(i * 4 + 2, (byte) 0);
-            rgba.put(i * 4 + 3, (byte) Math.min(255, coverage[i]));
+            bytes[i] = (byte) Math.min(255, coverage[i]);
         }
+        return bytes;
     }
 }
