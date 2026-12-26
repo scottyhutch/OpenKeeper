@@ -132,14 +132,15 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     private static final Logger logger = System.getLogger(PlayerEntityViewState.class.getName());
 
-    private final EventListener<GameEvent> possessionEffectListener = (type, event) -> onShotEvent(event);
+    private final EventListener<GameEvent> shotEffectListener = (type, event) -> onShotEvent(event);
 
     private void onShotEvent(GameEvent event) {
         if (event.type == GameEventType.SHOT_HIT && event.subjectKind == GameEvent.ThingFlag.SHOT) {
             stateManager.getApplication().enqueue(() -> {
                 Shot shot = kwdFile.getShotById((short) event.subjectId);
-                // Instant possession shots have no ShotViewState entity to trigger creation effects.
-                if (isInitialized() && shot != null && shot.getProcessType() == Shot.ProcessType.POSSESS_CREATURE) {
+                // Like in DK II (0x4AB180), every shot shows its creation effect where it starts. Shots that hit at
+                // once have no ShotViewState entity to trigger it.
+                if (isInitialized() && shot != null && INSTANT_HIT_SHOTS.contains(shot.getProcessType())) {
                     // The client can't look the creature up, it stands where its model is
                     Spatial creature = event.entity != null ? getEntitySpatial(event.entity) : null;
                     Vector3f position = creature != null ? creature.getLocalTranslation() : null;
@@ -185,6 +186,13 @@ public class PlayerEntityViewState extends AbstractAppState {
      * "Horny End of level", the beams of the Portal Gem the Horned Reaper picked up
      */
     private static final int REAPER_GEM_EFFECT_ID = 258;
+
+    /**
+     * The shots that hit a creature at once, with no shot entity to show their
+     * effects by: Possession and the Chicken and Turncoat spells
+     */
+    private static final Set<Shot.ProcessType> INSTANT_HIT_SHOTS = Set.of(Shot.ProcessType.POSSESS_CREATURE,
+            Shot.ProcessType.CHICKEN, Shot.ProcessType.TURNCOAT);
 
     /**
      * Used where no fog of war applies: everything is simply always visible.
@@ -413,7 +421,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         shotModelContainer.start();
         EventBus.addListener(ClientEvents.GAME_EVENT, gameEventListener);
         EventBus.addListener(ClientEvents.GENERATED_EFFECT, generatedEffectListener);
-        EventBus.addListener(ClientEvents.GAME_EVENT, possessionEffectListener);
+        EventBus.addListener(ClientEvents.GAME_EVENT, shotEffectListener);
     }
 
     @Override
@@ -738,7 +746,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         shotModelContainer.stop();
         EventBus.removeListener(ClientEvents.GAME_EVENT, gameEventListener);
         EventBus.removeListener(ClientEvents.GENERATED_EFFECT, generatedEffectListener);
-        EventBus.removeListener(ClientEvents.GAME_EVENT, possessionEffectListener);
+        EventBus.removeListener(ClientEvents.GAME_EVENT, shotEffectListener);
 
         // Detach entities
         rootNode.detachChild(root);
