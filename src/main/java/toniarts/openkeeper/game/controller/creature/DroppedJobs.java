@@ -153,7 +153,14 @@ public final class DroppedJobs {
         return droppedJob.justDropped || !needFirst;
     }
 
-    private static boolean isKeeper(short playerId) {
+    /**
+     * Whether the player is a keeper, not the heroes or the neutral player.
+     * Only a keeper's creature goes back to the job it was dropped into
+     *
+     * @param playerId the player
+     * @return {@code true} if the player is a keeper
+     */
+    static boolean isKeeper(short playerId) {
         return playerId != Player.GOOD_PLAYER_ID && playerId != Player.NEUTRAL_PLAYER_ID;
     }
 

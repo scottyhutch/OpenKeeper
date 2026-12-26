@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.trigger.creature;
 
+import com.badlogic.gdx.ai.fsm.DefaultStateMachine;
 import com.simsilica.es.EntityId;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -155,6 +156,8 @@ class CreatureTriggerControlTest {
                 dead ? failOwner() : Player.GOOD_PLAYER_ID;
             case "isImprisoned", "isUnconscious" ->
                 false;
+            case "getStateMachine" ->
+                new DefaultStateMachine<>(); // Not at work
             case "setObjective", "setObjectiveTargetPlayerId", "setObjectiveTargetActionPointId" -> {
                 calls.add(method.getName());
                 yield null;
