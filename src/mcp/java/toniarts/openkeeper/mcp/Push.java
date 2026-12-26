@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.utils.Point;
 
@@ -99,6 +100,8 @@ final class Push {
     private Point front;
     private double moved;
     private Point aim;
+    /** Whether a Heart of an enemy stood at the target when the push began */
+    private boolean heart;
     private int steps;
     private int firstSteps;
     /** Whether the push leads a Call to Arms banner, its own or one of the player that it has taken over. It takes it down when it ends */
@@ -228,6 +231,7 @@ final class Push {
         target = to;
         front = at.tile();
         aim = at.aim();
+        heart = standingHeart();
         steps = firstSteps = at.steps();
         most = group.size();
         began = moved = w.time();
@@ -466,10 +470,18 @@ final class Push {
         return best;
     }
 
+    private boolean standingHeart() {
+        IRoomController room = w.map().getRoomControllerByCoordinates(target);
+        return room != null && room.isDungeonHeart() && !room.isDestroyed();
+    }
+
     /** Why the push is over, {@code null} if it goes on */
     private String over() {
         if (w.won() != null) {
             return "the level is over";
+        }
+        if (heart && !standingHeart()) {
+            return "the Dungeon Heart there has fallen. Its land is nobody's now and can be claimed. Heal and feed the fighters, and push on the next Heart";
         }
         List<EntityId> attackers = vigil.current().stream().filter(t -> t.what() == Vigil.What.HEART).flatMap(t -> t.attackers().stream())
                 .distinct().filter(id -> w.entityData().getComponent(id, Health.class) != null).toList();

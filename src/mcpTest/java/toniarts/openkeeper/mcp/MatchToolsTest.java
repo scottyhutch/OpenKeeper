@@ -763,6 +763,29 @@ class MatchToolsTest {
     }
 
     @Test
+    void aPushEndsWithTheHeartItWentForAndItsRuinIsClaimed() {
+        small();
+        ok("load_level", "level", "level11C");
+        ok("level_step", "seconds", 1);
+        ok("setup_terrain", "x1", 62, "y1", 41, "x2", 66, "y2", 45, "to", "claimed");
+        ok("level_build_room", "type", "Stone Bridge", "x1", 64, "y1", 39, "x2", 64, "y2", 40);
+        ok("setup_terrain", "x1", 64, "y1", 38, "x2", 64, "y2", 38, "to", "claimed");
+        ok("setup_spawn", "creature", "Salamander", "level", 5, "x", 64, "y", 38);
+        ok("level_push", "x", 65, "y", 35, "guard", 0);
+        List<Map<String, Object>> there = get(ok("level_tile", "x", 65, "y", 35), "entities");
+        ok("setup_set", "entity", there.stream().filter(e -> e.get("maxHealth") instanceof Integer health && health > 50000).findFirst().orElseThrow().get("id"), "health", 1);
+        for (int i = 0; i < 30 && ok("level_summary").containsKey("push"); i++) {
+            ok("level_step", "seconds", 2);
+        }
+        List<Map<String, Object>> events = get(ok("level_events", "kind", "push_ended"), "events");
+        assertEquals(1, events.size(), events.toString());
+        assertTrue(((String) events.get(0).get("text")).contains("the Dungeon Heart there has fallen"), events.toString());
+        assertTrue(((String) MatchToolsTest.<Map<String, Object>>get(ok("level_tile", "x", 64, "y", 37), "room").get("note")).contains("the ruin of a Dungeon Heart"));
+        ok("level_step", "seconds", 200);
+        assertEquals(3, ok("level_tile", "x", 64, "y", 37).get("owner"), "imps on the land beside it claim it");
+    }
+
+    @Test
     void aRoomOrderWithoutAllItsFloorSaysSoAndIsToldWhenTheRestIsReady() {
         small();
         ok("setup_unlock");
