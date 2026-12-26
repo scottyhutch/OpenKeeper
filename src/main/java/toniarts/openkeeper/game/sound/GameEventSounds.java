@@ -245,6 +245,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MISC077.getId(), null);
             case NOT_ENOUGH_GOLD -> // Message 0x37 variant 6, which has no speech of its own and takes the default one
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.GOLD002.getId(), null);
+            case TREMOR_SHAKE ->
+                add(sounds, subject, GlobalType.KEEPER_SPELL_RUBBLE.getId(), event.position);
             case WORKSHOP_ITEM_MADE -> {
                 // The crate plays the sound from the trap's or the door's own bank (0x4F5240)
                 if (event.subjectKind == ThingFlag.DOOR) {
