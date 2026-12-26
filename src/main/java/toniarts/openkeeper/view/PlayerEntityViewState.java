@@ -23,6 +23,7 @@ import com.jme3.asset.AssetManager;
 import com.jme3.math.FastMath;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Node;
@@ -493,6 +494,10 @@ public class PlayerEntityViewState extends AbstractAppState {
         LightRules lightRules = disposed ? null : getLightRules();
         if (lightRules != null) {
             for (Spatial object : objectModelContainer.getModels()) {
+                if (!isInView(object)) {
+                    continue;
+                }
+
                 // The parts of the dungeon heart take no light from objects
                 // (the heart's own glow, the arches' light), only from
                 // effects, the hand, creatures, etc.
@@ -502,16 +507,44 @@ public class PlayerEntityViewState extends AbstractAppState {
                 AssetUtils.applyVertexLight(assetManager, object, lightRules, false);
             }
             for (Spatial object : creatureModelContainer.getModels()) {
+                if (!isInView(object)) {
+                    continue;
+                }
+
                 // Creatures take no room / terrain ambient colour, only lights
                 AssetUtils.applyVertexLight(assetManager, object, lightRules, false, false);
             }
             for (Spatial object : doorModelContainer.getModels()) {
+                if (!isInView(object)) {
+                    continue;
+                }
+
                 AssetUtils.applyVertexLight(assetManager, object, lightRules, false);
             }
             for (Spatial object : trapModelContainer.getModels()) {
+                if (!isInView(object)) {
+                    continue;
+                }
+
                 AssetUtils.applyVertexLight(assetManager, object, lightRules, false);
             }
         }
+    }
+
+    /**
+     * Whether a model is about to be drawn, the others need no light in this
+     * frame. The full screen map draws them with a camera of its own while the
+     * main view is off.
+     */
+    private boolean isInView(Spatial model) {
+        ViewPort view = app.getViewPort();
+        if (view == null || !view.isEnabled()) {
+            return true;
+        }
+
+        // Or the camera skips the planes the last model was inside of
+        view.getCamera().setPlaneState(0);
+        return view.getCamera().contains(model.getWorldBound()) != Camera.FrustumIntersect.Outside;
     }
 
     /**

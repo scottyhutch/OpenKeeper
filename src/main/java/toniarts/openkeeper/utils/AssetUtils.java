@@ -26,6 +26,7 @@ import com.jme3.asset.TextureKey;
 import com.jme3.asset.cache.AssetCache;
 import com.jme3.asset.cache.SimpleAssetCache;
 import com.jme3.asset.cache.WeakRefAssetCache;
+import com.jme3.material.MatParam;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.material.RenderState.BlendMode;
@@ -519,14 +520,20 @@ public final class AssetUtils {
                     geometry.setMaterial(vertex);
                     material = vertex;
                 }
+                materials.add(material);
+                if (!useTileAmbient) {
+                    material.setVector3("CreaturePlace", place);
+                }
+                MatParam center = material.getParam("MeshCenter");
+                if (center != null) {
+                    // Lit before, only the place changes from frame to frame
+                    center.setValue(meshCenter);
+                    return;
+                }
                 material.setFloat("MinLight", 0f);
                 material.setBoolean("IgnoreObjectLights", ignoreObjectLights);
                 material.setVector3("MeshCenter", meshCenter);
                 material.setFloat("AmbientScale", useTileAmbient ? 1f : 0f);
-                if (!useTileAmbient) {
-                    material.setVector3("CreaturePlace", place);
-                }
-                materials.add(material);
             }
         });
         lightRules.bindMaterials(materials);
@@ -552,6 +559,7 @@ public final class AssetUtils {
                     // is the absolute one
                     material.setFloat("MinLight", 1f);
                     material.setFloat("RockFloor", 1f);
+                    material.clearParam("MeshCenter");
                     return;
                 }
                 if (material.getMaterialDef().getMaterialParam("FlatLight") == null) {
