@@ -472,6 +472,12 @@ class TestModeLeakTest {
             calls.add(ask("level_cast_spell", "spell", "Heal", "id", id));
             calls.add(ask("level_cast_spell", "spell", "Possession", "id", id));
             calls.add(ask("level_camera", "follow", id));
+            calls.add(ask("level_drop_gold", "id", id));
+            calls.add(ask("level_drop_chicken", "id", id));
+            calls.add(ask("level_dismiss", "id", id));
+            calls.add(ask("level_possess", "id", id, "waitSeconds", 0));
+            calls.add(ask("level_possessed_attack", "target", id, "waitSeconds", 0));
+            calls.add(ask("level_possessed_cast", "spell", 1, "target", id, "waitSeconds", 0));
         }
         // The actions, where keeper 3 does not see
         for (int[] at : new int[][]{{lx, ly}, {LAND[0], LAND[1]}, {LAND[2] - 1, LAND[1]}, {HOLE[0] + 1, HOLE[1] + 1}, {LAND[0] - 2, LAND[1]}}) {
@@ -485,6 +491,9 @@ class TestModeLeakTest {
             calls.add(ask("level_open_box", "x", at[0], "y", at[1]));
             calls.add(ask("level_drop_all", "x", at[0], "y", at[1]));
             calls.add(ask("level_gather_fighters", "x", at[0], "y", at[1]));
+            calls.add(ask("level_drop_gold", "x", at[0], "y", at[1], "amount", 10));
+            calls.add(ask("level_drop_chicken", "x", at[0], "y", at[1]));
+            calls.add(ask("level_possessed_walk", "x", at[0], "y", at[1], "waitSeconds", 0));
             calls.add(ask("level_push", "x", at[0], "y", at[1], "guard", 0, "imps", 0));
             calls.add(ask("level_push", "stop", true));
             calls.add(ask("level_build_room", "type", "Lair", "x1", at[0], "y1", at[1], "x2", at[0] + 1, "y2", at[1] + 1));
@@ -493,6 +502,8 @@ class TestModeLeakTest {
         calls.add(ask("level_sell", "x1", LAND[0] - 3, "y1", LAND[1] - 1, "x2", LAND[2] + 1, "y2", LAND[3] + 1));
         calls.add(ask("level_cast_spell", "spell", "Sight of Evil", "x", 40, "y", 10));
         calls.add(ask("level_cancel_call_to_arms"));
+        calls.add(ask("level_possessed"));
+        calls.add(ask("level_release"));
         calls.add(ask("level_pause"));
         calls.add(ask("level_resume"));
         // Tagging in the dark, and what the keeper is told of it afterwards

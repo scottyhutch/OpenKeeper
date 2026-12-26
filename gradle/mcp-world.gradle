@@ -114,6 +114,12 @@ tasks.register('runWithMcp', JavaExec) {
         jvmArgs('-XstartOnFirstThread', '-Djava.awt.headless=true')
     }
     args '-mcp', (project.findProperty('mcpPort') ?: '7345').toString()
+    // The loosening switches of level_possess (-PmcpPossessionFree, -PmcpPossessionMany), strict without them
+    ['Free', 'Many'].each { name ->
+        if (project.hasProperty("mcpPossession$name")) {
+            systemProperty "mcpWorld.possession$name", 'true'
+        }
+    }
     // The fog of war of level_map, off without it
     if (project.hasProperty('mcpFog')) {
         systemProperty 'mcpWorld.fog', project.property('mcpFog').toString()

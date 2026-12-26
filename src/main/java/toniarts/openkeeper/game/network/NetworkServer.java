@@ -171,6 +171,7 @@ import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.PrisonStatus;
 import toniarts.openkeeper.game.component.ReaperAdvised;
 import toniarts.openkeeper.game.component.Regeneration;
+import toniarts.openkeeper.game.component.RemotePossession;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.component.RoomDrips;
@@ -453,6 +454,7 @@ public final class NetworkServer {
             Serializer.registerClass(PrisonStatus.class, new FieldSerializer());
             Serializer.registerClass(ReaperAdvised.class, new FieldSerializer());
             Serializer.registerClass(Regeneration.class, new FieldSerializer());
+            Serializer.registerClass(RemotePossession.class, new FieldSerializer());
             Serializer.registerClass(ReturnToHeroLair.class, new FieldSerializer());
             Serializer.registerClass(RoomComponent.class, new FieldSerializer());
             Serializer.registerClass(RoomDrips.class, new FieldSerializer());

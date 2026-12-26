@@ -26,9 +26,18 @@ Playtest procedure and modes: see [SKILL.md](SKILL.md) in this folder.
 | `level_slap` | `id` |
 | `level_drop` | `x y` + `id`, or `ids` for several |
 | `level_drop_all` | `x y [fighters]` |
+| `level_drop_gold` | `id`, `all`, or `x y amount` |
+| `level_drop_chicken` | `id`, `all`, or `x y [count]` |
 | `level_gather_fighters` | `x y [guard] [minHealth] [researchers] [except]` |
 | `level_push` | `[x y] [guard] [researchers] [imps] [keepGoing]` or `stop`: keeps the attack going by itself |
+| `level_dismiss` | `id [where]`: loses a creature for good, `portal` (default) or `temple` |
 | `level_cast_spell` | `spell` + `id`, `ids` (one cast on each that it can hit) or `x y`: **every spell but Call to Arms**, also Create Imp and Heal |
+| `level_possess` | `id [minHealth] [idleSeconds]`: takes over your creature with Possession (researched, costs mana); it frees itself when hurt, attacked while idle or left alone |
+| `level_possessed_walk` | `x y` or `path` `[speed]`: path finding, or exactly the listed tiles |
+| `level_possessed_attack` | `target`: follow and hit until defeated |
+| `level_possessed_cast` | `spell` `[target]` or `[x y]`: one of its own spells |
+| `level_possessed` | `[id] [waitSeconds]`: state, spells, result of the last command |
+| `level_release` | `[id]`: back to its own AI |
 | `level_call_to_arms` | `x y`, or `cancel:true` |
 | `level_cancel_call_to_arms` | none |
 | `level_place_door` | `door x y` |
@@ -41,7 +50,7 @@ Playtest procedure and modes: see [SKILL.md](SKILL.md) in this folder.
 
 The reference for the tools is `docs/mcp-world.md` (from the repo root). Look there instead of here for:
 - "The running game (the bridge)": "Start the game with the bridge", "Connect a client" (handshake, `BridgeProxy`, `claude mcp add`, the "no game listens" hint), "Tools of the bridge" (one line per tool) and "Good to know" (one connection, the map through `level_map` and never a `level_tile` loop, ticks are game time, the game exits after the end of a level, pause, "no game is running", waking idle imps).
-- "Real levels": the arguments and answers of `level_status`, `level_creatures`, `level_map`, `level_tile`, `level_attacks`, `level_research`, `level_tasks`, `level_compare_strength`, `level_can_dig`, `level_dig_path`, `level_line_of_sight`, `level_portal_creatures`, `level_available`, `level_events`, `level_tag_tiles`, `level_build_room`, `level_pick_up`, `level_drop`, `level_drop_all`, `level_gather_fighters`, `level_slap`, `level_call_to_arms`, `level_cancel_call_to_arms`, `level_cast_spell`, `level_place_door`, `level_place_trap`, `level_sell`, `level_lock_door`, `level_camera`, `level_pause`, `level_resume` and `level_wait` (including the `level_wait` schema).
+- "Real levels": the arguments and answers of `level_status`, `level_creatures`, `level_map`, `level_tile`, `level_attacks`, `level_research`, `level_tasks`, `level_compare_strength`, `level_can_dig`, `level_dig_path`, `level_line_of_sight`, `level_portal_creatures`, `level_available`, `level_events`, `level_tag_tiles`, `level_build_room`, `level_pick_up`, `level_drop`, `level_drop_gold`, `level_drop_chicken`, `level_drop_all`, `level_gather_fighters`, `level_dismiss`, `level_slap`, `level_call_to_arms`, `level_cancel_call_to_arms`, `level_cast_spell`, `level_possess`, `level_possessed`, `level_release`, `level_possessed_walk`, `level_possessed_attack`, `level_possessed_cast`, `level_place_door`, `level_place_trap`, `level_sell`, `level_lock_door`, `level_camera`, `level_pause`, `level_resume` and `level_wait` (including the `level_wait` schema).
 
 - Portal limit: `level_status.portal` has `attracted`, `capacity` and `full`; when `full` is true no new creatures come (claim another Portal, they cannot be built, or lose some creatures). All your Portals share the limit.
 - Portal gives nothing, or what a creature needs: `level_portal_creatures` (no arguments).
@@ -68,7 +77,7 @@ The reference for the tools is `docs/mcp-world.md` (from the repo root). Look th
 
 Where the doc and the tool schema in the code (`src/mcp/java/toniarts/openkeeper/mcp/`) differ, the schema wins.
 
-The tools are declared once in `ToolRegistry` (`level_status`, `level_summary`, `level_creatures`, `level_map`, `level_tile`, `level_attacks`, `level_research`, `level_tasks`, `level_compare_strength`, `level_can_dig`, `level_dig_path`, `level_line_of_sight`, `level_portal_creatures`, `level_available`, `level_tag_tiles`, `level_build_room`, `level_pick_up`, `level_drop`, `level_drop_all`, `level_gather_fighters`, `level_slap`, `level_camera`, `level_pause`, `level_resume`, `level_call_to_arms`, `level_cancel_call_to_arms`, `level_cast_spell`, `level_place_door`, `level_place_trap`, `level_sell`, `level_lock_door`, `level_wait`, `level_events` in the running game, in that order), and the tool table in `docs/mcp-world.md` is derived from it. A refused action answers with the reason of the game's own validator. How to add a tool: "Adding a tool" in `docs/mcp-world.md`.
+The tools are declared once in `ToolRegistry` (`level_status`, `level_summary`, `level_creatures`, `level_map`, `level_tile`, `level_attacks`, `level_research`, `level_tasks`, `level_compare_strength`, `level_can_dig`, `level_dig_path`, `level_line_of_sight`, `level_portal_creatures`, `level_available`, `level_tag_tiles`, `level_build_room`, `level_pick_up`, `level_drop`, `level_drop_gold`, `level_drop_chicken`, `level_drop_all`, `level_gather_fighters`, `level_dismiss`, `level_slap`, `level_camera`, `level_pause`, `level_resume`, `level_call_to_arms`, `level_cancel_call_to_arms`, `level_cast_spell`, `level_place_door`, `level_place_trap`, `level_sell`, `level_lock_door`, `level_wait`, `level_events`, `level_possess`, `level_possessed`, `level_release`, `level_possessed_walk`, `level_possessed_attack`, `level_possessed_cast` in the running game, in that order), and the tool table in `docs/mcp-world.md` is derived from it. A refused action answers with the reason of the game's own validator. How to add a tool: "Adding a tool" in `docs/mcp-world.md`.
 
 ## Start
 - Start the game with the bridge: `./gradlew runWithMcp -PmcpPort=7345 -PgameArgs="-level level1"` (port 7345 is the default).
@@ -97,4 +106,4 @@ claude mcp add openkeeper-game -- <jdk25>/bin/java -cp <checkout>/build/classes/
 ```
 Start the game first (`runWithMcp`); without it the proxy exits with "no game listens on localhost:7345". Tested only for that message. Remove with `claude mcp remove openkeeper-game`.
 
-- Research: `level_research` only reads (current entry, progress, the level's order), and its `blocked` says why nothing is researched, most often a Library without a 3 x 3 block, which has no Book Case; the game has no way to choose the research, so no tool sets it. Possession: cast it with `level_cast_spell`, but steering the creature has no tool (documented gap in `docs/mcp-world.md`).
+- Research: `level_research` only reads (current entry, progress, the level's order), and its `blocked` says why nothing is researched, most often a Library without a 3 x 3 block, which has no Book Case; the game has no way to choose the research, so no tool sets it. Possession has its own tools (`level_possess` and `level_possessed_*`), `level_cast_spell` refuses it.

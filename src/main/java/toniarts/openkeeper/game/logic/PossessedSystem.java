@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
+import toniarts.openkeeper.game.component.RemotePossession;
 import toniarts.openkeeper.game.component.SpeedBlur;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
@@ -165,6 +166,11 @@ public final class PossessedSystem implements IGameLogicUpdatable {
 
     private void processAddedEntities(Set<Entity> entities) {
         for (Entity entity : entities) {
+
+            // Nobody has to take over the view of a remote possession
+            if (entityData.getComponent(entity.getId(), RemotePossession.class) != null) {
+                continue;
+            }
             short ownerId = entity.get(Owner.class).ownerId;
             possessorsByEntity.put(entity.getId(), ownerId);
             gameController.setPossession(entity.getId(), ownerId);

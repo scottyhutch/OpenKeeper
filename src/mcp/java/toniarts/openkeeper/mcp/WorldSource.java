@@ -96,6 +96,9 @@ public interface WorldSource {
     /** The flags of the level that are not 0 */
     Map<Integer, Integer> flags();
 
+    /** The creatures the MCP has possessed in this game */
+    Steering steering();
+
     /**
      * The camera of the player
      *
@@ -268,6 +271,25 @@ public interface WorldSource {
     String drop(EntityId creature, int x, int y);
 
     /**
+     * Drops a creature where it is gone for good, see {@link KeeperActions#dismiss}
+     */
+    KeeperActions.Dismissal dismiss(EntityId creature, KeeperActions.Loss where);
+
+    /**
+     * Gold from the hand on a creature (its pay) or a tile, see {@link KeeperActions#dropGold}
+     *
+     * @return why it can't be done, {@code null} if it was
+     */
+    String dropGold(EntityId target, Point at, int amount);
+
+    /**
+     * A chicken from the hand on a creature or a tile, see {@link KeeperActions#dropChicken}
+     *
+     * @return why it can't be done, {@code null} if it was
+     */
+    String dropChicken(EntityId target, Point at);
+
+    /**
      * Sets the Call to Arms on a tile, or moves it there, see {@link KeeperActions#callToArms(int, int)}
      *
      * @return why it can't be cast, {@code null} if it was
@@ -319,6 +341,12 @@ public interface WorldSource {
      * Locks or unlocks a door of the keeper, see {@link KeeperActions#lockDoor}
      */
     KeeperActions.Lock lockDoor(int x, int y, boolean locked);
+
+    /**
+     * Runs a ticker once every logic tick on the thread of the game logic, from the next tick on, until it returns
+     * {@code false}. A paused game does not run it, a game that ends takes it along. See {@link KeeperOrder}
+     */
+    void eachTick(BooleanSupplier ticker);
 
     /**
      * Lets the game run. The headless world steps its ticks, the running game goes on by itself and this waits

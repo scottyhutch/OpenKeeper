@@ -501,6 +501,9 @@ final class LevelAdviceTools {
         if (doing.equals("fighting") || doing.equals("fleeing")) {
             return "fighting or fleeing";
         }
+        if (doing.equals("possessed")) {
+            return "possessed, level_release first";
+        }
         Health health = w.entityData().getComponent(id, Health.class);
         return health.health * 100L <= (long) health.maxHealth * LevelActionTools.DEFAULT_MIN_HEALTH ? "injured" : null;
     }

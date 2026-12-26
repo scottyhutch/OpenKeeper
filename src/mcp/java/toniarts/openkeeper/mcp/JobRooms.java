@@ -207,6 +207,7 @@ final class JobRooms {
                 case "captive" -> "is captive";
                 case "unconscious" -> "lies knocked out";
                 case "fleeing" -> "flees";
+                case "possessed" -> "is possessed";
                 default -> "fights";
             };
         }

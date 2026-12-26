@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.RemotePossession;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
@@ -739,16 +740,30 @@ public final class ShotsController implements IShotsController {
 
     /**
      * Possesses the target, unless its keeper already possesses a creature or
-     * the target is Jack, the creature of the Jack in the Box (0x4AEEA0)
+     * the target is Jack, the creature of the Jack in the Box (0x4AEEA0).
+     * Remote possessions give way to the player's own cast and may be several
+     * (the MCP keeps its own limit)
      *
      * @param request the shot
      */
     private void possess(ShotRequest request) {
         CreatureComponent creature = entityData.getComponent(request.target(), CreatureComponent.class);
-        if (creaturesController.getPossessedCreature(request.playerId()) == null
-                && (creature == null || creature.creatureId != CREATURE_JACK_ID)) {
+        if (creature != null && creature.creatureId == CREATURE_JACK_ID) {
+            return;
+        }
+        boolean remote = isRemotePossession(request.target());
+        EntityId held = creaturesController.getPossessedCreature(request.playerId());
+        while (!remote && isRemotePossession(held)) {
+            creaturesController.createController(held).setPossession(false);
+            held = creaturesController.getPossessedCreature(request.playerId());
+        }
+        if (held == null || remote && isRemotePossession(held)) {
             creaturesController.createController(request.target()).setPossession(true);
         }
+    }
+
+    private boolean isRemotePossession(EntityId entity) {
+        return entity != null && entityData.getComponent(entity, RemotePossession.class) != null;
     }
 
     /**

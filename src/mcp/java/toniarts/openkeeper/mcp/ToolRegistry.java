@@ -34,7 +34,7 @@ import java.util.function.Function;
  * every tool of a surface.
  * <p>
  * To add a tool, add one {@link #tool} call to the {@code register} method of the group it belongs to
- * ({@link SyntheticTools}, {@link LevelTools}, {@link LevelReadTools}, {@link LevelActionTools}), see docs/mcp-world.md.
+ * ({@link SyntheticTools}, {@link LevelTools}, {@link LevelReadTools}, {@link LevelActionTools}, {@link LevelPossessionTools}), see docs/mcp-world.md.
  * The order of the calls is the order of the tool lists.
  */
 final class ToolRegistry {
@@ -76,6 +76,7 @@ final class ToolRegistry {
         private final LevelTools level;
         private LevelReadTools reads;
         private LevelActionTools actions;
+        private LevelPossessionTools possessions;
 
         /**
          * @param source the game of the level tools, throws a {@link ToolException} that says so while there is none
@@ -105,6 +106,13 @@ final class ToolRegistry {
                 reads = new LevelReadTools(source);
             }
             return reads;
+        }
+
+        LevelPossessionTools possessions() {
+            if (possessions == null) {
+                possessions = new LevelPossessionTools(source);
+            }
+            return possessions;
         }
 
         LevelActionTools actions() {
@@ -147,6 +155,7 @@ final class ToolRegistry {
         LevelReadTools.register(registry);
         LevelActionTools.register(registry);
         LevelReadTools.registerLog(registry);
+        LevelPossessionTools.register(registry);
         return registry;
     }
 

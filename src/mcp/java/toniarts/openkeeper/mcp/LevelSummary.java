@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PayDayClock;
 import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
@@ -127,7 +128,7 @@ final class LevelSummary {
                 Map.of(), List.of(), ToolRegistry.LEVEL_READ, env -> args -> summary(env.source().get()));
     }
 
-    /** What a creature does: idle, working, fighting, fleeing, unconscious, captive or hand */
+    /** What a creature does: idle, working, fighting, fleeing, unconscious, captive, possessed or hand */
     static String doing(WorldSource w, EntityId id) {
         EntityData data = w.entityData();
         if (w.inHand(id)) {
@@ -138,6 +139,9 @@ final class LevelSummary {
         }
         if (data.getComponent(id, Unconscious.class) != null) {
             return "unconscious";
+        }
+        if (data.getComponent(id, Possessed.class) != null) {
+            return "possessed";
         }
         CreatureAi ai = data.getComponent(id, CreatureAi.class);
         CreatureState state = ai == null ? null : ai.getCreatureState();
