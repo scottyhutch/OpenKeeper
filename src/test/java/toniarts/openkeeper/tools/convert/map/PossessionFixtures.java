@@ -97,6 +97,7 @@ public final class PossessionFixtures {
         creatureSpell.setRange(range);
         creatureSpell.setShotData1(SHOT_DAMAGE);
         creatureSpell.setFlags(flags);
+        creatureSpell.setSoundEvent(1);
         return creatureSpell;
     }
 

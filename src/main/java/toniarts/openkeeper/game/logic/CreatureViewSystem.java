@@ -448,6 +448,12 @@ public final class CreatureViewSystem extends GameTimeCounter {
      * again.
      */
     private Creature.AnimationType getPossessedAnimation(EntityId entityId, CreatureViewState state, boolean moving) {
+
+        // The cast animation plays once a cast (0x514830)
+        if (state.state == Creature.AnimationType.CAST_SPELL && isPlaying(state, 1)) {
+            return state.state;
+        }
+
         CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
         if ((state.state == Creature.AnimationType.MELEE_ATTACK || state.state == Creature.AnimationType.DIG) && meleeAttack != null
                 && timeElapsed < state.stateStartTime + meleeAttack.rechargeTime / 2) {
