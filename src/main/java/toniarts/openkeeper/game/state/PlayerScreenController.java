@@ -185,6 +185,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private String reaperTalismanState;
     private EntitySet keeperTraps;
     private EntitySet keeperGolds;
+    private EntitySet keeperMagicDoors;
     private String playerInformation;
     private WatchedEntity possessedCreature;
     private EntitySet possessedCreatureHypnotised;
@@ -530,6 +531,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             keeperCreatures = null;
             keeperTraps.release();
             keeperTraps = null;
+            keeperMagicDoors.release();
+            keeperMagicDoors = null;
         }
         if (keeperGolds != null) {
             keeperGolds.release();
@@ -1868,6 +1871,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 CallToArms.class, ObjectViewState.class, Position.class, Owner.class);
         keeperCreatures = entityData.getEntities(CreatureComponent.class, CreatureExperience.class, CreatureMood.class, Owner.class);
         keeperTraps = entityData.getEntities(TrapComponent.class, Owner.class);
+        keeperMagicDoors = entityData.getEntities(TrapComponent.class, DoorComponent.class);
         playerInformation = null;
 
         // Keeper spell recharge, a cast that is already in the set is not tracked, the changes are
@@ -2120,6 +2124,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         // Taken in while the window is hidden too, or the changes pile up in the sets
         keeperCreatures.applyChanges();
         keeperTraps.applyChanges();
+        keeperMagicDoors.applyChanges();
         if (window == null || !window.isVisible()) {
             return;
         }
@@ -2159,7 +2164,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 anger += (mood.general + mood.noFood + mood.noLair + mood.noWork + mood.noPay + mood.other) / 6;
             }
             int count = creatures + imps;
-            int traps = (int) keeperTraps.stream().filter(trap -> trap.get(Owner.class).ownerId == keeper.getId()).count();
+
+            // A Magic Door shoots like a trap, but it is a door
+            int traps = (int) keeperTraps.stream()
+                    .filter(trap -> trap.get(Owner.class).ownerId == keeper.getId() && !keeperMagicDoors.containsId(trap.getId())).count();
             row[1] = formatPlayerStat(keeper.getEnemyCreaturesKilled() + keeper.getHeroesDestroyed());
             row[2] = formatPlayerStat(keeper.getOwnCreaturesKilled());
             row[3] = formatPlayerStat(getKeeperGold(keeper.getId()) + keeper.getGoldSpentOnBuilding());
