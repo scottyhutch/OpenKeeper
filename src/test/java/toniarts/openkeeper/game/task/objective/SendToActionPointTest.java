@@ -23,6 +23,7 @@ import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -101,7 +102,7 @@ class SendToActionPointTest {
                     ? TerrainFixtures.flags(Terrain.TerrainFlag.SOLID) : TerrainFixtures.flags(), 0, 0, 0, (short) 1);
             default -> null;
         });
-        return new SendToActionPoint(navigationService, mapController, new ActionPoint(actionPoint), creature, TICKS_PER_SECOND);
+        return SendToActionPoint.create(navigationService, mapController, new ActionPoint(actionPoint), creature, TICKS_PER_SECOND);
     }
 
     @Test
@@ -115,13 +116,11 @@ class SendToActionPointTest {
     }
 
     @Test
-    void headsForTheMiddleWhenNoTileOfThePointCanBeReached() {
+    void isNoTaskWhenNoTileOfThePointCanBeReached() {
         creature(1);
         reachable = tile -> false;
 
-        SendToActionPoint task = task(ActionPointFixtures.actionPoint(1, 4, 9, 6, 11));
-
-        assertEquals(new Point(5, 10), task.getTaskLocation());
+        assertNull(task(ActionPointFixtures.actionPoint(1, 4, 9, 6, 11)));
     }
 
     @Test
@@ -129,10 +128,8 @@ class SendToActionPointTest {
         creature(1);
         solid = tile -> true;
 
-        SendToActionPoint task = task(ActionPointFixtures.actionPoint(1, 4, 9, 6, 11));
-
+        assertNull(task(ActionPointFixtures.actionPoint(1, 4, 9, 6, 11)));
         assertEquals(0, pathSearches);
-        assertEquals(new Point(5, 10), task.getTaskLocation());
     }
 
     @Test

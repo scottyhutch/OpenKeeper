@@ -148,6 +148,7 @@ import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.game.task.objective.SendToActionPoint;
 import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -1542,8 +1543,9 @@ public final class CreatureController extends EntityController implements ICreat
                     boolean noPath = createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition, true);
 
                     // A worker with no way to its job lets go of it, and of what it carries, and looks for work again.
-                    // In DK II a walk that finds no path ends where the creature stands, and the job ends with it
-                    if (noPath && isWorker()) {
+                    // In DK II a walk that finds no path ends where the creature stands, and the job ends with it. So does the
+                    // walk of a hero to an action point, which goes back to its idle state and tries again from there
+                    if (noPath && (isWorker() || assignedTask instanceof SendToActionPoint)) {
                         unassingCurrentTask();
                     }
                 }
