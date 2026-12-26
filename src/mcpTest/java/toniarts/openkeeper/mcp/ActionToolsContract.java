@@ -768,6 +768,7 @@ abstract class ActionToolsContract {
         assertEquals(gold(), ((Number) placed.get("gold")).intValue());
         assertEquals(1, placedAt(spot).size(), "the blueprint stands on the tile");
         run(1); // the game finds what stands on a tile by its position lookup, which a tick updates
+        assertBlueprintOn(spot, "door " + door.getName() + " blueprint (p" + KEEPER + ")");
         assertTrue(error("level_place_door", "door", door.getName(), "x", spot.x, "y", spot.y).contains("stands on the tile already"));
 
         Map<String, Object> sold = ok("level_sell", "x1", spot.x, "y1", spot.y);
@@ -775,6 +776,14 @@ abstract class ActionToolsContract {
         assertEquals(1, ((Number) sold.get("tiles")).intValue());
         assertTrue(placedAt(spot).isEmpty(), "the door is gone");
         assertTrue(error("level_sell", "x1", spot.x, "y1", spot.y).contains("nothing to sell on this tile"));
+    }
+
+    /** level_tile and level_map say that what stands on the tile is only ordered */
+    private void assertBlueprintOn(toniarts.openkeeper.utils.Point spot, String thing) {
+        List<Map<String, Object>> entities = (List<Map<String, Object>>) ok("level_tile", "x", spot.x, "y", spot.y).get("entities");
+        assertTrue(entities.stream().anyMatch(e -> Boolean.TRUE.equals(e.get("blueprint"))), () -> String.valueOf(entities));
+        String map = String.valueOf(ok("level_map", "x1", spot.x, "y1", spot.y, "x2", spot.x, "y2", spot.y, "details", true));
+        assertTrue(map.contains(thing), map);
     }
 
     @Test
@@ -813,6 +822,7 @@ abstract class ActionToolsContract {
             assertEquals(trap.getGoldCost(), ((Number) placed.get("cost")).intValue());
             assertEquals(1, placedAt(spot).size());
             run(1);
+            assertBlueprintOn(spot, "trap " + trap.getName() + " blueprint (p" + KEEPER + ")");
             assertTrue(error("level_place_trap", "trap", trap.getName(), "x", spot.x, "y", spot.y).contains("stands on the tile already"));
             Map<String, Object> sold = ok("level_sell", "x1", spot.x, "y1", spot.y);
             assertEquals("trap", sold.get("sold"));
@@ -899,6 +909,7 @@ abstract class ActionToolsContract {
         var spot = doorSpot(true);
         EntityId door = builtDoor(spot, KEEPER);
         assertEquals(false, lockedInLevelTile(spot, door));
+        assertFalse(String.valueOf(ok("level_tile", "x", spot.x, "y", spot.y)).contains("blueprint"), "the door is built");
 
         Map<String, Object> locked = ok("level_lock_door", "x", spot.x, "y", spot.y, "locked", true);
         assertEquals(unlockedDoor(100000).getName(), locked.get("door"));

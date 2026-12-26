@@ -40,6 +40,7 @@ import toniarts.openkeeper.game.component.KeeperResult;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.TrapComponent;
+import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.KeeperActions;
 import toniarts.openkeeper.game.component.Owner;
@@ -583,6 +584,13 @@ final class LevelReadTools {
         });
     }
 
+    /** Whether the entity is a door or trap that is only ordered: the Workshop has still to make it and an imp to put it up */
+    static boolean blueprint(EntityData data, EntityId entity) {
+        DoorComponent door = data.getComponent(entity, DoorComponent.class);
+        TrapViewState trap = data.getComponent(entity, TrapViewState.class);
+        return door != null && door.blueprint || trap != null && trap.blueprint;
+    }
+
     static Map<String, Object> describeEntity(WorldSource w, EntityId entity) {
         EntityData data = w.entityData();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -615,6 +623,9 @@ final class LevelReadTools {
             result.put("type", String.valueOf(trap.trapId));
         } else {
             result.put("kind", "other");
+        }
+        if (blueprint(data, entity)) {
+            result.put("blueprint", true);
         }
         if (Attacks.isHeart(w, entity)) {
             result.put("heart", true);

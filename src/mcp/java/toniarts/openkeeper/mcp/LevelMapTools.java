@@ -731,9 +731,9 @@ final class LevelMapTools {
             if (creature != null) {
                 name = "creature " + w.level().getCreature(creature.creatureId).getName();
             } else if (door != null) {
-                name = "door " + w.level().getDoorById(door.doorId).getName() + (door.locked ? " locked" : "");
+                name = "door " + w.level().getDoorById(door.doorId).getName() + (LevelReadTools.blueprint(data, id) ? " blueprint" : door.locked ? " locked" : "");
             } else if (trap != null) {
-                name = "trap " + w.level().getTrapById(trap.trapId).getName();
+                name = "trap " + w.level().getTrapById(trap.trapId).getName() + (LevelReadTools.blueprint(data, id) ? " blueprint" : "");
             } else if (object != null) {
                 Gold gold = data.getComponent(id, Gold.class);
                 name = gold != null ? "loose gold " + gold.gold : "object " + w.level().getObject(object.objectId).getName();
