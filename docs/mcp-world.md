@@ -930,7 +930,7 @@ tiles by reason (and when the whole room costs more than the Treasuries hold, th
 the same build, once the imps have dug and claimed all of it and the gold is there. Up to 4 such orders stand at a time and are built in the order they were given as they
 become ready; while the first ready one waits for gold only a Lair goes before it. A room that costs more than the Treasuries hold is built row by row. When no more of the ground has
 become the keeper's for 60 game seconds, what is ready is built on. The answer is `room`, `rect`, `toDig`, `toClaim`, `costs`, `waitsFor` (`imps` or `gold`), `gold`, `neverRoom` (tiles that can't take it),
-`warning` and a `note`; `level_summary.roomOrders` shows the same later. When the ground is dug but touches no floor of yours, so that no imp can claim it, a way to it from your land is tagged (`way` of the order). A `room_built` event tells when it is done, `room_incomplete` when a part of the ground never took it.
+`warning` and a `note`; `level_summary.roomOrders` shows the same later. When the ground touches no floor of yours, so that no imp can get to it or claim it, a way to it from your land is tagged (`way` of the order); a way of more than 20 tiles, or lava or water between, gives a `warning` instead. A `room_built` event tells when it is done, `room_incomplete` when a part of the ground never took it.
 `level_tag_tiles` with `tag: false` on a tile of it takes the order back, a new order over it takes its place. It is the player's own hand: each order to the game takes 2 game seconds, as in `level_push`.
 
 A room type that `level_available` does not list is a tool error that names the rooms there are now

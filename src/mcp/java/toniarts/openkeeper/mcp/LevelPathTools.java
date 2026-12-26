@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -97,10 +98,30 @@ final class LevelPathTools {
     /** The rectangles to tag for a way from the keeper's land to a tile, over what it sees; empty when there is none */
     @SuppressWarnings("unchecked")
     static List<List<Integer>> tags(WorldSource w, Vigil vigil, Point to) {
-        DigPathPlanner.Ground ground = ground(w, vigil);
+        return (List<List<Integer>>) fromOwnLand(w, vigil, to).getOrDefault("tag", List.of());
+    }
+
+    /** That water or lava shuts a tile off from the keeper's land, or that the way round is a long one, {@code null} for neither */
+    @SuppressWarnings("unchecked")
+    static String overLiquid(WorldSource w, Vigil vigil, Point to) {
+        Map<String, Object> way = fromOwnLand(w, vigil, to);
+        if (((Number) way.getOrDefault("digTiles", 0)).intValue() > RoomOrders.MOST_WAY) {
+            return "the way there by land is " + way.get("digTiles") + " tiles to dig, and none of it is tagged for you: is there lava or water between, order a Stone Bridge over it "
+                    + "(level_build_room), or take ground on your side; level_dig_path shows the way";
+        }
+        List<Map<String, Object>> blocked = ((List<Map<String, Object>>) way.getOrDefault("blocked", List.of())).stream()
+                .filter(b -> !b.get("why").equals(why(DigPathPlanner.Cell.UNSEEN))).toList();
+        if (blocked.isEmpty() || !blocked.stream().allMatch(b -> b.get("why").equals("lava") || b.get("why").equals("water"))) {
+            return null;
+        }
+        return "no imp of yours can get there: " + blocked.get(0).get("why") + " lies between, at " + blocked.stream().map(b -> b.get("rect").toString()).collect(Collectors.joining(", "))
+                + ". Dig to its edge and order a Stone Bridge over it (level_build_room), or take ground on your side";
+    }
+
+    private static Map<String, Object> fromOwnLand(WorldSource w, Vigil vigil, Point to) {
+        DigPathPlanner.Ground ground = ground(w, Sight.fog() ? vigil : null);
         List<Point> from = LevelSummary.ownLand(w).stream().filter(p -> ground.at(p.x, p.y) == DigPathPlanner.Cell.OWN).toList();
-        Object tags = from.isEmpty() ? null : describe(DigPathPlanner.path(w.width(), w.height(), ground, from, false, to), ground, to).get("tag");
-        return tags == null ? List.of() : (List<List<Integer>>) tags;
+        return from.isEmpty() ? Map.of() : describe(DigPathPlanner.path(w.width(), w.height(), ground, from, false, to), ground, to);
     }
 
     /** The answer for a way the planner found, which may run through obstacles */

@@ -40,6 +40,8 @@ final class RoomOrders {
     private static final double BETWEEN_SECONDS = 4;
     /** When nothing more of the block has become the keeper's for so long, what is ready is built on */
     static final double STUCK_SECONDS = 60;
+    /** The most tiles of a way to a room order that are tagged with it: a longer one is the player's to decide */
+    static final int MOST_WAY = 20;
     /** The part of what the Treasuries hold that is saved for a room that costs more, in percent: they are never quite full */
     private static final int SAVED_PERCENT = 90;
     /** An order that is not done after this many game seconds is forgotten */
@@ -206,22 +208,30 @@ final class RoomOrders {
         }
     }
 
+    /** The tile of a rectangle that lies nearest to the keeper's land */
+    static Point nearest(WorldSource w, List<Integer> rect) {
+        Point own = LevelActionTools.nearestOwn(w, rect);
+        return own == null ? new Point(rect.get(0), rect.get(1))
+                : new Point(Math.clamp(own.x, rect.get(0), rect.get(2)), Math.clamp(own.y, rect.get(1), rect.get(3)));
+    }
+
     /**
-     * What to tag so that the imps can claim a block that has stood still: they claim only what lies beside the
-     * keeper's land, and they can have waded to it or dug in through a corner that is none of it
+     * What to tag so that the imps get to a new block, and so that they can claim one that has stood still: they claim
+     * only what lies beside the keeper's land, and they can have waded to it or dug in through a corner that is none of it
      */
     private List<List<Integer>> way() {
         for (Order o : orders) {
-            if (o.missing == Integer.MAX_VALUE || w.time() - o.changed < STUCK_SECONDS * (o.ways.size() + 1)) {
+            boolean first = o.missing == Integer.MAX_VALUE;
+            if (!first && w.time() - o.changed < STUCK_SECONDS * (o.ways.size() + 1)) {
                 continue;
             }
             Ground g = ground(o);
-            if (!g.rock.isEmpty() || g.open.isEmpty()) {
+            if (g.rock.isEmpty() && (first || g.open.isEmpty())) {
                 continue;
             }
-            List<List<Integer>> way = LevelPathTools.tags(w, vigil, g.open.get(0)).stream()
+            List<List<Integer>> way = LevelPathTools.tags(w, vigil, g.rock.isEmpty() ? g.open.get(0) : nearest(w, o.rect)).stream()
                     .filter(r -> tiles(r).stream().anyMatch(p -> !w.map().getMapData().getTile(p).isSelected(LevelWorld.KEEPER))).toList();
-            if (!way.isEmpty()) {
+            if (!way.isEmpty() && way.stream().mapToInt(r -> tiles(r).size()).sum() <= MOST_WAY) {
                 o.ways.addAll(way);
                 return way;
             }

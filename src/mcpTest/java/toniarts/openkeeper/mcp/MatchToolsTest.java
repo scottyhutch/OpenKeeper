@@ -763,6 +763,21 @@ class MatchToolsTest {
     }
 
     @Test
+    void aRoomOrderAcrossLavaGetsAWayOrAWarning() {
+        small();
+        ok("load_level", "level", "level11C");
+        ok("level_step", "seconds", 1);
+        ok("setup_terrain", "x1", 62, "y1", 41, "x2", 66, "y2", 45, "to", "claimed");
+        assertFalse(ok("level_build_room", "type", "Lair", "x1", 69, "y1", 41, "x2", 71, "y2", 42, "dig", true).containsKey("warning"));
+        String warning = get(ok("level_build_room", "type", "Hatchery", "x1", 65, "y1", 36, "x2", 67, "y2", 38, "dig", true), "warning");
+        assertTrue(warning.contains("none of it is tagged for you") && warning.contains("Stone Bridge"), warning);
+        ok("level_step", "seconds", 5);
+        List<Map<String, Object>> orders = get(ok("level_summary"), "roomOrders");
+        assertEquals(List.of(List.of(67, 43, 69, 43)), orders.get(0).get("way"), orders.toString());
+        assertFalse(orders.get(1).containsKey("way"), orders.toString());
+    }
+
+    @Test
     void aPushEndsWithTheHeartItWentForAndItsRuinIsClaimed() {
         small();
         ok("load_level", "level", "level11C");
