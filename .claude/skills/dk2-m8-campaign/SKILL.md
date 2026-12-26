@@ -53,7 +53,7 @@ Defeat the five Guardian Wizards, then Lord Titus **[O]**. Knocking them out was
 | Wizard 5 (3000 HP) | about 22, level 4 to 5 | all on (44,17); 1 bolt, then 5 bolts in quick succession (30000 mana); heal between short waits |
 | Lord Titus (12000 HP) | about 22, level 4 to 5 | all on (33,8); no bolt possible; fighters alone, within about 100 ticks |
 
-- **Thunderbolt** costs 6000 mana and works only on our own land **[C]**. About 150 damage on a standing target, about 280 on one lying down **[O]**. It was refused on Titus at (33,6), an enemy tile **[O]**.
+- **Thunderbolt** costs 6000 mana and works only on our own land **[C]**. It takes 150 health, twice that from a target in water **[C]**. It was refused on Titus at (33,6), an enemy tile **[O]**.
 - **Heal** costs 5000 mana for 16000 health **[C]**. In a fight, look after every short wait (24 to 40 ticks) and cast Heal (`level_cast_spell`) on whoever is hurt **[O]**.
 - Mana grew from 6000 to about 190000 with the claimed land (income 195 per second at tick 18000) **[O]**.
 

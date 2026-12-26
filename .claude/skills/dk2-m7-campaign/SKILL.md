@@ -34,7 +34,7 @@ Kill the Lord Of The Land (12000 HP) in his castle in the south-east, about (55,
 - Imps dropped past the lava lured the group out onto our land. Then Thunderbolt the Lord again and again (mana 200000 was full).
 
 ## Thunderbolt and Heal
-- Bolts need the target on our land. On Giants one bolt took thousands of HP (listed 150). The Lord lost far less per bolt.
+- Bolts need the target on our land. One bolt takes 150 health, 200 once upgraded, and twice that in water. **[C]** What a target loses beyond that comes from your fighters.
 - Heal restores a fighter fully.
 
 ## Pitfalls

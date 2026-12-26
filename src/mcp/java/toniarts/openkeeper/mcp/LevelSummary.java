@@ -115,7 +115,7 @@ final class LevelSummary {
         r.tool("level_summary", "The situation in one short answer, use it for orientation instead of several reads. time (game seconds), "
                 + "paused, gold, goldCapacity (what the Treasuries and the heart hold: gold over it stays on the floor), payDay {in (game seconds), cost}, mana, manaPerSecond {income, expense: added and taken each game second}, recharging {spell: game seconds until it can be cast again}, heart (health/max, or 'destroyed'), enemyHearts [{owner, tile, health, in test mode looks: '61-80%', how decayed it looks}] that you see, creatures: the keeper's "
                 + "fighters by type {n, levels ('1x2 3x1': two of level 1, one of level 3), and how many are idle, working (every other "
-                + "activity, also eating and sleeping), fighting, fleeing, unhappy, unconscious, captive, hand}, satisfaction of the "
+                + "activity, also eating and sleeping), fighting, fleeing, unhappy, unconscious, captive, hand}, captured {type: n} (yours that an enemy holds prisoner, not counted above), satisfaction of the "
                 + "fighters {angry, unhappy, close: {n, and how many of them by reason: hunger, lair, work, pay, other, general}} "
                 + "(close: not unhappy yet, but a reason is at " + Satisfaction.CLOSE_PERCENT + "% of the unhappy threshold or over; "
                 + "angry ones leave or turn on you, see level_creatures), imps the same with "
@@ -158,7 +158,16 @@ final class LevelSummary {
         };
     }
 
+    /** Whether an enemy holds the creature in its Prison or Torture Chamber: it still belongs to its keeper, which can do nothing for it there */
+    static boolean heldByEnemy(WorldSource w, EntityId id) {
+        Owner owner = w.entityData().getComponent(id, Owner.class);
+        return owner != null && owner.controlId != owner.ownerId && doing(w, id).equals("captive");
+    }
+
     static boolean unhappy(WorldSource w, EntityId id) {
+        if (heldByEnemy(w, id)) {
+            return false;
+        }
         CreatureMood mood = w.entityData().getComponent(id, CreatureMood.class);
         CreatureComponent creature = w.entityData().getComponent(id, CreatureComponent.class);
         Creature type = w.level().getCreature(creature.creatureId);
@@ -347,6 +356,7 @@ final class LevelSummary {
         Map<String, Kind> fighters = new TreeMap<>();
         Map<String, Kind> imps = new TreeMap<>();
         Map<String, Integer> near = new TreeMap<>();
+        Map<String, Integer> captured = new TreeMap<>();
         int elsewhere = 0;
         Strength ours = new Strength();
         Strength enemies = new Strength();
@@ -361,7 +371,9 @@ final class LevelSummary {
             if (!alive(w, id)) {
                 continue;
             }
-            if (owner == LevelWorld.KEEPER) {
+            if (owner == LevelWorld.KEEPER && heldByEnemy(w, id)) {
+                captured.merge(name, 1, Integer::sum);
+            } else if (owner == LevelWorld.KEEPER) {
                 Kind kind = (creature.worker ? imps : fighters).computeIfAbsent(name, k -> new Kind());
                 kind.n++;
                 CreatureExperience experience = w.entityData().getComponent(id, CreatureExperience.class);
@@ -391,6 +403,9 @@ final class LevelSummary {
             }
         }
         putKinds(result, "creatures", fighters);
+        if (!captured.isEmpty()) {
+            result.put("captured", captured);
+        }
         moods.values().removeIf(Map::isEmpty);
         if (!moods.isEmpty()) {
             result.put("satisfaction", moods);
@@ -656,7 +671,7 @@ final class LevelSummary {
         KeeperSpell sight = castable(w, "Sight Of Evil", mana, 0);
 
         // Without fog the map tools show where it is
-        Point dark = enemy != null || sight == null || !Sight.fog() ? null : guess(w, vigil, home);
+        Point dark = enemy != null || sight == null || !Sight.fog() || !hasEnemyHeart(w) ? null : guess(w, vigil, home);
         if (dark != null) {
             return priced(w, sight) + " at [" + dark.x + ", " + dark.y + "]: you do not know yet where the enemy Dungeon Heart is, and on a map that"
                     + " is laid out alike for both it lies there.";
@@ -675,6 +690,12 @@ final class LevelSummary {
                     : " at your foremost tile [" + front.tile().x + ", " + front.tile().y + "]: they claim on towards the enemy Dungeon Heart, and fighters can only be dropped on claimed land.");
         }
         return null;
+    }
+
+    /** Whether another keeper has a Dungeon Heart at all, on many levels only heroes are there: the one thing told of what is not seen */
+    private static boolean hasEnemyHeart(WorldSource w) {
+        return w.map().getRoomControllers().stream().anyMatch(room -> room.isDungeonHeart() && !room.getRoomInstance().isDestroyed()
+                && Vigil.enemy(room.getRoomInstance().getOwnerId()));
     }
 
     /**
@@ -756,7 +777,7 @@ final class LevelSummary {
                 + " fighters stand at home";
     }
 
-    /** Whether a tile is floor of an enemy that the keeper sees. The ruin of a fallen Dungeon Heart keeps its owner, but he is out of the game */
+    /** Whether a tile is floor of an enemy that the keeper sees. The ruin of a fallen Dungeon Heart keeps its owner, but nobody comes out of it */
     private static boolean enemyFloor(WorldSource w, Vigil vigil, Point p) {
         IRoomController room = w.map().getRoomControllerByCoordinates(p);
         return Vigil.enemy(w.map().getMapData().getTile(p).getOwnerId()) && vigil.sees(p) && !w.map().isSolid(p) && (room == null || !room.isDestroyed());

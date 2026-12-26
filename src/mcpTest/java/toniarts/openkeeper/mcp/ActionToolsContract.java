@@ -478,6 +478,8 @@ abstract class ActionToolsContract {
         List<Map<String, Object>> entities = get(ok("level_tile", "x", floor.get(0), "y", floor.get(1)), "entities");
         List<Object> kinds = entities.stream().map(e -> e.get("kind")).toList();
         assertTrue(kinds.containsAll(List.of("door", "trap", "other", "object", "creature")), kinds::toString);
+        List<Object> types = entities.stream().map(e -> e.get("type")).toList();
+        assertTrue(types.contains("Wooden Door") && types.contains("Boulder Trap"), types::toString);
         assertEquals(7, ((Number) entities.stream().filter(e -> e.get("kind").equals("object")).findFirst().orElseThrow().get("gold")).intValue());
     }
 
@@ -1822,6 +1824,75 @@ abstract class ActionToolsContract {
         Map<String, Object> all = ok("level_drop_all", "x", floor.x, "y", floor.y);
         assertEquals(1, ((List<?>) all.get("dropped")).size(), all::toString);
         assertEquals(0, handSize(), all::toString);
+    }
+
+    @Test
+    void withEveryDeviceTakenTheRefusalSaysSo() {
+        var floor = ownFloorPoint();
+        EntityId prisoner = captive(floor, HEROES, (short) KEEPER);
+        var corner = new toniarts.openkeeper.utils.Point(2, 2);
+        short terrain = source().map().getMapData().getTile(floor).getTerrainId();
+        for (int y = corner.y; y < corner.y + 3; y++) {
+            for (int x = corner.x; x < corner.x + 3; x++) {
+                source().map().alterTerrain(new toniarts.openkeeper.utils.Point(x, y), terrain, (short) KEEPER);
+            }
+        }
+        setGold(100000);
+        source().game().getGameWorldController().build(new com.jme3.math.Vector2f(corner.x, corner.y),
+                new com.jme3.math.Vector2f(corner.x + 2, corner.y + 2), (short) KEEPER, roomType("Torture Chamber").getRoomId());
+        run(40);
+        // One prisoner on each device, until none is left
+        for (int i = 0; i < 9; i++) {
+            ok("level_pick_up", "id", prisoner.getId());
+            String refusal = error("level_drop", "id", prisoner.getId(), "x", corner.x, "y", corner.y);
+            int[] device = Rejections.nearestTile(refusal);
+            if (device == null) {
+                assertTrue(i > 0, refusal);
+                assertTrue(refusal.contains("No device in this Torture Chamber is free"), refusal);
+                return;
+            }
+            ok("level_drop", "id", prisoner.getId(), "x", device[0], "y", device[1]);
+            prisoner = captive(floor, HEROES, (short) KEEPER);
+        }
+        throw new AssertionError("a chamber of nine tiles never fills up");
+    }
+
+    @Test
+    void anImpDroppedOnTheMiddleOfTheHeartIsNoError() {
+        toniarts.openkeeper.utils.Point heart = heartTile();
+        EntityId imp = source().game().getGameWorldController().getCreaturesController().spawnCreature(source().level().getImp().getCreatureId(),
+                (short) KEEPER, 1, new com.jme3.math.Vector2f(ownFloorPoint().x, ownFloorPoint().y),
+                toniarts.openkeeper.game.controller.ICreaturesController.SpawnType.PLACE);
+        ok("level_pick_up", "id", imp.getId());
+
+        Map<String, Object> answer = ok("level_drop", "id", imp.getId(), "x", heart.x, "y", heart.y);
+
+        assertEquals("Imp", answer.get("type"), answer::toString);
+        assertTrue(String.valueOf(answer.get("gone")).contains("turns back into the mana"), answer::toString);
+        assertTrue(error("level_pick_up", "id", imp.getId()).contains("no creature with id"));
+    }
+
+    @Test
+    void whatAnEnemyHoldsIsNoFighterOfOurs() {
+        EntityId taken = captive(ownFloorPoint(), (short) KEEPER, HEROES);
+        entities().setComponent(taken, entities().getComponent(taken, toniarts.openkeeper.game.component.CreatureMood.class)
+                .add(toniarts.openkeeper.game.component.CreatureMood.REASON_NO_PAY, 1_000_000));
+
+        Map<String, Object> summary = ok("level_summary");
+
+        assertEquals(1, ((Number) ((Map<?, ?>) summary.get("captured")).get("Knight")).intValue(), summary::toString);
+        assertFalse(((Map<?, ?>) summary.getOrDefault("creatures", Map.of())).containsKey("Knight"), summary::toString);
+        assertFalse(summary.containsKey("satisfaction"), summary::toString);
+        assertFalse(String.valueOf(summary.get("todo")).contains("angry"), summary::toString);
+    }
+
+    @Test
+    void aWaitForAnUnknownEventNamesTheOnesThereAre() {
+        long before = source().ticks();
+        String refusal = error("level_wait", "ticks", 40, "untilEvent", "attack, portal_open");
+        assertTrue(refusal.contains("unknown event type 'portal_open'") && refusal.contains("spell_ready") && refusal.contains("army_coming"), refusal);
+        assertEquals(before, source().ticks(), "no time passes");
+        assertTrue(error("level_events", "kind", "battle").contains("unknown event type 'battle'"));
     }
 
     @Test

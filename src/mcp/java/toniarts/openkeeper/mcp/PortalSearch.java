@@ -144,6 +144,11 @@ final class PortalSearch {
             // Whoever has one Portal and no hint where another lies has better things to dig
             return null;
         }
+        if (seen.isEmpty() && yours == 0 && w.map().getRoomControllers().stream()
+                .noneMatch(room -> PortalAdvice.isEntrance(w, room.getRoom()) && !room.getRoomInstance().isDestroyed())) {
+            // A level without any Portal: the only thing told of what is not seen, or the imps would search for nothing
+            return null;
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("yours", yours);
         if (!seen.isEmpty()) {

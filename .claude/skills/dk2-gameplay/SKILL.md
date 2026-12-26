@@ -66,7 +66,7 @@ Read every speech and message as it comes (`level_events`) and act on it before 
   - It does no damage to creatures, so it is no weapon in a fight. Never cast it near your own rooms.
   - The target need not be your land: use it from afar on an enemy keeper's walls, then dig in where nobody expects you. There must be open floor near the walls.
   - It has to be researched, and it is refused while the Library is broken or missing.
-- **Repeated Thunderbolt:** one `level_cast_spell {"spell":"Thunderbolt","id":…}` is one bolt (6000 mana). Cast again and again in quick succession to finish a weak or important target; to hold a strong one down while our fighters hit it, one bolt about every 8 ticks (2 game seconds) was enough for the Lord. The target must stand on our land. **[O]**
+- **Repeated Thunderbolt:** one `level_cast_spell {"spell":"Thunderbolt","id":…}` is one bolt (6000 mana) and takes 150 health (200 once the spell is upgraded), twice that from a target in water. **[C]** Cast again and again in quick succession to finish a weak or important target; to hold a strong one down while our fighters hit it, one bolt about every 8 ticks (2 game seconds) was enough for the Lord. The target must stand on our land. **[O]**
 - **Heal several:** there is no tool that heals all at once. Read health and `maxHealth` in `level_creatures` and cast Heal on the most hurt fighters first. **[C]**
 
 ## Defence first: Portal, Lair, Hatchery (house rule)
@@ -102,7 +102,7 @@ Read every speech and message as it comes (`level_events`) and act on it before 
 - Drop the group on one area in one go (`level_drop_all`, `level_gather_fighters`), not one by one over a minute. `level_push` keeps doing it at the front until the enemy Heart falls.
 - **No fighters on the middle 3x3 of the Heart**; use the floor around it. **[O]**
 - **The hand is last in, first out:** only the last picked-up creature can be dropped, so most refused drops are the order, not the tile. `level_status.hand` shows it. A refusal names a tile that works. **[O]**
-- **Never drop a creature on the middle tile of your own Portal:** it leaves the dungeon for good (imps stay). **[C]** The tools drop it beside instead. The middle of a Temple is just as final, see "Which room for what".
+- **Never drop a creature on the middle tile of your own Portal:** it leaves the dungeon for good. **[C]** `level_drop` refuses that tile, for imps too, and names the nearest one that works; `level_drop_all` and `level_gather_fighters` use that by themselves. To lose a creature on purpose there is `level_dismiss` (never an imp). The middle of a Temple is just as final, see "Which room for what".
 
 **Heal before the next fight.** A heal costs 5000 mana and fills a creature, unused mana heals nobody: cast Heal on all hurt fighters before marching on, one call: `level_cast_spell {"spell":"Heal","ids":[…]}`. Thunderbolts go the same way: those who are not on your land cost nothing. **[O]**
 
@@ -399,7 +399,7 @@ Costs, damage and level caps are game data: see `level_available` and `level_cre
 **Guard Room** **[C]**
 - One guard per tile. No extra senses, no alarm: put it **at the ways into the base**.
 - Guards leave to eat, sleep and get pay; a guard does not train by itself.
-- The Guard Post (in the trap list) is not implemented.
+- **The Guard Post** (in the trap list) reports: when it sees an enemy within 7 tiles and your side there is too weak, the guards on duty in your nearest Guard Room go to it, one after another. Without a Guard Room it does nothing. **[C]**
 
 **Guard tactics (house rules)**
 - **A mini Hatchery (1 to 3 tiles) near the Guard Room,** extra to the main one, which stays large. It gets one chicken about every 15 s and holds one per tile; a hungry creature walks to the nearest reachable chicken. It must not touch another Hatchery, or they merge. **[C]**

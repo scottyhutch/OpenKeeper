@@ -317,7 +317,7 @@ public final class WorldTools {
     /** What a room is that lies in ruins: a Hero Gate that the level's script let collapse, or the Heart of a beaten keeper. Both can be claimed only now */
     static String collapsed(IRoomController room) {
         if (room.isDungeonHeart()) {
-            return "the ruin of a Dungeon Heart: its keeper is out of the game, and imps on land beside it can claim it";
+            return "the ruin of a Dungeon Heart: imps on land beside it can claim it";
         }
         return "a ruin: this gate has collapsed and no hero comes out of it any more"
                 + (room.getRoomInstance().getOwnerId() == LevelWorld.KEEPER ? ". It is yours because your imps claimed the ruin, which they can't do with a gate that stands" : "");

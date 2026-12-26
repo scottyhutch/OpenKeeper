@@ -325,6 +325,9 @@ public final class KeeperActions {
         if (near == null && Rejections.isDropLoss(reason)) {
             near = nearestDropTile(source, creature, tile, LOSS_SEARCH_RADIUS);
         }
+        if (near == null && prisonersChamber(source, creature, tile) != null) {
+            reason += ". No device in this Torture Chamber is free";
+        }
         return new DropSpot(near, reason);
     }
 

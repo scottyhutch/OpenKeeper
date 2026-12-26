@@ -76,6 +76,8 @@ final class LevelActionTools {
 
     /** level_gather_fighters leaves fighters with this percent of their health or less where they are */
     static final int DEFAULT_MIN_HEALTH = 40;
+    /** What a drop says of a creature that is no more: the hand ends none but an imp on the middle of the Dungeon Heart */
+    private static final String GONE = "it is no more: an imp dropped on the middle of a Dungeon Heart turns back into the mana that Create Imp costs";
     /** How near the Dungeon Heart an enemy comes for untilEnemyNearHeart, in tiles (diagonals count 1) */
     static final int DEFAULT_HEART_DISTANCE = 12;
     static final int MAX_HEART_DISTANCE = 200;
@@ -936,17 +938,24 @@ final class LevelActionTools {
         return args.integers("ids").stream().distinct().map(id -> creature(w, id)).toList();
     }
 
-    /** What a call for several creatures tells of one of them */
-    private static Map<String, Object> entry(WorldSource w, EntityId id, String why) {
+    /** What a call for several creatures tells of one of them. {@code type} is read before the call, which may have ended the creature */
+    private static Map<String, Object> entry(WorldSource w, EntityId id, String type, String why) {
         Map<String, Object> entry = new LinkedHashMap<>();
         entry.put("id", id.getId());
-        entry.put("type", w.read(() -> type(w, id)));
-        if (why == null) {
+        entry.put("type", type);
+        if (why == null && w.read(() -> gone(w, id))) {
+            entry.put("gone", GONE);
+        } else if (why == null) {
             entry.put("tile", tileList(w, id));
         } else {
             entry.put("why", why);
         }
         return entry;
+    }
+
+    /** Whether the game has taken the creature out of the level */
+    private static boolean gone(WorldSource w, EntityId id) {
+        return w.entityData().getComponent(id, CreatureComponent.class) == null;
     }
 
     private Object pickUp(ToolArgs args) {
@@ -972,12 +981,13 @@ final class LevelActionTools {
         List<Object> picked = new ArrayList<>();
         List<Object> refused = new ArrayList<>();
         for (EntityId id : ids) {
-            Map<String, Object> entry = entry(w, id, null);
+            String type = w.read(() -> type(w, id));
+            Map<String, Object> entry = entry(w, id, type, null);
             String failure = act(() -> w.pickUp(id));
             if (failure == null) {
                 picked.add(entry);
             } else {
-                refused.add(entry(w, id, failure));
+                refused.add(entry(w, id, type, failure));
             }
         }
         return handed(w, from, "picked", picked, refused);
@@ -1009,12 +1019,13 @@ final class LevelActionTools {
             EntityId top = w.read(() -> handOf(w).getCount() == 0 ? null : handOf(w).peek());
             EntityId id = left.contains(top) ? top : left.get(0);
             left.remove(id);
+            String type = w.read(() -> type(w, id));
             // The rule of level_drop: only a tile beside the place is as good as the place
             String failure = act(() -> w.drop(id, p.x, p.y));
             if (failure != null && beside(w, id, p, failure)) {
                 failure = null;
             }
-            (failure == null ? dropped : refused).add(entry(w, id, failure));
+            (failure == null ? dropped : refused).add(entry(w, id, type, failure));
         }
         return handed(w, p, "dropped", dropped, refused);
     }
@@ -1036,13 +1047,15 @@ final class LevelActionTools {
         }
         EntityId id = creature(w, args);
         Point p = seenTile(w, args, "x", "y");
+        String type = w.read(() -> type(w, id));
         String failure = act(() -> w.drop(id, p.x, p.y));
         boolean moved = failure != null && beside(w, id, p, failure);
         if (failure != null && !moved) {
             throw new ToolException(failure);
         }
         lookAt(w, p);
-        Map<String, Object> result = new LinkedHashMap<>(w.read(() -> LevelReadTools.creatureInfo(w, id)));
+        Map<String, Object> result = new LinkedHashMap<>(w.read(() -> gone(w, id) ? Map.of("id", id.getId(), "type", type, "gone", GONE)
+                : LevelReadTools.creatureInfo(w, id)));
         if (moved) {
             int[] near = Rejections.nearestTile(failure);
             result.put("moved", "dropped at [" + near[0] + ", " + near[1] + "], the nearest tile that takes it: " + failure);
@@ -1127,6 +1140,9 @@ final class LevelActionTools {
             entry.put("worker", top.get("worker"));
             Point landed = w.read(() -> w.tileOf(id));
             entry.put("tile", landed == null ? null : List.of(landed.x, landed.y));
+            if (w.read(() -> gone(w, id))) {
+                entry.put("gone", GONE);
+            }
             entry.put("moved", moved);
             dropped.add(entry);
         }
@@ -1774,7 +1790,8 @@ final class LevelActionTools {
         if (at != null) {
             lookAt(w, at);
         }
-        return w.read(() -> LevelReadTools.creatureInfo(w, id));
+        return w.read(() -> gone(w, id) ? Map.of("id", id.getId(), "gone", "it did not survive the slap")
+                : LevelReadTools.creatureInfo(w, id));
     }
 
     /** With the automatic camera on, looks at the target of an action that went through */
@@ -1923,13 +1940,7 @@ final class LevelActionTools {
         ticks = Math.min(ticks, WorldTools.MAX_STEP_TICKS);
         long timeout = args.integer("timeoutSeconds", 1, MAX_TIMEOUT_SECONDS, DEFAULT_TIMEOUT_SECONDS) * 1000;
         long lastEvent = w.lastEvent();
-        Set<String> kinds = null;
-        if (args.has("untilEvent")) {
-            kinds = new HashSet<>();
-            for (String kind : args.string("untilEvent").split(",")) {
-                kinds.add(kind.trim());
-            }
-        }
+        Set<String> kinds = args.has("untilEvent") ? LevelReadTools.eventKinds(args.string("untilEvent")) : null;
         RoomWait buildable = buildable(w, args);
         List<Object> nearHeart = new ArrayList<>();
         BooleanSupplier other = any(condition(w, args, kinds, lastEvent), enemyNearHeart(w, args, nearHeart));

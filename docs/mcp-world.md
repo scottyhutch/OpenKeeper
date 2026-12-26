@@ -552,12 +552,13 @@ that are empty or zero are left out, apart from `gold`, `mana` and `heart`.
 | `recharging` | The keeper's spells that recharge, with the game seconds until they can be cast again. Of the original spells only Inferno, Turncoat and Chicken have a recharge time |
 | `payDay` | `in` (game seconds, left out before the clock starts) and `cost` |
 | `creatures`, `imps` | Per type: `n`, `levels` (`1x2 3x1`: two of level 1, one of level 3) and how many are `idle`, `working` (every other activity, also eating and sleeping), `fighting`, `fleeing`, `unhappy` (counts apart), `unconscious`, `captive`, `hand` |
+| `captured` | Own creatures that an enemy holds in its Prison or Torture Chamber, by type. They count nowhere else: not as fighters and not as unhappy |
 | `satisfaction` | The fighters that are not content: `angry`, `unhappy` and `close` (not unhappy yet, a reason at 50 % of the unhappy threshold or over), each `{n, and the number of them per reason: hunger, lair, work, pay, other, general}`. A creature with two reasons counts in both. Left out while all are content |
 | `unreachableTasks` | Open tasks that no idle imp can get to (of the oldest 100) |
 | `rooms` | Type to the tiles of each room |
 | `workshop` | Only while an ordered door or trap waits and nobody makes it: why. No Workshop, crates all over it, no creature that likes the work, or what each of them does instead (hungry, asleep, in the hand, under Call to Arms, making its lair) |
 | `portal` | `creatures/limit` |
-| `portalSearch` | Left out once the keeper has three Portals, or has one and nothing tells where another may lie. `mirrored`: for a keeper with one or two Portals the places `{tile, distance, tag}` where the next one may lie when the map is laid out alike on both sides, as many of the maps for several keepers are: the mirror images of its own ones within 40 tiles of its Heart, not on the enemy's side, nearer than any unclaimed one in sight, not seen and not ordered yet. Only the size of the map and what the keeper has go into it. `tag` has the rectangles of the way for `level_tag_tiles`. `wayOrdered`: the way to the nearest one seen is tagged or open already. `yours` (how many Portals the keeper has), `seen` (the unclaimed ones it has seen, the nearest first: `tile`, `distance` from the Heart) and, only while it has none and has seen none, or the nearest one seen is more than 10 tiles from the Heart, `tunnels`: up to three straight tunnels to dig next, `tag` (`[x1, y1, x2, y2]` for `level_tag_tiles`) and `tiles` (to dig). A Portal is 3 x 3, so it can only lie where such a block was never seen; the tunnels clear the ground near the Heart first and lie so that none can hide between them. Tagged tiles count as dug: `ordered` says how many search already, `far` how many of those lead away while ground near the Heart is unsearched. `sightOfEvil`: where the spell shows the most of what is left, when it can be cast. `searched: true`: the imps can dig to nothing more. It is worked out from what the keeper has seen, it never says what lies in the dark |
+| `portalSearch` | Left out once the keeper has three Portals, or has one and nothing tells where another may lie. `mirrored`: for a keeper with one or two Portals the places `{tile, distance, tag}` where the next one may lie when the map is laid out alike on both sides, as many of the maps for several keepers are: the mirror images of its own ones within 40 tiles of its Heart, not on the enemy's side, nearer than any unclaimed one in sight, not seen and not ordered yet. Only the size of the map and what the keeper has go into it. `tag` has the rectangles of the way for `level_tag_tiles`. `wayOrdered`: the way to the nearest one seen is tagged or open already. `yours` (how many Portals the keeper has), `seen` (the unclaimed ones it has seen, the nearest first: `tile`, `distance` from the Heart) and, only while it has none and has seen none, or the nearest one seen is more than 10 tiles from the Heart, `tunnels`: up to three straight tunnels to dig next, `tag` (`[x1, y1, x2, y2]` for `level_tag_tiles`) and `tiles` (to dig). A Portal is 3 x 3, so it can only lie where such a block was never seen; the tunnels clear the ground near the Heart first and lie so that none can hide between them. Tagged tiles count as dug: `ordered` says how many search already, `far` how many of those lead away while ground near the Heart is unsearched. `sightOfEvil`: where the spell shows the most of what is left, when it can be cast. `searched: true`: the imps can dig to nothing more. It is worked out from what the keeper has seen, it never says what lies in the dark, but it is left out on a level that has no Portal at all |
 | `enemies` | `near`: enemies on or within 6 tiles of our land, by type and owner; `elsewhere`: how many others are in sight |
 | `strength` | `ourFighters` and `knownEnemies`: `n`, `health` (sum), `meleeDamage` (sum of one hit of each), `levels` (sum). Plain sums, no prediction. Fighters are all but the imps |
 | `approaching` | Enemy fighters that come near home: `count`, `types` (`{"Goblin (p4)": 3}`), `tile` of the nearest, its `steps` `to` the `Dungeon Heart` or a room, `fightersAtHome`, and `home`: whether those are `stronger`, `unclear`, `weaker` or `noFighter`. See the `enemies_near` events |
@@ -640,7 +641,7 @@ For one single tile; for an area or a search use `level_map`, never a loop. The 
 for the keeper, as a script does with `flashTiles`; it is true until the flash is switched off or its time is over),
 the room and the things on a tile, as `tile_info` does. Every thing on the tile that has health (creatures, doors, traps
 and the Dungeon Heart object) has `health` and `maxHealth`; the Dungeon Heart object is also marked `heart: true`. The
-tile's own `health` is that of the terrain, not of the things on it. A door also has `locked` (see `level_lock_door`).
+tile's own `health` is that of the terrain, not of the things on it. The `type` of a door or trap is its name (`Hero Barricade`). A door also has `locked` (see `level_lock_door`).
 A door or trap that is only ordered has `blueprint: true`: the Workshop has still to make it and an imp to put it up, and nobody is stopped by it. `level_map` with `details` says `door Barricade blueprint`.
 
 ### level_research
@@ -992,6 +993,9 @@ Both take `ids` instead of `id` for several creatures in one call: `level_pick_u
 hand, in any order. The answer has `picked` or `dropped` `[{id, type, tile}]`, `refused` `[{id, why}]` and `hand` (what it holds now, the top first).
 It is a tool error only when none could be moved.
 
+An imp dropped on the middle tile of the own Dungeon Heart is no more: it turns back into mana. The answer then has `gone` (why)
+instead of the fields of a creature.
+
 A prisoner keeps the `owner` it had. Where it is dropped decides what happens to it, as for a click of the player.
 
 ### level_drop_gold and level_drop_chicken
@@ -1253,7 +1257,7 @@ Headless it fails like the other forms (`there is no camera`, or `no level is lo
 Lets the game run: `ticks` or `seconds` of game time, at most 2400 ticks a call (more is capped, the answer says
 `capped`). The headless world steps its ticks. A running game goes on by itself, the tool waits for its ticks, and
 `timeoutSeconds` (default 60, at most 600) is real time. The wait ends early when a condition holds: `untilEvent`
-(a new event of these kinds, comma separated), `untilGold` (the keeper has at least this much gold) or `untilUntagged`
+(a new event of these kinds, comma separated, a tool error for a kind that `level_events` does not know), `untilGold` (the keeper has at least this much gold) or `untilUntagged`
 with the rectangle `x1`, `y1`, `x2`, `y2` (no tile of it is tagged for digging any more). If no tile of the
 rectangle is tagged when the call starts (never tagged, or rock that can't be tagged), the call is a tool error
 (`nothing is tagged in the rectangle`), not a `condition` after 0 ticks.

@@ -32,6 +32,8 @@ import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
 import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.Door;
+import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.utils.Point;
 
 /**
@@ -92,6 +94,18 @@ final class Attacks {
         return hearts.isEmpty() ? null : hearts.get(0);
     }
 
+    /** The name of a door, its number when the level has no such door */
+    static String doorName(WorldSource w, DoorComponent door) {
+        Door type = w.level().getDoorById(door.doorId);
+        return type == null ? String.valueOf(door.doorId) : type.getName();
+    }
+
+    /** The name of a trap, its number when the level has no such trap */
+    static String trapName(WorldSource w, TrapComponent trap) {
+        Trap type = w.level().getTrapById(trap.trapId);
+        return type == null ? String.valueOf(trap.trapId) : type.getName();
+    }
+
     /** What kind of thing an entity is and its type: {@code kind} and {@code type} of the entity descriptions */
     static void kindAndType(WorldSource w, EntityId entity, Map<String, Object> into) {
         EntityData data = w.entityData();
@@ -108,10 +122,10 @@ final class Attacks {
             into.put("type", object.objectType == null ? String.valueOf(object.objectId) : object.objectType.name().toLowerCase());
         } else if (door != null) {
             into.put("kind", "door");
-            into.put("type", String.valueOf(door.doorId));
+            into.put("type", doorName(w, door));
         } else if (trap != null) {
             into.put("kind", "trap");
-            into.put("type", String.valueOf(trap.trapId));
+            into.put("type", trapName(w, trap));
         } else {
             into.put("kind", "other");
         }

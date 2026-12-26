@@ -309,6 +309,10 @@ final class LevelReadTools {
 
     /** The most flashing tiles an answer lists, the count tells the rest. The levels never flash more at once */
     static final int MAX_FLASHED = 200;
+    /** Every type of event that the log can have, see level_events */
+    static final List<String> EVENT_KINDS = List.of("message", "mentor", "speech", "flag", "end", "widescreen", "flash", "flash_button", "attack",
+            "fighters_left", "enemies_near", "defeated", "spell_ready", "reaper_left", "push_ended", "army_coming", "floor_ready", "room_built",
+            "room_incomplete", "sound", "sound_missing");
 
     /**
      * The tiles the level lets flash for the keeper now, row by row: the same ones {@code level_tile} reports as flashed.
@@ -616,11 +620,11 @@ final class LevelReadTools {
             }
         } else if (door != null) {
             result.put("kind", "door");
-            result.put("type", String.valueOf(door.doorId));
+            result.put("type", Attacks.doorName(w, door));
             result.put("locked", door.locked);
         } else if (trap != null) {
             result.put("kind", "trap");
-            result.put("type", String.valueOf(trap.trapId));
+            result.put("type", Attacks.trapName(w, trap));
         } else {
             result.put("kind", "other");
         }
@@ -738,17 +742,24 @@ final class LevelReadTools {
         });
     }
 
+    /** The types of events in a list with commas. A tool error for one that does not exist: it would never come */
+    static Set<String> eventKinds(String list) {
+        Set<String> kinds = new HashSet<>();
+        for (String word : list.split(",")) {
+            String kind = word.trim();
+            if (!EVENT_KINDS.contains(kind)) {
+                throw new ToolException("unknown event type '" + kind + "', the types are " + String.join(", ", EVENT_KINDS));
+            }
+            kinds.add(kind);
+        }
+        return kinds;
+    }
+
     private Object events(ToolArgs args) {
         WorldSource w = source.get();
         long after = args.integer("after", 0, Long.MAX_VALUE, 0);
         int limit = (int) args.integer("limit", 1, LevelWorld.MAX_SOUNDS, DEFAULT_EVENTS);
-        Set<String> kinds = null;
-        if (args.has("kind")) {
-            kinds = new HashSet<>();
-            for (String kind : args.string("kind").split(",")) {
-                kinds.add(kind.trim());
-            }
-        }
+        Set<String> kinds = args.has("kind") ? eventKinds(args.string("kind")) : null;
         long fromTick = args.integer("fromTick", 0, Long.MAX_VALUE, 0);
         long toTick = args.integer("toTick", 0, Long.MAX_VALUE, Long.MAX_VALUE);
         Set<String> wanted = kinds;

@@ -489,6 +489,27 @@ class MatchToolsTest {
         assertTrue(todo().stream().noneMatch(line -> line.contains("Portal is too few")), "it is on its way: " + todo());
     }
 
+    @Test
+    void onALevelWithoutAPortalOrAnEnemyHeartNobodyIsSentToLookForThem() {
+        System.setProperty(Sight.MODE_PROPERTY, "test");
+        System.setProperty(Sight.REFEREE_PROPERTY, "true");
+        System.setProperty(WorldTools.CALL_COST_PROPERTY, "0");
+        small();
+        LevelWorld w = tools.level();
+        ok("setup_unlock", "what", "spells");
+        ok("setup_set", "mana", 60000);
+        assertTrue(ok("level_summary").containsKey("portalSearch"));
+        w.map().getRoomControllers().stream().filter(room -> PortalAdvice.isEntrance(w, room.getRoom())).forEach(room -> room.getRoomInstance().setDestroyed(true));
+        assertFalse(ok("level_summary").containsKey("portalSearch"));
+        assertTrue(todo().stream().noneMatch(line -> line.contains("You have no Portal")), todo().toString());
+
+        // Nor for the Dungeon Heart of another keeper on a level that has none
+        assertTrue(LevelSummary.bestSpell(w, w.vigil(), 60000).startsWith("Sight Of Evil"));
+        w.map().getRoomControllers().stream().filter(room -> room.isDungeonHeart() && Vigil.enemy(room.getRoomInstance().getOwnerId())).forEach(room -> room.getRoomInstance().setDestroyed(true));
+        String spell = LevelSummary.bestSpell(w, w.vigil(), 60000);
+        assertFalse(String.valueOf(spell).contains("Sight Of Evil"), spell);
+    }
+
     /** The way of the todo lines: whoever digs what portalSearch names finds a Portal, on Small the one behind the corner of the Heart */
     @Test
     void theTunnelsOfThePortalSearchLeadToAPortal() {
@@ -697,8 +718,10 @@ class MatchToolsTest {
 
         Object id = ((List<Map<String, Object>>) ok("level_creatures", "type", "Goblin", "owner", "me").get("creatures")).get(0).get("id");
         ok("level_pick_up", "id", id);
-        String moved = get(ok("level_drop", "id", id, "x", middle.x, "y", middle.y), "moved");
-        assertTrue(moved.contains("leaves your dungeon for good"), moved);
+        String refusal = error("level_drop", "id", id, "x", middle.x, "y", middle.y);
+        assertTrue(refusal.contains("leave your dungeon for good") && refusal.contains("level_dismiss"), refusal);
+        int[] beside = Rejections.nearestTile(refusal);
+        ok("level_drop", "id", id, "x", beside[0], "y", beside[1]);
         ok("level_step", "seconds", 5);
         assertEquals(3, ok("level_creatures", "type", "Goblin", "owner", "me").get("count"));
     }

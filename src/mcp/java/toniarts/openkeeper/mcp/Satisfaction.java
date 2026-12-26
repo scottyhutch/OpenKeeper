@@ -47,7 +47,7 @@ record Satisfaction(int state, Map<String, Integer> anger) {
         CreatureComponent creature = w.entityData().getComponent(id, CreatureComponent.class);
         CreatureMood mood = w.entityData().getComponent(id, CreatureMood.class);
         Creature type = creature == null ? null : w.level().getCreature(creature.creatureId);
-        if (mood == null || type == null || creature.worker || w.ownerOf(id) != LevelWorld.KEEPER) {
+        if (mood == null || type == null || creature.worker || w.ownerOf(id) != LevelWorld.KEEPER || LevelSummary.heldByEnemy(w, id)) {
             return null;
         }
         int threshold = CreatureMood.toRuntimeThreshold(type.getAttributes().getUnhappyThreshold());
