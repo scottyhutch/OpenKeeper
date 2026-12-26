@@ -64,8 +64,8 @@ public final class Research extends AbstractFurnitureTask {
     @Override
     public boolean isValid(ICreatureController creature) {
 
-        // A researcher that shares the Library with the other side moves to another one (0x475E70, 0x476060)
-        return super.isValid(creature) && researchControl.isAnythingToReaseach()
+        // The heroes research nothing. A researcher that shares the Library with the other side moves to another one (0x475E70, 0x476060)
+        return super.isValid(creature) && researchControl != null && researchControl.isAnythingToReaseach()
                 && (creature == null || !taskManager.isLibraryWithoutHatedCompanyInReach(creature, getRoom()));
     }
 

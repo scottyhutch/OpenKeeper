@@ -109,11 +109,17 @@ class ManufactureTest {
 
     @Test
     void taskManagerChecksTheTaskWithoutACreature() {
-        assertFalse(manufactureInWorkshop(false).isRemovable());
-        assertTrue(manufactureInWorkshop(true).isRemovable());
+        Trap trap = TrapFixtures.trapToManufacture((short) 1, Integer.MAX_VALUE);
+        PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
+        manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
+                trap.getManufCrateObjectId()));
+
+        assertFalse(manufactureInWorkshop(false, manufactureControl).isRemovable());
+        assertTrue(manufactureInWorkshop(true, manufactureControl).isRemovable());
+        assertTrue(manufactureInWorkshop(false, null).isRemovable()); // The heroes manufacture nothing
     }
 
-    private static Manufacture manufactureInWorkshop(boolean full) {
+    private static Manufacture manufactureInWorkshop(boolean full, PlayerManufactureControl manufactureControl) {
         IRoomObjectControl<?> crates = (IRoomObjectControl<?>) Proxy.newProxyInstance(
                 IRoomObjectControl.class.getClassLoader(), new Class<?>[]{IRoomObjectControl.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "isFullCapacity" -> full;
@@ -126,10 +132,6 @@ class ManufactureTest {
                     case "getObjectControl" -> crates;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        Trap trap = TrapFixtures.trapToManufacture((short) 1, Integer.MAX_VALUE);
-        PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
-        manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
-                trap.getManufCrateObjectId()));
         return new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, null, false);
     }
 
