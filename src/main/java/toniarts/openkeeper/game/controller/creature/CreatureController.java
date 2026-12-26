@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.component.ChaseBackOff;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureHunger;
@@ -362,11 +363,9 @@ public final class CreatureController extends EntityController implements ICreat
     private static final Set<TaskType> CARRY_TASKS = EnumSet.of(TaskType.CARRY_CREATURE_TO_LAIR, TaskType.CARRY_CREATURE_TO_JAIL,
             TaskType.CARRY_OBJECT_TO_STORAGE, TaskType.CARRY_CORPSE_TO_GRAVEYARD, TaskType.DELIVER_TRAP_CRATE, TaskType.DELIVER_DOOR_CRATE);
     /**
-     * Every creature's work modifier, which the attack recharges are divided
-     * by. DK II starts it at 0.8 (0x4872A0) and the creature data of the
-     * original creatures never raises it.
+     * The efficiency every creature starts with (0x4872A0), in percent
      */
-    private static final float ATTACK_WORK_MODIFIER = 0.8f;
+    private static final int BASE_EFFICIENCY = 80;
 
     /**
      * The possessed melee attack hits what is at most 341/2048 of a full
@@ -3366,12 +3365,13 @@ public final class CreatureController extends EntityController implements ICreat
 
     private boolean isAttackRecharged(Attack attack) {
 
-        // The recharge is divided by the creature's work modifier, which is 0.8 for every creature, and the attack is
-        // ready only once that much time has fully passed (0x48C9B0 melee, 0x48C800 spells). The melee recharge stat goes
-        // for the spells too
-        float rechargeTime = attack.rechargeTime * getInfluencePercentage(entityData, levelInfo.getLevelData(), entityId,
-                Variable.CreatureStats.StatType.MELEE_RECHARGE_TIME_SECONDS) / 100;
-        return attack.attactStartTime == null || attack.attactStartTime + rechargeTime / ATTACK_WORK_MODIFIER < gameTimer.getGameTime();
+        // The recharge is divided by the creature's efficiency, so a slapped creature is quicker, and the attack is
+        // ready only once that much time has fully passed (0x48C9B0 melee, 0x48C800 spells). A possessed creature that
+        // it sees shortens it too, the melee recharge stat goes for the spells as well
+        CreatureEfficiency efficiency = entityData.getComponent(entityId, CreatureEfficiency.class);
+        float influence = getInfluencePercentage(entityData, levelInfo.getLevelData(), entityId, Variable.CreatureStats.StatType.MELEE_RECHARGE_TIME_SECONDS);
+        float rechargeTime = attack.rechargeTime * influence / (efficiency != null ? efficiency.efficiencyPercentage : BASE_EFFICIENCY);
+        return attack.attactStartTime == null || attack.attactStartTime + rechargeTime < gameTimer.getGameTime();
     }
 
     @Override
