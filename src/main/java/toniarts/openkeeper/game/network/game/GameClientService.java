@@ -318,6 +318,11 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
+    public void dismissPossessedGroup() {
+        getDelegate().dismissPossessedGroup();
+    }
+
+    @Override
     public void endPossession() {
         getDelegate().endPossession();
     }
