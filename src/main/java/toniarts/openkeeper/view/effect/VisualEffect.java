@@ -531,8 +531,14 @@ public class VisualEffect {
         // full minSpeedXy/maxSpeedXy/minSpeedYz/maxSpeedYz range, instead of
         // jME3's default of sharing one vector across the whole burst and
         // only lightly varying it (see EffectParticleInfluencer).
-        emitter.setParticleInfluencer(new EffectParticleInfluencer(element,
-                flying && effect.getFlags().contains(Effect.EffectFlag.PASS_ON_VELOCITY) ? velocity : null));
+        boolean authoredRotation = effect.getGenerationType() == Effect.GenerationType.CUBE_GEN
+                && !effect.getFlags().contains(Effect.EffectFlag.RANDOM_DISTRIBUTION);
+        Vector3f carried = flying && effect.getFlags().contains(Effect.EffectFlag.PASS_ON_VELOCITY) ? velocity : null;
+
+        emitter.setParticleInfluencer(authoredRotation
+                ? new EffectParticleInfluencer(element, carried, effect.getOrientationRange(),
+                        effect.getSpriteSpinRateRange())
+                : new EffectParticleInfluencer(element, carried));
         //
         emitter.setScale(element, 1);
         //
@@ -547,8 +553,10 @@ public class VisualEffect {
         }
         emitter.setFacingVelocity(!flat && element.getFlags().contains(EffectElement.EffectElementFlag.ROTATE_TO_MOVEMENT_DIRECTION));
         //
-        emitter.setRandomAngle(true);
-        emitter.setRotateSpeed(Math.abs(EffectControl.randomSpinRate(effect.getSpriteSpinRateRange())));
+        // Leave the influencer's per-particle rotation intact for CUBE_GEN.
+        emitter.setRandomAngle(!authoredRotation);
+        emitter.setRotateSpeed(authoredRotation ? 0f
+                : Math.abs(EffectControl.randomSpinRate(effect.getSpriteSpinRateRange())));
         emitter.setGravity(0, element.getMass() * GRAVITY_FACTOR, 0);
         emitter.setLowLife(element.getMinHp() / 20f);
         emitter.setHighLife(element.getMaxHp() / 20f);
