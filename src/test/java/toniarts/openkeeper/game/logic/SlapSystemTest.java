@@ -273,7 +273,6 @@ class SlapSystemTest {
     void creatureThatSeesAPossessedOneKeepsThatSpeedAfterTheSlap() {
         EntityId creature = slappedCreature(2f);
         entityData.setComponent(creature, new PossessionInfluence());
-        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController());
 
         slapSystem.processTick(100f);
 
