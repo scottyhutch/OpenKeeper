@@ -219,15 +219,7 @@ public final class MapController extends Container implements IMapController {
                 && (owner == null || owner.isDestroyed() || roomInstance.getInitialHealth() == 0));
         roomInstance.setOwnerId(mapTile.getOwnerId());
         findRoom(p, roomInstance);
-        int health = 0;
-        int maxHealth = 0;
-        for (Point coordinate : roomInstance.getCoordinates()) {
-            IMapTileController roomTile = mapData.getTile(coordinate);
-            health += roomTile.getHealth();
-            maxHealth += roomTile.getMaxHealth();
-        }
-        roomInstance.setHealth(health);
-        roomInstance.setMaxHealth(maxHealth);
+        addUpHealth(roomInstance);
 
         // Create a controller for it, a loaded game has the room already
         EntityId entityId = saveGame != null && mapTile.getRoomId() != null ? mapTile.getRoomId() : entityData.createEntity();
@@ -269,6 +261,21 @@ public final class MapController extends Container implements IMapController {
          * building and selling by destroying rooms. But at least keep anyone who is listening intact
          */
         notifyOnBuild(roomController.getRoomInstance().getOwnerId(), roomController);
+    }
+
+    /**
+     * A room has the health of its tiles together
+     */
+    private void addUpHealth(RoomInstance roomInstance) {
+        int health = 0;
+        int maxHealth = 0;
+        for (Point coordinate : roomInstance.getCoordinates()) {
+            IMapTileController roomTile = mapData.getTile(coordinate);
+            health += roomTile.getHealth();
+            maxHealth += roomTile.getMaxHealth();
+        }
+        roomInstance.setHealth(health);
+        roomInstance.setMaxHealth(maxHealth);
     }
 
     /**
@@ -1258,11 +1265,16 @@ public final class MapController extends Container implements IMapController {
     @Override
     public void addRoomCoordinate(EntityId roomInstance, Collection<Point> points) {
         IRoomController roomController = roomControllers.get(roomInstance);
-        roomController.getRoomInstance().addCoordinates(points);
+        RoomInstance instance = roomController.getRoomInstance();
+        instance.addCoordinates(points);
         updateWallSections(roomController);
         for (Point point : points) {
             getMapData().getTile(point).setRoomId(roomInstance);
         }
+
+        // Like in DK II (0x4EC650, 0x4ECB70), a new tile and a room that joins bring their health along
+        addUpHealth(instance);
+        entityData.setComponent(roomInstance, new Health(instance.getHealth(), instance.getMaxHealth()));
     }
 
     /**
