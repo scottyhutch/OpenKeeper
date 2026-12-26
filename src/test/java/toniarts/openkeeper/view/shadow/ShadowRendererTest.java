@@ -17,8 +17,9 @@
 package toniarts.openkeeper.view.shadow;
 
 import com.jme3.math.Vector3f;
-import java.nio.ByteBuffer;
+import com.jme3.renderer.Camera;
 import java.util.List;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.view.lighting.LightSource;
 
@@ -215,6 +216,50 @@ class ShadowRendererTest {
     }
 
     @Test
+    void triangleCoversTheSubsamplesWhoseCentreIsInside() {
+        Random random = new Random(1);
+        for (int i = 0; i < 200; i++) {
+            double[] x = random.doubles(3, -40, 300).map(v -> (float) v).toArray();
+            double[] y = random.doubles(3, -40, 300).map(v -> (float) v).toArray();
+            Silhouette silhouette = new Silhouette();
+            silhouette.triangle((float) x[0], (float) y[0], (float) x[1], (float) y[1], (float) x[2], (float) y[2]);
+            for (int pixel = 0; pixel < Silhouette.SIZE * Silhouette.SIZE; pixel++) {
+                int column = pixel % Silhouette.SIZE;
+                int row = pixel / Silhouette.SIZE;
+                int inside = 0;
+                for (int sample = 0; sample < 64; sample++) {
+                    if (isInside(x, y, column * 8 + sample % 8 + 0.5, row * 8 + sample / 8 + 0.5)) {
+                        inside++;
+                    }
+                }
+                assertEquals(Math.min(255, inside * 4), silhouette.get(column, row));
+            }
+        }
+    }
+
+    private static boolean isInside(double[] x, double[] y, double pointX, double pointY) {
+        int left = 0;
+        int right = 0;
+        for (int i = 0; i < 3; i++) {
+            int next = (i + 1) % 3;
+            double side = (x[next] - x[i]) * (pointY - y[i]) - (y[next] - y[i]) * (pointX - x[i]);
+            left += side > 0 ? 1 : 0;
+            right += side < 0 ? 1 : 0;
+        }
+        return left == 0 || right == 0;
+    }
+
+    @Test
+    void whatWasSeenBeforeDoesNotMakeTheNextThingSeen() {
+        Camera camera = new Camera(100, 100);
+        camera.setFrustumPerspective(45, 1, 0.1f, 100);
+
+        assertTrue(ShadowRenderer.isSeen(camera, new Vector3f(0, 0, 10), 1));
+        assertFalse(ShadowRenderer.isSeen(camera, new Vector3f(50, 0, 10), 1));
+        assertTrue(ShadowRenderer.isSeen(camera, new Vector3f(5, 0, 10), 2));
+    }
+
+    @Test
     void overlapSaturatesAndTrianglesOutsideAreClipped() {
         Silhouette silhouette = new Silhouette();
 
@@ -264,16 +309,15 @@ class ShadowRendererTest {
     }
 
     @Test
-    void writesTheCoverageAsTheAlphaOfBlackPixels() {
+    void coverageOfAllPixelsAsBytes() {
         Silhouette silhouette = new Silhouette();
         silhouette.triangle(0, 0, 256, 0, 0, 256);
-        silhouette.triangle(256, 0, 256, 256, 0, 256);
-        ByteBuffer pixels = ByteBuffer.allocate(32 * 32 * 4);
+        silhouette.triangle(256, 0, 256, 128, 128, 128);
 
-        silhouette.writeTo(pixels);
+        byte[] coverage = silhouette.toBytes();
 
-        assertEquals(0, pixels.get(0));
-        assertEquals(0, pixels.get(2));
-        assertEquals((byte) 255, pixels.get(3));
+        assertEquals(32 * 32, coverage.length);
+        assertEquals((byte) 255, coverage[0]);
+        assertEquals(0, coverage[32 * 32 - 1]);
     }
 }

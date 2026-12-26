@@ -21,6 +21,8 @@ import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.material.Material;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
+import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.shape.Box;
@@ -56,7 +58,13 @@ class SwappedModelLightTest {
                 });
         EntityData entityData = new DefaultEntityData();
         Node rootNode = new Node();
+        Camera camera = new Camera(100, 100);
+        camera.setLocation(new Vector3f(3, 1, -100));
         SimpleApplication app = new SimpleApplication() {
+            {
+                viewPort = new ViewPort("View", camera);
+            }
+
             @Override
             public void simpleInitApp() {
             }
@@ -79,6 +87,10 @@ class SwappedModelLightTest {
             ((Node) ((Node) rootNode.getChild("Objects")).getChild(0)).attachChild(swapped);
             assertNull(swapped.getMaterial().getTextureParam("LightData"));
 
+            // Out of view it is not lit, but in the first frame it is seen in
+            view.render(null);
+            assertNull(swapped.getMaterial().getTextureParam("LightData"));
+            camera.setLocation(new Vector3f(3, 1, 1));
             view.render(null);
 
             assertNotNull(swapped.getMaterial().getTextureParam("LightData"));
