@@ -25,9 +25,11 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.view.ClientEntityData;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static toniarts.openkeeper.tools.convert.map.GameObjectFixtures.gameObject;
 
@@ -63,6 +65,19 @@ class ObjectViewControlHaulingTest {
 
         assertEquals(new Vector3f(4.25f, 1.5f, 7.75f), spatial.getLocalTranslation());
         control.cleanup();
+    }
+
+    /**
+     * The hand shows what it holds with an empty view state
+     */
+    @Test
+    void anObjectInTheHandKeepsPlayingItsAnimation() {
+        EntityData entityData = new DefaultEntityData();
+        ObjectViewControl control = new ObjectViewControl(entityData.createEntity(), entityData,
+                gameObject((short) 1, new ArtResource("Chicken", ArtResource.ArtResourceType.ANIMATING_MESH)),
+                new ObjectViewState(), null, null);
+
+        assertFalse(control.isHoldLastFrame());
     }
 
     @Test
