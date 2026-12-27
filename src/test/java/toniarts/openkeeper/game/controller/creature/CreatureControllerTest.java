@@ -1674,7 +1674,7 @@ class CreatureControllerTest {
     private static void firedTrapNextTo(Fixture f) {
         f.trap = f.data.createEntity();
         f.data.setComponents(f.trap, new Owner((short) 4, (short) 4), new Health(500, 500), new Threat(600),
-                new Position(0, new Vector3f(5, WorldUtils.FLOOR_HEIGHT, 4)));
+                new Position(0, new Vector3f(4, WorldUtils.FLOOR_HEIGHT, 4)));
         f.data.removeComponent(f.entity, Fearless.class);
         f.sensed = Set.of(f.trap);
     }
@@ -2611,7 +2611,7 @@ class CreatureControllerTest {
                 case "getSensedEntities" -> sensed;
                 case "hasLineOfSight" -> clearSight;
                 case "getEntityLocation" -> !args[0].equals(trap) ? null // Not on a Hero Lair
-                        : proxy(IMapTileInformation.class, (method2, args2) -> new Point(5, 4));
+                        : proxy(IMapTileInformation.class, (method2, args2) -> new Point(4, 4));
                 case "getBlockingDoor" -> doorTile != null && doorTile.equals(new Point((int) args[0], (int) args[1]))
                         ? door : null;
                 case "getEntitiesInLocation" -> {
