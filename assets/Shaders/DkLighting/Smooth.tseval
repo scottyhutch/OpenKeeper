@@ -23,6 +23,7 @@ out vec3 vOverlay;
 out vec3 vGlow;
 out vec2 liquidTexCoord;
 out vec2 embmEnvironmentTexCoord;
+out vec2 embmWorldPosition;
 out float vSurfaceVisibility;
 
 void main() {
@@ -36,6 +37,7 @@ void main() {
 
     liquidTexCoord = texCoord;
     embmEnvironmentTexCoord = vec2(0.5);
+    embmWorldPosition = vec2(0.0);
     vSurfaceVisibility = 1.0;
 
     if (tcSplit > 0.5) {
