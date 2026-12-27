@@ -55,6 +55,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.TaskType;
@@ -688,6 +689,8 @@ class CreatureBackOffTest {
                 sensed.remove(entity);
                 yield sensed;
             }
+            case "getEntityLocation" -> proxy(IMapTileInformation.class, (tileMethod, tileArgs) ->
+                    WorldUtils.vectorToPoint(data.getComponent((EntityId) args[0], Position.class).position));
             case "getEntitiesInLocation" -> creatures.stream()
                     .filter(creature -> WorldUtils.vectorToPoint(data.getComponent(creature, Position.class).position)
                             .equals(args.length == 2 ? new Point((int) args[0], (int) args[1]) : args[0])).toList();
