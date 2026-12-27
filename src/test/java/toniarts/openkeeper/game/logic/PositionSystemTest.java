@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
@@ -178,4 +179,35 @@ class PositionSystemTest {
         assertEquals(wheel, objects.get(0).getEntityId());
     }
 
+    @Test
+    void nothingIsFoundOnTilesOffTheMap() {
+        assertTrue(positionSystem.getEntitiesInLocation(-1, 2).isEmpty());
+        assertTrue(positionSystem.getEntitiesInLocation(2, -1).isEmpty());
+        assertTrue(positionSystem.getEntitiesInLocation(5, 2).isEmpty());
+        assertTrue(positionSystem.getEntitiesInLocation(2, 5).isEmpty());
+        assertEquals(2, positionSystem.getEntitiesInLocation(TILE).size());
+    }
+
+    @Test
+    void withoutSensesOrAPlaceNothingIsSensed() {
+        EntityId blind = walker(PLAYER, TILE);
+        assertTrue(positionSystem.getSensedEntities(blind).isEmpty());
+
+        EntityId nowhere = entityData.createEntity();
+        entityData.setComponents(nowhere, new Senses(4, 4), new Owner(PLAYER, PLAYER));
+        assertTrue(positionSystem.getSensedEntities(nowhere).isEmpty());
+    }
+
+    @Test
+    void aMoveShowsFromTheNextTick() {
+        EntityId walker = walker(PLAYER, new Point(0, 0));
+        Position position = entityData.getComponent(walker, Position.class);
+        entityData.setComponent(walker, new Position(position.rotation, WorldUtils.pointToVector3f(4, 4)));
+
+        assertTrue(positionSystem.getEntitiesInLocation(0, 0).contains(walker));
+
+        positionSystem.processTick(0.25f);
+        assertTrue(positionSystem.getEntitiesInLocation(0, 0).isEmpty());
+        assertTrue(positionSystem.getEntitiesInLocation(4, 4).contains(walker));
+    }
 }
