@@ -324,6 +324,9 @@ final class WorldHarness {
         for (short id : keepers.keySet()) {
             entityData.setComponents(entityData.createEntity(), new KeeperComponent(id), new Gold(0, 10_000));
             playerControllers.put(id, new PlayerController(kwd, keepers.get(id), kwd.getImp(), entityData, settings));
+            for (Room room : rooms.values()) {
+                playerControllers.get(id).getRoomControl().setTypeAvailable(room, true, true);
+            }
         }
         IGameTimer timer = () -> time[0];
         world = new GameWorldController(gameController, levelInfo, entityData, settings, playerControllers, timer, eventService, null);
