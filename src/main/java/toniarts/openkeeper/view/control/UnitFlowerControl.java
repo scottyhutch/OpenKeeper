@@ -290,6 +290,7 @@ public abstract class UnitFlowerControl<T> extends BillboardControl implements I
             targetTimeVisible = period;
             updateRequired = true;
             unitSpatial.attachChild(getFlower());
+            keepOwnSize();
 
             // Enable
             setEnabled(true);
@@ -335,12 +336,25 @@ public abstract class UnitFlowerControl<T> extends BillboardControl implements I
             return;
         }
 
+        keepOwnSize();
+
         // Update health ring
         updateHealth();
 
         // See if we need to update
         if (onUpdate(tpf) || updateRequired) {
             generateTexture();
+        }
+    }
+
+    /**
+     * The flower has one size for every unit, it doesn't grow with a unit whose
+     * model is scaled (0x5953D0)
+     */
+    private void keepOwnSize() {
+        float scale = 1 / unitSpatial.getLocalScale().x;
+        if (spatial.getLocalScale().x != scale) {
+            spatial.setLocalScale(scale);
         }
     }
 
