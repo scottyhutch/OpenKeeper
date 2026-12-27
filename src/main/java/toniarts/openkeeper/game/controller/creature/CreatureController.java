@@ -154,6 +154,7 @@ import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.logic.HaulingSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.MovementSystem;
+import toniarts.openkeeper.game.logic.PositionSystem;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.steering.CreatureSizing;
@@ -2658,11 +2659,12 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Everything on the tiles within our sight or hearing distance. DK II goes
+     * The creatures and Dungeon Hearts on the tiles within our sight or hearing distance. DK II goes
      * through every enemy creature and measures the straight distance
      * (0x45B140), so this is a square of tiles rather than the sensed area,
      * which only reaches that far in steps along the map axes and misses the
-     * diagonals.
+     * diagonals. Without senses it is everything we sense, and any other
+     * position lookup than the position system gives everything on the tiles.
      */
     private Collection<EntityId> getEntitiesInNoticeRange() {
         Senses senses = entityData.getComponent(entityId, Senses.class);
@@ -2675,6 +2677,13 @@ public final class CreatureController extends EntityController implements ICreat
         }
         int range = (int) FastMath.ceil(Math.max(senses.distanceCanSee, senses.distanceCanHear) / OTHER_ALIGNMENT_DISTANCE_FACTOR);
         List<EntityId> entities = new ArrayList<>();
+        if (entityPositionLookup instanceof PositionSystem positionSystem) {
+            positionSystem.addEntitiesAround(ourTile.getX(), ourTile.getY(), range,
+                    entity -> !entity.equals(entityId) && (entityData.getComponent(entity, CreatureComponent.class) != null
+                            || DungeonHeartTarget.isDungeonHeart(entityData, entity)),
+                    entities);
+            return entities;
+        }
         for (int x = ourTile.getX() - range; x <= ourTile.getX() + range; x++) {
             for (int y = ourTile.getY() - range; y <= ourTile.getY() + range; y++) {
                 IMapTileInformation tile = mapController.getMapData().getTile(x, y);

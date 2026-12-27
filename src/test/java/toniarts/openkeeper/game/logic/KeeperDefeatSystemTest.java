@@ -396,6 +396,18 @@ class KeeperDefeatSystemTest {
     }
 
     @Test
+    void lastHitCountsMoreThanWhoIsAttackingTheHeart() {
+        KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
+        attack(RIVAL, Player.GOOD_PLAYER_ID);
+        keepers.get(RIVAL).setKillerId(HUMAN);
+
+        entityData.removeEntity(hearts.get(RIVAL));
+        system.processTick(0.25f);
+
+        assertTrue(keepers.get(RIVAL).isKilledBy(HUMAN));
+    }
+
+    @Test
     void killerIsNotKnownWhenNobodyWasHittingTheHeart() {
         KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
 

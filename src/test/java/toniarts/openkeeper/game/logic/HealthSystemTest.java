@@ -74,6 +74,7 @@ class HealthSystemTest {
                 return null;
             });
     private GameLevel.LevFlag[] levelFlags = {};
+    private final Map<Short, Keeper> players = Map.of(KEEPER, new Keeper(false, KEEPER), Player.KEEPER2_ID, new Keeper(false, Player.KEEPER2_ID));
     private final IGameTimer gameTimer = (IGameTimer) Proxy.newProxyInstance(IGameTimer.class.getClassLoader(),
             new Class<?>[]{IGameTimer.class}, (proxy, method, args) -> method.getName().equals("getGameTime") ? 100.0 : null);
 
@@ -115,18 +116,21 @@ class HealthSystemTest {
     }
 
     @Test
-    void destroyedHeartIsToldToItsOwnerAndTheKeeperAttackingIt() {
+    void destroyedHeartGoesToTheKeeperThatHitItLast() {
         EntityId heart = createHeart(KEEPER);
-        EntityId attacker = entityData.createEntity();
-        entityData.setComponents(attacker, new AttackTarget(heart), new Owner(Player.KEEPER2_ID, Player.KEEPER2_ID));
+
+        // A hero is at the heart too, but the last hit isn't its
+        EntityId hero = entityData.createEntity();
+        entityData.setComponents(hero, new AttackTarget(heart), new Owner(Player.GOOD_PLAYER_ID, Player.GOOD_PLAYER_ID));
         HealthSystem healthSystem = createHealthSystem();
 
-        entityData.setComponent(heart, new Damage(1000));
+        entityData.setComponent(heart, new Damage(1000, Player.KEEPER2_ID));
         healthSystem.processTick(0.25f);
 
         // The heart is lost, then the one who destroyed it hears of the victory
         assertEquals(List.of(346 + "@" + WorldUtils.pointToVector3f(HEART_TILE) + ">p" + KEEPER, "1291@null>p" + KEEPER,
                 "1162@null>p" + Player.KEEPER2_ID), messages);
+        assertEquals(Player.KEEPER2_ID, players.get(KEEPER).getKillerId());
     }
 
     @Test
@@ -176,9 +180,12 @@ class HealthSystemTest {
                     case "getGameLevel" -> level;
                     default -> null;
                 });
-        Map<Short, Keeper> players = Map.of(KEEPER, new Keeper(false, KEEPER), Player.KEEPER2_ID, new Keeper(false, Player.KEEPER2_ID));
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(),
-                new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> method.getName().equals("getPlayers") ? players : kwdFile);
+                new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getPlayers" -> players;
+                    case "getPlayer" -> players.get((Short) args[0]);
+                    default -> kwdFile;
+                });
         return new HealthSystem(entityData, stub(IEntityPositionLookup.class, stub(IEntityController.class, null)),
                 Map.of(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS,
                         DestroyRoomsFixtures.destroyRoomsVariable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60),

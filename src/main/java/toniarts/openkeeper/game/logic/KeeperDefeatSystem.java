@@ -222,7 +222,7 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
             return;
         }
 
-        keeper.setDestroyed(getKiller(heart, keeper.getId()));
+        keeper.setDestroyed(getKiller(heart, keeper));
         entityData.setComponent(entityData.createEntity(), new KeeperDefeated(keeper.getId(), gameController.getGameTimer().getGameTime(), false));
         ruinHeartRoom(keeper);
         abandonLand(keeper.getId());
@@ -237,16 +237,20 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
     }
 
     /**
-     * The keeper is killed by whoever was hitting the heart
+     * The keeper is killed by whoever hit the heart last. If nobody is known to
+     * have hit it, by whoever is attacking it
      *
      * @param heart the heart
-     * @param keeperId the owner of the heart
+     * @param keeper the owner of the heart
      * @return the player who destroyed the heart, 0 if not known
      */
-    private short getKiller(EntityId heart, short keeperId) {
+    private short getKiller(EntityId heart, Keeper keeper) {
+        if (keeper.getKillerId() != 0) {
+            return keeper.getKillerId();
+        }
         for (EntityId attacker : entityData.findEntities(new FieldFilter(AttackTarget.class, "entityId", heart), AttackTarget.class, Owner.class)) {
             short attackerOwner = entityData.getComponent(attacker, Owner.class).ownerId;
-            if (attackerOwner != keeperId) {
+            if (attackerOwner != keeper.getId()) {
                 return attackerOwner;
             }
         }

@@ -80,6 +80,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.TempleController;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -388,7 +389,7 @@ public final class HealthSystem extends GameTimeCounter {
         }
 
         // Death or destruction!!!!
-        if (roomAttackMessages != null && DungeonHeartTarget.isDungeonHeart(entityData, entityId)) {
+        if (DungeonHeartTarget.isDungeonHeart(entityData, entityId)) {
             processHeartDestroyed(entityId);
         }
 
@@ -455,14 +456,15 @@ public final class HealthSystem extends GameTimeCounter {
             return;
         }
 
-        // The one attacking the heart destroyed it
-        short destroyerId = 0;
-        for (EntityId attacker : entityData.findEntities(new FieldFilter(AttackTarget.class, "entityId", heart), AttackTarget.class, Owner.class)) {
-            Owner attackerOwner = entityData.getComponent(attacker, Owner.class);
-            if (attackerOwner.ownerId != owner.ownerId) {
-                destroyerId = attackerOwner.ownerId;
-                break;
-            }
+        // Whoever hit the heart last destroyed it (0x49B5E0)
+        CreatureDeathCredit credit = entityData.getComponent(heart, CreatureDeathCredit.class);
+        short destroyerId = credit != null ? credit.playerId : 0;
+        Keeper keeper = levelInfo.getPlayer(owner.ownerId);
+        if (keeper != null) {
+            keeper.setKillerId(destroyerId);
+        }
+        if (roomAttackMessages == null) {
+            return;
         }
 
         // In a skirmish or multiplayer game (DK II game types 2 and 3) every other player hears of it too (0x4DA560)
