@@ -467,30 +467,55 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
     private void addSensedEntities(IMapTileInformation startTile, int range, short playerId, boolean overBarricades,
             Set<EntityId> sensedEntities) {
 
-        // Go out one step at a time, so each tile is looked at only once
-        Set<IMapTileInformation> visitedTiles = new HashSet<>();
-        List<IMapTileInformation> tiles = List.of(startTile);
-        for (int distance = 0; distance <= range && !tiles.isEmpty(); distance++) {
-            List<IMapTileInformation> nextTiles = new ArrayList<>();
-            for (IMapTileInformation tile : tiles) {
-                if (!visitedTiles.add(tile) || blocksSenses(tile)) {
-                    continue;
-                }
+        if (range < 0) {
+            return;
+        }
 
-                sensedEntities.addAll(entitiesByMapTile[tile.getX()][tile.getY()]);
-
-                // A door blocks the sight, as in DK II (0x4511A0), but creatures see over a barricade. The hearing
-                // follows the paths (0x45AFF0), so it only goes through a door the creature can walk through
-                if (isTileBlocked(tile, playerId) && !(overBarricades && isBarricade(tile))) {
-                    continue;
-                }
-
-                nextTiles.add(mapController.getMapData().getTile(tile.getX() + 1, tile.getY()));
-                nextTiles.add(mapController.getMapData().getTile(tile.getX() - 1, tile.getY()));
-                nextTiles.add(mapController.getMapData().getTile(tile.getX(), tile.getY() + 1));
-                nextTiles.add(mapController.getMapData().getTile(tile.getX(), tile.getY() - 1));
+        // Go out one step at a time, so each tile is looked at only once. The tiles are numbered by their
+        // place in the square around the start tile, which holds everything within the range
+        int side = 2 * range + 1;
+        int startX = startTile.getX();
+        int startY = startTile.getY();
+        boolean[] reached = new boolean[side * side];
+        int[] queue = new int[side * side];
+        int[] neighbors = {side, -side, 1, -1}; // East, west, south and north
+        int queued = 0;
+        queue[queued++] = range * side + range;
+        reached[queue[0]] = true;
+        int stepEnd = queued;
+        int distance = 0;
+        for (int next = 0; next < queued; next++) {
+            if (next == stepEnd) {
+                distance++;
+                stepEnd = queued;
             }
-            tiles = nextTiles;
+            int column = queue[next] / side;
+            int row = queue[next] % side;
+            int x = startX + column - range;
+            int y = startY + row - range;
+            IMapTileInformation tile = mapController.getMapData().getTile(x, y);
+            if (blocksSenses(tile)) {
+                continue;
+            }
+
+            Set<EntityId> entityIds = entitiesByMapTile[x][y];
+            if (!entityIds.isEmpty()) {
+                sensedEntities.addAll(entityIds);
+            }
+
+            // A door blocks the sight, as in DK II (0x4511A0), but creatures see over a barricade. The hearing
+            // follows the paths (0x45AFF0), so it only goes through a door the creature can walk through
+            if (distance == range || isTileBlocked(x, y, playerId) && !(overBarricades && isBarricade(tile))) {
+                continue;
+            }
+
+            for (int step : neighbors) {
+                int neighbor = queue[next] + step;
+                if (!reached[neighbor]) {
+                    reached[neighbor] = true;
+                    queue[queued++] = neighbor;
+                }
+            }
         }
     }
 
