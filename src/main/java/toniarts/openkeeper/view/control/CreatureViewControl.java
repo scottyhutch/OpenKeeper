@@ -503,9 +503,22 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             stopDigSound();
         }
 
-        // Play the starting animation
-        if (spatial != null && currentState != null) {
-            playAnimation(currentState);
+        if (spatial != null) {
+            updateModelScale();
+            if (currentState != null) {
+                playAnimation(currentState);
+            }
+        }
+    }
+
+    private void updateModelScale() {
+        CreatureComponent creature = getEntity().get(CreatureComponent.class);
+        float scale = creature != null ? creature.modelScale : getDataObject().getScale();
+        if (usesChickenMesh(currentState)) {
+            scale = 1f;
+        }
+        if (spatial.getLocalScale().x != scale) {
+            spatial.setLocalScale(scale);
         }
     }
 
@@ -763,6 +776,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             if (currentState != null && before != getAnimationData(currentState)) {
                 playAnimation(currentState);
             }
+        }
+
+        if (spatial != null) {
+            updateModelScale();
         }
 
         // A prisoner can get angry again on the very tick it was done with it
@@ -1528,6 +1545,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return CursorFactory.CursorType.HOLD_THING;
     }
 
+    private boolean usesChickenMesh(Creature.AnimationType state) {
+        // A chicken dies with the creature's own animations (0x48BE50).
+        return drawnAsChicken && state != Creature.AnimationType.DIE && state != Creature.AnimationType.DEATH_POSE;
+    }
+
     @Override
     protected ArtResource getAnimationData(Creature.AnimationType state) {
 
@@ -1536,9 +1558,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             return getAnimationData(Creature.AnimationType.MELEE_ATTACK);
         }
 
-        // A creature under the Chicken spell is drawn with the chicken object's mesh, also in hand,
-        // but it dies with its own animations (0x48BE50)
-        if (drawnAsChicken && state != Creature.AnimationType.DIE && state != Creature.AnimationType.DEATH_POSE) {
+        if (usesChickenMesh(state)) {
             return state == Creature.AnimationType.IN_HAND ? chickenObject.getInHandMeshResource() : chickenObject.getMeshResource();
         }
         ArtResource animation = getDataObject().getAnimationForState(getAvailableAnimation(state));

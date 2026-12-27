@@ -311,7 +311,7 @@ class PlayerInteractionStateTest {
                 return null;
             }
         };
-        var creature = new CreatureViewControl(entityData.createEntity(), entityData, null, null, null, null, null);
+        var creature = new CreatureViewControl(entityData.createEntity(), entityData, new Creature(), null, null, null, null);
         var root = new Node("Root");
         var goldPile = new Node("Gold Pile");
         goldPile.attachChild(new Geometry("Gold", new Box(0.5f, 0.1f, 0.5f)));
