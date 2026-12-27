@@ -225,6 +225,35 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
         return new ArrayList<>(entityIds);
     }
 
+    /**
+     * Adds the wanted entities on the tiles around a tile, a square of them, in
+     * the order of going through {@link #getEntitiesInLocation(int, int)} of
+     * each, column by column, but without copying what is on the tiles
+     *
+     * @param centerX the middle tile of the square
+     * @param centerY the middle tile of the square
+     * @param range how many tiles the square reaches from the middle one
+     * @param wanted which entities to add, must not change what is on the tiles
+     * @param found the list to add to
+     */
+    public void addEntitiesAround(int centerX, int centerY, int range, Predicate<EntityId> wanted, List<EntityId> found) {
+        int lastX = Math.min(centerX + range, entitiesByMapTile.length - 1);
+        for (int x = Math.max(centerX - range, 0); x <= lastX; x++) {
+            int lastY = Math.min(centerY + range, entitiesByMapTile[x].length - 1);
+            for (int y = Math.max(centerY - range, 0); y <= lastY; y++) {
+                Set<EntityId> entityIds = entitiesByMapTile[x][y];
+                if (entityIds.isEmpty()) {
+                    continue;
+                }
+                for (EntityId entityId : entityIds) {
+                    if (wanted.test(entityId)) {
+                        found.add(entityId);
+                    }
+                }
+            }
+        }
+    }
+
     @Override
     public IMapTileInformation getEntityLocation(EntityId entityId) {
         return mapTilesByEntities.get(entityId);
