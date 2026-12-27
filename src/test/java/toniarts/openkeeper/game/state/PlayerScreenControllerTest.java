@@ -24,6 +24,7 @@ import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.builder.ControlBuilder;
 import de.lessvoid.nifty.builder.LayerBuilder;
 import de.lessvoid.nifty.builder.ScreenBuilder;
+import de.lessvoid.nifty.controls.Label;
 import de.lessvoid.nifty.effects.EffectEventId;
 import de.lessvoid.nifty.effects.impl.ImageOverlayPulsate;
 import de.lessvoid.nifty.elements.Element;
@@ -43,6 +44,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.gui.nifty.CreaturePortraitScrollControl;
 import toniarts.openkeeper.gui.nifty.WorkerAmountControl;
 import toniarts.openkeeper.gui.nifty.flowlayout.FlowLayoutControl;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
@@ -207,13 +209,20 @@ public class PlayerScreenControllerTest {
             }
         }
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
-                (proxy, method, args) -> method.getName().equals("getImp") ? CreatureSleepFixtures.worker() : null);
+                (proxy, method, args) -> List.of("getImp", "getCreature").contains(method.getName()) ? CreatureSleepFixtures.worker() : null);
+
+        WorkerAmountControl workers = new WorkerAmountControl();
+        for (String name : List.of("total", "idle", "busy", "fight")) {
+            Field label = WorkerAmountControl.class.getDeclaredField(name);
+            label.setAccessible(true);
+            label.set(workers, stub(Label.class));
+        }
 
         Class<?> managerClass = Class.forName(PlayerScreenController.class.getName() + "$CreatureCardManager");
         Constructor<?> constructor = managerClass.getDeclaredConstructors()[0];
         constructor.setAccessible(true);
         Object manager = constructor.newInstance(new PlayerScreenController(null, nifty()), kwdFile, (EntityData) entityData,
-                null, null, new WorkerAmountControl(), null, Player.KEEPER1_ID);
+                null, new CreaturePortraitScrollControl(), workers, null, Player.KEEPER1_ID);
 
         Field field = managerClass.getDeclaredField("creatureEntities");
         field.setAccessible(true);

@@ -554,15 +554,16 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (!placement.isValid()) {
             return null;
         }
-        // Dust goes up from all the tiles at once, before they are laid one after the other (DKII.EXE 0x442960)
-        placement.plots().forEach(plot -> gameEventService.emitToPlayer(GameEventType.ROOM_TILE_MARKED, plot, playerId));
-
         Room room = kwdFile.getRoomById(roomId);
         ResearchableEntity researchableEntity = playerControllers.get(playerId).getRoomControl().getTypes().get(room);
         if (researchableEntity == null || !researchableEntity.isDiscovered()) {
             logger.log(Level.WARNING, "Room {0} is not available to player {1}", roomId, playerId);
             return null;
         }
+
+        // Dust goes up from all the tiles at once, before they are laid one after the other (DKII.EXE 0x442960)
+        placement.plots().forEach(plot -> gameEventService.emitToPlayer(GameEventType.ROOM_TILE_MARKED, plot, playerId));
+
         Map<Point, Short> selected = placement.plots().stream().collect(Collectors.toMap(
                 point -> point, point -> mapController.getMapData().getTile(point).getTerrainId()));
         boolean bridge = room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_WATER)
