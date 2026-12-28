@@ -17,7 +17,6 @@
 package toniarts.openkeeper.view.shadow;
 
 import com.jme3.asset.AssetManager;
-import com.jme3.bounding.BoundingVolume;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.math.ColorRGBA;
@@ -42,6 +41,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.lighting.LightSource;
 
@@ -106,17 +106,22 @@ public final class ShadowRenderer {
      * light and caster: 67.5 degrees at the full range
      */
     private static final float TILT_PER_TILE = 0.4712f;
+
+    /**
+     * How far from the caster a shadow can reach, in tiles: that of the
+     * tallest creature, from a light at the full range
+     */
+    private static final float LONGEST_SHADOW = 6f;
     private static final int FROZEN_HEADING_STEPS = 16;
     private static final float FLOOR_PLANE = WorldUtils.FLOOR_HEIGHT + 0.01f;
 
     private final AssetManager assetManager;
     private final Node node = new Node("Shadows");
     private final Mesh quadMesh = createQuadMesh();
-    private final Silhouette silhouette = new Silhouette();
+    private final List<Silhouette> silhouettes = new ArrayList<>();
     private final List<ShadowQuad> quads = new ArrayList<>();
     private final Map<Long, List<LightSource>> lightsByTile = new HashMap<>();
     private final Map<String, Silhouette> frozenSilhouettes = new HashMap<>();
-    private final Quaternion rotation = new Quaternion();
     private float range = MAX_RANGE;
     private int usedQuads;
 
@@ -167,22 +172,41 @@ public final class ShadowRenderer {
         usedQuads = 0;
         if (level > 0 && range > 0f && !lights.isEmpty()) {
             sortLightsByTile(lights);
+            List<Caster> near = new ArrayList<>();
             for (Caster caster : casters) {
-                renderCaster(Math.min(level, 3), caster, camera);
+                // Also updates the transforms of its parents, the casters share them
+                if (isSeen(camera, caster.spatial().getWorldTranslation(), LONGEST_SHADOW)) {
+                    near.add(caster);
+                    if (silhouettes.size() < near.size()) {
+                        silhouettes.add(new Silhouette());
+                    }
+                }
             }
+
+            // The drawing takes most of the time, and each model is on its own
+            IntStream drawn = IntStream.range(0, near.size());
+            (level == 1 ? drawn : drawn.parallel())
+                    .mapToObj(i -> draw(Math.min(level, 3), near.get(i), silhouettes.get(i), camera))
+                    .toList().forEach(shadows -> shadows.forEach(shadow -> acquireQuad().show(shadow)));
         }
         for (int i = usedQuads; i < quads.size(); i++) {
             quads.get(i).geometry.setCullHint(Spatial.CullHint.Always);
         }
     }
 
-    private void renderCaster(int level, Caster caster, Camera camera) {
+    /**
+     * A drawn shadow and where it lies
+     */
+    private record Shadow(byte[] coverage, float x, float z, Quaternion rotation, float length, float halfWidth, float alpha) {
+
+    }
+
+    private List<Shadow> draw(int level, Caster caster, Silhouette silhouette, Camera camera) {
         Spatial spatial = caster.spatial();
-        BoundingVolume bound = spatial.getWorldBound();
-        if (camera != null && bound != null && camera.contains(bound) == Camera.FrustumIntersect.Outside
-                || !silhouette.collect(spatial)) {
-            return;
+        if (!silhouette.collect(spatial)) {
+            return List.of();
         }
+        List<Shadow> shadows = new ArrayList<>(MAX_SHADOWS);
         Vector3f centre = silhouette.getCentre();
         float radius = silhouette.getRadius();
         Vector3f position = spatial.getWorldTranslation();
@@ -201,17 +225,37 @@ public final class ShadowRenderer {
             // Straight under the light there is no direction, any will do
             float ux = distance > 1e-4f ? dx / distance : 1f;
             float uz = distance > 1e-4f ? dz / distance : 0f;
+            float[] extent = extent(level, distance, centre.y - FLOOR_PLANE, radius);
+            float middle = (extent[0] + extent[1]) / 2f;
+            float halfLength = (extent[1] - extent[0]) / 2f;
+            if (!isSeen(camera, new Vector3f(centre.x + ux * middle, FLOOR_PLANE, centre.z + uz * middle),
+                    (float) Math.hypot(halfLength, radius))) {
+                continue;
+            }
             if (level == 1) {
-                drawFrozen(spatial, ux, uz);
+                drawFrozen(silhouette, spatial, ux, uz);
             } else {
                 silhouette.draw(ux, uz, level >= 3 ? distance * TILT_PER_TILE : 0f);
             }
 
-            float[] extent = extent(level, distance, centre.y - FLOOR_PLANE, radius);
-            rotation.fromAxes(new Vector3f(ux, 0f, uz), Vector3f.UNIT_Y, new Vector3f(-uz, 0f, ux));
-            acquireQuad().show(silhouette, centre.x + ux * extent[0], centre.z + uz * extent[0],
-                    rotation, extent[1] - extent[0], radius, alpha);
+            Quaternion rotation = new Quaternion().fromAxes(new Vector3f(ux, 0f, uz), Vector3f.UNIT_Y, new Vector3f(-uz, 0f, ux));
+            shadows.add(new Shadow(silhouette.toBytes(), centre.x + ux * extent[0], centre.z + uz * extent[0],
+                    rotation, extent[1] - extent[0], radius, alpha));
         }
+        return shadows;
+    }
+
+    /**
+     * Whether the camera sees anything within a distance of a point
+     */
+    static boolean isSeen(Camera camera, Vector3f centre, float radius) {
+        // Not with Camera.contains, it skips the planes the last thing it was asked about was inside of
+        for (int plane = 0; camera != null && plane < 6; plane++) {
+            if (camera.getWorldPlane(plane).pseudoDistance(centre) < -radius) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -243,7 +287,7 @@ public final class ShadowRenderer {
      * seen in, and shared by all models of the name. It depends on the
      * direction of the light relative to the model's heading, in steps.
      */
-    private void drawFrozen(Spatial spatial, float ux, float uz) {
+    private void drawFrozen(Silhouette silhouette, Spatial spatial, float ux, float uz) {
         float heading = spatial.getWorldRotation().toAngles(null)[1];
         float step = FastMath.TWO_PI / FROZEN_HEADING_STEPS;
         int bucket = Math.floorMod(Math.round((FastMath.atan2(uz, ux) - heading) / step), FROZEN_HEADING_STEPS);
@@ -406,14 +450,16 @@ public final class ShadowRenderer {
             geometry.setQueueBucket(RenderQueue.Bucket.Transparent);
         }
 
-        void show(Silhouette silhouette, float x, float z, Quaternion rotation, float length, float halfWidth, float alpha) {
-            silhouette.writeTo(pixels);
+        void show(Shadow shadow) {
+            for (int i = 0; i < shadow.coverage().length; i++) {
+                pixels.put(i * 4 + 3, shadow.coverage()[i]);
+            }
             image.setUpdateNeeded();
-            colour.a = alpha;
+            colour.a = shadow.alpha();
             material.setColor("Color", colour);
-            geometry.setLocalTranslation(x, FLOOR_PLANE, z);
-            geometry.setLocalRotation(rotation);
-            geometry.setLocalScale(length, 1f, halfWidth);
+            geometry.setLocalTranslation(shadow.x(), FLOOR_PLANE, shadow.z());
+            geometry.setLocalRotation(shadow.rotation());
+            geometry.setLocalScale(shadow.length(), 1f, shadow.halfWidth());
             geometry.setCullHint(Spatial.CullHint.Dynamic);
         }
     }
