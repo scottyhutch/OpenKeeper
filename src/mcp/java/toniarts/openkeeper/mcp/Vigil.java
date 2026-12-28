@@ -141,6 +141,8 @@ public final class Vigil {
     private final RoomOrders rooms;
     /** Since when the gold is at the most the Treasuries hold, -1 while it is not */
     private double goldFull = -1;
+    /** When level_summary last told that, -1 while it has not */
+    private double goldFullTold = -1;
     /** The game time of the last look at what does not change from tick to tick */
     private double looked = -1;
     /** Where level_gather_fighters dropped fighters last and who they were, {@code null} once told that they left */
@@ -430,6 +432,16 @@ public final class Vigil {
         IPlayerController keeper = w.game().getPlayerController(LevelWorld.KEEPER);
         boolean full = keeper != null && keeper.getGoldControl().getGoldMax() > 0 && w.gold(LevelWorld.KEEPER) >= keeper.getGoldControl().getGoldMax();
         goldFull = !full ? -1 : goldFull < 0 ? w.time() : goldFull;
+        goldFullTold = full ? goldFullTold : -1;
+    }
+
+    /** Whether it is time to tell that the Treasuries are full: once, and then every two minutes */
+    boolean tellGoldFull() {
+        if (goldFullTold >= 0 && w.time() - goldFullTold < 120) {
+            return false;
+        }
+        goldFullTold = w.time();
+        return true;
     }
 
     /** For how many game seconds the gold has been at the most the Treasuries hold */

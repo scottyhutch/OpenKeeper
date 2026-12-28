@@ -175,6 +175,7 @@ class MatchToolsTest {
         ok("level_pick_up", "ids", imps);
         assertTrue(todo().get(3).contains("Mana is at its maximum (") && todo().get(3).contains("Create Imp "), todo().toString());
         ok("level_drop", "ids", imps, "x", 12, "y", 15);
+        assertFalse(todo().toString().contains("Treasuries are full"), "told once, not on every look");
         ok("level_step", "seconds", 130);
         assertTrue(todo().get(3).startsWith("Your Treasuries are full (16000 gold, for 2 minutes now)"), todo().toString());
 

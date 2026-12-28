@@ -156,7 +156,7 @@ the three servers, their order, the tests that go through every tool and this ta
 | `level_place_trap` | headless, game | `trap`, `x`, `y` |
 | `level_sell` | headless, game | `x1`, `x2`, `y1`, `y2` |
 | `level_lock_door` | headless, game | `locked`, `x`, `y` |
-| `level_open_box` | headless, game | `x`, `y` |
+| `level_open_box` | headless, game | `id`, `x`, `y` |
 | `level_wait` | game | `heartDistance`, `seconds`, `ticks`, `timeoutSeconds`, `untilBuildable`, `untilEnemyNearHeart`, `untilEvent`, `untilGold`, `untilUntagged`, `waitForGold`, `wakeOnAttack`, `x1`, `x2`, `y1`, `y2` |
 | `level_events` | headless, game, read only | `after`, `fromTick`, `kind`, `limit`, `toTick` |
 | `level_possess` | headless, game | `id`, `idleSeconds`, `minHealth`, `waitSeconds` |
@@ -1174,7 +1174,7 @@ answer is `door`, `tile`, `locked`, `changed` and a note; `level_tile` shows `lo
 
 ### level_open_box
 
-`level_open_box` (`x`, `y`) opens the special (mystery) box on a tile with the click that picks things up (`pickUp`): on the
+`level_open_box` (`x`, `y`, or the `id` of the box in `level_status`) opens the special (mystery) box on a tile with the click that picks things up (`pickUp`): on the
 keeper's own land the game uses a box up instead of taking it into the hand, and it works at once. One box a call. It
 follows the rules of a player's click: the tile under the box has to be the keeper's own claimed land, the hand must have
 room, and in test mode the tile must be seen. Kill Creatures and Transfer Creature go into the hand and are dropped on a

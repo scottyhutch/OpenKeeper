@@ -272,10 +272,11 @@ final class LevelActionTools {
                 + "Returns door, tile, locked, changed and a note",
                 Map.of("x", x(), "y", y(), "locked", Map.of("type", "boolean", "description", "true locks the door, false unlocks it")),
                 List.of("x", "y", "locked"), ToolRegistry.LEVEL, env -> env.actions()::lockDoor);
-        r.tool("level_open_box", "Opens the special (mystery) box on a tile, as a click of the player on it does: the box is used up and does what it does at once. "
+        r.tool("level_open_box", "Opens the special (mystery) box on a tile (x and y) or with an entity id, as a click of the player on it does: the box is used up and does what it does at once. "
                 + "Only on your own claimed land, one box a call. boxes in level_status lists the ones you see and what each does. Some are better kept for the right moment "
                 + "(Heal All in a fight). Returns opened (what was in it), does and tile",
-                Map.of("x", x(), "y", y()), List.of("x", "y"), ToolRegistry.LEVEL, env -> env.actions()::openBox);
+                Map.of("x", x(), "y", y(), "id", Map.of("type", "integer", "minimum", 0, "description", "The id of the box in level_status, instead of x and y")),
+                List.of(), ToolRegistry.LEVEL, env -> env.actions()::openBox);
     }
 
     /** Defines level_camera. The headless world has no camera: the tool is there, and says so */
@@ -1564,6 +1565,7 @@ final class LevelActionTools {
         result.put("tile", List.of(p.x, p.y));
         result.put("cost", cost);
         result.put("mana", w.read(() -> w.mana(LevelWorld.KEEPER)));
+        result.put("placed", true);
         result.put("moved", moved);
         result.put("note", "the free creatures walk to the banner when time runs and begin a fight only within " + (int) (float) w.read(() -> LevelReadTools.fightDistance(w))
                 + " tiles of it: with enemies on the way set it on those first. level_cancel_call_to_arms takes it down"
@@ -1739,10 +1741,23 @@ final class LevelActionTools {
 
     private Object openBox(ToolArgs args) {
         WorldSource w = acting();
-        Point p = seenTile(w, args, "x", "y");
-        EntityId box = w.read(() -> SpecialBoxes.at(w, p));
-        if (box == null) {
-            throw new ToolException("there is no special box on [" + p.x + ", " + p.y + "], see boxes in level_status");
+        EntityId box;
+        Point p;
+        if (args.has("id")) {
+            EntityId id = new EntityId(args.integer("id", 0, Long.MAX_VALUE));
+            // One out of sight is not told apart from none
+            p = w.read(() -> SpecialBoxes.name(w, id) == null || w.tileOf(id) == null || !Sight.of(w).tile(w.tileOf(id)) ? null : w.tileOf(id));
+            if (p == null) {
+                throw new ToolException("there is no special box with the id " + id.getId() + ", see boxes in level_status");
+            }
+            box = id;
+        } else {
+            Point tile = seenTile(w, args, "x", "y");
+            p = tile;
+            box = w.read(() -> SpecialBoxes.at(w, tile));
+            if (box == null) {
+                throw new ToolException("there is no special box on [" + p.x + ", " + p.y + "], see boxes in level_status");
+            }
         }
         Map<String, Object> described = w.read(() -> SpecialBoxes.describe(w, box));
         String failure = act(() -> w.openBox(box));

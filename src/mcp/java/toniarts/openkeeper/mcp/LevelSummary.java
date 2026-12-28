@@ -617,11 +617,11 @@ final class LevelSummary {
     /** What lies about unused, and what it would buy now */
     private static String unspent(WorldSource w, Vigil vigil, int gold, boolean goldFull, int mana, boolean manaFull, boolean planned) {
         List<String> parts = new ArrayList<>();
-        if (goldFull) {
+        if (goldFull && vigil.tellGoldFull()) {
             int minutes = vigil.goldFullFor() / 60;
             parts.add("Your Treasuries are full (" + gold + " gold" + (minutes > 0 ? ", for " + minutes + " minutes now" : "")
                     + "): what is dug now stays on the floor and the imps stand idle with it." + (planned ? "" : purchases(w, vigil, gold)));
-        } else if (gold >= HOARD && !planned) {
+        } else if (!goldFull && gold >= HOARD && !planned) {
             parts.add(gold + " gold lies unspent, it wins nothing in the Treasury." + purchases(w, vigil, gold));
         }
         if (manaFull || mana >= UNSPENT_MANA) {

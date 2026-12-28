@@ -1012,6 +1012,19 @@ abstract class ActionToolsContract {
     }
 
     @Test
+    void aBoxIsOpenedByItsId() {
+        List<Integer> floor = ownFloor();
+        EntityId box = box(ObjectsController.OBJECT_SPECIAL_MANA_BOOST_ID, floor);
+        assertEquals(box.getId(), ((Number) boxAt(floor).get("id")).longValue());
+
+        Map<String, Object> opened = ok("level_open_box", "id", box.getId());
+
+        assertEquals("Mana Boost", opened.get("opened"));
+        assertEquals(floor, opened.get("tile"));
+        assertTrue(error("level_open_box", "id", box.getId()).contains("no special box"));
+    }
+
+    @Test
     void aBoxOnOtherLandStaysShut() {
         List<Integer> floor = ownFloor();
         box(ObjectsController.OBJECT_SPECIAL_MANA_BOOST_ID, floor);

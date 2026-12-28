@@ -43,7 +43,7 @@ Playtest procedure and modes: see [SKILL.md](SKILL.md) in this folder.
 | `level_place_door` | `door x y` |
 | `level_place_trap` | `trap x y` |
 | `level_lock_door` | `x y locked` |
-| `level_open_box` | `x y`: opens the special box there, on your own land |
+| `level_open_box` | `x y` or `id`: opens that special box, on your own land |
 | `level_wait` | `ticks` or `seconds`, `[untilEvent] [untilGold] [untilUntagged] [untilBuildable] [waitForGold] [untilEnemyNearHeart] [heartDistance] [x1 y1 x2 y2] [wakeOnAttack] [timeoutSeconds]` |
 | `level_pause`, `level_resume` | none |
 | `level_camera` | `[x y] [dx dy] [zoom] [height] [view] [follow] [auto]` |

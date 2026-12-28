@@ -75,6 +75,7 @@ final class SpecialBoxes {
     static Map<String, Object> describe(WorldSource w, EntityId id) {
         Point tile = w.tileOf(id);
         Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", id.getId());
         result.put("special", name(w, id));
         result.put("does", does(w.entityData().getComponent(id, ObjectComponent.class).objectId));
         result.put("tile", List.of(tile.x, tile.y));

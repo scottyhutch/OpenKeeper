@@ -234,6 +234,7 @@ abstract class CallToArmsContract {
         Map<String, Object> set = ok("level_call_to_arms", "x", a.x, "y", a.y);
         assertEquals(List.of(a.x, a.y), set.get("tile"));
         assertEquals(false, set.get("moved"));
+        assertEquals(true, set.get("placed"));
         assertEquals(spell().getManaCost(), ((Number) set.get("cost")).intValue());
         assertTrue(((Number) set.get("mana")).intValue() <= 100000 - spell().getManaCost(), set::toString);
         run(1);
