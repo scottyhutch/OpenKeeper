@@ -45,6 +45,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
@@ -182,7 +183,17 @@ class DroppedWorkerPicksUpBodyTest {
             case "getTile" -> args.length == 1 ? tile((Point) args[0]) : tile(new Point((int) args[0], (int) args[1]));
             default -> NO_ANSWER;
         });
-        IRoomController prison = stub(IRoomController.class, (name, args) -> NO_ANSWER);
+        IRoomObjectControl<?> cells = stub(IRoomObjectControl.class, (name, args) -> switch (name) {
+            case "getAvailableCoordinates" -> List.of(new Point(2, 2), new Point(2, 3));
+            case "getMaxCapacity" -> 2;
+            default -> NO_ANSWER;
+        });
+        IRoomController prison = stub(IRoomController.class, (name, args) -> switch (name) {
+            case "getObjectControl" -> cells;
+            case "getOwnerId" -> PLAYER_ID;
+            case "isTileAccessible" -> true;
+            default -> NO_ANSWER;
+        });
         IMapController mapController = stub(IMapController.class, (name, args) -> switch (name) {
             case "getMapData" -> map;
             case "getRoomsByFunction" -> List.of(prison);
