@@ -72,6 +72,44 @@ def mcpClasses = tasks.register('mcpWorldClasses', Jar) {
     mustRunAfter mcpLibs
 }
 
+// The build a jar was made from, so that a playtest can name it: openkeeper-build.txt in the jar,
+// "commit=<hash> branch=<name> dirty=<yes|no>". Without git or a checkout every value is "unknown".
+// A ValueSource, so that a missing git does not fail the configuration cache
+abstract class BuildStamp implements ValueSource<String, BuildStamp.Params> {
+    interface Params extends ValueSourceParameters {
+        Property<String> getDir()
+    }
+
+    private String git(String... arguments) {
+        try {
+            def process = new ProcessBuilder(['git', '-C', parameters.dir.get()] + arguments.toList())
+                    .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            def output = process.inputStream.getText('UTF-8').trim()
+            return process.waitFor() == 0 ? output : null
+        } catch (IOException e) {
+            return null
+        }
+    }
+
+    @Override
+    String obtain() {
+        def commit = new File(parameters.dir.get(), '.git').exists() ? git('rev-parse', '--short=9', 'HEAD') : null
+        if (!commit) {
+            return 'commit=unknown branch=unknown dirty=unknown'
+        }
+        def branch = git('symbolic-ref', '--short', '-q', 'HEAD')
+        if (!branch) {
+            // Detached: a remote branch that holds the commit, a master first
+            def remotes = (git('for-each-ref', '--contains', 'HEAD', '--format=%(refname)', 'refs/remotes') ?: '')
+                    .readLines().findAll { !it.endsWith('/HEAD') }.collect { it - 'refs/remotes/' }
+            branch = remotes.find { it.endsWith('/master') } ?: (remotes ? remotes.first() : 'detached')
+        }
+        def changed = git('status', '--porcelain', '--untracked-files=no')
+        def dirty = changed == null ? 'unknown' : changed ? 'yes' : 'no'
+        return "commit=$commit branch=$branch dirty=$dirty"
+    }
+}
+
 tasks.register('mcpWorldJar', Jar) {
     group = 'build'
     description = 'Builds the MCP world server: build/mcp-world/openkeeper-mcp-world.jar'
@@ -79,6 +117,11 @@ tasks.register('mcpWorldJar', Jar) {
     archiveFileName = 'openkeeper-mcp-world.jar'
     destinationDirectory = layout.buildDirectory.dir('mcp-world')
     def libNames = sourceSets.mcp.runtimeClasspath.filter { it.isFile() }
+    def rootDirPath = rootDir.absolutePath
+    def stamp = providers.of(BuildStamp) { parameters.dir = rootDirPath }.get()
+    from(resources.text.fromString(stamp + '\n')) {
+        rename { 'openkeeper-build.txt' }
+    }
     manifest {
         attributes('Main-Class': 'toniarts.openkeeper.mcp.McpWorldServer')
     }

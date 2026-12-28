@@ -46,13 +46,14 @@ class ToolRegistryTest {
             "creature_info", "tile_info", "spawn_creature", "drop_creature", "build_room");
     private static final List<String> HEADLESS = List.of("new_world", "reset", "step", "world_summary", "list_creatures",
             "creature_info", "tile_info", "spawn_creature", "drop_creature", "build_room", "load_level", "level_step",
-            "level_status", "level_summary", "level_creatures", "level_map", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_tag_tiles", "level_build_room",
-            "level_pick_up", "level_drop", "level_drop_gold", "level_drop_chicken", "level_drop_all", "level_gather_fighters", "level_dismiss", "level_slap", "level_camera", "level_pause", "level_resume",
-            "level_call_to_arms", "level_cancel_call_to_arms", "level_cast_spell", "level_place_door", "level_place_trap", "level_sell", "level_lock_door", "level_events", "level_possess", "level_possessed", "level_release", "level_possessed_walk", "level_possessed_attack", "level_possessed_cast");
-    private static final List<String> GAME = List.of("level_status", "level_summary", "level_creatures", "level_map", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available",
-            "level_tag_tiles", "level_build_room", "level_pick_up", "level_drop", "level_drop_gold", "level_drop_chicken", "level_drop_all", "level_gather_fighters", "level_dismiss", "level_slap", "level_camera",
-            "level_pause", "level_resume", "level_call_to_arms", "level_cancel_call_to_arms", "level_cast_spell", "level_place_door", "level_place_trap", "level_sell", "level_lock_door", "level_wait", "level_events", "level_possess", "level_possessed", "level_release", "level_possessed_walk", "level_possessed_attack", "level_possessed_cast");
-    private static final List<String> READ = List.of("level_status", "level_summary", "level_creatures", "level_map", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_events");
+            "level_status", "level_summary", "level_creatures", "level_map", "level_loose_gold", "level_boxes", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_room_forecast", "level_tag_tiles", "level_build_room",
+            "level_pick_up", "level_drop", "level_move_creature", "level_open_box", "level_drop_gold", "level_drop_chicken", "level_drop_all", "level_gather_fighters", "level_dismiss", "level_slap", "level_camera", "level_pause", "level_resume",
+            "level_call_to_arms", "level_cancel_call_to_arms", "level_cast_spell", "level_place_door", "level_place_trap", "level_sell", "level_lock_door", "level_prison_intake", "level_wait", "level_events",
+            "level_heal_fighters", "level_thunderbolt", "level_lightning_guard", "level_orders", "level_possess", "level_possessed", "level_release", "level_possessed_walk", "level_possessed_attack", "level_possessed_cast");
+    private static final List<String> GAME = List.of("level_status", "level_summary", "level_creatures", "level_map", "level_loose_gold", "level_boxes", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_room_forecast",
+            "level_tag_tiles", "level_build_room", "level_pick_up", "level_drop", "level_move_creature", "level_open_box", "level_drop_gold", "level_drop_chicken", "level_drop_all", "level_gather_fighters", "level_dismiss", "level_slap", "level_camera", 
+            "level_pause", "level_resume", "level_call_to_arms", "level_cancel_call_to_arms", "level_cast_spell", "level_place_door", "level_place_trap", "level_sell", "level_lock_door", "level_prison_intake", "level_wait", "level_events", "level_heal_fighters", "level_thunderbolt", "level_lightning_guard", "level_orders", "level_possess", "level_possessed", "level_release", "level_possessed_walk", "level_possessed_attack", "level_possessed_cast");
+    private static final List<String> READ = List.of("level_status", "level_summary", "level_creatures", "level_map", "level_loose_gold", "level_boxes", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_room_forecast", "level_events");
 
     private final ToolRegistry registry = ToolRegistry.standard();
 
@@ -87,8 +88,8 @@ class ToolRegistryTest {
         WorldTools headless = new WorldTools(McpWorldServer.jsonMapper());
         assertEquals(registry.tools(Surface.HEADLESS).size(), headless.definitions().size());
         assertEquals(headless.definitions().size(), headless.specifications().size());
-        assertEquals(HEADLESS.size() + 1, registry.all().size(),
-                "all tools but level_wait are in the headless server");
+        assertEquals(HEADLESS.size(), registry.all().size(),
+                "every tool is in the headless server");
     }
 
     @Test
@@ -110,7 +111,7 @@ class ToolRegistryTest {
                 assertEquals(headless.get(tool.name()), tool, tool.name());
             }
         }
-        assertFalse(headless.containsKey("level_wait"));
+        assertTrue(headless.containsKey("level_wait"));
     }
 
     // ------------------------------------------------------------ the contract of every tool
@@ -249,7 +250,8 @@ class ToolRegistryTest {
     // ------------------------------------------------------------ the documentation
     @Test
     void theToolTableOfTheDocumentationIsTheOneOfTheRegistry() throws IOException {
-        String doc = Files.readString(Path.of("docs", "mcp-world.md"));
+        // Git checks the file out with the line endings of the system
+        String doc = Files.readString(Path.of("docs", "mcp-world.md")).replace("\r\n", "\n");
         String begin = "<!-- tools:begin -->\n";
         int from = doc.indexOf(begin);
         int to = doc.indexOf("<!-- tools:end -->");

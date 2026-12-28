@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
@@ -339,9 +340,9 @@ abstract class SituationContract extends AttacksContract {
 
     @Test
     void theSummaryShowsAnEnemyOnOurLandAndTheAttackWhichThenWakesNoMore() {
-        spawn("Dwarf", DWARVES, ownFloor(0));
-        // The Dwarf picks its targets in its first ticks, the summary has to be told after that
-        run(2);
+        EntityId dwarf = spawn("Dwarf", DWARVES, ownFloor(0));
+        // Without its AI: in the tick of the wait it may pick the Heart next to it, which is news and rightly wakes
+        entities().removeComponent(dwarf, CreatureAi.class);
         Map<String, Object> summary = ok("level_summary");
         assertNotNull(get(summary.get("enemies"), "near"), summary::toString);
         assertNotNull(summary.get("attack"), summary::toString);

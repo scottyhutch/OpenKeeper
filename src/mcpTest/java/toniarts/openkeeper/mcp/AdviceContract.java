@@ -61,6 +61,7 @@ import toniarts.openkeeper.game.logic.PortalCreatureChoice;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
@@ -1006,4 +1007,106 @@ abstract class AdviceContract {
         assertEquals(false, answer.get("reachable"), answer::toString);
         assertTrue(String.valueOf(answer.get("blocked")).contains("not explored"), answer::toString);
     }
+
+    // ------------------------------------------------------------ level_dig_path with bridges
+    private static final int LANE = 3;
+
+    /**
+     * Row {@value #LANE} from column 2: our floor, two tiles of the liquid, a tile of dirt path; hard rock around it
+     */
+    private void lane(Terrain liquid, int goalOwner) {
+        Terrain floor = source().level().getTerrain(tile(ownFloor(0)).getTerrainId());
+        Terrain rock = terrain(t -> has(t, Terrain.TerrainFlag.SOLID) && !has(t, Terrain.TerrainFlag.TAGGABLE)
+                && !has(t, Terrain.TerrainFlag.OWNABLE));
+        for (int y = LANE - 1; y <= LANE + 1; y++) {
+            for (int x = 1; x <= 6; x++) {
+                map().alterTerrain(new Point(x, y), rock.getTerrainId(), (short) 0);
+            }
+        }
+        map().alterTerrain(new Point(2, LANE), floor.getTerrainId(), KEEPER);
+        map().alterTerrain(new Point(3, LANE), liquid.getTerrainId(), (short) 0);
+        map().alterTerrain(new Point(4, LANE), liquid.getTerrainId(), (short) 0);
+        map().alterTerrain(new Point(5, LANE), floor.getTerrainId(), (short) goalOwner);
+    }
+
+    /** Gives the keeper this bridge and no other */
+    private Room onlyBridge(Terrain.TerrainFlag liquid) {
+        Room.RoomFlag on = liquid == Terrain.TerrainFlag.WATER ? Room.RoomFlag.PLACEABLE_ON_WATER : Room.RoomFlag.PLACEABLE_ON_LAVA;
+        Room bridge = null;
+        for (Room room : source().buildableRooms()) {
+            if (room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_WATER) || room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAVA)) {
+                keeper().getRoomControl().setTypeAvailable(room, false, false);
+                if (bridge == null && room.getFlags().contains(on)) {
+                    bridge = room;
+                }
+            }
+        }
+        assumeTrue(bridge != null, "no such bridge in the level");
+        keeper().getRoomControl().setTypeAvailable(bridge, true, true);
+        source().game().getLevelInfo().getPlayer(KEEPER).setGold(100000);
+        return bridge;
+    }
+
+    private Map<String, Object> bridgePlan() {
+        return ok("level_dig_path", "x", 2, "y", LANE, "toX", 5, "toY", LANE, "bridges", true);
+    }
+
+    @Test
+    void thePlannedBridgeIsOneTheGameBuildsAndThePlanChangesNothing() {
+        lane(terrain(t -> has(t, Terrain.TerrainFlag.WATER)), 0);
+        Room bridge = onlyBridge(Terrain.TerrainFlag.WATER);
+        short water = tile(new Point(3, LANE)).getTerrainId();
+
+        Map<String, Object> answer = bridgePlan();
+
+        assertEquals(true, answer.get("reachable"), answer::toString);
+        assertEquals(List.of(Map.of("bridge", List.of(3, LANE, 4, LANE), "type", bridge.getName(), "gold", 2 * bridge.getCost()),
+                Map.of("claim", List.of(5, LANE, 5, LANE))), answer.get("path"));
+        assertNull(answer.get("enemyLand"), answer::toString);
+        run(10);
+        assertEquals(water, tile(new Point(3, LANE)).getTerrainId(), "planning builds nothing");
+
+        ok("level_build_room", "type", bridge.getName(), "x1", 3, "y1", LANE, "x2", 4, "y2", LANE);
+        run(40);
+
+        assertEquals(0L, ((Number) bridgePlan().get("bridgeTiles")).longValue(), "our bridge is a way of its own");
+    }
+
+    @Test
+    void aWoodenBridgeOnLavaIsWarnedOfAndWithoutOneLavaIsInTheWay() {
+        lane(terrain(t -> has(t, Terrain.TerrainFlag.LAVA)), 0);
+        Room given = onlyBridge(Terrain.TerrainFlag.WATER);
+        keeper().getRoomControl().setTypeAvailable(given, false, false);
+        Map<String, Object> none = ok("level_dig_path", "x", 2, "y", LANE, "toX", 5, "toY", LANE, "bridges", true);
+        Room wooden = source().level().getRoomById((short) 8);
+        keeper().getRoomControl().setTypeAvailable(wooden, true, true);
+
+        Map<String, Object> burning = bridgePlan();
+
+        assertEquals(false, none.get("reachable"), none::toString);
+        assertTrue(String.valueOf(none.get("blocked")).contains("no bridge for it"), none::toString);
+        assertEquals(true, burning.get("reachable"), burning::toString);
+        assertTrue(String.valueOf(burning.get("warnings")).contains("burns after about"), burning::toString);
+    }
+
+    @Test
+    void anotherKeepersLandAndABarricadeAreNamed() {
+        lane(terrain(t -> has(t, Terrain.TerrainFlag.WATER)), DWARVES);
+        onlyBridge(Terrain.TerrainFlag.WATER);
+
+        assertEquals(List.of(List.of(5, LANE, 5, LANE)), bridgePlan().get("enemyLand"));
+
+        Door barricade = source().level().getDoors().stream().filter(d -> d.getFlags().contains(Door.DoorFlag.IS_BARRICADE))
+                .findFirst().orElse(null);
+        assumeTrue(barricade != null, "no barricade in the level");
+        map().alterTerrain(new Point(5, LANE), tile(new Point(2, LANE)).getTerrainId(), KEEPER);
+        source().game().getGameWorldController().getDoorsController().addDoor(barricade.getDoorId(), new Point(5, LANE), KEEPER);
+        run(10);
+
+        // Our own Barricade stops us too
+        Map<String, Object> blocked = bridgePlan();
+        assertEquals(false, blocked.get("reachable"), blocked::toString);
+        assertTrue(String.valueOf(blocked.get("blocked")).contains("a barricade"), blocked::toString);
+    }
 }
+

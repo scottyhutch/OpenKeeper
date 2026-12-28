@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.logic.GameLogicManager;
 import toniarts.openkeeper.game.state.loop.GameLoopManager;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.mcp.AttackWatcher;
+import toniarts.openkeeper.mcp.StandingOrders;
 import toniarts.openkeeper.mcp.Steering;
 import toniarts.openkeeper.mcp.Vigil;
 import toniarts.openkeeper.mcp.WorldSource;
@@ -103,12 +104,14 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     private final AttackWatcher attacks;
     private final Vigil vigil;
     private final Steering steering = new Steering();
+    private final StandingOrders standingOrders = new StandingOrders();
     private final int[] flags = new int[FLAGS];
     private final float ticksPerSecond;
     private final int substeps;
     private final long seed;
     private long ticks;
-
+    /** {@code "won"} or {@code "lost"} once the keeper's game has ended */
+    private String levelResult;
     private final List<BooleanSupplier> tickers = new ArrayList<>();
 
     /**
@@ -157,7 +160,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
         Arrays.setAll(flags, this::flag);
     }
 
-    /** The game's server side services: what the game tells its client is logged as events */
+    private static boolean isKeeper(Object player) {
+        return Short.valueOf(KEEPER).equals(player);
+    }
+
+    /** The game's server side services: what the game tells the keeper's client is logged as events */
     private GameSessionServerService service() {
         return (GameSessionServerService) Proxy.newProxyInstance(LevelWorld.class.getClassLoader(),
                 new Class<?>[]{GameSessionServerService.class}, (proxy, method, args) -> {
@@ -172,16 +179,24 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
                         case "toString":
                             return "LevelWorld game service";
                         case "showMessage":
-                            events.message((Integer) args[0], args[1]);
+                            if (isKeeper(args[1])) {
+                                events.message((Integer) args[0], args[1]);
+                            }
                             break;
                         case "playSpeech":
-                            events.speech((Integer) args[0], Boolean.TRUE.equals(args[1]));
+                            if (isKeeper(args[4])) {
+                                events.speech((Integer) args[0], Boolean.TRUE.equals(args[1]));
+                            }
                             break;
                         case "sendEvent":
                             soundLog(args);
                             break;
                         case "endGame":
-                            events.end(Boolean.TRUE.equals(args[0]), args[1]);
+                            // Every keeper's game ends on its own, the log is the keeper's
+                            if (isKeeper(args[1])) {
+                                levelResult = Boolean.TRUE.equals(args[0]) ? "won" : "lost";
+                                events.end(Boolean.TRUE.equals(args[0]), args[1]);
+                            }
                             break;
                         case "setWidescreen":
                             events.widescreen(Boolean.TRUE.equals(args[0]));
@@ -316,6 +331,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     }
 
     @Override
+    public StandingOrders standingOrders() {
+        return standingOrders;
+    }
+
+    @Override
     public Vigil vigil() {
         return vigil;
     }
@@ -344,6 +364,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
                 }
             }
         }
+    }
+
+    @Override
+    public void logEvent(String type, String text, Map<String, Object> fields) {
+        events.log(type, text, fields);
     }
 
     @Override
@@ -400,6 +425,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
 
     public long ticks() {
         return ticks;
+    }
+
+    /** How the level ended for the keeper, {@code "won"} or {@code "lost"}, {@code null} while it goes on */
+    public String levelResult() {
+        return levelResult;
     }
 
     @Override
@@ -482,6 +512,16 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     }
 
     @Override
+    public String pickUpRefusal(EntityId creature) {
+        return actions.pickUpRefusal(creature);
+    }
+
+    @Override
+    public String dropTileRefusal(EntityId creature, int x, int y) {
+        return actions.dropTileRefusal(creature, x, y);
+    }
+
+    @Override
     public KeeperActions.Dismissal dismiss(EntityId creature, KeeperActions.Loss where) {
         return actions.dismiss(creature, where);
     }
@@ -494,6 +534,16 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     @Override
     public String dropChicken(EntityId target, Point at) {
         return actions.dropChicken(target, at);
+    }
+
+    @Override
+    public String openBox(EntityId box) {
+        return actions.openBox(box);
+    }
+
+    @Override
+    public String useBox(EntityId box, EntityId target) {
+        return actions.useBox(box, target);
     }
 
     @Override
@@ -529,6 +579,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
     @Override
     public KeeperActions.Lock lockDoor(int x, int y, boolean locked) {
         return actions.lockDoor(x, y, locked);
+    }
+
+    @Override
+    public KeeperActions.Intake prisonIntake(int x, int y, boolean open) {
+        return actions.prisonIntake(x, y, open);
     }
 
     @Override

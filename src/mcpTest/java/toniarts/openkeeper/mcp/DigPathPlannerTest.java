@@ -127,4 +127,96 @@ class DigPathPlannerTest {
     private static Object why(Map<String, Object> answer) {
         return ((List<Map<String, Object>>) answer.get("blocked")).get(0).get("why");
     }
+
+    // ------------------------------------------------------------ bridges
+    private static final DigPathPlanner.Bridge WOOD = new DigPathPlanner.Bridge("Wooden Bridge", 50, 0);
+    private static final DigPathPlanner.Bridge BURNING = new DigPathPlanner.Bridge("Wooden Bridge", 50, 30);
+
+    /** The answer with bridges true, from our floor at 0,0: the bridges there are for water and lava */
+    private static Map<String, Object> over(DigPathPlanner.Bridge water, DigPathPlanner.Bridge lava, int gold, int x, int y,
+            String... rows) {
+        DigPathPlanner.Ground ground = grid(rows);
+        DigPathPlanner.Crossings crossings = cell -> cell == DigPathPlanner.Cell.WATER ? water : lava;
+        List<Point> way = DigPathPlanner.path(rows[0].length(), rows.length, ground, List.of(new Point(0, 0)), false,
+                new Point(x, y), crossings);
+        return LevelPathTools.describeBridges(way, ground, new Point(x, y), crossings, gold);
+    }
+
+    private static Map<String, Object> bridge(int x1, int y1, int x2, int y2, int gold) {
+        return Map.of("bridge", List.of(x1, y1, x2, y2), "type", "Wooden Bridge", "gold", gold);
+    }
+
+    @Test
+    void theStepsOverWaterAreInOrderWithTheirPrice() {
+        Map<String, Object> answer = over(WOOD, null, 1000, 5, 0, "o~~.#.");
+
+        assertEquals(true, answer.get("reachable"), answer::toString);
+        assertEquals(List.of(bridge(1, 0, 2, 0, 100), Map.of("claim", List.of(3, 0, 3, 0)), Map.of("dig", List.of(4, 0, 4, 0)),
+                Map.of("claim", List.of(5, 0, 5, 0))), answer.get("path"));
+        assertEquals(2L, answer.get("bridgeTiles"));
+        assertEquals(100L, answer.get("bridgeGold"));
+        assertEquals(1000, answer.get("gold"));
+        assertEquals(null, answer.get("warnings"));
+    }
+
+    @Test
+    void aBridgeRoundACornerIsOneOrderPerStraightPiece() {
+        Map<String, Object> answer = over(WOOD, null, 1000, 2, 2,
+                "o~~",
+                "XX~",
+                "XX.");
+
+        assertEquals(List.of(bridge(1, 0, 2, 0, 100), bridge(2, 1, 2, 1, 50), Map.of("claim", List.of(2, 2, 2, 2))),
+                answer.get("path"), answer::toString);
+    }
+
+    @Test
+    void aShortDryWayIsTakenInsteadOfABridge() {
+        Map<String, Object> answer = over(WOOD, null, 1000, 2, 0,
+                "o~.",
+                "#..");
+
+        assertEquals(0L, answer.get("bridgeTiles"), answer::toString);
+        assertEquals(1L, answer.get("digTiles"));
+    }
+
+    @Test
+    void aBurningBridgeIsWarnedOfAndAvoidedForWater() {
+        Map<String, Object> over = over(WOOD, BURNING, 0, 2, 0, "o!.");
+        Map<String, Object> around = over(WOOD, BURNING, 0, 2, 0,
+                "o!.",
+                "~~~");
+
+        assertEquals(true, over.get("reachable"), over::toString);
+        assertEquals(List.of("a Wooden Bridge on lava burns after about 30 seconds: cross and claim at once, there is no way back over it",
+                "the bridges cost 50 more gold than you have"), over.get("warnings"));
+        assertEquals(3L, around.get("bridgeTiles"), around::toString);
+    }
+
+    @Test
+    void aBridgeCanNotStartAtFloorThatIsNeverOurs() {
+        DigPathPlanner.Ground ground = (x, y) -> new DigPathPlanner.Cell[]{DigPathPlanner.Cell.OWN, DigPathPlanner.Cell.FLOOR,
+            DigPathPlanner.Cell.WATER, DigPathPlanner.Cell.CLAIM}[x];
+        List<Point> way = DigPathPlanner.path(4, 1, ground, List.of(new Point(0, 0)), false, new Point(3, 0), cell -> WOOD);
+
+        Map<String, Object> answer = LevelPathTools.describeBridges(way, ground, new Point(3, 0), cell -> WOOD, 1000);
+
+        assertEquals(false, answer.get("reachable"), answer::toString);
+        assertEquals(List.of(Map.of("why", "water that no bridge can reach from your land", "rect", List.of(2, 0, 2, 0))),
+                answer.get("blocked"));
+    }
+
+    @Test
+    void aMissingBridgeAndADoorAreInTheWay() {
+        assertEquals("lava, and you have no bridge for it", why(over(WOOD, null, 0, 2, 0, "o!.")));
+
+        Map<String, Object> door = over(WOOD, null, 1000, 4, 0, "o~.D.");
+        assertEquals("a door that is locked or not ours", why(door));
+        assertEquals(1L, door.get("bridgeTiles"), "the rest of the way is planned: " + door);
+    }
+
+    @Test
+    void liquidInTheWayPointsToTheBridges() {
+        assertEquals("call again with bridges true for a way over bridges", to(2, 0, "o~.").get("hint"));
+    }
 }

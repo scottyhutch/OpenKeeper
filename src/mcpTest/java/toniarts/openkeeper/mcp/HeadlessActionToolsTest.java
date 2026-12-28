@@ -123,9 +123,16 @@ class HeadlessActionToolsTest extends ActionToolsContract {
         field.setAccessible(true);
         toniarts.openkeeper.game.state.session.PlayerService service = (toniarts.openkeeper.game.state.session.PlayerService) field.get(world.game());
         service.showMessage(5, (short) 3);
+        service.playSpeech(1, false, false, 0, (short) 3);
         service.endGame(true, (short) 3);
         List<Map<String, Object>> events = get(ok("level_events"), "events");
         List<Object> types = events.stream().map(e -> e.get("type")).toList();
-        assertTrue(types.containsAll(List.of("message", "end")), types::toString);
+        assertTrue(types.containsAll(List.of("message", "speech", "end")), types::toString);
+
+        // What it tells another player is not
+        service.showMessage(5, (short) 4);
+        service.playSpeech(1, false, false, 0, (short) 4);
+        service.endGame(false, (short) 4);
+        assertEquals(events, get(ok("level_events"), "events"));
     }
 }

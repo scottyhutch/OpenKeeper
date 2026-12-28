@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.math.Vector2f;
@@ -918,6 +919,123 @@ abstract class ActionToolsContract {
         assertEquals(false, ok("level_lock_door", "x", spot.x, "y", spot.y, "locked", false).get("changed"));
     }
 
+    // ------------------------------------------------------------ level_prison_intake
+    /** A Prison of a player on own ground, away from the dungeon, returns its middle */
+    private toniarts.openkeeper.utils.Point prison(toniarts.openkeeper.utils.Point corner, int size, long owner) {
+        var map = source().map();
+        short terrain = map.getMapData().getTile(ownFloorPoint()).getTerrainId();
+        for (int y = corner.y; y < corner.y + size; y++) {
+            for (int x = corner.x; x < corner.x + size; x++) {
+                map.alterTerrain(new toniarts.openkeeper.utils.Point(x, y), terrain, (short) owner);
+            }
+        }
+        setGold(100000);
+        source().game().getLevelInfo().getPlayer((short) owner).setGold(100000);
+        source().game().getGameWorldController().build(new com.jme3.math.Vector2f(corner.x, corner.y),
+                new com.jme3.math.Vector2f(corner.x + size - 1, corner.y + size - 1), (short) owner, roomType("Prison").getRoomId());
+        run(4);
+        var middle = new toniarts.openkeeper.utils.Point(corner.x + size / 2, corner.y + size / 2);
+        assertTrue(map.getRoomControllerByCoordinates(middle) instanceof toniarts.openkeeper.game.controller.room.PrisonController,
+                "the Prison stands");
+        return middle;
+    }
+
+    private boolean isOpen(toniarts.openkeeper.utils.Point p) {
+        return ((toniarts.openkeeper.game.controller.room.PrisonController) source().map().getRoomControllerByCoordinates(p)).isPrisonOpen();
+    }
+
+    private Object openInLevelTile(toniarts.openkeeper.utils.Point p) {
+        return ((Map<?, ?>) ok("level_tile", "x", p.x, "y", p.y).get("room")).get("open");
+    }
+
+    private Object openInLevelSummary() {
+        List<Map<String, Object>> prisons = get(ok("level_summary"), "prisons");
+        assertEquals(1, prisons.size(), prisons::toString);
+        return prisons.get(0).get("open");
+    }
+
+    private Object openInLevelMap(toniarts.openkeeper.utils.Point p, boolean details) {
+        Map<String, Object> answer = ok("level_map", "x1", p.x, "y1", p.y, "x2", p.x, "y2", p.y, details ? "details" : "room",
+                details ? true : "Prison");
+        List<Map<String, Object>> groups = get(answer, details ? "groups" : "hits");
+        assertEquals(1, groups.size(), answer::toString);
+        return groups.get(0).get("open");
+    }
+
+    @Test
+    void aPrisonIsClosedAndOpenedAndTheStateShown() {
+        var spot = prison(new toniarts.openkeeper.utils.Point(2, 2), 5, KEEPER);
+        assertTrue(isOpen(spot));
+        assertEquals(true, openInLevelTile(spot));
+        assertEquals(true, openInLevelSummary());
+
+        Map<String, Object> closed = ok("level_prison_intake", "x", spot.x, "y", spot.y, "open", false);
+        assertEquals(List.of(spot.x, spot.y), closed.get("tile"));
+        assertEquals(false, closed.get("open"));
+        assertEquals(true, closed.get("changed"));
+        assertFalse(isOpen(spot));
+        assertEquals(false, openInLevelTile(spot));
+        assertEquals(false, openInLevelSummary());
+        assertEquals(false, openInLevelMap(spot, false));
+        assertEquals(false, openInLevelMap(spot, true));
+
+        Map<String, Object> again = ok("level_prison_intake", "x", spot.x, "y", spot.y, "open", false);
+        assertEquals(false, again.get("changed"));
+        assertTrue(again.get("note").toString().contains("nothing changed"), again::toString);
+        assertFalse(isOpen(spot));
+
+        // Any tile of the Prison will do
+        Map<String, Object> opened = ok("level_prison_intake", "x", spot.x - 2, "y", spot.y - 2, "open", true);
+        assertEquals(true, opened.get("changed"));
+        assertTrue(isOpen(spot));
+        assertEquals(true, openInLevelTile(spot));
+        assertEquals(false, ok("level_prison_intake", "x", spot.x, "y", spot.y, "open", true).get("changed"));
+        assertTrue(isOpen(spot));
+    }
+
+    @Test
+    void thePrisonIntakeNeedsAPrisonAndTheWantedState() {
+        var floor = ownFloorPoint();
+        assertTrue(error("level_prison_intake", "x", floor.x, "y", floor.y).contains("open"));
+        String none = error("level_prison_intake", "x", floor.x, "y", floor.y, "open", false);
+        assertTrue(none.contains("there is no Prison on this tile"), none);
+    }
+
+    @Test
+    void aPrisonTooSmallForACageHasNoDoorBar() {
+        var spot = prison(new toniarts.openkeeper.utils.Point(2, 2), 2, KEEPER);
+        String refused = error("level_prison_intake", "x", spot.x, "y", spot.y, "open", false);
+        assertTrue(refused.contains("no door bar"), refused);
+        assertTrue(isOpen(spot));
+    }
+
+    @Test
+    void aPrisonOfAnotherKeeperIsRefusedAndNotShownUnexplored() {
+        var spot = prison(new toniarts.openkeeper.utils.Point(2, 2), 5, HEROES);
+        String unseen = error("level_prison_intake", "x", spot.x, "y", spot.y, "open", false);
+        assertTrue(unseen.contains("there is no Prison on this tile"), unseen);
+        assertNull(openInLevelTile(spot));
+        assertFalse(ok("level_summary").containsKey("prisons"));
+        assertNull(openInLevelMap(spot, false));
+        assertNull(openInLevelMap(spot, true));
+        assertTrue(isOpen(spot));
+    }
+
+    @Test
+    void aPrisonOfAnotherKeeperThatTheKeeperSeesIsNotTheKeepers() {
+        var spot = prison(new toniarts.openkeeper.utils.Point(2, 2), 5, HEROES);
+        // An imp of the keeper beside it sees it
+        short imp = source().level().getImp().getCreatureId();
+        source().game().getGameWorldController().getCreaturesController().spawnCreature(imp, (short) KEEPER, 1,
+                new com.jme3.math.Vector2f(7, 4), toniarts.openkeeper.game.controller.ICreaturesController.SpawnType.PLACE);
+        var map = source().map();
+        map.alterTerrain(new toniarts.openkeeper.utils.Point(7, 4), map.getMapData().getTile(ownFloorPoint()).getTerrainId(), (short) KEEPER);
+        run(4);
+        String foreign = error("level_prison_intake", "x", spot.x, "y", spot.y, "open", false);
+        assertTrue(foreign.contains("not the keeper's"), foreign);
+        assertTrue(isOpen(spot));
+    }
+
     /** Whether the path an own imp would take from one tile to another goes over a tile */
     private boolean impPathCrosses(toniarts.openkeeper.utils.Point from, toniarts.openkeeper.utils.Point to, toniarts.openkeeper.utils.Point over) {
         var creature = ((toniarts.openkeeper.game.controller.GameWorldController) source().game().getGameWorldController())
@@ -1486,6 +1604,179 @@ abstract class ActionToolsContract {
         assertEquals(keeper.getManaLoose(), number(own, "manaExpense"));
     }
 
+    // ------------------------------------------------------------ level_move_creature
+    private static List<Number> tileOfCreature(Map<String, Object> creature) {
+        return get(creature, "tile");
+    }
+
+    private Map<String, Object> creature(long id) {
+        return creatures().stream().filter(c -> ((Number) c.get("id")).longValue() == id).findFirst().orElseThrow();
+    }
+
+    @Test
+    void movingPicksACreatureUpAndDropsItInOneCall() {
+        run(4);
+        long id = ((Number) imp().get("id")).longValue();
+        int[] spot = dropSpot();
+
+        Map<String, Object> answer = ok("level_move_creature", "id", id, "x", spot[0], "y", spot[1]);
+
+        List<Map<String, Object>> moved = get(answer, "moved");
+        assertEquals(List.of(id), movedIds(answer), answer::toString);
+        assertEquals("Imp", moved.get(0).get("type"));
+        assertEquals(List.of(spot[0], spot[1]), moved.get(0).get("tile"), answer::toString);
+        assertFalse(answer.containsKey("refused"), answer::toString);
+        assertEquals(false, creature(id).get("inHand"));
+        assertEquals(0, handSize());
+    }
+
+    @Test
+    void aMoveToAPlaceThatTakesNoDropDoesNotPickUp() {
+        run(4);
+        long id = ((Number) imp().get("id")).longValue();
+        List<Number> at = tileOfCreature(creature(id));
+
+        String why = error("level_move_creature", "id", id, "x", 0, "y", 0);
+
+        assertTrue(why.contains("can't drop there"), why);
+        assertEquals(at, tileOfCreature(creature(id)), why);
+        assertEquals(0, handSize(), why);
+    }
+
+    @Test
+    void aFighterIsNotMovedIntoTheMiddleOfTheHeartAndStaysWhereItWas() {
+        EntityId fighter = spawnFighters(1).get(0);
+        List<Number> at = tileOfCreature(creature(fighter.getId()));
+        var heart = heartTile();
+
+        String why = error("level_move_creature", "id", fighter.getId(), "x", heart.x, "y", heart.y);
+
+        assertTrue(why.contains("middle 3x3") && why.contains("Nearest tile where it works"), why);
+        assertEquals(at, tileOfCreature(creature(fighter.getId())), why);
+        assertEquals(0, handSize(), why);
+    }
+
+    @Test
+    void aListIsMovedAsFarAsItGoesAndSaysWhyNot() {
+        List<EntityId> fighters = spawnFighters(2);
+        EntityId enemy = captive(ownFloorPoint(), HEROES, HEROES);
+        int[] spot = dropSpot();
+
+        Map<String, Object> answer = ok("level_move_creature",
+                "ids", List.of(fighters.get(0).getId(), enemy.getId(), 999999999, fighters.get(1).getId()), "x", spot[0], "y", spot[1]);
+
+        assertEquals(List.of(fighters.get(0).getId(), fighters.get(1).getId()), movedIds(answer), answer::toString);
+        List<Map<String, Object>> refused = get(answer, "refused");
+        assertEquals(2, refused.size(), answer::toString);
+        assertTrue(((String) refused.get(0).get("why")).contains("only the keeper's own creatures"), answer::toString);
+        assertTrue(((String) refused.get(1).get("why")).contains("no creature with id 999999999"), answer::toString);
+        assertEquals(0, handSize(), answer::toString);
+    }
+
+    @Test
+    void movingMoreThanTheHandHoldsWorks() {
+        int size = handCapacity();
+        List<EntityId> fighters = spawnFighters(size + 2);
+        int[] spot = dropSpot();
+
+        Map<String, Object> answer = ok("level_move_creature", "ids", fighters.stream().map(EntityId::getId).toList(),
+                "x", spot[0], "y", spot[1]);
+
+        assertEquals(size + 2, movedIds(answer).size(), answer::toString);
+        assertEquals(0, handSize(), answer::toString);
+    }
+
+    @Test
+    void whatIsInTheHandStaysThereWhenAnotherCreatureIsMoved() {
+        List<EntityId> fighters = spawnFighters(2);
+        long held = fighters.get(0).getId();
+        ok("level_pick_up", "id", held);
+        int[] spot = dropSpot();
+
+        String why = error("level_move_creature", "id", held, "x", spot[0], "y", spot[1]);
+        assertTrue(why.contains("in the hand already"), why);
+
+        Map<String, Object> answer = ok("level_move_creature", "id", fighters.get(1).getId(), "x", spot[0], "y", spot[1]);
+
+        assertEquals(List.of(fighters.get(1).getId()), movedIds(answer), answer::toString);
+        assertEquals(1, handSize(), answer::toString);
+        assertEquals(true, creature(held).get("inHand"));
+    }
+
+    @Test
+    void aFullHandMovesNobody() {
+        List<EntityId> fighters = spawnFighters(handCapacity() + 1);
+        for (int i = 0; i < handCapacity(); i++) {
+            ok("level_pick_up", "id", fighters.get(i).getId());
+        }
+        long last = fighters.get(handCapacity()).getId();
+        int[] spot = dropSpot();
+
+        String why = error("level_move_creature", "id", last, "x", spot[0], "y", spot[1]);
+
+        assertTrue(why.contains("the hand is full"), why);
+        assertEquals(handCapacity(), handSize());
+        assertEquals(false, creature(last).get("inHand"));
+    }
+
+    @Test
+    void movingNeedsEitherIdOrIds() {
+        assertTrue(error("level_move_creature", "x", 1, "y", 1).contains("either 'id' or 'ids'"));
+        assertTrue(error("level_move_creature", "id", 1, "ids", List.of(1), "x", 1, "y", 1).contains("either 'id' or 'ids'"));
+        assertTrue(error("level_move_creature", "ids", List.of(), "x", 1, "y", 1).contains("non-empty array"));
+        assertTrue(error("level_move_creature", "id", 999999999, "x", 1, "y", 1).contains("no creature with id 999999999"));
+    }
+
+    /** The tools on a game whose drop fails on the tiles that {@code refuses} names, after the check said yes */
+    private WorldTools toolsWithFailingDrop(java.util.function.BiPredicate<Integer, Integer> refuses) {
+        WorldSource real = source();
+        WorldSource failing = (WorldSource) java.lang.reflect.Proxy.newProxyInstance(WorldSource.class.getClassLoader(),
+                new Class<?>[]{WorldSource.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("drop") && refuses.test((Integer) args[1], (Integer) args[2])) {
+                        return "the game said no";
+                    }
+                    try {
+                        return method.invoke(real, args);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+        return WorldTools.forGame(json, () -> failing);
+    }
+
+    @Test
+    void aDropTheGameRefusesPutsTheCreatureBackWhereItWas() {
+        // The second one stands on another floor tile than the drop spot
+        EntityId fighter = spawnFighters(2).get(1);
+        List<Number> at = tileOfCreature(creature(fighter.getId()));
+        int[] spot = dropSpot();
+        assertNotEquals(at, List.of(spot[0], spot[1]), "the test needs another tile");
+
+        McpSchema.CallToolResult result = toolsWithFailingDrop((x, y) -> x == spot[0] && y == spot[1])
+                .call("level_move_creature", Map.of("id", fighter.getId(), "x", spot[0], "y", spot[1]));
+
+        assertTrue(result.isError(), () -> text(result));
+        assertTrue(text(result).contains("the game said no") && text(result).contains("back at"), text(result));
+        assertEquals(0, handSize(), text(result));
+    }
+
+    @Test
+    void aCreatureLeftInTheHandIsSaidPlainly() {
+        List<EntityId> fighters = spawnFighters(2);
+        int[] spot = dropSpot();
+        WorldTools failing = toolsWithFailingDrop((x, y) -> true);
+
+        McpSchema.CallToolResult single = failing.call("level_move_creature",
+                Map.of("id", fighters.get(0).getId(), "x", spot[0], "y", spot[1]));
+        assertTrue(single.isError() && text(single).contains("STILL IN THE HAND"), text(single));
+
+        Map<String, Object> answer = parse(failing.call("level_move_creature",
+                Map.of("ids", List.of(fighters.get(1).getId()), "x", spot[0], "y", spot[1])));
+        List<Map<String, Object>> refused = get(answer, "refused");
+        assertEquals("hand", refused.get(0).get("nowAt"), answer::toString);
+        assertEquals(2, handSize(), answer::toString);
+    }
+
     // ------------------------------------------------------------ level_gather_fighters
     /** Fighters of the keeper on its own floor, on the floor tiles of the keeper one after the other */
     private List<EntityId> spawnFighters(int n) {
@@ -1512,6 +1803,10 @@ abstract class ActionToolsContract {
     private int[] dropSpot() {
         List<Integer> floor = floorByAWall();
         return new int[]{floor.get(0), floor.get(1)};
+    }
+
+    private int handCapacity() {
+        return (int) source().level().getVariables().get(toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType.MAX_NUMBER_OF_THINGS_IN_HAND).getValue();
     }
 
     private int handSize() {

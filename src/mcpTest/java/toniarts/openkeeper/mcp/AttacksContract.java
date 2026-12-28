@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import io.modelcontextprotocol.json.McpJsonMapper;
@@ -37,6 +38,9 @@ import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.controller.entity.EntityController;
+import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.Point;
@@ -126,7 +130,97 @@ abstract class AttacksContract {
         return get(ok("level_events", "kind", "attack"), "events");
     }
 
+    /** A new Goblin of the keeper next to its heart. A fighter: an imp leaves no body, so it is never knocked out */
+    EntityId goblin() {
+        short goblin = level().getCreatureList().stream().filter(c -> c.getName().equals("Goblin")).findFirst()
+                .orElseThrow().getCreatureId();
+        Point tile = tileOf(heart());
+        EntityId id = game().getGameWorldController().getCreaturesController().spawnCreature(goblin, KEEPER, 1,
+                new Vector2f(tile.x, tile.y + 3), ICreaturesController.SpawnType.PLACE);
+        run(1);
+        return id;
+    }
+
+    /** Hits the creature so hard that the game knocks it out */
+    void knockOut(EntityId creature) {
+        EntityController.setDamage(entities(), creature, 100000);
+        run(1);
+        assertNotNull(entities().getComponent(creature, Unconscious.class), "the game did not knock it out");
+    }
+
+    void getUp(EntityId creature) {
+        entities().removeComponent(creature, Unconscious.class);
+        setHealth(creature, entities().getComponent(creature, Health.class).maxHealth);
+        run(1);
+    }
+
+    List<Map<String, Object>> knockOuts() {
+        return get(ok("level_events", "kind", "knockout"), "events");
+    }
+
     // ------------------------------------------------------------ the tools
+    @Test
+    void aKnockedOutCreatureOfTheKeeperIsOneEventWithTheEnemyOnIt() {
+        EntityId goblin = goblin();
+        EntityId dwarf = attacker(goblin);
+        run(1);
+        knockOut(goblin);
+
+        List<Map<String, Object>> events = knockOuts();
+        assertEquals(1, events.size(), events::toString);
+        Map<String, Object> event = events.get(0);
+        Map<String, Object> target = get(event, "target");
+        assertEquals(goblin.getId(), ((Number) target.get("id")).longValue());
+        assertEquals("Goblin", target.get("type"));
+        assertEquals((int) KEEPER, num(target, "owner"));
+        assertNotNull(target.get("tile"));
+        assertNotNull(target.get("level"));
+        assertNotNull(event.get("tick"));
+        List<Map<String, Object>> attackers = get(event, "attackers");
+        assertEquals(dwarf.getId(), ((Number) attackers.get(0).get("id")).longValue());
+        assertTrue(((String) event.get("text")).contains("knocked out"), event::toString);
+
+        // In the plain log, and found by both creatures
+        assertTrue(((List<?>) get(ok("level_events"), "events")).contains(event));
+        for (EntityId id : List.of(goblin, dwarf)) {
+            assertTrue(((List<?>) get(ok("level_events", "ids", List.of(id.getId())), "events")).contains(event));
+        }
+
+        // No repeat while it lies there
+        run(5);
+        assertEquals(1, knockOuts().size());
+    }
+
+    @Test
+    void aCreatureThatFallsAgainIsAnEventAgain() {
+        EntityId goblin = goblin();
+        knockOut(goblin);
+        assertEquals(1, knockOuts().size());
+        // Nobody was on it: no attackers are made up
+        assertFalse(knockOuts().get(0).containsKey("attackers"), () -> knockOuts().toString());
+        assertEquals(1, ((List<?>) get(ok("level_events", "ids", List.of(goblin.getId())), "events")).size());
+
+        getUp(goblin);
+        assertEquals(1, knockOuts().size());
+        knockOut(goblin);
+        assertEquals(2, knockOuts().size());
+    }
+
+    @Test
+    void aKnockedOutEnemyIsNoEvent() {
+        EntityId goblin = goblin();
+        entities().setComponent(goblin, new Owner(DWARVES, DWARVES));
+        knockOut(goblin);
+        assertEquals(List.of(), knockOuts());
+    }
+
+    @Test
+    void aWaitCanEndOnAKnockOut() {
+        EntityController.setDamage(entities(), goblin(), 100000);
+        Map<String, Object> waited = ok("level_wait", "ticks", 40, "untilEvent", "knockout", "wakeOnAttack", false);
+        assertEquals("condition", waited.get("reason"), waited::toString);
+    }
+
     @Test
     void theStatusTellsTheHealthOfTheHeartObject() {
         EntityId heart = heart();
@@ -190,6 +284,21 @@ abstract class AttacksContract {
         assertTrue(((List<?>) get(ok("level_attacks", "targetOwner", 3), "attacks")).size() >= 1);
         assertEquals(0, ((List<?>) get(ok("level_attacks", "targetOwner", 2), "attacks")).stream()
                 .filter(a -> ((Number) get(get(a, "attacker"), "id")).longValue() == dwarf.getId()).count());
+    }
+
+    @Test
+    void theAttackEventsOfACreatureAreStillFoundWhenItIsGone() {
+        EntityId heart = heart();
+        setHealth(heart, 700);
+        EntityId dwarf = attacker(heart);
+        run(1);
+        List<Map<String, Object>> events = get(ok("level_events", "kind", "attack", "ids", List.of(dwarf.getId())), "events");
+        assertEquals(1, events.size());
+        assertEquals(events, get(ok("level_events", "ids", List.of(dwarf.getId())), "events"));
+
+        entities().removeEntity(dwarf);
+        run(1);
+        assertEquals(events, get(ok("level_events", "ids", List.of(dwarf.getId())), "events"));
     }
 
     @Test

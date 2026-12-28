@@ -82,6 +82,8 @@ final class LevelReadTools {
         LevelSummary.register(r);
         creatures(r);
         LevelMapTools.register(r);
+        LevelLooseGoldTools.register(r);
+        LevelBoxTools.register(r);
         tile(r);
         attacks(r);
         research(r);
@@ -96,7 +98,8 @@ final class LevelReadTools {
 
     private static void status(ToolRegistry r) {
         r.tool("level_status", "The game time, each player's gold, mana and creature count, the result of the level (ended, won), "
-                + "the flags of the level that are set (not 0), and the rooms with id, type, owner, tiles and bounds [x1, y1, x2, y2], "
+                + "the flags of the level that are set (not 0), and the rooms with id, type, owner, tiles, bounds [x1, y1, x2, y2] and use ({what is counted: 'used/maximum'}, "
+                + "places, not tiles, see level_summary roomUse; level_room_forecast tells them before building), "
                 + "and the tiles the level lets flash for the keeper right now (the tutorial hints, such as 'dig here'). "
                 + "Returns level, time, ticks, paused (the running game is paused, see level_pause), players[id, gold, mana, manaIncome, manaExpense (both per game second), creatures], callToArms (the keeper's banner {tile, calls}, null if none is up, see level_call_to_arms), portal ({attracted, capacity, full}: the creatures the portals attracted, how many they support, full = no new creature comes), hand (everything the keeper's hand holds, read from the game, the top first: the one the next level_drop releases; [] when empty. A creature has the fields of level_creatures plus kind 'creature', anything else has kind, type, owner, health and for gold also gold and amount), heartHealth and heartMaxHealth (of the keeper's Dungeon Heart object, the thing creatures attack, null if there is none: destroyed; this is not the 10000 health of a heart tile in level_tile), result{ended, won}, flags, rooms, flashedTiles [[x, y], ...] "
                 + "(row by row, at most " + MAX_FLASHED + ", empty when nothing flashes), flashedCount and errors (if any)", Map.of(), List.of(), ToolRegistry.LEVEL_READ, env -> args -> env.reads().status());
@@ -105,8 +108,8 @@ final class LevelReadTools {
     private static void creatures(ToolRegistry r) {
         r.tool("level_creatures", "All creatures of the loaded level: id, type, owner, tile [x, y], inHand, worker, level, state, health, maxHealth, gold and task. "
                 + "The keeper's fighters also have satisfaction (normal, unhappy or angry) and, for a reason at "
-                + Satisfaction.CLOSE_PERCENT + "% of the unhappy threshold or over, anger {hunger, lair, work, pay, other (slaps, "
-                + "torture), general (Casino losses): percent of that threshold, the biggest first; 100 is unhappy, 200 angry}. "
+                + Satisfaction.CLOSE_PERCENT + "% of the unhappy threshold or over, anger {hunger, lair, work, pay, other (slaps, hated "
+                + "company, torture), general (Casino losses): percent of that threshold, the biggest first; 100 is unhappy, 200 angry}. "
                 + "All filters are optional and combine: 'owner' (the keeper is player 3), 'type' (such as Imp or Goblin), 'state' "
                 + "(idle, working, fighting, fleeing, unconscious, captive, hand, unhappy (angry ones too), angry, close (content, "
                 + "but getting unhappy), or a state name as listed), 'idle': true, "
@@ -129,7 +132,7 @@ final class LevelReadTools {
     private static void tile(ToolRegistry r) {
         Map<String, Object> x = Map.of("type", "integer", "minimum", 0, "description", "Tile column");
         Map<String, Object> y = Map.of("type", "integer", "minimum", 0, "description", "Tile row");
-        r.tool("level_tile", "The terrain, owner, health, gold, whether it is tagged for digging, whether it flashes for the keeper, the room and the things on a tile of the loaded level (entities: id, kind, type, owner, and health and maxHealth of everything that has health: creatures, doors, traps and the Dungeon Heart object, which is also marked heart: true; a door also has locked. The health of the tile itself is the terrain's, not the heart's). "
+        r.tool("level_tile", "The terrain, owner, health, gold, whether it is tagged for digging, whether it flashes for the keeper, the room (with use, {what is counted: 'used/maximum'}) and the things on a tile of the loaded level (entities: id, kind, type, owner, and health and maxHealth of everything that has health: creatures, doors, traps and the Dungeon Heart object, which is also marked heart: true; a door also has locked. The health of the tile itself is the terrain's, not the heart's). "
                 + "Only for one single tile, never in a loop: for an area, a search (gold, rooms, buildable floor) or the whole map use level_map",
                 Map.of("x", x, "y", y), List.of("x", "y"), ToolRegistry.LEVEL_READ, env -> env.reads()::tile);
     }
@@ -158,10 +161,13 @@ final class LevelReadTools {
                 + "skipped (if the limit cut the list) and events [n, time, type, text, ...]. The log keeps the last " + LevelWorld.MAX_EVENTS + " events. "
                 + "The sound log is left out unless 'kind' asks for it: 'sound' entries (the sound category and sound event a game event "
                 + "would play, event level only, no clip) and 'sound_missing' entries (game events that make no sound), the last "
-                + LevelWorld.MAX_SOUNDS + " of them",
+                + LevelWorld.MAX_SOUNDS + " of them. 'ids' picks the events of single creatures: the attack and knockout events (target or attacker) "
+                + "and, with 'kind', the sound entries about them (kind attack,sound,sound_missing also shows hurt, fled and died)",
                 Map.of("after", Map.of("type", "integer", "minimum", 0, "description", "Only the events after this number, default all"),
                         "kind", Map.of("type", "string", "description", "Only events of these types, comma separated: message, speech, flag, end, "
-                                + "widescreen, flash (tiles), flash_button (running game only), attack (something of the keeper is attacked, or destroyed while it was; at most one per target per 5 game seconds), sound, sound_missing. Default all but sound and sound_missing"),
+                                + "widescreen, flash (tiles), flash_button (running game only), tripwire (an enemy entered the area of level_lightning_guard), attack (something of the keeper is attacked, or destroyed while it was; at most one per target per 5 game seconds), knockout (a creature of the keeper falls unconscious), sound, sound_missing. Default all but sound and sound_missing"),
+                        "ids", Map.of("type", "array", "items", Map.of("type", "integer"), "minItems", 1,
+                                "description", "Only the events in which one of these creatures takes part, also one that is dead"),
                         "fromTick", Map.of("type", "integer", "minimum", 0, "description", "Only sound entries from this tick on"),
                         "toTick", Map.of("type", "integer", "minimum", 0, "description", "Only sound entries up to this tick"),
                         "limit", Map.of("type", "integer", "minimum", 1, "description", "At most this many of the newest, default " + DEFAULT_EVENTS)),
@@ -596,9 +602,10 @@ final class LevelReadTools {
         long fromTick = args.integer("fromTick", 0, Long.MAX_VALUE, 0);
         long toTick = args.integer("toTick", 0, Long.MAX_VALUE, Long.MAX_VALUE);
         Set<String> wanted = kinds;
+        Set<Long> ids = args.has("ids") ? new HashSet<>(args.integers("ids")) : null;
         return w.read(() -> {
             List<LevelWorld.Event> events = w.events(after, wanted).stream().filter(e -> e.fields() == null
-                    || (tick(e) >= fromTick && tick(e) <= toTick)).toList();
+                    || (tick(e) >= fromTick && tick(e) <= toTick)).filter(e -> ids == null || involves(e, ids)).toList();
             int skipped = Math.max(0, events.size() - limit);
             Map<String, Object> result = new LinkedHashMap<>();
             List<LevelWorld.Event> shown = events.stream().skip(skipped).toList();
@@ -621,6 +628,28 @@ final class LevelReadTools {
      */
     static long lastShown(List<LevelWorld.Event> shown, long after) {
         return shown.isEmpty() ? after : shown.get(shown.size() - 1).seq();
+    }
+
+    /**
+     * Whether one of the entities takes part in the event: the target or an attacker of an attack or knockout event, the entity of a
+     * sound entry (whose target is a thing type, not an entity). No other event names an entity
+     */
+    private static boolean involves(LevelWorld.Event event, Set<Long> ids) {
+        Map<?, ?> fields = event.fields();
+        if (fields == null) {
+            return false;
+        }
+        if (event.type().equals("attack") || event.type().equals("knockout")) {
+            // A knockout nobody is known for has no attackers
+            return isOneOf(((Map<?, ?>) fields.get("target")).get("id"), ids)
+                    || (fields.get("attackers") instanceof List<?> attackers
+                    && attackers.stream().anyMatch(a -> isOneOf(((Map<?, ?>) a).get("id"), ids)));
+        }
+        return isOneOf(fields.get("entity"), ids);
+    }
+
+    private static boolean isOneOf(Object id, Set<Long> ids) {
+        return id instanceof Number number && ids.contains(number.longValue());
     }
 
     private static long tick(LevelWorld.Event event) {

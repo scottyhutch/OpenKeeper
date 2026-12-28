@@ -95,7 +95,7 @@ final class LevelActionTools {
         return Map.of("type", "integer", "minimum", 0, "description", "The entity id of a creature");
     }
 
-    /** Registers the action tools, level_wait last: level_tag_tiles, level_build_room, level_pick_up, level_drop, level_drop_gold, level_drop_chicken, level_drop_all, level_gather_fighters, level_dismiss, level_slap, level_camera, level_pause, level_resume, level_call_to_arms, level_cancel_call_to_arms and level_wait */
+    /** Registers the action tools, level_wait last: level_tag_tiles, level_build_room, level_pick_up, level_drop, level_move_creature, level_drop_gold, level_drop_chicken, level_drop_all, level_gather_fighters, level_dismiss, level_slap, level_camera, level_pause, level_resume, level_call_to_arms, level_cancel_call_to_arms and level_wait */
     static void register(ToolRegistry r) {
         define(r);
         camera(r);
@@ -126,6 +126,14 @@ final class LevelActionTools {
                 + "A prisoner is tortured when dropped in a Torture Chamber and held again on the cage tiles of the Prison, "
                 + "anywhere else (but in the Combat Pit) it is free again. Refused where the creature would be gone for good (middle of the own Portal, Temple pool), see level_dismiss. A refusal names the reason and the nearest tile where it works. Returns the creature as level_creatures lists it", Map.of("id", id(), "x", x(), "y", y()),
                 List.of("id", "x", "y"), ToolRegistry.LEVEL, env -> env.actions()::drop);
+        r.tool("level_move_creature", "level_pick_up and level_drop in one call, by the same rules: moves a creature ('id') or several ('ids') "
+                + "to tile x, y, one after the other. The tile is checked before the pick-up, so a refused creature stays where it is. "
+                + "What is in the hand already stays there. Returns moved [{id, type, tile}] and, with 'ids', refused [{id, why, nowAt}] "
+                + "(nowAt only if it was picked up and the drop failed: [x, y] back where it was, or 'hand'). A refused 'id' is a tool error",
+                Map.of("id", id(), "ids", Map.of("type", "array", "items", Map.of("type", "integer", "minimum", 0), "description", "Several creatures instead of id"),
+                        "x", x(), "y", y()),
+                List.of("x", "y"), ToolRegistry.LEVEL, env -> env.actions()::moveCreature);
+        LevelBoxTools.registerOpen(r);
         LevelGiftTools.register(r);
         r.tool("level_drop_all", "Drops everything in the keeper's hand, the top first (the order of the hand, see hand in level_status), on tile x, y. "
                 + "A creature that can't go there (the middle of the Dungeon Heart for a fighter, a door, land that is not the keeper's) goes to the "
@@ -157,7 +165,7 @@ final class LevelActionTools {
                 List.of("id"), ToolRegistry.LEVEL, env -> env.actions()::dismiss);
         r.tool("level_slap", "Slaps a creature of the keeper with the keeper's hand, through the game's own slap, as a click of the player "
                 + "does. Own creatures and prisoners the keeper holds only; not one in the hand, not one that is unconscious or still falling "
-                + "after a drop. The damage and the "
+                + "after a drop. Each slap uses one of the slaps of the level (a limit that is used up is a tool error). The damage and the "
                 + "anger come with the next ticks, see level_wait. Returns the creature as level_creatures lists it", Map.of("id", id()),
                 List.of("id"), ToolRegistry.LEVEL, env -> env.actions()::slap);
     }
@@ -188,7 +196,7 @@ final class LevelActionTools {
                 List.of("spell"), ToolRegistry.LEVEL, env -> env.actions()::castSpell);
     }
 
-    /** Defines level_place_door, level_place_trap, level_sell and level_lock_door */
+    /** Defines level_place_door, level_place_trap, level_sell, level_lock_door and level_prison_intake */
     private static void placing(ToolRegistry r) {
         r.tool("level_place_door", "Places a door of the keeper on a tile, as the keeper does with the door in the hand: it pays "
                 + "the gold of the door and puts a blueprint down, which the keeper's Workshop makes into the door and the imps put up when "
@@ -215,6 +223,12 @@ final class LevelActionTools {
                 + "Returns door, tile, locked, changed and a note",
                 Map.of("x", x(), "y", y(), "locked", Map.of("type", "boolean", "description", "true locks the door, false unlocks it")),
                 List.of("x", "y", "locked"), ToolRegistry.LEVEL, env -> env.actions()::lockDoor);
+        r.tool("level_prison_intake", "Opens or closes a Prison of the keeper, as a click of the player on its Door Bar does. A "
+                + "closed Prison takes nobody in: knocked out enemies are not carried there. 'open' says the wanted state: if "
+                + "the Prison has it already, nothing happens. 'x' and 'y' are any tile of the Prison. Returns tile, open, "
+                + "changed and a note",
+                Map.of("x", x(), "y", y(), "open", Map.of("type", "boolean", "description", "true opens the Prison, false closes it")),
+                List.of("x", "y", "open"), ToolRegistry.LEVEL, env -> env.actions()::prisonIntake);
     }
 
     /** Defines level_camera. The headless world has no camera: the tool is there, and says so */
@@ -281,7 +295,7 @@ final class LevelActionTools {
         r.tool("level_wait", "Lets the game run for a number of ticks, or until a condition holds, and gives up after a timeout. "
                 + "Give exactly one of 'ticks' or 'seconds' of game time (at most " + WorldTools.MAX_STEP_TICKS + " ticks a call, more is capped): that is how "
                 + "long it waits, or at the most if there is a condition. A running game goes on by itself, this waits for it; the headless "
-                + "world is stepped. Conditions, the wait ends when any of them holds: 'untilEvent' (a new event of these kinds, comma "
+                + "world is stepped, its condition is checked every tick. Conditions, the wait ends when any of them holds: 'untilEvent' (a new event of these kinds, comma "
                 + "separated, see level_events), 'untilGold' (the keeper has at least this much gold), 'untilUntagged' with the rectangle "
                 + "x1, y1, x2, y2 (none of its tiles is tagged for digging any more, that is: it is dug; it is a tool error if none is tagged when the call starts), "
                 + "'untilEnemyNearHeart': true (an enemy the keeper sees is within 'heartDistance' tiles of the Dungeon Heart, before it attacks; holds at once if "
@@ -293,11 +307,11 @@ final class LevelActionTools {
                 + "solid and not tagged) the call is a tool error at once, and if that happens while waiting the reason is 'impossible'. "
                 + "Give 'untilUntagged' or 'untilBuildable', not both: each reads the rectangle in its own way. Actions and this tool fail with a tool error while the game is paused. 'timeoutSeconds' (default "
                 + DEFAULT_TIMEOUT_SECONDS + ", at most " + MAX_TIMEOUT_SECONDS + ") is real time and ends the wait of a running game that "
-                + "does not tick. EVERY wait also ends early, with reason 'attack' and 'attack' {why, where, attacked, attackers, heart}, when an enemy attacks the "
+                + "does not tick; headless it is ignored, 'ticks' is the limit, and there is no interrupt file. EVERY wait also ends early, with reason 'attack' and 'attack' {why, where, attacked, attackers, heart}, when an enemy attacks the "
                 + "Dungeon Heart, creatures, rooms or doors of the keeper or enemy fighters come onto its land (not for fights the keeper "
                 + "takes on another keeper's land). One fight wakes once, and again for a new place, new kinds of or 3 more attackers, "
-                + "the heart being hit, or after 30 game seconds of quiet; 'wakeOnAttack': false switches it off. Returns how many ticks ran, why it ended ('ticks', 'condition', 'impossible', 'attack', 'timeout', 'paused' when the game was paused "
-                + "while waiting, or 'stopped' when the game has ended; 'condition' with 'interrupted': true when the user's interrupt flag file was set, see docs/mcp-world.md), the game time and the new events "
+                + "an enemy going for the heart (before the first hit too), the heart losing a further quarter, or after 30 game seconds of quiet; 'wakeOnAttack': false switches it off. Returns how many ticks ran, why it ended ('ticks', 'condition', 'impossible', 'attack', 'timeout', 'paused' when the game was paused "
+                + "while waiting, or 'stopped' when the game has ended (headless: the level is won or lost, 'levelEnd' says which); 'condition' with 'interrupted': true when the user's interrupt flag file was set, see docs/mcp-world.md), the game time and the new events "
                 + "(the first " + LevelReadTools.MAX_STEP_EVENTS + ", see level_events for all)",
                 Map.ofEntries(Map.entry("ticks", Map.of("type", "integer", "minimum", 1, "description", "Logic ticks to wait")),
                         Map.entry("seconds", Map.of("type", "number", "exclusiveMinimum", 0, "description", "Game seconds to wait")),
@@ -313,7 +327,7 @@ final class LevelActionTools {
                         Map.entry("wakeOnAttack", Map.of("type", "boolean", "description", "End early with reason 'attack' when the keeper is attacked at home, default true")),
                         Map.entry("timeoutSeconds", Map.of("type", "integer", "minimum", 1, "maximum", MAX_TIMEOUT_SECONDS,
                                 "description", "Real time before a running game that does not tick gives up, default " + DEFAULT_TIMEOUT_SECONDS))),
-                List.of(), ToolRegistry.GAME_ONLY, env -> env.actions()::waitFor);
+                List.of(), ToolRegistry.LEVEL, env -> env.actions()::waitFor);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -389,7 +403,7 @@ final class LevelActionTools {
     }
 
     /** The room type of a name, spaces and case don't matter */
-    private static Room room(WorldSource w, String wanted) {
+    static Room room(WorldSource w, String wanted) {
         String name = wanted.replace(" ", "");
         return w.buildableRooms().stream().filter(r -> r.getName().replace(" ", "").equalsIgnoreCase(name)).findFirst()
                 .orElseThrow(() -> new ToolException("unknown room type '" + wanted + "', the types are "
@@ -428,6 +442,77 @@ final class LevelActionTools {
         }
         lookAt(w, p);
         return w.read(() -> LevelReadTools.creatureInfo(w, id));
+    }
+
+    private Object moveCreature(ToolArgs args) {
+        WorldSource w = acting();
+        if (args.has("id") == args.has("ids")) {
+            throw new ToolException("give either 'id' or 'ids'");
+        }
+        boolean single = args.has("id");
+        List<Long> ids = single ? List.of(args.integer("id", 0, Long.MAX_VALUE)) : args.integers("ids").stream().distinct().toList();
+        Point p = LevelReadTools.tile(w, args, "x", "y");
+        List<Object> moved = new ArrayList<>();
+        List<Object> refused = new ArrayList<>();
+        for (long wanted : ids) {
+            EntityId id = new EntityId(wanted);
+            Map<String, Object> failure = move(w, id, p);
+            if (failure == null) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("id", wanted);
+                entry.put("type", w.read(() -> type(w, id)));
+                entry.put("tile", tileList(w, id));
+                moved.add(entry);
+                continue;
+            }
+            if (single) {
+                Object nowAt = failure.get("nowAt");
+                throw new ToolException(failure.get("why") + (nowAt == null ? ""
+                        : "hand".equals(nowAt) ? ". The creature is STILL IN THE HAND, put it down with level_drop"
+                                : ". It was put back at " + nowAt));
+            }
+            refused.add(failure);
+        }
+        if (!moved.isEmpty()) {
+            lookAt(w, p);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("moved", moved);
+        if (!refused.isEmpty()) {
+            result.put("refused", refused);
+        }
+        return result;
+    }
+
+    /** Picks one creature up and drops it on the tile; {@code null} if it is there now, else {id, why, nowAt} */
+    private static Map<String, Object> move(WorldSource w, EntityId id, Point p) {
+        Map<String, Object> failure = new LinkedHashMap<>();
+        failure.put("id", id.getId());
+        String why = w.read(() -> w.entityData().getComponent(id, CreatureComponent.class) == null)
+                ? "no creature with id " + id.getId() + ", see level_creatures"
+                : act(() -> w.pickUpRefusal(id));
+        if (why == null && w.read(() -> handOf(w).isFull())) {
+            why = "the hand is full, empty it with level_drop_all";
+        }
+        if (why == null) {
+            why = act(() -> w.dropTileRefusal(id, p.x, p.y));
+        }
+        Point from = why == null ? w.read(() -> w.tileOf(id)) : null;
+        if (why == null) {
+            why = act(() -> w.pickUp(id));
+        }
+        if (why != null) {
+            failure.put("why", why);
+            return failure;
+        }
+        why = act(() -> w.drop(id, p.x, p.y));
+        if (why == null) {
+            return null;
+        }
+        boolean back = from != null && act(() -> w.drop(id, from.x, from.y)) == null;
+        failure.put("why", why);
+        failure.put("nowAt", back ? tileList(w, id) : "hand");
+        return failure;
     }
 
     private Object dismiss(ToolArgs args) {
@@ -868,6 +953,33 @@ final class LevelActionTools {
         return result;
     }
 
+    private Object prisonIntake(ToolArgs args) {
+        WorldSource w = acting();
+        Point p = LevelReadTools.tile(w, args, "x", "y");
+        boolean open = args.bool("open");
+        KeeperActions.Intake intake = act(() -> w.prisonIntake(p.x, p.y, open));
+        if (intake.refusal() != null) {
+            // A Prison of another keeper that the keeper has not seen must not show up
+            if (intake.foreign()) {
+                Vigil vigil = w instanceof Vigil.Watched watched ? watched.vigil() : new Vigil(w);
+                if (!w.read(() -> vigil.sees(p))) {
+                    throw new ToolException("there is no Prison on this tile");
+                }
+            }
+            throw new ToolException(intake.refusal());
+        }
+        if (intake.changed()) {
+            lookAt(w, p);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("tile", List.of(p.x, p.y));
+        result.put("open", open);
+        result.put("changed", intake.changed());
+        result.put("note", intake.changed() ? (open ? "open: knocked out enemies are carried in" : "closed: the Prison takes nobody in")
+                : "nothing changed, the Prison was " + (open ? "open" : "closed") + " already");
+        return result;
+    }
+
     private Object sell(ToolArgs args) {
         WorldSource w = acting();
         if (args.has("x2") != args.has("y2")) {
@@ -1079,10 +1191,23 @@ final class LevelActionTools {
             }
             return alarm[0] != null;
         };
-        interrupt.clear();
+        // The headless world is stepped by this call. Nobody watches it, and it must not eat the interrupt meant for
+        // the game on screen. A running game ends a wait by itself when its level ends, the headless one goes on
+        LevelWorld headless = w instanceof LevelWorld world ? world : null;
         boolean[] interrupted = {false};
-        BooleanSupplier watch = interrupt.watcher(interrupted);
-        WorldSource.Advanced advanced = w.advance(ticks, () -> watch.getAsBoolean() | attacked.getAsBoolean() | until.getAsBoolean(), timeout);
+        BooleanSupplier watch = () -> false;
+        if (headless == null) {
+            interrupt.clear();
+            watch = interrupt.watcher(interrupted);
+        }
+        BooleanSupplier userInterrupt = watch;
+        // Like level_step, a stepped world tells the errors of this call only
+        Set<String> oldErrors = headless != null ? new HashSet<>(headless.errors().keySet()) : Set.of();
+        boolean[] held = {false};
+        WorldSource.Advanced advanced = w.advance(ticks, () -> {
+            held[0] = userInterrupt.getAsBoolean() | attacked.getAsBoolean() | until.getAsBoolean();
+            return held[0] || headless != null && headless.levelResult() != null;
+        }, timeout);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("ticks", advanced.ticks());
         if (interrupted[0]) {
@@ -1091,14 +1216,24 @@ final class LevelActionTools {
         if (capped) {
             result.put("capped", true);
         }
-        String reason = hopeless[0] && advanced.reason().equals(WorldSource.Advanced.CONDITION) && !interrupted[0]
-                ? "impossible" : advanced.reason();
+        String reason = advanced.reason();
+        if (reason.equals(WorldSource.Advanced.CONDITION)) {
+            if (!held[0]) {
+                // Only the end of the level ended the wait
+                reason = WorldSource.Advanced.STOPPED;
+            } else if (hopeless[0] && !interrupted[0]) {
+                reason = "impossible";
+            }
+        }
         result.put("reason", alarm[0] == null ? reason : "attack");
         if (alarm[0] != null) {
             result.put("attack", alarm[0]);
         }
         if (!nearHeart.isEmpty()) {
             result.put("enemiesNearHeart", nearHeart);
+        }
+        if (headless != null && headless.levelResult() != null) {
+            result.put("levelEnd", headless.levelResult());
         }
         result.put("time", w.read(w::time));
         if (buildable != null) {
@@ -1107,7 +1242,8 @@ final class LevelActionTools {
         List<LevelWorld.Event> events = w.read(() -> w.events(lastEvent, null));
         result.put("newEvents", events.size());
         result.put("events", events.stream().limit(LevelReadTools.MAX_STEP_EVENTS).map(LevelReadTools::describe).toList());
-        Map<String, String> errors = w.read(w::errors);
+        Map<String, String> errors = new LinkedHashMap<>(w.read(w::errors));
+        errors.keySet().removeAll(oldErrors);
         if (!errors.isEmpty()) {
             result.put("errors", errors);
         }

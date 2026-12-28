@@ -52,7 +52,7 @@ final class LevelTools {
                         "substeps", Map.of("type", "integer", "minimum", 1, "maximum", 8, "description",
                                 "EXPERIMENTAL. Runs the whole logic manager this many times per logic tick, with a smaller time step each, "
                                 + "default 1. The real game steps the movement more finely than its logic, imps start to dig reliably from 4. "
-                                + "Systems that count their calls (triggers, AI) also run that many times faster, so "
+                                + "Systems that count their calls (wall deterioration, triggers, AI) also run that many times faster, so "
                                 + "what you see with more than 1 may be an artifact of this harness")),
                 List.of("level"), ToolRegistry.HEADLESS_ONLY, env -> env.level()::load);
         r.tool("level_step", "Lets the game time of the loaded level run, and with it the level's scripts. Give ticks or seconds, at most "

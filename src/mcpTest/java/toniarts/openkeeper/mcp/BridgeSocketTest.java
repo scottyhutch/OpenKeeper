@@ -232,6 +232,30 @@ class BridgeSocketTest {
     }
 
     @Test
+    void aStandingOrderStaysWithItsGameOverConnections() throws IOException {
+        game = GameFixture.level1();
+        bridge.follow(game.loop, game.session);
+        client = new Client(bridge.port());
+        Client.Answer started = client.call("level_heal_fighters", "{\"guardSeconds\":60}");
+        assertFalse(started.error(), started.text());
+        client.close();
+
+        client = new Client(bridge.port());
+        Client.Answer second = client.call("level_heal_fighters", "{\"guardSeconds\":60}");
+        assertTrue(second.error(), second.text());
+        assertTrue(second.text().contains("runs already"), second.text());
+        assertTrue(client.call("level_orders", "{}").json().containsKey("heal"));
+
+        // Another game starts without the orders of the one before
+        try (GameFixture other = GameFixture.level1()) {
+            bridge.follow(other.loop, other.session);
+            Client.Answer none = client.call("level_orders", "{}");
+            assertEquals(Map.of(), none.json(), none.text());
+            bridge.follow(null, null);
+        }
+    }
+
+    @Test
     void theProxySaysWhenNoGameListens() throws IOException {
         int port;
         try (ServerSocket free = new ServerSocket(0)) {

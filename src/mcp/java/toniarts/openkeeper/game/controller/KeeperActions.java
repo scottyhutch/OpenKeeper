@@ -16,41 +16,43 @@
  */
 package toniarts.openkeeper.game.controller;
 
+import toniarts.openkeeper.game.component.Stored;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.Unconscious;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
-import java.util.List;
 import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.DoorComponent;
-import toniarts.openkeeper.game.component.Gold;
-import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.TrapComponent;
+import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.PrisonController;
+import toniarts.openkeeper.game.controller.room.TempleController;
+import toniarts.openkeeper.game.controller.room.ThreeByThreeController;
+import toniarts.openkeeper.game.data.ResearchableEntity;
+import toniarts.openkeeper.mcp.Rejections;
+import toniarts.openkeeper.tools.convert.map.Door;
+import toniarts.openkeeper.tools.convert.map.Room;
+import java.util.List;
+import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.game.component.InHand;
-import toniarts.openkeeper.game.component.Interaction;
-import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.controller.player.PlayerHandControl;
+import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Slapped;
-import toniarts.openkeeper.game.component.Stored;
-import toniarts.openkeeper.game.component.TrapComponent;
-import toniarts.openkeeper.game.component.Unconscious;
-import toniarts.openkeeper.game.controller.player.PlayerHandControl;
-import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
-import toniarts.openkeeper.game.controller.room.IRoomController;
-import toniarts.openkeeper.game.controller.room.TempleController;
-import toniarts.openkeeper.game.controller.room.ThreeByThreeController;
+import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.data.Keeper;
-import toniarts.openkeeper.game.data.ResearchableEntity;
-import toniarts.openkeeper.game.map.IMapTileInformation;
-import toniarts.openkeeper.mcp.Rejections;
-import toniarts.openkeeper.mcp.WorldSource;
-import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
-import toniarts.openkeeper.tools.convert.map.Room;
-import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.Variable;
+import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.mcp.WorldSource;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -139,6 +141,9 @@ public final class KeeperActions {
      */
     public record Dismissal(String refusal, Point tile) {
     }
+
+    /** The object id of the Prison Door Bar, in every level */
+    private static final short PRISON_DOOR_BAR_ID = 116;
 
     private final WorldSource source;
     private final Clicks clicks;
@@ -232,7 +237,19 @@ public final class KeeperActions {
      * @return why it can't be picked up, {@code null} if it is in the hand now
      */
     public String pickUp(EntityId creature) {
-        String refusal = source.read(() -> {
+        String refusal = pickUpRefusal(creature);
+        if (refusal != null) {
+            return refusal;
+        }
+        clicks.pickUp(creature);
+        settle.run();
+        return source.read(() -> source.inHand(creature) ? null
+                : "the keeper can't pick the creature up (busy, incapacitated or not on its own land)");
+    }
+
+    /** What {@link #pickUp} refuses before it asks the game, {@code null} if it would ask */
+    public String pickUpRefusal(EntityId creature) {
+        return source.read(() -> {
             EntityData data = source.entityData();
             if (data.getComponent(creature, CreatureComponent.class) == null) {
                 return "no such creature";
@@ -247,13 +264,6 @@ public final class KeeperActions {
             }
             return null;
         });
-        if (refusal != null) {
-            return refusal;
-        }
-        clicks.pickUp(creature);
-        settle.run();
-        return source.read(() -> source.inHand(creature) ? null
-                : "the keeper can't pick the creature up (busy, incapacitated or not on its own land)");
     }
 
     /**
@@ -272,6 +282,23 @@ public final class KeeperActions {
             if (top != null && !top.equals(creature)) {
                 return Rejections.dropNotOnTop(top.getId());
             }
+            return dropTileRefusal(creature, x, y);
+        });
+        if (refusal != null) {
+            return refusal;
+        }
+        clicks.drop(creature, tile, WorldUtils.pointToVector2f(tile));
+        settle.run();
+        return source.read(() -> source.inHand(creature) ? "the drop was refused by the game, the creature is still in the hand" : null);
+    }
+
+    /**
+     * Why {@link #drop} refuses the tile for this creature, in the hand or not, with the nearest tile where it works;
+     * {@code null} if the tile takes it
+     */
+    public String dropTileRefusal(EntityId creature, int x, int y) {
+        Point tile = new Point(x, y);
+        return source.read(() -> {
             IMapTileInformation mapTile = source.map().getMapData().getTile(tile);
             if (mapTile == null) {
                 return "the tile is outside the map";
@@ -287,12 +314,6 @@ public final class KeeperActions {
             }
             return near == null ? reason : Rejections.withNearby(reason, near.x, near.y);
         });
-        if (refusal != null) {
-            return refusal;
-        }
-        clicks.drop(creature, tile, WorldUtils.pointToVector2f(tile));
-        settle.run();
-        return source.read(() -> source.inHand(creature) ? "the drop was refused by the game, the creature is still in the hand" : null);
     }
 
     /**
@@ -664,6 +685,111 @@ public final class KeeperActions {
         return best;
     }
 
+    // ---------------------------------------------------------------- mystery boxes
+    /** Whether the box goes to the hand and is used on a creature, instead of working when clicked */
+    public static boolean isHandBox(short objectId) {
+        return objectId == ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID
+                || objectId == ObjectsController.OBJECT_SPECIAL_TRANSFER_CREATURE_ID;
+    }
+
+    /**
+     * Why a box can't be used now, {@code null} if it can: on the keeper's own land, as the click of the game asks,
+     * and a box of the hand also needs room in it (or is on top of it). To be read inside {@link WorldSource#read}
+     */
+    public static String boxRefusal(WorldSource source, EntityId box) {
+        EntityData data = source.entityData();
+        ObjectComponent object = data.getComponent(box, ObjectComponent.class);
+        if (object == null) {
+            return "the box is gone";
+        }
+        PlayerHandControl hand = source.game().getPlayerController(LevelWorld.KEEPER).getHandControl();
+        if (object.objectId == ObjectsController.OBJECT_SPECIAL_TRANSFER_CREATURE_ID
+                && source.game().getLevelInfo().getPlayers().values().stream()
+                        .filter(keeper -> !keeper.isAi()).count() != 1) {
+            return "Transfer Creature does nothing in this game, it would be used up without effect: the game takes it "
+                    + "only when exactly one player is not a computer player";
+        }
+        if (data.getComponent(box, InHand.class) != null) {
+            return box.equals(hand.peek()) ? null : "the box is in the hand below other things, empty the hand above it first";
+        }
+        Position position = data.getComponent(box, Position.class);
+        IMapTileInformation tile = position == null ? null
+                : source.map().getMapData().getTile(WorldUtils.vectorToPoint(position.position));
+        if (tile == null || tile.getOwnerId() != LevelWorld.KEEPER) {
+            return "the box's tile is not yours yet, claim it first";
+        }
+        if (isHandBox(object.objectId) && hand.isFull()) {
+            return "the hand is full";
+        }
+        return null;
+    }
+
+    /**
+     * Opens a box that works at once, with the click of the keeper
+     *
+     * @return why it can't be opened, {@code null} if its effect ran and it is gone
+     */
+    public String openBox(EntityId box) {
+        String refusal = source.read(() -> boxRefusal(source, box));
+        if (refusal != null) {
+            return refusal;
+        }
+        clicks.pickUp(box);
+        settle.run();
+        return source.read(() -> source.entityData().getComponent(box, ObjectComponent.class) == null ? null
+                : "the game did not open the box");
+    }
+
+    /**
+     * Picks a box of the hand up (unless it is there already) and drops it on a creature. The game uses the box up
+     * also on a wrong creature, so the creature is checked before
+     *
+     * @return why it can't be used, {@code null} if it was
+     */
+    public String useBox(EntityId box, EntityId target) {
+        String refusal = source.read(() -> {
+            String reason = boxRefusal(source, box);
+            return reason != null ? reason : boxTargetRefusal(box, target);
+        });
+        if (refusal != null) {
+            return refusal;
+        }
+        if (!source.read(() -> source.inHand(box))) {
+            clicks.pickUp(box);
+            settle.run();
+            if (!source.read(() -> source.inHand(box))) {
+                return "the keeper can't pick the box up";
+            }
+        }
+        // The creature may have walked on while the box was picked up
+        Point tile = source.read(() -> source.tileOf(target));
+        if (tile == null) {
+            return "the creature is gone, the box stays in the hand";
+        }
+        clicks.dropOn(box, tile, WorldUtils.pointToVector2f(tile), target);
+        settle.run();
+        return source.read(() -> source.entityData().getComponent(box, ObjectComponent.class) == null ? null
+                : "the drop was refused by the game, the box is still in the hand: call again");
+    }
+
+    private String boxTargetRefusal(EntityId box, EntityId target) {
+        EntityData data = source.entityData();
+        Owner owner = data.getComponent(target, Owner.class);
+        Point tile = source.tileOf(target);
+        if (data.getComponent(target, CreatureComponent.class) == null || owner == null || tile == null) {
+            return "no such creature to use the box on";
+        }
+        boolean kill = data.getComponent(box, ObjectComponent.class).objectId == ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID;
+        if (kill && (owner.ownerId == LevelWorld.KEEPER || data.getComponent(target, Health.class) == null)) {
+            return "Kill Creatures is used on a creature that is not yours";
+        }
+        if (!kill && (owner.ownerId != LevelWorld.KEEPER || data.getComponent(target, CreatureExperience.class) == null)) {
+            return "Transfer Creature is used on one of your own creatures";
+        }
+        String drop = dropRefusal(box, source.map().getMapData().getTile(tile));
+        return drop == null ? null : "the box can't be dropped where the creature stands (" + tile.x + ", " + tile.y + "): " + drop;
+    }
+
     // ---------------------------------------------------------------- Call to Arms
     /**
      * The banner of the keeper that is up (not sinking, not slapped away), to be read inside {@link WorldSource#read}
@@ -859,7 +985,7 @@ public final class KeeperActions {
         boolean needsCreature = rule != KeeperSpell.TargetRule.LAND && rule != KeeperSpell.TargetRule.ALL;
         if (onCreature) {
             return "its target rule is " + rule + " and its cast rule " + spell.getCastRule()
-                    + " (own creatures only for the spells for own creatures, no Horned Reaper or chicken can be possessed)";
+                    + " (own creatures only for the spells for own creatures, a creature at full health can't be healed, no Horned Reaper or chicken can be possessed)";
         }
         return "its cast rule is " + spell.getCastRule() + " and its target rule " + rule
                 + (needsCreature ? ", so it needs a creature (give 'id' instead of a tile)" : ", and not the inside of a Portal, Dungeon Heart, Prison, Temple or Combat Pit");
@@ -1003,7 +1129,7 @@ public final class KeeperActions {
             if (component.locked == locked) {
                 return new Lock(null, type.getName(), false);
             }
-            // A barricade has no lock
+            // A barricade blocks everyone as it stands, the game's click does nothing on it
             if (type.getFlags().contains(Door.DoorFlag.IS_BARRICADE)) {
                 return new Lock("a " + type.getName() + " has no lock", null, false);
             }
@@ -1020,6 +1146,55 @@ public final class KeeperActions {
             return component != null && component.locked == locked;
         });
         return done ? check : new Lock("the game did not " + (locked ? "lock" : "unlock") + " the door", null, false);
+    }
+
+    /**
+     * What a click on a Prison Door Bar did
+     *
+     * @param refusal why the Prison can't be opened or closed, {@code null} if it is as wanted now
+     * @param foreign true if the refusal is that the Prison is not the keeper's
+     * @param changed false if the Prison was as wanted before, then nothing was clicked
+     */
+    public record Intake(String refusal, boolean foreign, boolean changed) {
+    }
+
+    /**
+     * Opens or closes a Prison of the keeper with the player's own click on its Door Bar: the hand picks it up, which
+     * the game turns into the switch of the room. The click toggles, so the state is read first and the bar is only
+     * clicked if it differs from the wanted one
+     *
+     * @return what happened, with the reason if the Prison can't be opened or closed
+     */
+    public Intake prisonIntake(int x, int y, boolean open) {
+        Point tile = new Point(x, y);
+        PrisonController[] prison = new PrisonController[1];
+        EntityId[] bar = new EntityId[1];
+        Intake check = source.read(() -> {
+            if (!(source.map().getRoomControllerByCoordinates(tile) instanceof PrisonController room)) {
+                return new Intake("there is no Prison on this tile", false, false);
+            }
+            if (room.getRoomInstance().getOwnerId() != LevelWorld.KEEPER) {
+                return new Intake("the Prison on this tile is not the keeper's", true, false);
+            }
+            EntityData data = source.entityData();
+            for (EntityId id : data.findEntities(null, ObjectComponent.class, Position.class)) {
+                if (data.getComponent(id, ObjectComponent.class).objectId == PRISON_DOOR_BAR_ID
+                        && source.map().getRoomControllerByCoordinates(
+                                WorldUtils.vectorToPoint(data.getComponent(id, Position.class).position)) == room) {
+                    prison[0] = room;
+                    bar[0] = id;
+                    return new Intake(null, false, room.isPrisonOpen() != open);
+                }
+            }
+            return new Intake("this Prison has no door bar, it is too small to have a cage", false, false);
+        });
+        if (check.refusal() != null || !check.changed()) {
+            return check;
+        }
+        clicks.pickUp(bar[0]);
+        settle.run();
+        return source.read(() -> prison[0].isPrisonOpen() == open) ? check
+                : new Intake("the game did not " + (open ? "open" : "close") + " the Prison", false, false);
     }
 
     /**
@@ -1109,5 +1284,6 @@ public final class KeeperActions {
         }
         return new Sale(null, kind[0], tiles[0]);
     }
+
 
 }

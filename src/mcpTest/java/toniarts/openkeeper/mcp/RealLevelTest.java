@@ -321,7 +321,7 @@ class RealLevelTest {
 
         LevelWorld w = loadWorld();
         WorldTools shared = WorldTools.forSource(json, () -> w);
-        assertEquals(List.of("level_status", "level_summary", "level_creatures", "level_map", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_events"),
+        assertEquals(List.of("level_status", "level_summary", "level_creatures", "level_map", "level_loose_gold", "level_boxes", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_room_forecast", "level_events"),
                 shared.definitions().stream().map(McpSchema.Tool::name).toList());
         Map<String, Object> viaSource = parse(shared.call("level_status", Map.of()));
         assertEquals(viaLevelTools, viaSource);

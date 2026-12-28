@@ -20,6 +20,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,7 +73,12 @@ final class LevelSummary {
                 + "fighters {angry, unhappy, close: {n, and how many of them by reason: hunger, lair, work, pay, other, general}} "
                 + "(close: not unhappy yet, but a reason is at " + Satisfaction.CLOSE_PERCENT + "% of the unhappy threshold or over; "
                 + "angry ones leave or turn on you, see level_creatures), imps the same with "
-                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, portal ('creatures/limit'), "
+                + "unreachableTasks (open tasks no idle imp can get to), rooms {type: [tiles of each]}, roomUse {type: [used/maximum of "
+                + "each, in the order of rooms, '-' if it counts nothing]}: places, not tiles, decide what a room takes (lair: beds "
+                + "taken, trainee, guard, worshipper, gambler: creatures at work, prisoner, torturee, corpse: bodies, food: chickens, "
+                + "gold: gold stored, crate: crates stored; spell_book and special share one shelf, both count books and specials "
+                + "together; for researcher and manufacturer the game counts nobody, used stays 0 and only the maximum tells "
+                + "something), portal ('creatures/limit'), "
                 + "enemies {near: by type and owner on or within " + NEAR + " tiles of our land, elsewhere: the number of the others}, "
                 + "strength {ourFighters and knownEnemies: n, health (sum), meleeDamage (sum of one hit of each), levels (sum)}: sums "
                 + "only, no prediction, attack (what is attacked at home now, as level_wait tells it), events since the last "
@@ -378,16 +384,41 @@ final class LevelSummary {
 
     private static void rooms(WorldSource w, Map<String, Object> result) {
         Map<String, List<Integer>> rooms = new TreeMap<>();
-        for (IRoomController room : w.map().getRoomControllers()) {
+        Map<String, List<String>> roomUse = new TreeMap<>();
+        Set<String> counted = new HashSet<>();
+        List<IRoomController> all = new ArrayList<>(w.map().getRoomControllers());
+        // Big rooms first, rooms of one size by id, so the two lists stay in step
+        all.sort(Comparator.comparingInt((IRoomController room) -> room.getRoomInstance().getCoordinates().size()).reversed()
+                .thenComparingLong(room -> room.getRoomInstance().getCoordinates().isEmpty() ? -1 : WorldTools.roomId(w.map(), room)));
+        List<Map<String, Object>> prisons = new ArrayList<>();
+        for (IRoomController room : all) {
             List<Point> tiles = List.copyOf(room.getRoomInstance().getCoordinates());
             if (!room.getRoomInstance().isDestroyed() && !tiles.isEmpty()
                     && w.map().getMapData().getTile(tiles.get(0)).getOwnerId() == LevelWorld.KEEPER) {
                 rooms.computeIfAbsent(room.getRoom().getName(), k -> new ArrayList<>()).add(tiles.size());
+                Map<String, Object> use = WorldTools.use(room);
+                if (!use.isEmpty()) {
+                    counted.add(room.getRoom().getName());
+                }
+                roomUse.computeIfAbsent(room.getRoom().getName(), k -> new ArrayList<>()).add(use.isEmpty() ? "-"
+                        : String.join(", ", use.entrySet().stream().map(e -> e.getKey() + " " + e.getValue()).toList()));
+                Map<String, Object> prison = WorldTools.map("id", WorldTools.roomId(w.map(), room), "tiles", tiles.size());
+                WorldTools.putPrisonState(prison, room);
+                if (prison.containsKey("open")) {
+                    prisons.add(prison);
+                }
             }
         }
-        rooms.values().forEach(sizes -> sizes.sort(Comparator.reverseOrder()));
         if (!rooms.isEmpty()) {
             result.put("rooms", rooms);
+        }
+        roomUse.keySet().retainAll(counted);
+        if (!roomUse.isEmpty()) {
+            result.put("roomUse", roomUse);
+        }
+        if (!prisons.isEmpty()) {
+            prisons.sort(Comparator.comparingLong(prison -> (long) prison.get("id")));
+            result.put("prisons", prisons);
         }
     }
 

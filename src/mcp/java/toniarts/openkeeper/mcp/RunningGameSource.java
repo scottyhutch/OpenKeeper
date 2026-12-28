@@ -99,6 +99,7 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
     private volatile Runnable resultListener;
     private final Vigil vigil;
     private final Steering steering = new Steering();
+    private final StandingOrders standingOrders = new StandingOrders();
     /** Cancels what the click in progress has queued, see {@link #settle} */
     private AtomicBoolean cancellation;
 
@@ -214,6 +215,11 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
     @Override
     public Steering steering() {
         return steering;
+    }
+
+    @Override
+    public StandingOrders standingOrders() {
+        return standingOrders;
     }
 
     @Override
@@ -501,6 +507,16 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
     }
 
     @Override
+    public String pickUpRefusal(EntityId creature) {
+        return actions.pickUpRefusal(creature);
+    }
+
+    @Override
+    public String dropTileRefusal(EntityId creature, int x, int y) {
+        return actions.dropTileRefusal(creature, x, y);
+    }
+
+    @Override
     public KeeperActions.Dismissal dismiss(EntityId creature, KeeperActions.Loss where) {
         return actions.dismiss(creature, where);
     }
@@ -513,6 +529,16 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
     @Override
     public String dropChicken(EntityId target, Point at) {
         return actions.dropChicken(target, at);
+    }
+
+    @Override
+    public String openBox(EntityId box) {
+        return actions.openBox(box);
+    }
+
+    @Override
+    public String useBox(EntityId box, EntityId target) {
+        return actions.useBox(box, target);
     }
 
     @Override
@@ -551,8 +577,18 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
     }
 
     @Override
+    public KeeperActions.Intake prisonIntake(int x, int y, boolean open) {
+        return actions.prisonIntake(x, y, open);
+    }
+
+    @Override
     public KeeperActions.Sale sell(int x1, int y1, int x2, int y2) {
         return actions.sell(x1, y1, x2, y2);
+    }
+
+    @Override
+    public void logEvent(String type, String text, Map<String, Object> fields) {
+        log.log(type, text, fields);
     }
 
     /** A player action that queues itself again: the game drains its queue once a tick */

@@ -24,13 +24,16 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import toniarts.openkeeper.game.controller.LevelWorld;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.utils.Point;
 
@@ -103,7 +106,7 @@ public final class WorldTools {
     /**
      * The tools of a running game: the read tools of {@link #forSource}, the keeper's actions level_tag_tiles,
      * level_build_room, level_pick_up, level_drop, level_call_to_arms and level_cancel_call_to_arms, the camera, speed and
-     * pause of the game that is shown, and level_wait, which lets the game run. Headless, level_step does the last one
+     * pause of the game that is shown, and level_wait, which lets the game run (the headless server has it too)
      *
      * @param json the JSON mapper
      * @param source the game, throws a {@link ToolException} that says so while there is none
@@ -181,15 +184,42 @@ public final class WorldTools {
             x2 = Math.max(x2, p.x);
             y2 = Math.max(y2, p.y);
         }
+        Map<String, Object> use = use(room);
+        Map<String, Object> result = map("id", roomId(map, room), "type", room.getRoom().getName(), "owner",
+                room.getRoomInstance().getOwnerId(), "tiles", tiles.size(), "bounds", List.of(x1, y1, x2, y2), "use", use);
+        putPrisonState(result, room);
+        return result;
+    }
+
+    /** {@code used/maximum} of the room by what is counted, in the order of the types */
+    static Map<String, Object> use(IRoomController room) {
         Map<String, Object> use = new LinkedHashMap<>();
         for (AbstractRoomController.ObjectType type : AbstractRoomController.ObjectType.values()) {
             if (room.hasObjectControl(type)) {
                 IRoomObjectControl<?> control = room.getObjectControl(type);
-                use.put(type.name().toLowerCase(), control.getCurrentCapacity() + "/" + control.getMaxCapacity());
+                use.put(type.name().toLowerCase(Locale.ROOT), control.getCurrentCapacity() + "/" + control.getMaxCapacity());
             }
         }
-        return map("id", roomId(map, room), "type", room.getRoom().getName(), "owner", room.getRoomInstance().getOwnerId(),
-                "tiles", tiles.size(), "bounds", List.of(x1, y1, x2, y2), "use", use);
+        return use;
+    }
+
+    /** The maximum of the room by what is counted, in the order of the types */
+    static Map<String, Integer> maxPlaces(IRoomController room) {
+        Map<String, Integer> places = new LinkedHashMap<>();
+        for (AbstractRoomController.ObjectType type : AbstractRoomController.ObjectType.values()) {
+            if (room.hasObjectControl(type)) {
+                IRoomObjectControl<?> control = room.getObjectControl(type);
+                places.put(type.name().toLowerCase(Locale.ROOT), control.getMaxCapacity());
+            }
+        }
+        return places;
+    }
+
+    /** Adds {@code open} for a Prison of the keeper, what another keeper's Prison is set to is not told */
+    static void putPrisonState(Map<String, Object> result, IRoomController room) {
+        if (room instanceof PrisonController prison && room.getRoomInstance().getOwnerId() == LevelWorld.KEEPER) {
+            result.put("open", prison.isPrisonOpen());
+        }
     }
 
     static Map<String, Object> map(Object... keysAndValues) {

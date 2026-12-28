@@ -70,7 +70,7 @@ final class LevelTaskTools {
                 + "player, or of the 'kind'), tasks [{id, kind, tile [x, y], ageSeconds (wall clock since the task was made), workers (ids), "
                 + "maxWorkers, full, flag, reachableBy (ids of the idle workers the game's own Task.isReachable lets get there)}]. "
                 + "flag is 'reachableByIdle' (an idle worker could take it, but has not: look at the imp), 'reachableByNone' (no idle worker can "
-                + "get there: the map or the tagging, not an imp bug), 'noIdleWorker' or 'full'. The reach is asked of idle workers only, "
+                + "get there: the map or the tagging, or for an object to be carried (not gold) no room with a free spot for it; not an imp bug), 'noIdleWorker' or 'full'. The reach is asked of idle workers only, "
                 + "and only on this call, it does path finding: use 'limit' and 'kind' on a level with many tasks",
                 Map.of("player", Map.of("type", "integer", "description", "The player whose tasks to list, default the keeper (3)"),
                         "kind", Map.of("type", "string", "description", "Only tasks of this kind, such as DIG_TILE, CLAIM_TILE or CARRY_GOLD_TO_TREASURY, case does not matter"),

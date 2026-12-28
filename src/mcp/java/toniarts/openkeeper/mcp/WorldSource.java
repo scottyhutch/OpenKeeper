@@ -96,6 +96,12 @@ public interface WorldSource {
     /** The creatures the MCP has possessed in this game */
     Steering steering();
 
+    /** Puts an entry into the event log of the game, for level_events and level_wait */
+    void logEvent(String type, String text, Map<String, Object> fields);
+
+    /** The standing orders of this game */
+    StandingOrders standingOrders();
+
     /**
      * The camera of the player
      *
@@ -218,6 +224,12 @@ public interface WorldSource {
      */
     String drop(EntityId creature, int x, int y);
 
+    /** What {@link #pickUp} refuses before it asks the game, see {@link KeeperActions#pickUpRefusal} */
+    String pickUpRefusal(EntityId creature);
+
+    /** Why {@link #drop} would refuse the tile, asked before the pick-up, see {@link KeeperActions#dropTileRefusal} */
+    String dropTileRefusal(EntityId creature, int x, int y);
+
     /**
      * Drops a creature where it is gone for good, see {@link KeeperActions#dismiss}
      */
@@ -236,6 +248,20 @@ public interface WorldSource {
      * @return why it can't be done, {@code null} if it was
      */
     String dropChicken(EntityId target, Point at);
+
+    /**
+     * Opens a mystery box that works at once, see {@link KeeperActions#openBox}
+     *
+     * @return why it can't be opened, {@code null} if it was
+     */
+    String openBox(EntityId box);
+
+    /**
+     * Uses a box of the hand on a creature, see {@link KeeperActions#useBox}
+     *
+     * @return why it can't be used, {@code null} if it was
+     */
+    String useBox(EntityId box, EntityId target);
 
     /**
      * Sets the Call to Arms on a tile, or moves it there, see {@link KeeperActions#callToArms(int, int)}
@@ -289,6 +315,11 @@ public interface WorldSource {
      * Locks or unlocks a door of the keeper, see {@link KeeperActions#lockDoor}
      */
     KeeperActions.Lock lockDoor(int x, int y, boolean locked);
+
+    /**
+     * Opens or closes a Prison of the keeper, see {@link KeeperActions#prisonIntake}
+     */
+    KeeperActions.Intake prisonIntake(int x, int y, boolean open);
 
     /**
      * Runs a ticker once every logic tick on the thread of the game logic, from the next tick on, until it returns

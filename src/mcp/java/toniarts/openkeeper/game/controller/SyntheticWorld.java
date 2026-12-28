@@ -174,6 +174,8 @@ public final class SyntheticWorld {
     private void defineLevel() {
         w.rooms.clear();
         w.roomsByTerrain.clear();
+        // Rooms are built on player coloured land, which is what claimed floor is
+        w.terrains.get(WorldHarness.CLAIMED).getFlags().add(Terrain.TerrainFlag.PLAYER_COLOURED_PATH);
         for (Object[] type : ROOM_TYPES) {
             short roomId = ((Integer) type[0]).shortValue();
             short terrainId = roomId == 1 ? WorldHarness.TREASURY_TERRAIN : (short) (20 + roomId);

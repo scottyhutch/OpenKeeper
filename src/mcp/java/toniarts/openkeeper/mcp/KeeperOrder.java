@@ -33,19 +33,20 @@ import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.utils.Point;
 
 /**
- * Something the keeper keeps doing on the game side, one step each logic tick (see {@link WorldSource#eachTick}), so
- * that it needs no tool call per step and blocks no thread.
+ * A standing order of the keeper that works on the game side, one step each logic tick (see
+ * {@link WorldSource#eachTick}), so that "cast, wait, cast again" needs no tool call per cast and blocks no thread.
  * <p>
  * The order runs on the thread of the game logic: a step reads the game directly and must not call
  * {@link WorldSource#read}. Every other thread reads or changes an order only inside {@link WorldSource#read}, which
  * holds the game loops. A cast goes to the same method the server calls for the click of a player, after the same
  * checks ({@link KeeperActions#castRefusal}), so it is paid, recharges and can be refused like any cast. An order
- * belongs to one game: when the level is left, its ticks stop with that game.
+ * belongs to one game: when the level is left or a game is loaded, its ticks stop with that game.
  */
 abstract class KeeperOrder {
 
     protected final WorldSource world;
     private final double started;
+    private long ticks;
     private int casts;
     private int manaSpent;
     private String stopped;
@@ -63,6 +64,7 @@ abstract class KeeperOrder {
         if (done()) {
             return false;
         }
+        ticks++;
         try {
             step();
         } catch (RuntimeException e) {
@@ -90,6 +92,15 @@ abstract class KeeperOrder {
         }
     }
 
+    /** The steps so far */
+    protected final long ticks() {
+        return ticks;
+    }
+
+    protected final int casts() {
+        return casts;
+    }
+
     protected final int manaSpent() {
         return manaSpent;
     }
@@ -107,6 +118,11 @@ abstract class KeeperOrder {
 
     private Keeper keeper() {
         return world.game().getLevelInfo().getPlayer(LevelWorld.KEEPER);
+    }
+
+    /** Whether a cast of this cost would leave less mana than the reserve */
+    protected final boolean belowReserve(int cost, int reserve) {
+        return freeMana() - cost < reserve;
     }
 
     /** The spell of the level if the keeper has it, else {@code null} */

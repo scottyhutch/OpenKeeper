@@ -268,7 +268,7 @@ public class McpBridgeState extends BaseAppState {
         @Override
         public void lookAt(Vector3f position) {
             PlayerCameraState cameraState = getStateManager().getState(PlayerCameraState.class);
-            if (cameraState != null && cameraState.getCamera() != null) {
+            if (cameraState != null) {
                 cameraState.setCameraLookAt(position);
             }
         }

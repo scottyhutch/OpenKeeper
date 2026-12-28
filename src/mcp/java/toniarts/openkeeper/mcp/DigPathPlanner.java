@@ -32,6 +32,9 @@ import toniarts.openkeeper.utils.Point;
  * Every cell can be crossed, but an obstacle costs more than any way without one. A way with an obstacle therefore
  * is no way, and its obstacles tell what is in the way. Water and lava are the cheaper obstacles: if they alone block
  * the way, the answer goes through them. Pure grid code, it knows nothing of the game.
+ * <p>
+ * With {@link Crossings} a water or lava tile that has a bridge is a normal, if dear, part of a way. A bridge has to
+ * start at our land: it can't follow floor that is never ours ({@link Cell#FLOOR}).
  */
 final class DigPathPlanner {
 
@@ -71,11 +74,46 @@ final class DigPathPlanner {
         default int health(int x, int y) {
             return 0;
         }
+
+        /** Why a {@link Cell#DOOR} tile is in the way, {@code null} for the usual door */
+        default String obstacle(int x, int y) {
+            return null;
+        }
+    }
+
+    /**
+     * A bridge the keeper can build
+     *
+     * @param name the room type
+     * @param goldPerTile what a tile of it costs
+     * @param burnSeconds how long it lasts on this liquid, 0 if for ever
+     */
+    record Bridge(String name, int goldPerTile, int burnSeconds) {
+    }
+
+    /** Which bridge goes on a liquid */
+    interface Crossings {
+
+        /** The bridge for {@link Cell#WATER} or {@link Cell#LAVA}, {@code null} if there is none */
+        Bridge on(Cell liquid);
+    }
+
+    /** Whether a bridge can be built on from the tile after this one, given that it could be from the one before */
+    static boolean anchors(Cell cell, boolean before) {
+        return switch (cell) {
+            case OWN -> true;
+            case FLOOR -> false;
+            default -> before;
+        };
     }
 
     private static final long STEP = 10;
     private static final long TURN = 1;
     private static final long DIG = 10_000;
+    /** A bridge tile costs gold: a dry way with up to twice as much to dig is taken instead */
+    private static final long BRIDGE = 2 * DIG;
+    /** A bridge that burns: the far side has to be taken quickly, and the way back is lost */
+    private static final long BURNING_BRIDGE = 10 * DIG;
     private static final long LIQUID = 1_000_000_000L;
     private static final long SOLID = 1_000_000_000_000L;
     private static final int[][] MOVES = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
@@ -83,8 +121,12 @@ final class DigPathPlanner {
     private DigPathPlanner() {
     }
 
-    private static long cost(Ground ground, int x, int y) {
+    private static long cost(Ground ground, int x, int y, Crossings crossings, boolean anchored) {
         Cell cell = ground.at(x, y);
+        Bridge bridge = crossings != null && anchored && cell.liquid() ? crossings.on(cell) : null;
+        if (bridge != null) {
+            return bridge.burnSeconds() > 0 ? BURNING_BRIDGE : BRIDGE;
+        }
         return switch (cell) {
             case OWN, FLOOR, CLAIM -> STEP;
             case DIG -> DIG + Math.min(ground.health(x, y) / 100, 999) * STEP;
@@ -100,15 +142,26 @@ final class DigPathPlanner {
      * @param startCosts whether a start tile costs what it is (a given place) or nothing (our land)
      */
     static List<Point> path(int width, int height, Ground ground, Collection<Point> from, boolean startCosts, Point to) {
-        // A state is a tile and the direction it was entered from, 4 means none (a start)
-        int states = width * height * 5;
+        return path(width, height, ground, from, startCosts, to, null);
+    }
+
+    /**
+     * As {@link #path(int, int, Ground, Collection, boolean, Point)}, over bridges
+     *
+     * @param crossings the bridges there are, {@code null} to plan none
+     */
+    static List<Point> path(int width, int height, Ground ground, Collection<Point> from, boolean startCosts, Point to,
+            Crossings crossings) {
+        // A state is a tile, the direction it was entered from (4 means none, a start) and whether a bridge can follow
+        int states = width * height * 10;
         long[] best = new long[states];
         int[] previous = new int[states];
         Arrays.fill(best, Long.MAX_VALUE);
         PriorityQueue<long[]> queue = new PriorityQueue<>(Comparator.<long[]>comparingLong(e -> e[0]).thenComparingLong(e -> e[1]));
         for (Point p : from) {
-            int state = (p.y * width + p.x) * 5 + 4;
-            best[state] = startCosts ? cost(ground, p.x, p.y) : 0;
+            boolean anchored = anchors(ground.at(p.x, p.y), ground.at(p.x, p.y) != Cell.FLOOR);
+            int state = (p.y * width + p.x) * 10 + 8 + (anchored ? 1 : 0);
+            best[state] = startCosts ? cost(ground, p.x, p.y, crossings, false) : 0;
             previous[state] = -1;
             queue.add(new long[]{best[state], state});
         }
@@ -118,14 +171,15 @@ final class DigPathPlanner {
             if (entry[0] > best[state]) {
                 continue;
             }
-            int tile = state / 5;
-            int direction = state % 5;
+            int tile = state / 10;
+            int direction = state % 10 / 2;
+            boolean anchored = state % 2 == 1;
             int x = tile % width;
             int y = tile / width;
             if (x == to.x && y == to.y) {
                 List<Point> result = new ArrayList<>();
                 for (int at = state; at >= 0; at = previous[at]) {
-                    result.add(new Point(at / 5 % width, at / 5 / width));
+                    result.add(new Point(at / 10 % width, at / 10 / width));
                 }
                 Collections.reverse(result);
                 return result;
@@ -136,8 +190,8 @@ final class DigPathPlanner {
                 if (nx < 0 || ny < 0 || nx >= width || ny >= height) {
                     continue;
                 }
-                int next = (ny * width + nx) * 5 + d;
-                long total = entry[0] + cost(ground, nx, ny) + (direction == 4 || direction == d ? 0 : TURN);
+                int next = (ny * width + nx) * 10 + d * 2 + (anchors(ground.at(nx, ny), anchored) ? 1 : 0);
+                long total = entry[0] + cost(ground, nx, ny, crossings, anchored) + (direction == 4 || direction == d ? 0 : TURN);
                 if (total < best[next]) {
                     best[next] = total;
                     previous[next] = state;

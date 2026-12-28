@@ -16,12 +16,12 @@
  */
 package toniarts.openkeeper.mcp;
 
+import com.jme3.math.Vector3f;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
@@ -131,7 +131,7 @@ class RunningGameSourceTest {
 
     @Test
     void theBridgeHasTheFiveReadTools() {
-        assertEquals(List.of("level_status", "level_summary", "level_creatures", "level_map", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_events"),
+        assertEquals(List.of("level_status", "level_summary", "level_creatures", "level_map", "level_loose_gold", "level_boxes", "level_tile", "level_attacks", "level_research", "level_tasks", "level_compare_strength", "level_can_dig", "level_dig_path", "level_line_of_sight", "level_portal_creatures", "level_available", "level_room_forecast", "level_events"),
                 tools.definitions().stream().map(McpSchema.Tool::name).toList());
     }
 
@@ -229,6 +229,82 @@ class RunningGameSourceTest {
         Map<String, Object> next = ok("level_events", "after", 1);
         assertEquals(List.of(), next.get("events"));
         assertEquals(1, ((Number) next.get("lastShown")).intValue());
+    }
+
+    /** An attack event as the {@link AttackWatcher} writes it */
+    private void attack(String text, long tick, long target, long... attackers) {
+        List<Map<String, Object>> by = new java.util.ArrayList<>();
+        for (long attacker : attackers) {
+            by.add(Map.of("id", attacker, "kind", "creature"));
+        }
+        log.log("attack", text, Map.of("tick", tick, "target", Map.of("id", target, "kind", "creature"), "attackers", by));
+    }
+
+    /** A sound entry of the creature {@code entity}; 57 and 58 are also used as thing type ids, which are no creatures */
+    private void sound(toniarts.openkeeper.game.event.GameEventType type, long entity) {
+        log.logSounds(new toniarts.openkeeper.game.event.GameEvent(type,
+                toniarts.openkeeper.game.event.GameEvent.ThingFlag.CREATURE, 57,
+                toniarts.openkeeper.game.event.GameEvent.ThingFlag.CREATURE, 57,
+                new com.simsilica.es.EntityId(entity), new toniarts.openkeeper.utils.Point(1, 1)), null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> eventsOf(Object... keysAndValues) {
+        return (List<Map<String, Object>>) ok("level_events", keysAndValues).get("events");
+    }
+
+    private static List<Object> texts(List<Map<String, Object>> events) {
+        return events.stream().map(e -> e.get("text")).toList();
+    }
+
+    @Test
+    void theEventsOfOneCreatureAreThoseItTakesPartInAsTargetOrAttacker() {
+        source.read(() -> null);
+        log.message(1, (short) 3);
+        attack("57 is attacked", 1, 57, 90);
+        attack("57 attacks", 2, 60, 91, 57);
+        attack("others", 3, 61, 92);
+
+        assertEquals(List.of("57 is attacked", "57 attacks"), texts(eventsOf("ids", List.of(57))));
+        assertEquals(List.of("57 is attacked", "57 attacks", "others"), texts(eventsOf("ids", List.of(57, 92))));
+        // Nothing is asked of the world, so a creature that is gone is found too, and an unknown one has nothing
+        assertEquals(List.of(), eventsOf("ids", List.of(12345)));
+        // Without 'ids' the answer is the whole log
+        assertEquals(4, eventsOf().size());
+    }
+
+    @Test
+    void aSoundEntryBelongsToTheCreatureOfItsEntityNotOfItsThingTypes() {
+        source.read(() -> null);
+        sound(toniarts.openkeeper.game.event.GameEventType.CREATURE_DIE, 70);
+
+        String kinds = "sound,sound_missing";
+        assertFalse(eventsOf("kind", kinds, "ids", List.of(70)).isEmpty());
+        assertEquals(List.of(), eventsOf("kind", kinds, "ids", List.of(57)));
+        // The sound log stays opt-in
+        assertEquals(List.of(), eventsOf("ids", List.of(70)));
+    }
+
+    @Test
+    void theCreatureFilterComesBeforeTheLimitAndWorksWithAfterAndTicks() {
+        source.read(() -> null);
+        attack("first", 10, 57, 90);
+        attack("second", 20, 57, 90);
+        attack("other", 30, 61, 92);
+
+        Map<String, Object> newest = ok("level_events", "ids", List.of(57), "limit", 1);
+        assertEquals("second", ((Map<?, ?>) ((List<?>) newest.get("events")).get(0)).get("text"));
+        assertEquals(1, ((Number) newest.get("skipped")).intValue());
+        assertEquals(2, ((Number) newest.get("lastShown")).intValue());
+
+        Map<String, Object> next = ok("level_events", "ids", List.of(57), "after", 2);
+        assertEquals(List.of(), next.get("events"));
+        assertEquals(2, ((Number) next.get("lastShown")).intValue());
+        attack("third", 40, 57, 90);
+        assertEquals(List.of("third"), texts(eventsOf("ids", List.of(57), "after", 2)));
+
+        assertEquals(List.of("second"), texts(eventsOf("ids", List.of(57), "fromTick", 15, "toTick", 35)));
+        assertEquals(List.of(), eventsOf("ids", List.of(57), "kind", "message"));
     }
 
     @Test

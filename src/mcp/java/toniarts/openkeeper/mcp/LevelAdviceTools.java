@@ -150,6 +150,14 @@ final class LevelAdviceTools {
         return w instanceof Vigil.Watched watched ? watched.vigil() : new Vigil(w);
     }
 
+    /** The keeper's workers that can work now: on the map, alive, not captive and not in the hand */
+    static List<ICreatureController> workers(WorldSource w) {
+        return w.creatures().stream()
+                .filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && w.tileOf(id) != null && Vigil.active(w, id)
+                        && w.entityData().getComponent(id, CreatureComponent.class).worker)
+                .map(w::creatureController).toList();
+    }
+
     // ---------------------------------------------------------------- digging
     private Object dig(ToolArgs args) {
         WorldSource w = source.get();
@@ -166,10 +174,7 @@ final class LevelAdviceTools {
         }
         Vigil vigil = vigil(w);
         return w.read(() -> {
-            List<ICreatureController> imps = w.creatures().stream()
-                    .filter(id -> w.ownerOf(id) == LevelWorld.KEEPER && w.tileOf(id) != null && Vigil.active(w, id)
-                            && w.entityData().getComponent(id, CreatureComponent.class).worker)
-                    .map(w::creatureController).toList();
+            List<ICreatureController> imps = workers(w);
             List<Point> now = new ArrayList<>();
             List<Point> waiting = new ArrayList<>();
             Map<Point, String> no = new LinkedHashMap<>();

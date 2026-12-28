@@ -66,7 +66,7 @@ final class LevelMapTools {
 
     private static final String HIDDEN = "?";
     private static final List<String> HAS = List.of("gold", "gems", "trap", "door", "room");
-    private static final List<String> OWNERS = List.of("me", "enemy", "neutral");
+    static final List<String> OWNERS = List.of("me", "enemy", "neutral");
     /** The character of a room in the overview, by its plain name. Own rooms upper case, the enemy's lower case */
     private static final Map<String, Character> ROOM_CHARS = Map.ofEntries(Map.entry("dungeonheart", 'D'),
             Map.entry("treasury", 'T'), Map.entry("lair", 'L'), Map.entry("hatchery", 'H'), Map.entry("portal", 'O'),
@@ -158,28 +158,38 @@ final class LevelMapTools {
         }
         String has = args.has("has") ? oneOf("has", args.string("has"), HAS) : null;
         String owner = args.has("owner") ? oneOf("owner", args.string("owner"), OWNERS) : null;
-        Point near = null;
-        int radius = -1;
-        if (args.has("near")) {
-            List<Long> at = args.integers("near");
-            if (at.size() != 2 || at.get(0) < 0 || at.get(0) >= w.width() || at.get(1) < 0 || at.get(1) >= w.height()) {
-                throw new ToolException("'near' is a tile [x, y] on the map of " + w.width() + "x" + w.height() + ", was " + at);
-            }
-            near = new Point(at.get(0).intValue(), at.get(1).intValue());
-        }
-        if (args.has("radius")) {
-            if (near == null) {
-                throw new ToolException("'radius' goes with near: [x, y]");
-            }
-            radius = (int) args.integer("radius", 0, Integer.MAX_VALUE);
-        }
+        Point near = near(w, args);
+        int radius = radius(args, near);
         return new Query(terrain, has, room, owner,
                 args.has("tagged") && args.bool("tagged"), args.has("flashed") && args.bool("flashed"),
                 args.has("damaged") && args.bool("damaged"), args.has("diggable") && args.bool("diggable"),
                 args.has("buildable") && args.bool("buildable"), args.has("claimable") && args.bool("claimable"), near, radius);
     }
 
-    private static String oneOf(String name, String value, List<String> allowed) {
+    /** The tile of 'near', {@code null} without it */
+    static Point near(WorldSource w, ToolArgs args) {
+        if (!args.has("near")) {
+            return null;
+        }
+        List<Long> at = args.integers("near");
+        if (at.size() != 2 || at.get(0) < 0 || at.get(0) >= w.width() || at.get(1) < 0 || at.get(1) >= w.height()) {
+            throw new ToolException("'near' is a tile [x, y] on the map of " + w.width() + "x" + w.height() + ", was " + at);
+        }
+        return new Point(at.get(0).intValue(), at.get(1).intValue());
+    }
+
+    /** The 'radius' around near, -1 without it */
+    static int radius(ToolArgs args, Point near) {
+        if (!args.has("radius")) {
+            return -1;
+        }
+        if (near == null) {
+            throw new ToolException("'radius' goes with near: [x, y]");
+        }
+        return (int) args.integer("radius", 0, Integer.MAX_VALUE);
+    }
+
+    static String oneOf(String name, String value, List<String> allowed) {
         String result = value.toLowerCase(Locale.ROOT);
         if (!allowed.contains(result)) {
             throw new ToolException("'" + name + "' is one of " + String.join(", ", allowed) + ", was '" + value + "'");
@@ -325,18 +335,8 @@ final class LevelMapTools {
             return null;
         }
 
-        /** "me", "enemy" or "neutral", {@code null} for a tile that nobody can own */
         private String ownerClass(IMapTileInformation tile) {
-            short owner = tile.getOwnerId();
-            if (owner == LevelWorld.KEEPER) {
-                return "me";
-            }
-            if (Vigil.enemy(owner)) {
-                return "enemy";
-            }
-            // Rock and water carry the neutral or no owner too, only what can be owned counts as neutral
-            return owner == Player.NEUTRAL_PLAYER_ID && map.getTerrain(tile).getFlags().contains(Terrain.TerrainFlag.OWNABLE)
-                    ? "neutral" : null;
+            return LevelMapTools.ownerClass(map, tile);
         }
 
         private boolean matches(Query q, Point p) {
@@ -557,6 +557,7 @@ final class LevelMapTools {
             if (group.room() != null) {
                 result.put("room", group.room().getRoom().getName());
                 result.put("id", WorldTools.roomId(map, group.room()));
+                WorldTools.putPrisonState(result, group.room());
             } else {
                 result.put("terrain", map.getTerrain(tile).getName());
             }
@@ -632,6 +633,7 @@ final class LevelMapTools {
             IRoomController room = roomAt(p);
             if (room != null) {
                 result.put("room", room.getRoom().getName() + " " + WorldTools.roomId(map, room));
+                WorldTools.putPrisonState(result, room);
                 if (tile.getOwnerId() != LevelWorld.KEEPER
                         && !room.getRoomInstance().getCoordinates().stream().allMatch(this::sees)) {
                     result.put("partlyHidden", true);
@@ -688,6 +690,20 @@ final class LevelMapTools {
             }
             return w.ownerOf(id) < 0 ? name : name + " (p" + w.ownerOf(id) + ")";
         }
+    }
+
+    /** "me", "enemy" or "neutral", {@code null} for a tile that nobody can own */
+    static String ownerClass(IMapController map, IMapTileInformation tile) {
+        short owner = tile.getOwnerId();
+        if (owner == LevelWorld.KEEPER) {
+            return "me";
+        }
+        if (Vigil.enemy(owner)) {
+            return "enemy";
+        }
+        // Rock and water carry the neutral or no owner too, only what can be owned counts as neutral
+        return owner == Player.NEUTRAL_PLAYER_ID && map.getTerrain(tile).getFlags().contains(Terrain.TerrainFlag.OWNABLE)
+                ? "neutral" : null;
     }
 
     /**

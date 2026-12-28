@@ -72,7 +72,7 @@ class McpWorldServerTest {
 
     @Test
     @Timeout(120)
-    @Disabled("flaky: at the end of the input a request that has not begun yet can stay without an answer")
+    @Disabled("flaky: bug 87, am Eingabeende kann eine noch nicht begonnene Anfrage ohne Antwort bleiben")
     void aSessionOverPipedStreams() throws Exception {
         PipedOutputStream client = new PipedOutputStream();
         PipedInputStream serverIn = new PipedInputStream(client, 1 << 16);
@@ -141,8 +141,8 @@ class McpWorldServerTest {
         assertNotNull(((Map<?, ?>) initialize.get("capabilities")).get("tools"));
 
         List<?> tools = (List<?>) result(responses.get(2)).get("tools");
-        // The ten tools of the synthetic world, then the forty three of the real level
-        assertEquals(53, tools.size());
+        // The ten tools of the synthetic world, then those of the real level
+        assertEquals(64, tools.size());
         Map<?, ?> step = (Map<?, ?>) tools.get(2);
         assertEquals("step", step.get("name"));
         assertEquals("object", ((Map<?, ?>) step.get("inputSchema")).get("type"));

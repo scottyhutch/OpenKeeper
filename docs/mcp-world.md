@@ -28,6 +28,9 @@ Build a runnable jar. Its libraries go next to it in `build/mcp-world/lib`:
 java -jar build/mcp-world/openkeeper-mcp-world.jar
 ```
 
+The jar names the build it was made from (commit, branch, uncommitted changes):
+`unzip -p build/mcp-world/openkeeper-mcp-world.jar openkeeper-build.txt`.
+
 Or run it through Gradle. Use `-q` so that Gradle prints nothing on stdout:
 
 ```
@@ -122,20 +125,25 @@ the three servers, their order, the tests that go through every tool and this ta
 | `level_summary` | headless, game, read only | none |
 | `level_creatures` | headless, game, read only | `idle`, `owner`, `short`, `state`, `type`, `x1`, `x2`, `y1`, `y2` |
 | `level_map` | headless, game, read only | `buildable`, `claimable`, `countOnly`, `damaged`, `details`, `diggable`, `flashed`, `has`, `limit`, `near`, `owner`, `radius`, `room`, `tagged`, `terrain`, `x1`, `x2`, `y1`, `y2` |
+| `level_loose_gold` | headless, game, read only | `countOnly`, `limit`, `near`, `owner`, `radius`, `x1`, `x2`, `y1`, `y2` |
+| `level_boxes` | headless, game, read only | none |
 | `level_tile` | headless, game, read only | `x`, `y` |
 | `level_attacks` | headless, game, read only | `targetOwner` |
 | `level_research` | headless, game, read only | none |
 | `level_tasks` | headless, game, read only | `kind`, `limit`, `player` |
 | `level_compare_strength` | headless, game, read only | `ids`, `radius`, `x`, `y` |
 | `level_can_dig` | headless, game, read only | `x1`, `x2`, `y1`, `y2` |
-| `level_dig_path` | headless, game, read only | `toX`, `toY`, `x`, `y` |
+| `level_dig_path` | headless, game, read only | `bridges`, `toX`, `toY`, `x`, `y` |
 | `level_line_of_sight` | headless, game, read only | `id`, `toX`, `toY`, `x`, `y` |
 | `level_portal_creatures` | headless, game, read only | none |
 | `level_available` | headless, game, read only | none |
+| `level_room_forecast` | headless, game, read only | `type`, `x1`, `x2`, `y1`, `y2` |
 | `level_tag_tiles` | headless, game | `tag`, `x1`, `x2`, `y1`, `y2` |
 | `level_build_room` | headless, game | `type`, `x1`, `x2`, `y1`, `y2` |
 | `level_pick_up` | headless, game | `id` |
 | `level_drop` | headless, game | `id`, `x`, `y` |
+| `level_move_creature` | headless, game | `id`, `ids`, `x`, `y` |
+| `level_open_box` | headless, game | `id`, `target` |
 | `level_drop_gold` | headless, game | `all`, `amount`, `id`, `x`, `y` |
 | `level_drop_chicken` | headless, game | `all`, `count`, `id`, `x`, `y` |
 | `level_drop_all` | headless, game | `fighters`, `x`, `y` |
@@ -152,8 +160,13 @@ the three servers, their order, the tests that go through every tool and this ta
 | `level_place_trap` | headless, game | `trap`, `x`, `y` |
 | `level_sell` | headless, game | `x1`, `x2`, `y1`, `y2` |
 | `level_lock_door` | headless, game | `locked`, `x`, `y` |
-| `level_wait` | game | `heartDistance`, `seconds`, `ticks`, `timeoutSeconds`, `untilBuildable`, `untilEnemyNearHeart`, `untilEvent`, `untilGold`, `untilUntagged`, `waitForGold`, `wakeOnAttack`, `x1`, `x2`, `y1`, `y2` |
-| `level_events` | headless, game, read only | `after`, `fromTick`, `kind`, `limit`, `toTick` |
+| `level_prison_intake` | headless, game | `open`, `x`, `y` |
+| `level_wait` | headless, game | `heartDistance`, `seconds`, `ticks`, `timeoutSeconds`, `untilBuildable`, `untilEnemyNearHeart`, `untilEvent`, `untilGold`, `untilUntagged`, `waitForGold`, `wakeOnAttack`, `x1`, `x2`, `y1`, `y2` |
+| `level_events` | headless, game, read only | `after`, `fromTick`, `ids`, `kind`, `limit`, `toTick` |
+| `level_heal_fighters` | headless, game | `below`, `guardSeconds`, `lair`, `maxMana`, `reserve`, `waitSeconds` |
+| `level_thunderbolt` | headless, game | `id`, `ids`, `maxBolts`, `maxMana`, `maxSeconds`, `mode`, `waitSeconds` |
+| `level_lightning_guard` | headless, game | `area`, `guardSeconds`, `maxMana`, `mode`, `onlyInside`, `reserve`, `waitSeconds`, `workers` |
+| `level_orders` | headless, game | `cancel` |
 | `level_possess` | headless, game | `id`, `idleSeconds`, `minHealth`, `waitSeconds` |
 | `level_possessed` | headless, game | `id`, `waitSeconds` |
 | `level_release` | headless, game | `id` |
@@ -174,7 +187,7 @@ that is an open question for the game code, not a copy in a tool.
 
 1. Pick the group the tool belongs to and add one `r.tool(...)` call to its `register` method, at the place in the
    order where it should appear in the lists: `SyntheticTools` (the synthetic world), `LevelTools` (load and step of
-   the headless level), `LevelReadTools` (reads of a game), `LevelActionTools` (actions, camera, pause, wait) or
+   the headless level), `LevelReadTools` (reads of a game), `LevelActionTools` (actions, camera, pause, wait), `LevelOrderTools` or
    `LevelPossessionTools`.
    The call takes the name, the description, the argument schemas, the names of the required arguments, the
    surfaces (`ToolRegistry.LEVEL` for a tool that both the headless level and the running game serve,
@@ -321,7 +334,7 @@ inclusive. The room costs its price a tile (100 gold on this level) from the kee
 
 `load_level` starts a campaign level of your Dungeon Keeper II installation on the real game code: the level's
 map, objects, creatures, and its scripts (the triggers). The game logic systems are those of the game's own
-`GameLoopManager`. You play the keeper, player id **3**. Time moves only when `level_step` is called. The synthetic
+`GameLoopManager`. You play the keeper, player id **3**. Time moves only when `level_step` or `level_wait` is called. The synthetic
 world and its ten tools stay as they are, and keep their own state next to the level.
 
 The files are not part of the repository, and the server never copies them. It needs:
@@ -370,12 +383,13 @@ this harness.
 
 Like `step`: `ticks` or `seconds`, at most 2400 ticks a call. The answer has the game time, `newEvents` (how many
 events the step caused) and the first 50 of them, and the errors of the game logic, if any. The scripts of the level
-run as time passes: speech, messages, flags, new creatures, the end of the level.
+run as time passes: speech, messages, flags, new creatures, the end of the level. To run until something happens, use
+`level_wait`, not a loop of `level_step`.
 
 ### level_status
 
 The game time, each player's gold, mana and creature count, `result` (`ended`, `won`), the `flags` of the level that
-are not 0, the rooms (as in `world_summary`) and the errors of the game logic, if any. `callToArms` is the keeper's
+are not 0, the rooms (as in `world_summary`, each with `use`, see `roomUse` below) and the errors of the game logic, if any. `callToArms` is the keeper's
 Call to Arms banner, `{tile: [x, y], calls}` while one is up (`calls`: how often it has called its creatures), `null`
 when there is none (see `level_call_to_arms`).
 
@@ -415,12 +429,20 @@ that are empty or zero are left out, apart from `gold`, `mana` and `heart`.
 | `satisfaction` | The fighters that are not content: `angry`, `unhappy` and `close` (not unhappy yet, a reason at 50 % of the unhappy threshold or over), each `{n, and the number of them per reason: hunger, lair, work, pay, other, general}`. A creature with two reasons counts in both. Left out while all are content |
 | `unreachableTasks` | Open tasks that no idle imp can get to (of the oldest 100) |
 | `rooms` | Type to the tiles of each room |
+| `roomUse` | Type to `used/maximum` of each room, in the order of `rooms` (`-`: counts nothing). Places, not tiles, decide what a room takes, see below |
+| `prisons` | Each Prison of yours: `id`, `tiles` and `open` (see `level_prison_intake`) |
 | `portal` | `creatures/limit` |
 | `enemies` | `near`: enemies on or within 6 tiles of our land, by type and owner; `elsewhere`: how many others are in sight |
 | `strength` | `ourFighters` and `knownEnemies`: `n`, `health` (sum), `meleeDamage` (sum of one hit of each), `levels` (sum). Plain sums, no prediction. Fighters are all but the imps |
 | `attack` | What is attacked at home now, as `level_wait` tells it. What the summary showed wakes no wait |
 | `events` | The newest 5 messages, speeches, attacks and end since the last summary, `more`: how many older ones are left out |
 | `result` | `{won}` once the level is over |
+
+**Places.** `roomUse` here, and `use` of a room in `level_status` and `level_tile`, name what is counted: `lair` (beds
+taken), `trainee`, `guard`, `worshipper`, `gambler` (creatures at work), `prisoner`, `torturee`, `corpse` (bodies),
+`food` (chickens), `gold`, `crate` (crates stored), `spell_book` and `special` (one shelf: both count books and
+specials together). For `researcher` and `manufacturer` the game counts nobody: used stays 0, only the maximum tells
+something.
 
 **Fog of war:** enemies count only on tiles the keeper has explored, by the game's own fog rules applied to what the
 keeper owns and what its creatures have seen since the MCP began to watch. The other reading tools (`level_creatures`,
@@ -483,6 +505,57 @@ A boolean filter that is `false` is as if it were not given. The answer has `gro
 
 **Fog of war.** Every answer says `fog`: `"off"` (the default, the whole map) or `"on"`. Only the start of the game switches it on, no call can: `./gradlew runWithMcp -PmcpFog` (the headless server: `-DmcpWorld.fog=true`). With it, a tile the keeper does not see is `?` in the overview, is in no hit and reads `notExplored` in details; a room of another keeper that is only partly seen shows the seen part with `partlyHidden: true`. `level_summary`, `level_compare_strength`, `level_can_dig` and `level_line_of_sight` always keep their own fog, so with the map's fog off they can contradict the map: they say "not explored" or count no enemy where the map shows everything.
 
+### level_loose_gold
+
+Where loose gold lies, how much, and whether the workers get to it, in one call, so that nobody scans tiles for it. Loose gold is what lies on the floor. The gold of seams (`level_map` with `has: "gold"`), of treasuries and the Heart, and what creatures carry is not listed. It only reads. All arguments are optional:
+
+- `x1`, `y1`, `x2`, `y2`: only this rectangle (inclusive, in any order).
+- `owner`: only gold on floor of `me`, `enemy` or `neutral`, as in `level_map`.
+- `near` `[x, y]`, optionally with `radius`: sorted by distance from it (steps, diagonals count 1) instead of by amount.
+- `limit`: the most tiles listed, default 20; `countOnly`: the totals only.
+
+```json
+{"name": "level_loose_gold", "arguments": {"limit": 2}}
+```
+```json
+{"fog": "off", "workers": 6, "count": 21, "gold": 58819, "fetchableGold": 2218, "piles": [
+  {"tile": [4, 7], "gold": 5330, "ids": [5362], "reachable": true, "workersFetch": false},
+  {"tile": [61, 25], "gold": 3272, "ids": [5366], "reachable": true, "workersFetch": false}],
+ "cut": "19 more tiles not listed (limit 2)"}
+```
+
+One entry a tile, gold objects on the same tile are joined (`ids`: the objects, as `level_tile` names them). `owner` is that of the floor, left out where nobody can own it (such as dirt path, which no `owner` filter matches). `workers` are the keeper's workers that can work now. `count` (tiles), `gold` and `fetchableGold` cover every match, also those that `limit` cut off.
+
+- `reachable`: one of those workers has a way there, asked of the game's own fetch task (`Task.isReachable`, as `level_tasks` does).
+- `workersFetch`: the game lets the keeper's imps fetch it by themselves (our floor, or water). Elsewhere they walk past it until the floor is ours. An imp that carries its maximum leaves gold, this is not checked.
+- `fetchableGold`: the gold where both hold.
+
+The fog of war is the one of `level_map` (off unless the game was started with it): with it, gold on a tile the keeper does not see is left out, from the totals too.
+
+### level_boxes and level_open_box
+The mystery boxes ("specials"). `level_boxes` (no arguments) lists the boxes on tiles the keeper sees, and those in its
+hand. Boxes out of sight are never listed, with or without the fog switch, and no tool says whether there are any.
+
+```json
+{"name": "level_boxes", "arguments": {}}
+```
+
+```json
+{"boxes": [{"id": 1159, "kind": "Mana Boost", "effect": "gives you mana", "tile": [14, 25], "usable": true}],
+ "note": "Only boxes on tiles you can see are listed, there may be others out of sight"}
+```
+
+`usable: false` comes with `why`, mostly that the box's tile is not yours yet. `level_open_box` (`id`) opens a box
+through the game's own click: its tile must be your claimed land, the effect works at once and the box is gone.
+Kill Creatures and Transfer Creature need `target`, a creature id: the box is picked up and dropped on that creature
+(an enemy or neutral one for Kill Creatures, your own for Transfer Creature), which must stand where the hand can
+drop the box. `level_drop` takes creatures only, so it is not used for this. Without `target` nothing happens.
+Transfer Creature removes the creature from the level and keeps its kind and level for the next level. The game takes
+it only when exactly one player is not a computer player, and the heroes and the neutral player of a level count too, so
+in such a level the box is refused: the game would use it up without effect.
+
+After Reveal Map the MCP's own sight does not change yet: tools that ask what the keeper sees still see as before.
+
 ### level_tile
 
 For one single tile; for an area or a search use `level_map`, never a loop. The terrain, owner, health, gold (of a seam), `tagged` (tagged for digging by the keeper), `flashed` (the tile flashes
@@ -506,13 +579,12 @@ finding them. A tool that picks the next entry would change the game, not drive 
 ### level_possess, level_possessed, level_release, level_possessed_walk, level_possessed_attack, level_possessed_cast
 
 An agent takes over one of its creatures and leads it with commands that run by themselves on the game thread, one step
-each logic tick. It is the game's own possession: the Possession spell (it must be researched,
+each logic tick, like the standing orders. It is the game's own possession: the Possession spell (it must be researched,
 the cast and then the mana every second are paid, the creature's AI is off), and the movement, melee and spells go
 through the same methods as the input of a player. What differs: the game's client is **not told**, so in the running
 game the watching user's view stays where it is, the keeper does not count as being in a creature (level camera moves
 play as usual) and the possession screen is not shown. A player who casts Possession while the agent holds a creature
-takes precedence: the agent's creature is released. While the player possesses, `level_possess` is refused.
-`level_cast_spell` refuses Possession.
+takes precedence: the agent's creature is released. While the player possesses, `level_possess` is refused. `level_cast_spell` refuses Possession.
 
 | Tool | Example | What it does |
 | --- | --- | --- |
@@ -641,7 +713,32 @@ claim on the way; dug tiles are claimed afterwards too.
 
 Water, lava, rock, gems, another keeper's walls, locked doors and doors that are not ours are in the way. Then the answer is
 `reachable: false` with `reason` and `blocked` `[{why, rect}]` (at most 8), the obstacles of the way that has fewest of them;
-if water or lava alone block it, the reason says so (bridges are not planned).
+if water or lava alone block it, the reason says so (and `hint` names `bridges`).
+
+With `bridges: true` the way may cross water and lava on the bridges the keeper can build now (those `level_available`
+lists), and the answer is the whole way as ordered steps. It builds nothing.
+
+```json
+{"name": "level_dig_path", "arguments": {"toX": 5, "toY": 3, "x": 2, "y": 3, "bridges": true}}
+```
+```json
+{"reachable": true, "from": [2, 3], "to": [5, 3], "digTiles": 0, "claimTiles": 1,
+ "bridgeTiles": 2, "bridgeGold": 400, "gold": 100000,
+ "path": [{"bridge": [3, 3, 4, 3], "type": "Wooden Bridge", "gold": 400}, {"claim": [5, 3, 5, 3]}], "tag": [],
+ "how": "Do the path entries in order. ..."}
+```
+
+- A `bridge` entry is one straight piece and one `level_build_room` call. It can be ordered once one end is next to our
+  claimed land or bridge (`level_wait` with `untilBuildable`). A bridge never starts from floor that is never ours
+  (a hero path, a room that can't be taken).
+- Another keeper's or a neutral room that claiming takes counts as floor to claim; `enemyLand` `[rect]` names the
+  stretches that are another keeper's now.
+- What is in the way stands in `path` at its place as `{"blocked": rect, "why"}` and again in `blocked`, with
+  `reachable: false`: doors, barricades (your own too), rock, unexplored tiles, a liquid without a bridge or one that
+  no bridge can reach. The steps after it are planned as if it were gone.
+- `warnings`: a Wooden Bridge on lava burns after the level's time (about 30 s); the bridges cost more than you have.
+- A tile to bridge weighs as two tiles to dig, so a short dry way is preferred; a bridge that burns weighs as ten.
+  On lava a bridge that lasts is chosen before a cheaper one that burns.
 
 ### level_line_of_sight
 
@@ -789,17 +886,58 @@ A room type that `level_available` does not list is a tool error that names the 
 see level_available)`): nothing is built and no gold is taken. Bridges are rooms and are refused the same way. The room
 may become available later in the level, see `level_available`.
 
+### level_room_forecast
+
+What a room would hold if `level_build_room` built it on the rectangle (`type`, `x1`, `y1`, `x2`, `y2`, at most 400
+tiles). It builds nothing and changes nothing. It is a tool of its own, not a switch of `level_build_room`, so that a
+read-only server can serve it and a forgotten switch can't build. The game's own validator picks the tiles and the
+game's own room controller is set up on them, on throw-away entities.
+
+```json
+{"room": "Training Room", "tiles": 20, "cost": 10000, "gold": 14000, "places": {"trainee": 17},
+ "joins": [1175], "tilesAfter": 36, "placesBefore": {"trainee": 7}, "newPlaces": {"trainee": 10}}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `tiles`, `tilesLeftOut`, `cost`, `gold` | What would be built now; `affordable: false` if the gold is short (the build is refused then) |
+| `places` | By what is counted, as in `use`. With `joins` it is the whole joined room |
+| `joins`, `tilesAfter`, `placesBefore`, `newPlaces` | The new tiles touch own rooms of this type: their ids, the size then, what they hold now and what comes on top (can differ from a room of that size alone) |
+| `separateRooms` | The tiles form several rooms, `places` is their sum |
+| `asDrawn` | Only if not every tile can be built now: `tiles`, `cost`, `places` for the whole rectangle as if it were all your claimed floor, with the walls as they are now. Not checked that it can become floor |
+
+Walls count: a Training Room of 5x5 holds 18 trainees with rock all round and 10 with floor all round (6x5: 21 and
+13). Ask again after you dig next to the room. A Graveyard places its crypts at random, so a number can be a range
+(`"21..24"`, from 64 trial layouts). Rooms still being built are not counted: only what stands now.
+
 ### level_pick_up and level_drop
 
 `level_pick_up` takes a creature of the keeper, or a prisoner it holds, into its hand, `level_drop` puts it down on a tile (`id`, `x`, `y`). The
 creature stays in the hand while time runs. The rules of the hand apply: own claimed land (workers also unclaimed
 floor), never solid ground, water, lava or a door. Where the creature would be gone for good (the middle of the own
 Portal, imps excepted; the sacrifice pool of a Temple, imps included) the drop is refused, see `level_dismiss`;
-`level_drop_all` and `level_gather_fighters` don't drop there either (they use the nearest safe tile and say so in
-`note`). A refusal names the reason and the nearest tile where it works. Only
+`level_drop_all`, `level_gather_fighters` and `level_heal_fighters` don't drop there either (the first two use the
+nearest safe tile and say so in `note`). A refusal names the reason and the nearest tile where it works. Only
 the creature on top of the hand can be dropped (last in, first out); `level_status` lists the whole hand as `hand`, top first.
 
 A prisoner keeps the `owner` it had. Where it is dropped decides what happens to it, as for a click of the player.
+
+### level_move_creature
+
+`level_move_creature` does both in one call (`id` or `ids`, `x`, `y`), through the same `pickUp` and `drop`. The pick-up
+rules and the tile are checked before the hand takes anything, so a refused creature stays where it is. Creatures go one
+after the other, so a list may be longer than the hand holds, and what is in the hand already stays there; with a full
+hand nothing moves. If the game still refuses the drop, the creature is put back where it was, or else the answer says
+that it is in the hand.
+
+```json
+{"name": "level_move_creature", "arguments": {"ids": [71, 64], "x": 24, "y": 15}}
+```
+```json
+{"moved": [{"id": 71, "type": "Goblin", "tile": [24, 15]}], "refused": [{"id": 64, "why": "the creature is in the hand already"}]}
+```
+
+A refused single `id` is a tool error. `refused` is left out when all moved.
 
 ### level_drop_gold and level_drop_chicken
 Gold and chickens from the keeper's hand, on a creature or on the ground. Both use the game's own hand (`getGold`,
@@ -917,7 +1055,8 @@ headless world and in the running game, and is refused while the running game is
 The game drops a cast that fails a check without a word, so the tool asks first (`KeeperActions.castRefusal`, which uses
 `GameWorldController.isCastValid`, the check of the server itself) and answers with the reason: the spell is not in the
 level or not researched, not enough mana (with the cost), the recharge has not passed, the ground or creature does not
-fit the cast rule and target rule of the spell (own creatures only, no second Horned Reaper), a creature that is in the hand or does not exist. The answer is `spell`, `cost`
+fit the cast rule and target rule of the spell (own creatures only, Heal not at full health, no Horned Reaper or chicken
+to possess, no second Horned Reaper), a creature that is in the hand or does not exist. The answer is `spell`, `cost`
 (the mana of the cast, Create Imp grows with the number of imps), `mana` (left), `tile`, `target` and a `note`. The effect
 comes with the next ticks, so `level_wait` after it and look with `level_creatures`, `level_tile` and `level_status`.
 
@@ -928,6 +1067,109 @@ spells with their shot types); if a later level or a change of the game adds a s
 cast goes through (mana is paid) and nothing happens: that is a gap of the game, not of the tool. The spells for enemy
 creatures (Thunderbolt, Turncoat) can only be cast on a creature of another keeper, which level 1 does not have at its start,
 so the tests cover their refusal, not their effect. Possession is not cast through this tool, see "level_possess" above.
+
+### level_heal_fighters, level_thunderbolt, level_lightning_guard, level_orders
+
+`level_heal_fighters` gets the keeper's fighters healthy (imps are not fighters). It gives a **standing order**: the game
+works it off itself, one step each logic tick, on the game thread (`WorldSource.eachTick`, `KeeperOrder`), so no thread
+waits for it and nobody has to call once per creature. Each cast goes through the same checks and the same
+`castKeeperSpell` as the click of a player (mana, research, target rule, recharge). These casts are not written to the
+game's action log.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `below` | 60 (guard: 50) | a fighter with less than this percent of its health is hurt |
+| `maxMana` | 50000, none if `reserve` is given | the most mana the order spends (10 heals at 5000) |
+| `reserve` | 0 | never cast if less than this mana would be left |
+| `lair` | true (guard: false) | carry who can't be healed to the Lair |
+| `waitSeconds` | 15 (guard: 0) | game seconds the call waits for the order (0 to 60), 0 returns at once |
+| `guardSeconds` | none | guard for this many game seconds (1 to 1800), see below |
+
+- **Order:** the creature that has lost the most health first. A heal costs the same for everybody (5000, it gives
+  16000 health), so it pays most on the biggest loss. One cast a tick, only when the spell is recharged (Heal has no
+  recharge time in the shipped data).
+- **Lair:** when there is no Heal spell, or the mana or `maxMana` is not enough, each remaining hurt creature is picked
+  up and dropped on **its own bed**, by the hand's rules. It then goes to sleep and heals there for free, 100 health a
+  second (`healSeconds` in the answer says how long), until it is full. A creature without a bed (no Lair, or it was
+  full), one that never sleeps and one that is fighting, fleeing or resting already stays where it is. A drop into a Lair
+  without the creature's bed would not make it sleep, so the tool does not do it.
+- **Left alone:** unconscious creatures (listed in `unconscious`, no heal works on them, an imp has to carry them to
+  the Lair), captives and creatures in the hand.
+- **Answer:** `state` (`done` or `running`), `stopped` or `waiting`, `casts`, `manaSpent`, `mana`, `seconds`,
+  `healed` `[{id, type, healthBefore, healthAfter, maxHealth}]`, `sentToLair` `[{id, type, health, maxHealth,
+  healSeconds}]`, `unconscious` `[ids]`, `remaining` `[{id, type, health, maxHealth, why}]`.
+- **Guard:** a plain order ends once nobody is hurt, and gives up after 120 game seconds. With `guardSeconds` it stays
+  for that time and looks at the fighters every tick: whoever is hurt then is healed, still one cast a tick and the most
+  health lost first. While nobody is hurt or the mana is short it waits (`waiting` says why). It ends after
+  `guardSeconds`, when `maxMana` is spent or by `level_orders` cancel; the 120 s limit does not apply. The call answers
+  at once, the guard works while the game goes on. The answer and `level_orders` also have `guarding` and `secondsLeft`.
+- **Mana limits** (both guards, and a plain heal): `maxMana` and `reserve` are independent, whichever is hit first
+  counts. With only one given the other does not limit; with neither the default `maxMana` applies. At `maxMana` the
+  order ends; at the reserve a guard only waits and goes on when mana is back. Give a long guard a `reserve`, else the
+  default `maxMana` ends it early.
+
+```json
+{"name": "level_heal_fighters", "arguments": {"guardSeconds": 60, "maxMana": 100000}}
+```
+
+`level_thunderbolt` is a standing order too: it casts Thunderbolt again and again on an enemy creature (`id`), or on
+several in the order of `ids`, going on when one is dead, unconscious, gone, captive or immune.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `mode` | `spam` | `spam`: a bolt every logic tick (4 a second), for the most damage. `stun`: keep the target down with as few bolts as possible |
+| `maxMana` | 100000 | the most mana the order spends |
+| `maxBolts` | 20 | the most bolts |
+| `maxSeconds` | 60 | game seconds after which the order ends |
+| `waitSeconds` | 0 | game seconds the call waits for the order (0 to 60) |
+
+A bolt knocks a creature down: it lies for its stun time (the Lord 2 s, at least as long as the fall), then gets up
+(0.7 s), and takes double damage all that time. A new bolt while it lies or gets up starts the stun time again. In
+`stun` mode the next bolt is cast only when the target gets up within 2 ticks, read from its state, so the longer stun
+from hits of our fighters saves bolts. Thunderbolt has no recharge time in the shipped data, so the stun has no gap:
+for the Lord a bolt about every 2.5 s, about 2700 mana a game second (6000 a bolt), against 24000 for `spam`.
+Creatures that are immune to lightning (King Reginald, Stone Knight, Jack) are refused in both modes, the Horned Reaper
+and a possessed creature are never knocked down and refused in `stun` mode.
+
+The target must stand on our own land when the bolt is cast, as for a player: otherwise the order waits (`waiting`
+says why) until it does or the time is up. It also waits for mana. The answer is `state`, `stopped` or `waiting`,
+`mode`, `bolts`, `manaSpent`, `mana`, `seconds` and `targets` `[{id, type, healthBefore, healthNow, maxHealth, bolts,
+outcome}]`. A heal order and a bolt order can run together: they share the keeper's mana, each counts only its own
+spending against its `maxMana`, and a heal order that finds too little mana turns to the Lair.
+
+`level_lightning_guard` is a guard with a tripwire (a standing order of its own, so it runs beside `level_thunderbolt`
+and the heal guard).
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `area` | required | 1 to 50 tiles `[x,y]` and rectangles `[x1,y1,x2,y2]`, mixed |
+| `guardSeconds` | required | game seconds to guard (1 to 1800) |
+| `mode` | `spam` | as for `level_thunderbolt` |
+| `maxMana` | 100000, none if `reserve` is given | the most mana to spend |
+| `reserve` | 0 | never cast if less than this mana would be left |
+| `onlyInside` | false | strike a marked enemy only while it is inside the area |
+| `workers` | false | also mark enemy imps |
+| `waitSeconds` | 0 | game seconds the call waits (0 to 60) |
+
+- **Tripwire:** an enemy fighter the keeper sees in the area (entering, or there at the start) is marked and logged as
+  a `tripwire` event (`level_wait` with `untilEvent`). It is then struck anywhere on the keeper's own land.
+- **Off own land** the mark rests and the next marked one is struck; after 60 game seconds off it is dropped, and the
+  enemy can trip the wire again.
+- **Order:** at most one bolt a tick, on the first marked target that can be struck now: those on their feet (in the
+  order they were marked) before those knocked down. Dead, unconscious, captive, gone and immune ones are left alone.
+- **Answer:** as for `level_thunderbolt`, plus `guarding`, `secondsLeft`, `area`, `maxMana`, `reserve`, `onlyInside`,
+  `tripped`, `targets` `[{id, type, marked, status, bolts, health, maxHealth}]` and `ignored` `[{id, why}]`.
+- **Mana:** constant bolts cost about 24000 a game second. Two guards share the mana: in one tick the one given first
+  casts first and the other sees what is left, so the lightning guard's `reserve` is what keeps mana for healing.
+
+```json
+{"name": "level_lightning_guard", "arguments": {"area": [[20, 31], [24, 30, 26, 33]], "guardSeconds": 600, "reserve": 40000}}
+```
+
+`level_orders` shows the orders, also after they ended (until a new one of the kind is given); `cancel` stops a running
+one (`heal`, `thunderbolt`, `lightning_guard` or `all`). At most one order of a kind runs, a second one is refused. A paused game runs no order step.
+Orders belong to the running game and its keeper, not to the connection: a later connection sees, cancels and is refused by them; leaving the level drops them. A call that waits does not end early
+when the keeper is attacked, `level_wait` does.
 
 ### level_place_door, level_place_trap
 
@@ -958,6 +1200,19 @@ first and clicks only if it differs; a door that is as wanted already answers wi
 no door on the tile, a door that is not the keeper's, a
 blueprint that is not built yet, and a change to a barricade: it has no lock. The
 answer is `door`, `tile`, `locked`, `changed` and a note; `level_tile` shows `locked` for every door.
+
+### level_prison_intake
+
+`level_prison_intake` (`x`, `y`, `open`) opens (`true`) or closes (`false`) a Prison of the keeper, `x` and `y` any of its
+tiles. A closed Prison takes nobody in. It works as the player's click on the Prison Door Bar does (the hand picks the bar
+up, which the game turns into the switch of the room), at once, in the headless world and in the running game. The click
+toggles, so the tool reads the Prison first and clicks only if it differs; a Prison that is as wanted already answers with
+`changed: false`. Refused without a click: no Prison on the tile (also a Prison of another keeper on a tile the keeper has
+not explored), a Prison that is not the keeper's, and a Prison too small to have a cage and so a door bar. The answer is
+`tile`, `open`, `changed` and a note.
+
+The keeper's own Prison also has `open` wherever rooms are described (`level_status`, `level_tile`, `level_map`,
+`world_summary`, `tile_info`), and `level_summary` lists `prisons`. The setting of another keeper's Prison is never told.
 
 ### level_pause, level_resume
 
@@ -1030,8 +1285,10 @@ Headless it fails like the other forms (`there is no camera`, or `no level is lo
 ### level_wait
 
 Lets the game run: `ticks` or `seconds` of game time, at most 2400 ticks a call (more is capped, the answer says
-`capped`). The headless world steps its ticks. A running game goes on by itself, the tool waits for its ticks, and
-`timeoutSeconds` (default 60, at most 600) is real time. The wait ends early when a condition holds: `untilEvent`
+`capped`). The headless world steps its ticks itself, checks the conditions before every tick and after the last, and so
+stops on the exact tick. A running game goes on by itself, the tool waits for its ticks, and
+`timeoutSeconds` (default 60, at most 600) is real time. Headless it is ignored: `ticks` is the limit, and a call takes
+as long as the computer needs for them. The wait ends early when a condition holds: `untilEvent`
 (a new event of these kinds, comma separated), `untilGold` (the keeper has at least this much gold) or `untilUntagged`
 with the rectangle `x1`, `y1`, `x2`, `y2` (no tile of it is tagged for digging any more). If no tile of the
 rectangle is tagged when the call starts (never tagged, or rock that can't be tagged), the call is a tool error
@@ -1062,7 +1319,18 @@ many ran, counted in game time), `reason`, the game `time` and the new events. `
 | `impossible` | `untilBuildable` can't hold any more, `buildable.missing` says why |
 | `timeout` | A running game did not tick within `timeoutSeconds` |
 | `paused` | A running game was paused while the tool waited. A game that is paused already refuses the call with a tool error |
-| `stopped` | A running game has ended (or its level was left) while the tool waited |
+| `stopped` | A running game has ended (or its level was left) while the tool waited. Headless: the level is won or lost |
+
+Headless, the wait ends on the tick in which the level is won or lost, and every answer from then on has `levelEnd`
+(`won` or `lost`); a later call runs no tick (`level_step` still does). `errors` has the errors of the game logic that
+are new in this call, as `level_step`.
+
+```json
+{"name": "level_wait", "arguments": {"ticks": 300, "untilUntagged": true, "x1": 14, "y1": 24, "x2": 14, "y2": 24}}
+```
+```json
+{"ticks": 21, "reason": "condition", "time": 5.25, "newEvents": 10, "events": [{"n": 3, "time": 0.0, "type": "widescreen", "text": "true"}, ...]}
+```
 
 **Wake on attack.** Every wait, whatever its condition, also ends with `reason: "attack"` when the keeper is attacked at
 home; `wakeOnAttack: false` switches that off for the call. An attack at home is: an enemy attacks the Dungeon Heart
@@ -1072,7 +1340,8 @@ fighters (all but imps) stand on its land. A creature of the keeper attacked on 
 keeper sees (`unseen`: the others) and `heart`.
 
 One fight wakes once (also an attack that is on already when the wait starts, unless a `level_summary` or an earlier
-wait told it). It wakes again for: the heart attacked for the first time in it or a further quarter of its health
+wait told it). It wakes again for: the heart attacked for the first time in it (an enemy that has it as its target
+is enough, before the first hit) or a further quarter of its health
 lost; an attack more than 8 tiles from where the fight is (the area moves with the fight); a kind of attacker that was
 not in it, or 3 more attackers; a new attack after 30 game seconds without any.
 
@@ -1081,7 +1350,7 @@ a long `level_wait` blocks the reaction. The bridge takes one connection, which 
 is a file: while it waits, `level_wait` looks every 200 ms for the flag file `~/.OpenKeeper/mcp-interrupt` (path:
 environment variable `OPENKEEPER_MCP_INTERRUPT`, read by the game and by the helpers alike). When it is there, the wait
 ends at once with `reason: "condition"` and `interrupted: true` (plus the usual ticks, time and events) and deletes the
-file, so it fires once. A flag that exists when a wait starts is dropped (it belongs to no wait). Set it with
+file, so it fires once. The headless world does not look for the file. A flag that exists when a wait starts is dropped (it belongs to no wait). Set it with
 `.claude/skills/openkeeper-playtest/scripts/interrupt.sh` or the button "Interrupt agent" of the live page (port 8765,
 `POST /interrupt`). The wait looks per tick, so a game that does not tick (paused) ends on its own anyway.
 
@@ -1108,7 +1377,7 @@ text from the converted assets), `flag` changes (`flag 21 = 1 (was 0)`), `end` o
 `widescreen`, `flash` (tiles start or stop flashing for the keeper: `on for player 3: 15 tiles [(8,26)-(10,30)]`,
 the tiles as rectangles) and, in a running game only, `flash_button` (a button of the interface starts or stops
 flashing: `on ROOM 5, time 0`; there is no state to read, the button is flashed by the client). `kind=flash` filters
-them; they are part of the plain log. `attack` marks that something of the keeper is attacked (see below). `after` gives only the events with a higher number, `limit` the newest ones (default 100). The answer has
+them; they are part of the plain log. `attack` marks that something of the keeper is attacked, `knockout` that one of its creatures fell unconscious (see below). `after` gives only the events with a higher number, `limit` the newest ones (default 100). The answer has
 `last` (the number of the newest entry of the whole log, sound entries included) and `lastShown` (the number of the
 newest entry the answer lists, or the `after` of the call when it lists none). To follow the log, ask again with
 `after` set to `lastShown`: `last` also counts the sound entries that the list leaves out without `kind`, so it can
@@ -1116,6 +1385,23 @@ run ahead of everything that was shown, and an `after` taken from it would skip 
 list. The log
 keeps the last 5000 events. The objectives of a campaign level are not a separate event: the scripts tell them
 as messages and set flags, so follow those.
+
+#### The events of single creatures
+
+`ids` (creature ids as in `level_creatures`) lists only the events in which one of them takes part. It filters before
+`limit`, so `skipped` counts matches only, and works with `after`, `kind`, `fromTick` and `toTick`. It only reads the
+log, so a dead creature is still found and an unknown id lists nothing. Messages, speech, flags and the other events
+name no creature and are left out. What names one:
+
+- `attack` and `knockout`: the creature is the `target` or one of the `attackers` listed in the event. Only attacks on the keeper's
+  things are logged, so what a creature of the keeper attacks is not (unless it is attacked itself).
+- `sound` and `sound_missing` (only with `kind`): the `entity` of the entry, such as `CREATURE_HURT`, `CREATURE_DIE`,
+  `CREATURE_FLED`, `PICKED_UP`, `DROPPED` or `SLAPPED`. A `MELEE_HIT` or `SHOT_HIT` names the one that is hit, not the
+  one that hits. The events of work, such as claiming a tile, name no creature.
+
+```json
+{"name": "level_events", "arguments": {"ids": [57], "kind": "attack,sound,sound_missing", "limit": 500}}
+```
 
 #### The attack events
 
@@ -1130,6 +1416,27 @@ The headless world looks at the attacks after every tick; the running game looks
 `level_wait` sees them tick by tick, but between two calls the time stamp is the time of the next read.
 
 To watch for an attack on the Dungeon Heart use the `attack` events or `level_attacks`.
+
+#### The knockout events
+
+`knockout` is logged when a creature of the keeper (player 3) falls unconscious, so it can be fetched
+(`level_wait` with `untilEvent` `knockout` ends on it). There is one event per fall: none while it lies there (also in
+the hand), a new one when it got up and falls again. Besides `n`, `time`, `type`, `text` it has `tick`, `target` (id,
+kind, type, owner, level, tile, health, maxHealth) and, only if known, `attackers` (as in `attack`): the enemies that
+have it as their target when it is seen lying, or had it at a look at most 5 game seconds before. They fight it; who
+struck the blow the game does not record. Without the key nobody is known (a trap, poison, too long ago). Knock outs of
+enemies are not logged.
+
+Like the attacks the state is looked at, not reported by the game: the headless world looks after every tick, the
+running game whenever a tool reads it (`level_wait`: tick by tick). Missed is a creature that falls and is up again or
+dead between two looks. One that already lies there at the first look is logged then, with that time. An imp leaves no
+body, so it dies without falling unconscious.
+
+```json
+{"n": 41, "time": 212.5, "type": "knockout", "text": "creature Goblin of player 3 at [12, 20] knocked out, attacked by Dwarf of player 1",
+ "tick": 850, "target": {"id": 57, "kind": "creature", "type": "Goblin", "owner": 3, "tile": [12, 20], "health": 0,
+ "maxHealth": 500, "level": 2}, "attackers": [{"id": 90, "kind": "creature", "type": "Dwarf", "owner": 1, "tile": [12, 21]}]}
+```
 
 #### The sound log
 
@@ -1210,27 +1517,34 @@ arguments and answers, the sections above explain them. In short:
 | `level_status` | Game time, players (gold, mana, mana income and expense, creatures), Call to Arms banner, portal creature limit, heart health, result, flags, rooms, flashing tiles |
 | `level_creatures` | The creatures, filtered by `owner` (the keeper is 3), `type`, `state`, `idle`, area; `short` form |
 | `level_map` | The map in one call: overview, filtered hits as groups with rectangles, details of a small area |
+| `level_loose_gold` | Loose gold on the floor, a tile at a time: amount, floor owner, whether the workers get there and fetch it |
+| `level_boxes`, `level_open_box` | Mystery boxes you can see; opens one |
 | `level_tile` | One tile: terrain, owner, tile health, gold, tagged, room, things on it (with their health) |
 | `level_attacks` | Who attacks whom: attacker and target with owner, tile and target health; `targetOwner` 3 = what attacks me |
 | `level_research` | The research of the keeper: current entry with progress, the level's research order with the state of each entry (read only; the order can't be set, in the game neither) |
 | `level_compare_strength` | Before an attack: the smallest group of fighters that is enough against the enemies seen at a place, or (with `ids`) a verdict on the fighters you name; abilities, traps and unseen enemies are not counted |
 | `level_can_dig` | Before tagging: can an imp get to the tile or rectangle and dig it, now or after the others, and if not why |
-| `level_dig_path` | Which tiles to dig and claim from our land to a tile, with the rectangles to tag; tags nothing |
+| `level_dig_path` | Which tiles to dig, claim and (with `bridges`) bridge from our land to a tile, with the rectangles to tag; changes nothing |
 | `level_line_of_sight` | Is the line from a tile to a tile or creature free for a ranged fighter (walls block, doors do not) |
 | `level_portal_creatures` | Why the Portal brings nothing and what each creature needs: closed, limit, Lair space, rooms |
 | `level_available` | What the keeper can build or cast now: rooms, doors, traps, spells and what the gold and mana pay for |
 | `level_tasks` | Open tasks of a player with workers and which idle workers can reach them (`Task.isReachable`), flags `reachableByIdle` / `reachableByNone`; `kind`, `limit` |
-| `level_events` | The log of messages, speech, flags, flashing tiles and buttons, attacks on the keeper's things, the end of the level, optionally the sound log |
+| `level_events` | The log of messages, speech, flags, flashing tiles and buttons, attacks on the keeper's things, its creatures falling unconscious, the end of the level, optionally the sound log |
 | `level_tag_tiles` | Tags or untags a rectangle for digging |
+| `level_room_forecast` | Before building: the places a room would have on a rectangle, its cost; changes nothing |
 | `level_build_room` | Builds a room on a rectangle of own claimed floor |
 | `level_pick_up`, `level_drop` | Moves a creature with the keeper's hand |
+| `level_move_creature` | Picks up and drops one or several creatures in one call |
 | `level_drop_all` | Drops the whole hand on a tile, in order; each creature that can't go there goes to the nearest tile where it works (`fighters`: a worker or prisoner on top stops the drops) |
 | `level_drop_gold`, `level_drop_chicken` | Pays or feeds creatures with the hand where they stand, or puts gold or chickens on the ground |
 | `level_gather_fighters` | Picks up all fit fighters and drops them on a tile, in as many rounds as needed; says who stayed and why |
 | `level_dismiss` | Loses one creature on purpose: through the own Portal, or sacrificed in the own Temple |
 | `level_call_to_arms`, `level_cancel_call_to_arms` | Sets, moves or takes down the Call to Arms banner |
 | `level_cast_spell` | Casts any spell of the keeper (but Call to Arms) on a tile or a creature |
-| `level_possess`, `level_possessed_walk`, `level_possessed_attack`, `level_possessed_cast`, `level_possessed`, `level_release` | Takes over a creature with Possession and leads it, see above |
+| `level_heal_fighters` | Heals the hurt fighters, the most hurt first, within a mana limit; who can't be healed is carried to its bed |
+| `level_thunderbolt` | Thunderbolts on enemies, again and again: `spam` for damage, `stun` to keep one down |
+| `level_lightning_guard` | Thunderbolts on every enemy that trips the wire, while it is on the keeper's land |
+| `level_orders` | Progress of the standing orders, and cancel |
 | `level_place_door`, `level_place_trap` | Places a door or a trap blueprint of the keeper on its own floor |
 | `level_sell` | Sells a trap, a door or room tiles of the keeper |
 | `level_lock_door` | Locks or unlocks a built door of the keeper |
@@ -1247,7 +1561,8 @@ loaded the tools answer that no game is running.
 - **One connection.** Close an old client or proxy before you start a new one.
 - **Every call stops the game** for the time it takes (see below). Do not loop `level_tile` and do not fire many calls in
   parallel: `level_map` answers for an area or the whole map in one call, `level_tile` is for a single tile.
-- **Ticks are game time.** One tick is a constant part of game time (`ticksPerSec` of the level). `seconds` converts with the same factor, `timeoutSeconds` of `level_wait` is real time.
+- **Ticks are game time.** One tick is a constant part of game time (`ticksPerSec` of the level), also when the game
+  speed is not 1. `seconds` converts with the same factor, `timeoutSeconds` of `level_wait` is real time.
 - **The game exits after a win** in a game started with `-level`, and the bridge closes with it. It stays up until a
   client has been given the ended result once (`level_status` with `result.ended`, or the `end` event of
   `level_events`; then 1 s more for the reply), at most 30 s of real time; without a bridge it exits at once. After
