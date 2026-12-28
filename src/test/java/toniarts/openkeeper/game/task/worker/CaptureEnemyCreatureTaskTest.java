@@ -86,7 +86,7 @@ class CaptureEnemyCreatureTaskTest {
                     released.compareAndSet(false, method.getName().equals("unassingCurrentTask"));
                     return null;
                 });
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), enemy(), KEEPER,
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), null, enemy(), KEEPER,
                 proxy(ITaskManager.class, "assignClosestRoomTask", false));
 
         task.executeTask(worker, 0);
@@ -103,7 +103,7 @@ class CaptureEnemyCreatureTaskTest {
     private boolean reachable(boolean wayToPrison) {
         INavigationService navigation = (INavigationService) Proxy.newProxyInstance(INavigationService.class.getClassLoader(),
                 new Class<?>[]{INavigationService.class}, (proxy, method, args) -> true);
-        return new CaptureEnemyCreatureTask(navigation, map(KEEPER), enemy(), KEEPER,
+        return new CaptureEnemyCreatureTask(navigation, map(KEEPER), null, enemy(), KEEPER,
                 proxy(ITaskManager.class, "assignClosestRoomTask", wayToPrison)).isReachable(enemy());
     }
 
