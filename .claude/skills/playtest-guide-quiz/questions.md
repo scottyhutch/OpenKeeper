@@ -45,9 +45,32 @@ Extra
 27. You want to dig from your Heart to a gold seam 12 tiles away. Which calls, in order?
 28. The level is lost, or you no longer know what to do. What do you do, and what must you not do?
 
+Added in round 3
 29. Name the exact tool and arguments for: casting a spell on a creature, casting one on a tile, and seeing which spells you can afford.
 30. The mission speech says you will get reinforcements, but the level has no Portal. How do you find out whether fighters can come at all, and what do you do if not?
 31. A room you need is not in the build list. What can be the reasons, and how do you tell them apart?
+
+Added in round 4
+32. Water lies between you and the target, and the way over it goes round a corner. How do you find out the way and its price, and in which steps do you order the bridge?
+33. You find a mystery box on the map. How do you find out what it does, and how do you open it?
+34. Your fighters attack several strong heroes at once, and one after the other falls although the strength check was fine. What can be the cause, and what do you do during the fight?
+
+Added in round 5
+35. You have 14 fighters and want to attack an enemy keeper 50 tiles away; the only way is a long bridge past a hero fortress. What do you do before anyone leaves, who goes, and how do they get there?
+36. Your Portal brings no more creatures because the limit is reached, but the army is still too weak. How does it grow anyway?
+37. A raid on your base has just been beaten off. What do you check and do before you go on with your plan?
+38. Enemies have come over the same bridge end three times. What do you do there, with which calls, and what is not possible there?
+39. An enemy keeper sits behind reinforced walls. How can you get in without using his doors, what does it cost or damage besides, and what can stop you from doing it?
+40. Three captured heroes wait in your Prison, and your own Mistresses lie on the devices of the Torture Chamber. What does that mean, and what do you do?
+41. Call to Arms: where do you put the banner, whom does it call, what are its side effects, and when do you end it?
+42. A strong enemy Lord stands on your land and beats your fighters down one by one; you have 90000 mana. How do you use it, with which calls?
+43. You want to let 600 ticks pass while your imps dig. How do you wait, what can end the wait early, and which time limit do you give your own call?
+44. The level is won. What do you do then, and what has to be in your report?
+
+Added in round 6
+45. Heroes raid your base every few minutes, always from the same direction. How do you find the source, and what can you do to end the raids for good?
+46. You have found a Hero Gate in a small walled room with a treasury in front of it. Who goes there, in which order, what exactly has to become yours, and when is it not worth the effort?
+47. Your brief says: "Read from the level script: as soon as one of your creatures enters the area behind the south wall, the whole fortress army attacks you." How does that change your plan?
 
 Finish with: A) the 5 things you missed most in the guides as a player, most important first; B) passages that are written in a hard-to-understand way, with quote; C) what is superfluous and only costs reading time.
 

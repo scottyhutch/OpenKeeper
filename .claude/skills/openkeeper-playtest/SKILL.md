@@ -19,7 +19,7 @@ An agent plays the real game hidden under Xvfb. The user watches in the browser 
 | `hybrid` | MCP reads the state; the UI ("UI control" in [setup.md](setup.md)) only for what the user should see, or what only the UI can do |
 | `ui` | "UI control" in [setup.md](setup.md) only. Only if a brief explicitly asks; the bridge still runs |
 
-The headless MCP server (`docs/mcp-world.md`) runs its own world, not the game on screen: it is not a substitute.
+The headless MCP server (`docs/mcp-world.md`) runs its own world, not the game on screen: it is not a substitute. For headless play: act, then `level_wait` with a condition and `ticks` as the upper limit, no own `level_step` loop.
 
 ## Start (do this first)
 
@@ -40,7 +40,7 @@ The headless MCP server (`docs/mcp-world.md`) runs its own world, not the game o
 - **The hand is last in, first out.** Only the top creature can be dropped; `level_status.hand` lists it top first. `level_drop_all {x, y, fighters?}` drops the whole hand, each on the nearest tile that works; with `fighters: true` a worker on top stops it (`stopped`).
 - **Drops:** fighters only on your own claimed land, imps also on unclaimed floor; never on rock, water, lava or a door; no fighter on the middle 3x3 of the Heart. A refusal names the reason and the nearest tile that works: use it.
 - **`level_tasks`** flags open tasks: `reachableByIdle`, `reachableByNone`, `noIdleWorker` (all imps busy or in the hand, the task is not broken), `full`.
-- **The map is one call:** `level_map` (filters `has: "gold"`, `room`, `owner`, `near`, `buildable`, `claimable`; `details: true` for a small area). `level_tile` is for one single tile, **never in a loop**, and no own scan script.
+- **The map is one call:** `level_map` (filters `has: "gold"`, `room`, `owner`, `near`, `buildable`, `claimable`; `details: true` for a small area). `level_tile` is for one single tile, **never in a loop**, and no own scan script. Loose gold on the floor is one call too: `level_loose_gold`, not a tile scan.
 - **Flashing targets:** after every speech read `level_status.flashedTiles` (all tiles flashing now). `level_events` kind `flash` shows when a flash starts and stops, `flash_button` the flashing buttons (running game only).
 - **`level_available`** lists what you can build and cast. It grows during a level: ask again after a speech, a new objective or finished research; a refused build can work later. Whether something can still come: `dk2-gameplay`, "Which room for what".
 - **Camera:** it follows your actions and fights by itself. After the zoom at the start move it (`level_camera`: `x`/`y`, `dx`/`dy`, `follow`, `zoom`) only when the user asks; never verify with screenshots (each image doubles the token cost).
@@ -50,7 +50,7 @@ The headless MCP server (`docs/mcp-world.md`) runs its own world, not the game o
 - Wait only with `level_wait`, never with a shell `sleep`, and never poll `level_status` or `level_creatures` in a loop. **Keep one call to about 15 s of real time: 60 ticks at normal speed**; repeat it. `timeoutSeconds: 30` is only the guard against a game that stops ticking.
 - It returns early when its condition holds (`untilEvent`, `untilBuildable`, `untilGold`, `untilUntagged`, `untilEnemyNearHeart`), when the user interrupts, or **on its own when we are attacked at home** (`reason: "attack"`; no `untilEvent` is needed for that). Then `level_pause`, decide, `level_resume`, act (see `dk2-gameplay`, "Defence and combat").
 - "At home" means: Heart, our creatures, doors, traps or rooms, or enemy fighters on our land. A fight on enemy land does not wake: there, check after each short wait.
-- One fight wakes once. It wakes again when the Heart is hit for the first time or loses a further quarter, the attack moves more than 8 tiles, a new kind or 3 more attackers appear, or after 30 game seconds of quiet. During a fight look yourself (`level_attacks {"targetOwner":3}`, `level_status.heartHealth`).
+- One fight wakes once. It wakes again when an enemy first goes for the Heart (often before the first hit: `heartHealth` can still be full) or the Heart loses a further quarter, the attack moves more than 8 tiles, a new kind or 3 more attackers appear, or after 30 game seconds of quiet. During a fight look yourself (`level_attacks {"targetOwner":3}`, `level_status.heartHealth`).
 - `interrupted: true` means the user wants you: pause if needed and read what they wrote. The user's chat reaches you only between two tool calls; they cut a wait with `scripts/interrupt.sh` or the "Interrupt agent" button on the live page.
 
 ## I want to … → use …
@@ -61,10 +61,12 @@ The headless MCP server (`docs/mcp-world.md`) runs its own world, not the game o
 | see all creatures, compact | `mcp.py --short level_creatures` (filters `owner`, `type`, `state`) |
 | see who is getting unhappy and why | `satisfaction` in `level_summary`, then `level_creatures {"state":"close"}` (or `unhappy`, `angry`) |
 | know what I can build or cast | `level_available {}` |
+| know how many places a room will have | `level_room_forecast {"type":"training room","x1":…,"y1":…,"x2":…,"y2":…}` (before `level_build_room`); built rooms: `roomUse` in `level_summary` |
 | build a room as soon as possible | `level_wait {"ticks":60,"timeoutSeconds":30,"untilBuildable":"lair","x1":…,"y1":…,"x2":…,"y2":…}` (repeat; `buildable.missing` says what lacks), then `level_build_room {"type":"lair", same rectangle}` |
 | dig a way to a place | `level_dig_path {"toX":…,"toY":…}`, then `level_tag_tiles {"x1":…,"y1":…,"x2":…,"y2":…}` for each rectangle of `tag` |
-| thunderbolt an enemy again and again | `level_cast_spell {"spell":"Thunderbolt","id":…}` once per bolt, a short `level_wait` between |
-| heal my fighters before the next fight | `level_cast_spell {"spell":"Heal","id":…}` on each hurt one, most hurt first |
+| thunderbolt an enemy again and again | `level_thunderbolt {"id":…}` (`"mode":"stun"`: keep it down cheaply), then `level_wait`, `level_orders {}`; stop: `level_orders {"cancel":"thunderbolt"}` |
+| guard an access with lightning | `level_lightning_guard {"area":[[x,y]],"guardSeconds":600,"reserve":40000}`; see `level_orders {}`, wake: `level_wait {"seconds":60,"untilEvent":"tripwire"}` |
+| heal my fighters before the next fight | `level_heal_fighters {}` (most hurt first, at most `maxMana` 50000; without spell or mana to their Lair beds); progress or cancel: `level_orders {}` |
 | gather my fighters | `level_gather_fighters {"x":…,"y":…,"guard":2}` (`guard`: how many stay by the Heart) |
 | be warned before the Heart is attacked | `level_wait {"ticks":60,"timeoutSeconds":30,"untilEnemyNearHeart":true,"heartDistance":12}` |
 | wait for a speech | `level_wait {"ticks":60,"timeoutSeconds":30,"untilEvent":"speech"}` |
@@ -74,6 +76,8 @@ The headless MCP server (`docs/mcp-world.md`) runs its own world, not the game o
 | know why the Portal brings nothing | `level_portal_creatures {}` |
 | pick whom to send before an attack (drop only the `group`) | `level_compare_strength {"x":…,"y":…}` |
 | check fighters you name | `level_compare_strength {"ids":[…],"x":…,"y":…}` |
+| pay or feed creatures where they stand | `level_drop_gold {"all":true}`, `level_drop_chicken {"all":true}` (or `id`, or `x, y`; gold on a tile needs `amount`) |
+| put a creature to work | `level_pick_up {"id":…}`, `level_drop {"id":…,"x":…,"y":…}` into the room; better both in one call: `level_move_creature {"id":…,"x":…,"y":…}` (or `ids`) |
 | save or imprison a knocked-out creature | `level_creatures {"state":"unconscious"}`, pick up an imp and drop it on our land within 2 tiles of the body |
 
 ## Game end

@@ -5,6 +5,8 @@ description: Walkthrough of Dungeon Keeper 2 campaign level 9 (M9, start argumen
 
 # M9 (level9), won on the second try
 
+Recorded in playtests of a development build of OpenKeeper; the current game can differ in details, so check the live state.
+
 Attempt 1 **[O]**: Lord escaped, lost at tick 6831. Attempt 2 (continued from a saved state of attempt 1 at tick 3890): **won at tick 6112**, the Lord killed at (95,32). Coordinates [x, y]. **[O]** seen, **[G]** guess.
 
 ## Goal
@@ -44,7 +46,7 @@ Lair, Hatchery, Library, Training Room, Treasury, Work Shop, Casino, Guard Room,
 He does about 9 tiles per 150 ticks, more when pushed **[O]**.
 
 ## Fights
-- Middle outpost ambush: 15 fighters at (60,34), Thunderbolt again and again on the Lord: 16 bolts took him from 12000 to 5800, but cost 96000 mana. Seven weak fighters fell at once; the Bile Demons ran off (FLEE) at full health.
+- Middle outpost ambush: 15 fighters at (60,34), one `stun` order on the Lord: 16 bolts took him from 12000 to 5800, but cost 96000 mana. Seven weak fighters fell at once; the Bile Demons ran off (FLEE) at full health.
 - Bridge (76,31): 4400. East outpost: 800. Then he left our land; only Call to Arms was left and too slow.
 
 ## How it was won (attempt 2) **[O]**
@@ -53,9 +55,9 @@ He does about 9 tiles per 150 ticks, more when pushed **[O]**.
 | 3950 to 4550 | Wooden Bridges all along the river: (93..96,36), (96,30..35), (97..107,30..31), narrows (107..111,27..29), (110..115,29..32) up to the east gate; (62..90,31..32); then (36..58,31..32). About 100 tiles, roughly 17000 gold; gems pay for it |
 | about 4830 | Lord appears at (6,32) (speech 8) |
 | 5332 | all 14 fighters picked into the hand (Lord at (28,33)) |
-| 5675 | Lord at (59,32): all dropped at (61,32) on the middle outpost, Thunderbolt on the Lord about every 8 ticks |
+| 5675 | Lord at (59,32): all dropped at (61,32) on the middle outpost, `level_thunderbolt` mode `stun` on the Lord |
 | 5675 to 5740 | 8 bolts: 12000 to 9000; Heal while fighters fall |
-| 5838 to 6110 | Lord runs east on the bridges, falls again and again under the bolts (about 370 damage each): 6200, 3600, 400 |
+| 5838 to 6110 | Lord runs east on the bridges, falls again and again under `stun` bolts (about 370 damage each): 6200, 3600, 400 |
 | 6112 | Lord dies: speech 12, won. Killing him alone wins; escort and West outpost stayed |
 
 ## Tips

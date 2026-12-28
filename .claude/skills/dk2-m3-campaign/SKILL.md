@@ -48,4 +48,4 @@ Speech 33 fires when these veins are empty **[G]**: (32–33,35–37), (25–27,
 - Two casts on him at our own tiles (26,18), (27,19) were refused, cause unknown (perhaps a solid tile **[?]**).
 - Imps wander into the keep ((26,9), (24,9), (29,8)) and die; Create Imp gets dearer.
 - The east block x 35–37, y 34–38 stayed tagged but undug **[?]**.
-- In two earlier runs the game quit during the last casts (about 1100 s), probably because the level was won.
+- In two earlier runs the game quit during the last casts (about 1100 s), result unread.

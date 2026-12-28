@@ -5,6 +5,8 @@ description: Walkthrough of Dungeon Keeper 2 campaign level 8 (M8, start argumen
 
 # M8 (level8), won
 
+Recorded in playtests of a development build of OpenKeeper; the current game can differ in details, so check the live state.
+
 One win **[O]** at game time 4691 s (about tick 18760); it continued from a saved state of an earlier run at tick 3121. Coordinates [x, y], map 84x50. Ticks are approximate.
 **[C]** read in the code or shown by a tool's own description, **[O]** seen in the run, **[G]** guess.
 
@@ -36,11 +38,11 @@ Defeat the five Guardian Wizards, then Lord Titus **[O]**. Knocking them out was
 | 18600 to 18760 | All fighters to (33,8); **Lord Titus** beaten |
 
 ## Routes and bridges
-- A bridge needs our land next to it (refused as not connected to your land): order one straight piece, wait until imps claimed the far side, order the next **[O]**.
+- A bridge needs our land next to it (`BRIDGE_NOT_ANCHORED`): order one straight piece, wait until imps claimed the far side, order the next **[O]**.
 - To the Training Room: (22,34)..(23,34) bridge, break barricade (22,33) from (22,34), bridge north, door (20,28) from (20,29).
 - To the Casino: break barricades (23,29..30) from (22,29), bridge (24..25,29), claim the dug gold ground (26..29,27..30), bridge (28..30,26), door (31,26).
 - To Wizard 4: from the Casino's west door (31,22), bridge (29..30,22) and (29,21), dig (26..27,20..21), then north (28,17..20) and west (23..26,17) to the neutral Wooden Bridge (15..22,12..18).
-- To Wizard 5: dig east from (33,16) to (38,19), Stone Bridge (39,18) (lava), through the Hatchery, Stone Bridge (41..45,17). Row 17 lies right next to Wizard 5 at (45,16). `level_dig_path` names the lava in the way; order the bridges there yourself.
+- To Wizard 5: dig east from (33,16) to (38,19), Stone Bridge (39,18) (lava), through the Hatchery, Stone Bridge (41..45,17). Row 17 lies right next to Wizard 5 at (45,16). `level_dig_path` with `"bridges":true` plans the whole way with the bridges and their price; without it, it only names the lava.
 - To Lord Titus: our imps claim (33,7..9) from the neutral keeper-less Heart area (30..36,10..14) by themselves; `level_dig_path` from (33,15) to (32,6) needed only 3 claimed tiles.
 
 ## How the fights were won
@@ -49,12 +51,12 @@ Defeat the five Guardian Wizards, then Lord Titus **[O]**. Knocking them out was
 | Wizard 1 | 6 fighters plus first arrivals, level 1 to 2 | on our Portal, 1 Thunderbolt |
 | Wizard 3 | 13 to 14, level 2 to 3 | fighters at the broken door, no bolt, though several waded into water |
 | Wizard 2 (by then level 4) | part of the army, level 2 to 4 | it came to us: fought on our floor |
-| Wizard 4 (2625 HP) | about 18, mostly level 4 | 2 spaced bolts (12000 mana) plus fighters |
-| Wizard 5 (3000 HP) | about 22, level 4 to 5 | all on (44,17); 1 bolt, then 5 bolts in quick succession (30000 mana); heal between short waits |
+| Wizard 4 (2625 HP) | about 18, mostly level 4 | 2 bolts in `stun` mode (12000 mana) plus fighters |
+| Wizard 5 (3000 HP) | about 22, level 4 to 5 | all on (44,17); 1 stun bolt, then 5 bolts `spam` (30000 mana); heal between short waits |
 | Lord Titus (12000 HP) | about 22, level 4 to 5 | all on (33,8); no bolt possible; fighters alone, within about 100 ticks |
 
-- **Thunderbolt** costs 6000 mana and works only on our own land **[C]**. About 150 damage on a standing target, about 280 on one lying down **[O]**. It was refused on Titus at (33,6), an enemy tile **[O]**.
-- **Heal** costs 5000 mana for 16000 health **[C]**. In a fight, look after every short wait (24 to 40 ticks) and cast Heal (`level_cast_spell`) on whoever is hurt **[O]**.
+- **Thunderbolt** costs 6000 mana and works only on our own land **[C]**. About 150 damage on a standing target, about 280 on one lying down **[O]**. A running `stun` order blocks a second order: cancel with `level_orders {"cancel":"thunderbolt"}` **[O]**. It was refused on Titus at (33,6), an enemy tile **[O]**.
+- **Heal** costs 5000 mana for 16000 health **[C]**. `level_heal_fighters` ends once nobody is below the limit, so call it again after every short wait (24 to 40 ticks) in a fight **[O]**.
 - Mana grew from 6000 to about 190000 with the claimed land (income 195 per second at tick 18000) **[O]**.
 
 ## Losses
@@ -91,4 +93,4 @@ Defeat the five Guardian Wizards, then Lord Titus **[O]**. Knocking them out was
 - Titus needs no preparation beyond a healthy army.
 
 ## Not tried
-Library, Work Shop, Guard Room, Torture Chamber, traps and doors; the mystery boxes at (48,37), (17,13), (20,13): no MCP tool opens a box, it takes a click in the UI once its tile is yours. The last two lie in water.
+Library, Work Shop, Guard Room, Torture Chamber, traps and doors; the mystery boxes at (48,37), (17,13), (20,13); `level_boxes` and `level_open_box` can open them now, once their tile is yours. The last two lie in water.

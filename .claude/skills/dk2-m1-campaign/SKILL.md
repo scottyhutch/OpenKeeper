@@ -37,7 +37,7 @@ The script flashes the next target: after each speech take the tiles from `level
 
 ## The end
 
-The Goblins are strong enough for the Keep. The game quit about 950 s after the start, once the route was open; the user saw a win, the logs have no win line **[?]**.
+The Goblins are strong enough for the Keep. The game quit about 950 s after the start, once the route was open; a human watching saw a win, the logs have no win line **[?]**.
 
 ## Pitfalls
 
