@@ -26,6 +26,7 @@ import com.jme3.renderer.queue.RenderQueue;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToDoubleFunction;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -58,6 +59,8 @@ public class EffectParticleEmitter extends ParticleEmitter {
     // Share of the life spent at full alpha before the alpha fades out, 100 = no alpha fade
     private int alphaFadePercentage = 100;
     private boolean dieWhenHitSolid;
+    private ToDoubleFunction<Vector3f> floorHeight = position -> WorldUtils.FLOOR_HEIGHT;
+    private final Vector3f worldPosition = new Vector3f();
     // The light on the particles while the lights are not known, null = drawn in their own colour only
     private ColorRGBA light;
     private List<LightSource> lights;
@@ -103,6 +106,13 @@ public class EffectParticleEmitter extends ParticleEmitter {
      */
     void setAlphaFade(int fadePercentage) {
         alphaFadePercentage = fadePercentage;
+    }
+
+    /**
+     * @param floorHeight gives the height of the floor at a world position
+     */
+    final void setFloorHeight(ToDoubleFunction<Vector3f> floorHeight) {
+        this.floorHeight = floorHeight;
     }
 
     /**
@@ -182,7 +192,8 @@ public class EffectParticleEmitter extends ParticleEmitter {
 
         // Particles are stored in the emitter's local space (see
         // VisualEffect.createParticleElement's setInWorldSpace(false))
-        float floorHeightLocal = WorldUtils.FLOOR_HEIGHT - getWorldTranslation().y;
+        float floorHeightLocal = (float) floorHeight.applyAsDouble(localToWorld(p.position, worldPosition))
+                - getWorldTranslation().y;
 
         // A particle's first-ever update call always has life == startlife -
         // tpf (jME3 decrements life by tpf before calling updateParticle, in

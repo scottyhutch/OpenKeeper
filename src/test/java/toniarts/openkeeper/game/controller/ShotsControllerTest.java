@@ -59,6 +59,7 @@ import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.FakeMapTile;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -68,6 +69,8 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.utils.Point;
@@ -203,6 +206,7 @@ class ShotsControllerTest {
                         case TRAINING_DUMMY_OBJECT_ID -> GameObjectFixtures.gameObject("Training Dummy");
                         default -> null;
                     };
+                    case "getTerrain" -> TerrainFixtures.terrain((short) 0, TerrainFixtures.flags(Terrain.TerrainFlag.WATER), 0, 0, 0, (short) 0);
                     case "getGameLevel" -> ShotFixtures.gameLevel(TICKS_PER_SECOND);
                     case "getCreatureFirstPersonStats" -> Map.of(StatType.SPEED_TILES_PER_SECOND, PossessionFixtures.firstPersonStat(StatType.SPEED_TILES_PER_SECOND, 200));
                     case "getCreature" -> (short) args[0] == REAPER_ID ? TrapFiringFixtures.creature(REAPER_ID, Creature.CreatureFlag.IS_HORNY) : null;
@@ -219,11 +223,7 @@ class ShotsControllerTest {
 
         // Only explicitly registered map tiles exist in this fixture. A 32 x 32 map, no strike lands on water.
         // To a fire shot only the tiles in waterTiles are water
-        IMapTileInformation mapTile = (IMapTileInformation) Proxy.newProxyInstance(
-                IMapTileInformation.class.getClassLoader(),
-                new Class<?>[]{IMapTileInformation.class},
-                (proxy, method, args) -> null);
-
+        // but the floor of all of them is as low as the bed of water
         IMapDataInformation<?> mapData = (IMapDataInformation<?>) Proxy.newProxyInstance(
                 IMapDataInformation.class.getClassLoader(),
                 new Class<?>[]{IMapDataInformation.class},
@@ -235,7 +235,7 @@ class ShotsControllerTest {
                         Point point = args.length == 1
                                 ? (Point) args[0]
                                 : new Point((int) args[0], (int) args[1]);
-                        return validTiles.contains(point) ? mapTile : null;
+                        return validTiles.contains(point) ? new FakeMapTile(point) : null;
                     }
                     return null;
                 });
@@ -684,6 +684,28 @@ class ShotsControllerTest {
                 entityData.createEntity(), 4);
 
         assertNull(entityData.getComponent(entityData.findEntity(null, ShotFlight.class), ShotTarget.class));
+    }
+
+    @Test
+    void shotIsAimedDownAtATargetInTheWater() {
+        validTiles.add(new Point(10, 10));
+
+        shotsController.fireShot(ShotFixtures.FIREBALL_ID, 50, 0, PLAYER_ID, new Vector3f(10, 1.25f, 13),
+                createCreature(ENEMY_ID, 10, 10), entityData.createEntity(), 4);
+
+        // The bed of the water is 0.6 below the shot, three tiles away
+        Vector3f velocity = getShotFlight().velocity;
+        assertEquals(0.2f, velocity.y / velocity.z, DELTA);
+    }
+
+    @Test
+    void instantShotLeavesItsDeathShotAtTheFeetOfATargetInTheWater() {
+        validTiles.add(new Point(10, 10));
+
+        shotsController.createShot(SKELETON_ARMY_ID, SKELETON_ID, 1, PLAYER_ID, new Vector3f(),
+                createCreature(ENEMY_ID, 10, 10), null);
+
+        assertEquals(new Vector3f(10, 0.65f, 10), effects.get(0)[1]);
     }
 
     @Test

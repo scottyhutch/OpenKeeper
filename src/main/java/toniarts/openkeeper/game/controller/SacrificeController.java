@@ -142,7 +142,8 @@ public final class SacrificeController {
         if (temple != null) {
             List<Integer> effects = temple.getRoomInstance().getRoom().getEffects();
             if (effects.size() > POOL_EFFECT && effects.get(POOL_EFFECT) != 0) {
-                gameEventService.emitEffect(effects.get(POOL_EFFECT), position, 0);
+                // On the ground's level itself it would be put on the floor of the pool
+                gameEventService.emitEffect(effects.get(POOL_EFFECT), position.clone().setY(Math.nextUp(position.y)), 0);
             }
             if (cry) {
                 gameEventService.emit(GameEventType.CREATURE_SACRIFICED, creature, position);

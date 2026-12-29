@@ -75,7 +75,7 @@ class MovementSystemTest {
         assertEquals(new Vector3f(10,3,23),retained.position);
         Position beforeFall = data.getComponent(id,Position.class);
         data.setComponent(id,new toniarts.openkeeper.game.component.CreatureFall());
-        new CreatureFallSystem(data).processTick(.1f);
+        new CreatureFallSystem(data, new toniarts.openkeeper.game.map.FloorHeights(new toniarts.openkeeper.game.map.FakeMapData(0, 0), null)).processTick(.1f);
         movement.processTick(.1f);
         assertEquals(3,beforeFall.position.y);
         assertEquals(2.8f,data.getComponent(id,Position.class).position.y,1e-6);

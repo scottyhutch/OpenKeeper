@@ -42,6 +42,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -69,6 +70,7 @@ import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.data.Settings;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -240,6 +242,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final short playerId;
     private final Node rootNode;
     private final IMapDataInformation<? extends IMapTileInformation> mapData;
+    private final FloorHeights floorHeights;
     private final IFogOfWarInformation fogOfWarInformation;
     private boolean unfinishedExtras;
 
@@ -249,8 +252,6 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Node nodeObjects;
     private final Node nodeDoors;
     private final Node nodeTraps;
-    /** The creatures and objects on a bridge, see {@link #standOnFloor(Spatial, Node, Vector3f)} */
-    private final Node nodeDeck;
     private final Node nodeShots;
     private final ObjectModelContainer objectModelContainer;
     private final CreatureModelContainer creatureModelContainer;
@@ -290,6 +291,9 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Map<EntityId, VisualEffect> candleFlames = new HashMap<>();
     private Spatial hiddenSpatial;
     private boolean disposed;
+    private final Vector3f modelPosition = new Vector3f();
+    /** The creatures and objects with a model, see {@link #moveModel(Spatial, Entity)} */
+    private final Map<Spatial, Entity> movingModels = new HashMap<>();
     private final Map<EntityId, Short> lightOwners = new HashMap<>(); // Owner a PLAYER_COLOURED light was built for
     /** Arches, big steps, plug and obstacle */
     private static final Set<Integer> DUNGEON_HEART_PART_IDS = Set.of(86, 88, 96, 100);
@@ -337,6 +341,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         this.textParser = textParser;
         this.rootNode = rootNode;
         this.mapData = mapData;
+        this.floorHeights = mapData != null ? new FloorHeights(mapData, kwdFile) : null;
         this.fogOfWarInformation = fogOfWarInformation;
 
         // Init the loaders
@@ -356,9 +361,6 @@ public class PlayerEntityViewState extends AbstractAppState {
         root.attachChild(nodeObjects);
         root.attachChild(nodeDoors);
         root.attachChild(nodeTraps);
-        nodeDeck = new Node("Deck");
-        nodeDeck.setLocalTranslation(0, WorldUtils.BRIDGE_HEIGHT - WorldUtils.FLOOR_HEIGHT, 0);
-        root.attachChild(nodeDeck);
 
         // Not under the root, the root is what the cursor picks from. Bolts and particles are nothing to point
         // at, and they would sit right in front of the creature the player keeps on striking
@@ -582,7 +584,7 @@ public class PlayerEntityViewState extends AbstractAppState {
                     || control.getCurrentState() == Creature.AnimationType.IN_HAND) {
                 continue;
             }
-            casters.add(new ShadowRenderer.Caster(creature, lightRules.getThingLight(control.getEntityId())));
+            casters.add(new ShadowRenderer.Caster(creature, lightRules.getThingLight(control.getEntityId()), getFloorHeight(creature)));
         }
         for (Spatial object : objectModelContainer.getModels()) {
             ObjectViewControl control = object.getControl(ObjectViewControl.class);
@@ -590,9 +592,14 @@ public class PlayerEntityViewState extends AbstractAppState {
                     || !control.getDataObject().getFlags().contains(GameObject.ObjectFlag.CAST_SHADOWS)) {
                 continue;
             }
-            casters.add(new ShadowRenderer.Caster(object, lightRules.getThingLight(control.getEntityId())));
+            casters.add(new ShadowRenderer.Caster(object, lightRules.getThingLight(control.getEntityId()), getFloorHeight(object)));
         }
         return casters;
+    }
+
+    private float getFloorHeight(Spatial model) {
+        Vector3f position = model.getWorldTranslation();
+        return floorHeights != null ? floorHeights.getFloorHeight(position.x, position.z) : WorldUtils.FLOOR_HEIGHT;
     }
 
     /**
@@ -935,36 +942,6 @@ public class PlayerEntityViewState extends AbstractAppState {
         return tile != null ? kwdFile.getTerrain(tile.getTerrainId()) : null;
     }
 
-    /**
-     * Like in DK II (0x4545C0) the deck of a bridge is the floor there, a
-     * tenth of a tile over the ground: the Wooden, Stone and Hero Stone
-     * Bridge, the rooms that are not built on land
-     */
-    private float getFloorHeight(Vector3f position) {
-        IMapTileInformation tile = mapData != null ? mapData.getTile(WorldUtils.vectorToPoint(position)) : null;
-        Room room = tile != null ? kwdFile.getRoomByTerrain(tile.getTerrainId()) : null;
-        return room != null && !room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAND)
-                ? WorldUtils.BRIDGE_HEIGHT : WorldUtils.FLOOR_HEIGHT;
-    }
-
-    /**
-     * Stands a creature or an object on the floor of its tile. The game has
-     * everything at the one floor height, also on a bridge, so there the model
-     * hangs under a node that is as much higher as the deck, or it lies inside
-     * the deck. Its own place stays the one the game gave it. DK II lifts a
-     * thing to the floor of its tile when its position is set (0x4B5020)
-     *
-     * @param object the model
-     * @param ground where the model hangs when it is not on a bridge
-     * @param position where the thing is
-     */
-    private void standOnFloor(Spatial object, Node ground, Vector3f position) {
-        Node floor = getFloorHeight(position) > WorldUtils.FLOOR_HEIGHT ? nodeDeck : ground;
-        if (object.getParent() != null && object.getParent() != floor) {
-            floor.attachChild(object);
-        }
-    }
-
     private Spatial createCreatureModel(Entity e) {
 
         // We can only draw the few basic types, maybe we can do it like this
@@ -983,9 +960,11 @@ public class PlayerEntityViewState extends AbstractAppState {
                 CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, null,
                         kwdFile.getObject(ObjectsController.OBJECT_CHICKEN_ID), assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
                 control.setWaterCheck(this::isWater);
+                if (floorHeights != null) {
+                    control.setFloorHeight(position -> floorHeights.getFloorHeight(position.x, position.z));
+                }
                 control.setPossessedModel(() -> hiddenSpatial);
                 control.setTerrainLookup(this::getTerrain);
-                control.setFloorHeight(this::getFloorHeight);
                 control.setEffectManager(stateManager.getState(EffectManagerState.class));
                 control.setGameTime(presentationClock::getTime);
                 control.setUnfinishedExtras(unfinishedExtras);
@@ -1185,7 +1164,6 @@ public class PlayerEntityViewState extends AbstractAppState {
 
         Creature creature = kwdFile.getCreature(viewState.creatureId);
         applyThingLight(entityId, object, creature.getLight(), LightConstants.CREATURE_LIGHT_INTENSITY);
-        standOnFloor(object, nodeCreatures, object.getLocalTranslation());
         IEntityViewControl control = object.getControl(IEntityViewControl.class);
         boolean wasAlreadyDead = ((CreatureViewControl) control).getRequestedState() == Creature.AnimationType.DEATH_POSE;
         ((CreatureViewControl) control).setViewState(creature, viewState);
@@ -1227,7 +1205,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         Vector3f head = new Vector3f();
         if (object instanceof Node creatureNode && AnimationLoader.getControlPoint(creatureNode, HEAD_CONTROL_POINT, head) != null) {
             creatureNode.localToWorld(head, head);
-            bloodPool.set(head.x, position.y, head.z);
+            bloodPool.set(head.x, floorHeights != null ? floorHeights.getFloorHeight(head.x, head.z) : position.y, head.z);
         }
         effectManagerState.load(nodeCreatures, bloodPool, BLOOD_POOL_EFFECT_ID, false, control.getOwnerId());
     }
@@ -1243,7 +1221,7 @@ public class PlayerEntityViewState extends AbstractAppState {
             return;
         }
         Creature creature = kwdFile.getCreature(viewState.creatureId);
-        if (position == null || position.position.y > WorldUtils.FLOOR_HEIGHT || creature.getAttributes().getStunDuration() == 0
+        if (position == null || position.position.y != WorldUtils.FLOOR_HEIGHT || creature.getAttributes().getStunDuration() == 0
                 || object.getUserData(DAZED_NODE_NAME) != null || !(object instanceof Node creatureNode)) {
             return;
         }
@@ -1325,7 +1303,6 @@ public class PlayerEntityViewState extends AbstractAppState {
             control.setTargetState(viewState);
         }
         setTortureWheelSpin(object, viewState.state == GameObject.State.TORTURE_WHEEL_SPIN, false);
-        standOnFloor(object, nodeObjects, e.get(Position.class).position);
         applyFogCullHint(object, WorldUtils.vectorToPoint(e.get(Position.class).position), viewState.visible);
 
         GameObject gameObject = kwdFile.getObject(viewState.objectId);
@@ -1364,7 +1341,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         if (spatial instanceof Node model && AnimationLoader.getControlPoint(model, effect.controlPointId(), point) != null) {
             return root.worldToLocal(model.localToWorld(point, point), point);
         }
-        return effect.position();
+        return floorHeights != null ? effect.position().clone().setY(floorHeights.getHeight(effect.position())) : effect.position();
     }
 
     private void onGameEvent(EventType<GameEvent> type, GameEvent event) {
@@ -1558,11 +1535,6 @@ public class PlayerEntityViewState extends AbstractAppState {
      * {@code MapViewController} re-derives terrain for the same tiles) to
      * directly re-evaluate cull hint for every currently-tracked entity
      * sitting on one of them.
-     * <p>
-     * It is called for the tiles that changed themselves as well. Like in DK
-     * II (0x4EDF20, from building 0x4F04F0 and selling 0x4F09B0 a room), the
-     * things on such a tile are put on its floor again: a body in the water
-     * comes up when a bridge is built under it, and down when the bridge goes.
      */
     public void onTilesDirty(Point[] points) {
         if (points.length == 0 || entityViewControls.isEmpty()) {
@@ -1576,11 +1548,6 @@ public class PlayerEntityViewState extends AbstractAppState {
             Point tile = WorldUtils.vectorToPoint(spatial.getLocalTranslation());
             if (!dirty.contains(tile)) {
                 continue;
-            }
-            if (control instanceof CreatureViewControl) {
-                standOnFloor(spatial, nodeCreatures, spatial.getLocalTranslation());
-            } else if (control instanceof ObjectViewControl) {
-                standOnFloor(spatial, nodeObjects, spatial.getLocalTranslation());
             }
             boolean baseVisible = (!(control instanceof ObjectViewControl objectViewControl) || objectViewControl.getCurrentState().visible)
                     && isTrapShown(control)
@@ -1612,6 +1579,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         MotionTrack track = motionTracks.get(entity.getId());
         var next = entity.get(toniarts.openkeeper.game.component.CreatureMotion.class);
         if (track != null) {
+            next = next.withHeight(getModelHeight(new Vector3f(next.x, next.y, next.z), next.request));
             if (track.latestPosition == null) track.history.add(next);
             else track.history.add(next, track.latestPosition.motionEpoch);
         }
@@ -1687,11 +1655,10 @@ public class PlayerEntityViewState extends AbstractAppState {
             if (sampling) {
                 object.setLocalTranslation(pose.getTranslation()); object.setLocalRotation(pose.getRotation());
             } else {
-                object.setLocalTranslation(latestPosition.position);
+                object.setLocalTranslation(modelPosition.set(latestPosition.position)
+                        .setY(getModelHeight(latestPosition.position, latestState)));
                 object.setLocalRotation(object.getLocalRotation().fromAngles(0, latestPosition.rotation, 0));
             }
-            if (request.state == Creature.AnimationType.TORTURED_WHEEL) object.move(0, TORTURE_WHEEL_VICTIM_LIFT, 0);
-            standOnFloor(object, nodeCreatures, object.getLocalTranslation());
             CreatureViewControl walker = object.getControl(CreatureViewControl.class);
             if (walker != null && walker.setWalkEnding(sampling && history.isSampledWalkEnding())) appliedState = null;
             if (appliedState == null || appliedState.creatureId != request.creatureId || appliedState.state != request.state
@@ -1711,7 +1678,6 @@ public class PlayerEntityViewState extends AbstractAppState {
             Spatial hauler = getEntitySpatial(history.getHauler());
             if (hauler == null || hauler == object) return;
             followPresentedHauler(object, hauler, attachmentPosition);
-            standOnFloor(object, nodeCreatures, object.getLocalTranslation());
             applyFogCullHint(object, WorldUtils.vectorToPoint(object.getLocalTranslation()), true);
         }
     }
@@ -1728,10 +1694,13 @@ public class PlayerEntityViewState extends AbstractAppState {
      * hauler
      */
     private void moveModel(Spatial object, Entity e) {
+        movingModels.put(object, e);
         SmoothMoveControl control = object.getControl(SmoothMoveControl.class);
         if (motionSnapshots == null || hauledEntities.containsId(e.getId())) {
             object.removeControl(control);
             updateModelPosition(object, e);
+            object.setLocalTranslation(modelPosition.set(object.getLocalTranslation())
+                    .setY(getModelHeight(e.get(Position.class).position, e.get(CreatureViewState.class))));
             return;
         }
         if (control == null) {
@@ -1739,12 +1708,37 @@ public class PlayerEntityViewState extends AbstractAppState {
             object.addControl(control);
         }
         Position position = e.get(Position.class);
-        control.moveTo(position.position, position.rotation, 1f / (kwdFile.getGameLevel().getTicksPerSec() * gameSpeed));
+        control.moveTo(modelPosition.set(position.position).setY(getModelHeight(position.position, e.get(CreatureViewState.class))),
+                position.rotation, 1f / (kwdFile.getGameLevel().getTicksPerSec() * gameSpeed));
+    }
+
+    /**
+     * What stands is drawn on the floor of its place, that can be in the
+     * Combat Pit or on a bridge
+     *
+     * @param position where the game has the thing
+     * @param creature the view state if the thing is a creature
+     */
+    private float getModelHeight(Vector3f position, CreatureViewState creature) {
+        float height = floorHeights != null ? floorHeights.getHeight(position, creature) : position.y;
+        return creature != null && creature.state == Creature.AnimationType.TORTURED_WHEEL
+                ? height + TORTURE_WHEEL_VICTIM_LIFT : height;
+    }
+
+    /**
+     * Puts the creatures and objects on the floor again after the map has
+     * changed, like DK II does (0x4EDF20, from building 0x4F04F0 and selling
+     * 0x4F09B0 a room): a body in the water comes up when a bridge is built
+     * under it, and down when the bridge goes
+     */
+    public void onMapChanged() {
+        movingModels.forEach(this::moveModel);
     }
 
     private void removeModel(Spatial spatial, Entity e) {
         motionTracks.remove(e.getId());
         spatial.removeFromParent();
+        movingModels.remove(spatial);
         EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
         if (effectManagerState != null && spatial instanceof Node model) {
             effectManagerState.removeEffects(model);
@@ -1822,6 +1816,7 @@ public class PlayerEntityViewState extends AbstractAppState {
             ObjectViewControl control = object.getControl(ObjectViewControl.class);
             if (motionSnapshots != null && control != null
                     && control.getDataObject().getObjectId() == ObjectsController.OBJECT_CHICKEN_ID) {
+                movingModels.remove(object);
                 goneChickens.add(new GoneChicken(object, e,
                         presentationClock.getTime() + 1d / kwdFile.getGameLevel().getTicksPerSec()));
                 return;
@@ -1871,10 +1866,7 @@ public class PlayerEntityViewState extends AbstractAppState {
                 motion.latestState = e.get(CreatureViewState.class);
                 return;
             }
-            updateModelPosition(object, e);
-            if (e.get(CreatureViewState.class).state == Creature.AnimationType.TORTURED_WHEEL) {
-                object.move(0, TORTURE_WHEEL_VICTIM_LIFT, 0);
-            }
+            moveModel(object, e);
             updateCreatureModelAnimation(object, e);
         }
 

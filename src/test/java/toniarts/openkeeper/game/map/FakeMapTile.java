@@ -32,6 +32,7 @@ public final class FakeMapTile implements IMapTileInformation {
     public EntityId roomId;
     public int health;
     public int maxHealth;
+    public Tile.BridgeTerrainType bridgeTerrainType;
 
     public FakeMapTile(Point location) {
         this.location = location;
@@ -44,7 +45,7 @@ public final class FakeMapTile implements IMapTileInformation {
 
     @Override
     public Tile.BridgeTerrainType getBridgeTerrainType() {
-        return null;
+        return bridgeTerrainType;
     }
 
     @Override

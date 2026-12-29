@@ -181,6 +181,11 @@ public abstract class EffectEmitter extends Node {
             public void onHit(Vector3f location) {
                 EffectEmitter.this.onHit(location);
             }
+
+            @Override
+            public float getFloorHeight(Vector3f position) {
+                return EffectEmitter.this.getFloorHeight(position);
+            }
         });
 
         this.attachChild(s);
@@ -209,6 +214,11 @@ public abstract class EffectEmitter extends Node {
             @Override
             public void onHit(Vector3f loc) {
                 EffectEmitter.this.onHit(loc);
+            }
+
+            @Override
+            public float getFloorHeight(Vector3f position) {
+                return EffectEmitter.this.getFloorHeight(position);
             }
         });
 
@@ -247,4 +257,10 @@ public abstract class EffectEmitter extends Node {
 
     public abstract void onDeath(Vector3f location);
     public abstract void onHit(Vector3f location);
+
+    /**
+     * @param position a position in the world
+     * @return the height of the floor there
+     */
+    public abstract float getFloorHeight(Vector3f position);
 }

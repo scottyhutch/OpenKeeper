@@ -2655,8 +2655,8 @@ class CreatureControllerTest {
         }
 
         Fixture(Creature definition) {
-            fall = new CreatureFallSystem(data);
-            landing = new CreatureLandingSystem(data, null, 0f, () -> time, eventService, null, null);
+            fall = new CreatureFallSystem(data, new toniarts.openkeeper.game.map.FloorHeights(new toniarts.openkeeper.game.map.FakeMapData(0, 0), null));
+            landing = new CreatureLandingSystem(data, null, 0f, () -> time, eventService, null, null, new toniarts.openkeeper.game.map.FloorHeights(new toniarts.openkeeper.game.map.FakeMapData(0, 0), null));
             this.definition = definition;
             CreatureComponent component = new CreatureComponent();
             component.creatureId = 6;

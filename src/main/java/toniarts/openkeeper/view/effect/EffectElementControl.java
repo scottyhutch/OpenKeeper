@@ -23,7 +23,6 @@ import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.control.AbstractControl;
 import toniarts.openkeeper.tools.convert.map.EffectElement;
-import toniarts.openkeeper.utils.WorldUtils;
 
 import java.lang.System.Logger;
 
@@ -179,7 +178,7 @@ public abstract class EffectElementControl extends AbstractControl {
         // The parent chain's world Y offset, read before this frame's own
         // translation change so it reflects the last fully-updated scene
         // graph state (valid from the frame after the spatial is attached).
-        float floorHeightLocal = WorldUtils.FLOOR_HEIGHT
+        float floorHeightLocal = getFloorHeight(spatial.getWorldTranslation())
                 - (spatial.getWorldTranslation().y - spatial.getLocalTranslation().y);
         Vector3f preTickLocation = spatial.getLocalTranslation();
         if (!started) {
@@ -275,4 +274,10 @@ public abstract class EffectElementControl extends AbstractControl {
 
     public abstract void onDie(Vector3f location);
     public abstract void onHit(Vector3f location);
+
+    /**
+     * @param position a position in the world
+     * @return the height of the floor there
+     */
+    public abstract float getFloorHeight(Vector3f position);
 }

@@ -96,7 +96,7 @@ class CombatPitBodySystemTest {
                     effects.add(((Vector3f) args[1]).clone());
                     return null;
                 });
-        system = new CombatPitBodySystem(entityData, kwdFile, mapController, () -> gameTime, events);
+        system = new CombatPitBodySystem(entityData, kwdFile, mapController, () -> gameTime, events, new toniarts.openkeeper.game.map.FloorHeights(new toniarts.openkeeper.game.map.FakeMapData(0, 0), null));
     }
 
     @Test

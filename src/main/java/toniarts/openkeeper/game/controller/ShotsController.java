@@ -64,6 +64,7 @@ import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.KeeperAttacked;
 import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -324,7 +325,7 @@ public final class ShotsController implements IShotsController {
         // The shot is at its target at once and dies there, its death shot goes on with the same values
         result.put(INSTANTANEOUS_HIT, request -> {
             if (request.shot().getDeathShotId() != 0) {
-                Vector3f targetPosition = request.target() != null ? EntityController.getPosition(entityData, request.target()) : null;
+                Vector3f targetPosition = request.target() != null ? getPosition(request.target()) : null;
                 createShot(request.shot().getDeathShotId(), request.shotData1(), request.shotData2(), request.playerId(),
                         targetPosition != null ? targetPosition : request.position(), request.target(), null);
             }
@@ -896,13 +897,17 @@ public final class ShotsController implements IShotsController {
      * world
      */
     private Vector3f getAimPoint(EntityId target) {
-        Vector3f position = EntityController.getPosition(entityData, target);
+        Vector3f position = getPosition(target);
         CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
         if (position == null || creatureComponent == null) {
             return position;
         }
 
         return position.add(0, creatureComponent.height / 2, 0);
+    }
+
+    private Vector3f getPosition(EntityId thing) {
+        return new FloorHeights(mapController.getMapData(), kwdFile).getPosition(entityData, thing);
     }
 
     @Override

@@ -44,6 +44,7 @@ class EffectFloorTest {
     private final Node world = new Node();
     private final Effect effect = effect();
     private final EffectElement element = element();
+    private float floorHeight = WorldUtils.FLOOR_HEIGHT;
 
     @Test
     void particleThatStartsUnderTheFloorIsPutOnIt() {
@@ -95,6 +96,21 @@ class EffectFloorTest {
     }
 
     @Test
+    void particleFallsToTheFloorUnderIt() {
+        floorHeight = 0.25f;
+        element.setMinSpeedYz(0.5f);
+        element.setMaxSpeedYz(0.5f);
+        element.setMass(0.05f);
+        element.setMinHp(100);
+        element.setMaxHp(100);
+        Particle particle = play(WorldUtils.FLOOR_HEIGHT);
+
+        update(60);
+        assertEquals(-0.75f, particle.position.y, 0.002f);
+        assertTrue(particle.life > 0);
+    }
+
+    @Test
     void particleOfAnEffectInAHoleStaysThere() {
         Particle particle = play(WorldUtils.UNDERFLOOR_HEIGHT);
 
@@ -112,20 +128,29 @@ class EffectFloorTest {
         Node mesh = new Node();
         mesh.setLocalTranslation(0, -0.5f, 0);
         parent.attachChild(mesh);
-        mesh.addControl(new EffectElementControl(element, 0, 0, 0, 0) {
-            @Override
-            public void onDie(Vector3f location) {
-            }
-
-            @Override
-            public void onHit(Vector3f location) {
-            }
-        });
+        mesh.addControl(control());
 
         mesh.updateLogicalState(TICK);
         assertEquals(2 * TICK, mesh.getLocalTranslation().y, 0.001f);
         mesh.updateLogicalState(TICK);
         assertEquals(4 * TICK, mesh.getLocalTranslation().y, 0.001f);
+    }
+
+    @Test
+    void meshFallsToTheFloorUnderIt() {
+        floorHeight = 0.25f;
+        element.setMass(0.05f);
+        element.setMinHp(100);
+        Node parent = new Node();
+        parent.setLocalTranslation(0, WorldUtils.FLOOR_HEIGHT, 0);
+        Node mesh = new Node();
+        parent.attachChild(mesh);
+        mesh.addControl(control());
+
+        for (int i = 0; i < 40; i++) {
+            mesh.updateLogicalState(TICK);
+        }
+        assertEquals(-0.75f, mesh.getLocalTranslation().y, 0.001f);
     }
 
     @Test
@@ -138,6 +163,23 @@ class EffectFloorTest {
 
         Spatial child = visual.getEffectNode().getChild(effect.getName());
         assertEquals(0, child.getLocalTranslation().y, 0.001f);
+    }
+
+    private EffectElementControl control() {
+        return new EffectElementControl(element, 0, 0, 0, 0) {
+            @Override
+            public void onDie(Vector3f location) {
+            }
+
+            @Override
+            public void onHit(Vector3f location) {
+            }
+
+            @Override
+            public float getFloorHeight(Vector3f position) {
+                return position.x == 0 ? floorHeight : WorldUtils.FLOOR_HEIGHT;
+            }
+        };
     }
 
     private Particle play(float height) {
@@ -153,7 +195,13 @@ class EffectFloorTest {
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         AssetManager assets = PortalGemEffectFixtures.assets();
-        return new VisualEffect(new EffectManagerState(kwdFile, assets), world, new Vector3f(3, height, 5), definition, false);
+        EffectManagerState effects = new EffectManagerState(kwdFile, assets) {
+            @Override
+            public float getFloorHeight(Vector3f position) {
+                return position.x > 2.5f ? floorHeight : WorldUtils.FLOOR_HEIGHT;
+            }
+        };
+        return new VisualEffect(effects, world, new Vector3f(3, height, 5), definition, false);
     }
 
     private ParticleEmitter emitter() {

@@ -109,7 +109,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     // Tile updates (the fog seeding, fog changes from the server) that came
     // while the map was still loading. Render thread only
     private final Set<Point> pendingTileUpdates = new HashSet<>();
-    private final List<Consumer<Point[]>> tileChangeListeners = new ArrayList<>();
+    private final List<Runnable> mapChangeListeners = new ArrayList<>();
 
     // Scripted reveals/conceals (action point triggers) that arrive before the fog has been seeded
     // would be wiped by the seeding, so they wait for it and are applied right after
@@ -153,7 +153,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         // Make sure we load the whole map before we continue
         mapTileContainer = new MapTileContainer(entityData, kwdFile, points -> {
             updateTiles(points);
-            tileChangeListeners.forEach(listener -> listener.accept(points));
+            mapChangeListeners.forEach(Runnable::run);
         }) {
 
             @Override
@@ -196,6 +196,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                             updateTiles(pendingTileUpdates.toArray(new Point[0]));
                             pendingTileUpdates.clear();
                         }
+                        mapChangeListeners.forEach(Runnable::run);
 
                         loadCompleteNotifier.onLoadComplete();
                     });
@@ -542,14 +543,14 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     }
 
     /**
-     * Registers a listener for the tiles that changed, like their terrain when
+     * Registers a listener for changes of the tiles, like of their terrain when
      * a room is built or sold. It is called on the render thread, when the
-     * map data has the change already
+     * map data has the change already, and once when the map has loaded
      *
-     * @param listener gets the changed tiles
+     * @param listener the listener
      */
-    public void addTileChangeListener(Consumer<Point[]> listener) {
-        tileChangeListeners.add(listener);
+    public void addMapChangeListener(Runnable listener) {
+        mapChangeListeners.add(listener);
     }
 
     /**

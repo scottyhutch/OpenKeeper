@@ -23,6 +23,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import java.util.Map;
+import java.util.Set;
 import toniarts.openkeeper.game.component.Boulder;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -46,12 +47,11 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.entity.EntityController;
-import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
-import toniarts.openkeeper.game.controller.room.TempleController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.GameObject;
@@ -97,8 +97,8 @@ import toniarts.openkeeper.utils.WorldUtils;
  * Trigger Traps are spared (0x4A0930).
  * <br>
  * After its move the ground wears it: each tick it loses a sixth of its full
- * health on lava, a tenth in water and a third down in the Temple's pool or
- * the Combat Pit (0x4A10E0).
+ * health on lava, a tenth in water and a third down in the Temple's pool,
+ * the Combat Pit or the hole of a Portal (0x4A10E0).
  * <br>
  * It scares its keeper's enemies: after its move the level's boulder fear
  * amount, by the health it has left, is split between the enemy creatures
@@ -119,13 +119,17 @@ public final class BoulderSystem implements IGameLogicUpdatable {
      */
     private static final int TILE = 4096;
     private static final int HALF_TILE = TILE / 2;
+    /** The Portal, the Temple and the Combat Pit, their low floors wear a boulder */
+    private static final Set<Short> WEARING_ROOM_IDS = Set.of((short) 3, (short) 13, (short) 16);
     private static final int WATER_SPLASH_EFFECT_ID = 256;
     private static final int LAVA_SPLASH_EFFECT_ID = 270;
+    private static final float LAVA_SPLASH_HEIGHT = 0.75f * WorldUtils.TILE_HEIGHT;
     private static final int DUST_EFFECT_ID = 272;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
     private final IMapController mapController;
+    private final FloorHeights floorHeights;
     private final IEntityPositionLookup entityPositionLookup;
     private final ICreaturesController creaturesController;
     private final Map<Short, IPlayerController> playerControllers;
@@ -156,6 +160,7 @@ public final class BoulderSystem implements IGameLogicUpdatable {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.mapController = mapController;
+        floorHeights = new FloorHeights(mapController.getMapData(), kwdFile);
         this.entityPositionLookup = entityPositionLookup;
         this.creaturesController = creaturesController;
         this.playerControllers = playerControllers;
@@ -393,21 +398,21 @@ public final class BoulderSystem implements IGameLogicUpdatable {
         private void wearOnTheGround() {
             Point tile = new Point(Math.floorDiv(x, TILE), Math.floorDiv(y, TILE));
             Vector3f middle = new Vector3f((float) (x - HALF_TILE) / TILE, position.position.y, (float) (y - HALF_TILE) / TILE);
+            float floorHeight = floorHeights.getFloorHeight(middle.x, middle.z);
             if (mapController.isLava(tile)) {
                 wear += health / 6;
 
                 // Half a tick ahead of the boulder
                 Vector3f ahead = middle.subtract(position.position).multLocal(0.5f).addLocal(middle);
-                gameEventService.emitEffect(LAVA_SPLASH_EFFECT_ID, ahead.setY(WorldUtils.WATER_LEVEL), 0);
+                gameEventService.emitEffect(LAVA_SPLASH_EFFECT_ID, ahead.setY(Math.max(floorHeight, LAVA_SPLASH_HEIGHT)), 0);
                 gameEventService.emit(GameEventType.BOULDER_ON_LAVA, entityId, position.position);
             } else if (mapController.isWater(tile)) {
                 wear += health / 10;
-                gameEventService.emitEffect(WATER_SPLASH_EFFECT_ID, middle.clone().setY(WorldUtils.WATER_LEVEL), 0);
+                gameEventService.emitEffect(WATER_SPLASH_EFFECT_ID, middle.clone().setY(floorHeight), 0);
                 gameEventService.emit(GameEventType.BOULDER_IN_WATER, entityId, position.position);
             } else {
-                IRoomController room = mapController.getRoomControllerByCoordinates(tile);
-                if ((room instanceof TempleController temple && temple.isSacrificePool(tile))
-                        || (room instanceof CombatPitController pit && pit.isFightingTile(tile))) {
+                Room room = kwdFile.getRoomByTerrain(mapController.getMapData().getTile(tile).getTerrainId());
+                if (room != null && WEARING_ROOM_IDS.contains(room.getRoomId()) && floorHeight < WorldUtils.FLOOR_HEIGHT) {
                     wear += health / 3;
                 }
             }

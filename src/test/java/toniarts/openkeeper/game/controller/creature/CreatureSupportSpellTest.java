@@ -58,6 +58,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Teleport;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.ShotsController;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -65,8 +66,13 @@ import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.ServerGameEventService;
+import toniarts.openkeeper.game.map.FakeMapTile;
 import toniarts.openkeeper.game.sound.GameEventSounds;
 import toniarts.openkeeper.game.state.session.PlayerService;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
+import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
@@ -105,10 +111,14 @@ class CreatureSupportSpellTest {
     private static final short HEAL_SHOT_ID = 53;
     private static final short MODIFY_HEALTH_SHOT_ID = 4;
     private static final int HEAL_AMOUNT = 3000;
+    private static final short PIT_TERRAIN_ID = 30;
     private static final float RECHARGE = 2.5f;
     private static final float RANGE = 3f;
     private static final float SHOT_DELAY = 0.5f;
+    private static final Terrain GROUND = TerrainFixtures.terrain((short) 0, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
+    private static final Room COMBAT_PIT = RoomFixtures.room((short) 16, 0, Room.RoomFlag.PLACEABLE_ON_LAND);
 
+    private final FakeMapData mapData = new FakeMapData(10, 10);
     private EntityData entityData;
     private List<EntityId> sensedEntities;
     private List<Object[]> shots;
@@ -315,7 +325,7 @@ class CreatureSupportSpellTest {
 
     @Test
     void theHealLandsOnTheFriendItWasCastOn() {
-        EntityId friend = createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        EntityId friend = createFighter(KEEPER, new Vector3f(5, WorldUtils.FLOOR_HEIGHT, 7), 249);
         ShotSystem shotSystem = castHealWithTheRealShots();
 
         // The shot goes onto the friend and dies there, into the Modify Health (0x4AFCB0, 0x4AB180)
@@ -357,6 +367,21 @@ class CreatureSupportSpellTest {
 
         assertEquals(1, firedShots.size());
         assertEquals(us, firedShots.get(0)[5]);
+    }
+
+    @Test
+    void aShotStartsAtTheHeightOfItsCasterInTheCombatPit() {
+        for (FakeMapTile tile : mapData) {
+            tile.terrainId = PIT_TERRAIN_ID;
+        }
+        entityData.setComponents(us, new Position(0, new Vector3f(5, WorldUtils.FLOOR_HEIGHT, 5)), new Health(100, 1000));
+        CreatureController controller = createController();
+        assertTrue(controller.castSupportSpell());
+
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+
+        assertEquals(new Vector3f(5, 0.25f, 5), firedShots.get(0)[4]);
     }
 
     @Test
@@ -748,7 +773,6 @@ class CreatureSupportSpellTest {
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class, (name, args) -> Stream.concat(Stream.of(us), sensedEntities.stream())
                 .filter(entity -> new Point((int) args[0], (int) args[1]).equals(WorldUtils.vectorToPoint(entityData.getComponent(entity, Position.class).position)))
                 .toList());
-        FakeMapData mapData = new FakeMapData(10, 10);
         IMapInformation<?> mapInformation = stub(IMapInformation.class, (name, args) -> name.equals("getMapData") ? mapData : null);
         return new ShotSystem(entityData, kwdFile, stub(GameEventService.class, (name, args) -> null), shotsController, positionLookup, mapInformation,
                 Map.of(), () -> gameTime);
@@ -767,6 +791,8 @@ class CreatureSupportSpellTest {
     private IKwdFile createKwdFile(Shot... shots) {
         Creature creature = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         return stub(IKwdFile.class, (name, args) -> switch (name) {
+            case "getTerrain" ->
+                GROUND;
             case "getShotById" ->
                 Stream.of(shots).filter(candidate -> candidate.getShotId() == (short) args[0]).findFirst().orElse(shots[0]);
             case "getGameLevel" ->
@@ -779,7 +805,11 @@ class CreatureSupportSpellTest {
     }
 
     private IShotsController createShotsController(IKwdFile kwdFile) {
-        return new ShotsController(kwdFile, entityData, null, () -> gameTime, null, null, null, null, null, stub(GameEventService.class, (name, args) -> null));
+        return new ShotsController(kwdFile, entityData, null, () -> gameTime, null, createMapController(), null, null, null, stub(GameEventService.class, (name, args) -> null));
+    }
+
+    private IMapController createMapController() {
+        return stub(IMapController.class, (name, args) -> name.equals("getMapData") ? mapData : null);
     }
 
     private CreatureController createController(EnumSet<CreatureSpellFlag> flags, AlternativeShot alternativeShot, IShotsController shotsController) {
@@ -793,6 +823,10 @@ class CreatureSupportSpellTest {
                         creatureSpell;
                     case "getShotById" ->
                         shot;
+                    case "getTerrain" ->
+                        GROUND;
+                    case "getRoomByTerrain" ->
+                        (short) kwdArgs[0] == PIT_TERRAIN_ID ? COMBAT_PIT : null;
                     case "getGameLevel" ->
                         ShotFixtures.gameLevel(4);
                     default ->
@@ -816,7 +850,7 @@ class CreatureSupportSpellTest {
         });
         Creature caster = ShotFixtures.withShotOffset(ShotFixtures.caster(HEAL_SPELL_ID, SHOT_DELAY), forwardOffset, 0);
         return new CreatureController(us, entityData, caster, navigationService, taskManager, gameTimer, new HashMap<>(), null,
-                positionLookup, null, levelInfo, null, shotsController, new ServerGameEventService(entityData, players));
+                positionLookup, createMapController(), levelInfo, null, shotsController, new ServerGameEventService(entityData, players));
     }
 
     @FunctionalInterface

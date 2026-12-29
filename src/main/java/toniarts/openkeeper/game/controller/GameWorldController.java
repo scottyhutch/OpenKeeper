@@ -96,6 +96,7 @@ import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.listener.PlayerActionListener;
 import toniarts.openkeeper.game.listener.SpecialListener;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.MapTileController;
@@ -2397,7 +2398,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         gameEventService.emit(GameEventType.SHOT_LAUNCH, ThingFlag.KEEPER_SPELL, keeperSpell.getKeeperSpellId(), WorldUtils.vector2fToVector3(position));
         short shotTypeId = spellUpgraded && kwdFile.getShotById(keeperSpell.getBonusShotTypeId()) != null
                 ? keeperSpell.getBonusShotTypeId() : keeperSpell.getShotTypeId();
-        shotsController.createShot(shotTypeId, shotData1, shotData2, playerId, WorldUtils.vector2fToVector3(position), target, null);
+
+        // The shot starts on the floor (0x5132D0)
+        float floorHeight = new FloorHeights(mapController.getMapData(), kwdFile).getFloorHeight(position.x, position.y);
+        shotsController.createShot(shotTypeId, shotData1, shotData2, playerId, new Vector3f(position.x, floorHeight, position.y), target, null);
 
         // The Talisman's free Reaper comes only once per level
         if (keeperSpell.getId() == ReaperSummoner.ONE_SHOT_REAPER_SPELL_ID) {

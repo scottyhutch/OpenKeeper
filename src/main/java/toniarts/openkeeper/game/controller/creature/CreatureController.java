@@ -142,6 +142,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ObjectiveType;
 import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.event.CreatureScriptEvent;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -3186,7 +3187,7 @@ public final class CreatureController extends EntityController implements ICreat
         boolean flyingOnCaster = entityId.equals(castShot.target)
                 && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getSpeed() > 0;
         int shotData1 = getShotData1(creatureSpell);
-        Vector3f shotPosition = flyingOnCaster ? getPosition() : getShotPosition(castShot.creatureSpellId, getPosition(entityData, castShot.target));
+        Vector3f shotPosition = flyingOnCaster ? getRealPosition() : getShotPosition(castShot.creatureSpellId, getPosition(entityData, castShot.target));
 
         // A fighter in the Combat Pit fires its attacks as the heroes' player, so that a shot for enemies hits a
         // fighter of its own keeper too (0x498870)
@@ -3197,7 +3198,7 @@ public final class CreatureController extends EntityController implements ICreat
 
             // Lightning goes from the caster's hands to its target (0x498870)
             if (levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getProcessType() != Shot.ProcessType.LIGHTNING) {
-                shotPosition = getPosition();
+                shotPosition = getRealPosition();
             }
             shotsController.createShot(creatureSpell.getShotTypeId(), shotData1, creatureSpell.getShotData2(), shotOwnerId, shotPosition, castShot.target, entityId);
 
@@ -3373,6 +3374,14 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
+     * The creature's position at its real height, it stands lower in the
+     * Combat Pit
+     */
+    private Vector3f getRealPosition() {
+        return new FloorHeights(mapController.getMapData(), levelInfo.getLevelData()).getPosition(entityData, entityId);
+    }
+
+    /**
      * Where the creature's shot starts. The spell's shot offset is in front of
      * the creature and above its feet (0x4984D0), the creature faces the
      * target when it fires.
@@ -3383,7 +3392,7 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private Vector3f getShotPosition(short creatureSpellId, Vector3f targetPosition) {
         Vector3f position = getPosition();
-        Vector3f result = new Vector3f(position);
+        Vector3f result = getRealPosition();
         for (Creature.Spell spell : creature.getSpells()) {
             if (spell.getCreatureSpellId() != creatureSpellId) {
                 continue;
@@ -3471,7 +3480,7 @@ public final class CreatureController extends EntityController implements ICreat
 
                 // Lightning goes from the trainee's hands to the wall target, like in a fight (0x498870)
                 Vector3f shotPosition = levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getProcessType() == Shot.ProcessType.LIGHTNING
-                        ? getShotPosition(spell.creatureSpellId, getPosition(entityData, target)) : getPosition();
+                        ? getShotPosition(spell.creatureSpellId, getPosition(entityData, target)) : getRealPosition();
                 shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(), shotPosition, target, entityId);
                 emitSpellReleaseSound(creatureSpell, shotPosition);
                 return;

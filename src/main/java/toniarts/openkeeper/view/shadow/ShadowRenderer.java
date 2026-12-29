@@ -42,7 +42,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
-import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.lighting.LightSource;
 
 /**
@@ -73,8 +72,10 @@ public final class ShadowRenderer {
      * @param spatial the model
      * @param ownLight the light the caster carries itself, which never
      * shadows it; may be {@code null}
+     * @param floorHeight the height of the floor under it, there the shadow
+     * lies
      */
-    public record Caster(Spatial spatial, LightSource ownLight) {
+    public record Caster(Spatial spatial, LightSource ownLight, float floorHeight) {
 
     }
 
@@ -113,7 +114,7 @@ public final class ShadowRenderer {
      */
     private static final float LONGEST_SHADOW = 6f;
     private static final int FROZEN_HEADING_STEPS = 16;
-    private static final float FLOOR_PLANE = WorldUtils.FLOOR_HEIGHT + 0.01f;
+    private static final float ABOVE_FLOOR = 0.01f;
 
     private final AssetManager assetManager;
     private final Node node = new Node("Shadows");
@@ -197,7 +198,7 @@ public final class ShadowRenderer {
     /**
      * A drawn shadow and where it lies
      */
-    private record Shadow(byte[] coverage, float x, float z, Quaternion rotation, float length, float halfWidth, float alpha) {
+    private record Shadow(byte[] coverage, float x, float y, float z, Quaternion rotation, float length, float halfWidth, float alpha) {
 
     }
 
@@ -209,6 +210,7 @@ public final class ShadowRenderer {
         List<Shadow> shadows = new ArrayList<>(MAX_SHADOWS);
         Vector3f centre = silhouette.getCentre();
         float radius = silhouette.getRadius();
+        float floorPlane = caster.floorHeight() + ABOVE_FLOOR;
         Vector3f position = spatial.getWorldTranslation();
         Selection selection = select((int) Math.floor(position.x), (int) Math.floor(position.z), centre, caster.ownLight());
 
@@ -225,10 +227,10 @@ public final class ShadowRenderer {
             // Straight under the light there is no direction, any will do
             float ux = distance > 1e-4f ? dx / distance : 1f;
             float uz = distance > 1e-4f ? dz / distance : 0f;
-            float[] extent = extent(level, distance, centre.y - FLOOR_PLANE, radius);
+            float[] extent = extent(level, distance, centre.y - floorPlane, radius);
             float middle = (extent[0] + extent[1]) / 2f;
             float halfLength = (extent[1] - extent[0]) / 2f;
-            if (!isSeen(camera, new Vector3f(centre.x + ux * middle, FLOOR_PLANE, centre.z + uz * middle),
+            if (!isSeen(camera, new Vector3f(centre.x + ux * middle, floorPlane, centre.z + uz * middle),
                     (float) Math.hypot(halfLength, radius))) {
                 continue;
             }
@@ -239,7 +241,7 @@ public final class ShadowRenderer {
             }
 
             Quaternion rotation = new Quaternion().fromAxes(new Vector3f(ux, 0f, uz), Vector3f.UNIT_Y, new Vector3f(-uz, 0f, ux));
-            shadows.add(new Shadow(silhouette.toBytes(), centre.x + ux * extent[0], centre.z + uz * extent[0],
+            shadows.add(new Shadow(silhouette.toBytes(), centre.x + ux * extent[0], floorPlane, centre.z + uz * extent[0],
                     rotation, extent[1] - extent[0], radius, alpha));
         }
         return shadows;
@@ -457,7 +459,7 @@ public final class ShadowRenderer {
             image.setUpdateNeeded();
             colour.a = shadow.alpha();
             material.setColor("Color", colour);
-            geometry.setLocalTranslation(shadow.x(), FLOOR_PLANE, shadow.z());
+            geometry.setLocalTranslation(shadow.x(), shadow.y(), shadow.z());
             geometry.setLocalRotation(shadow.rotation());
             geometry.setLocalScale(shadow.length(), 1f, shadow.halfWidth());
             geometry.setCullHint(Spatial.CullHint.Dynamic);

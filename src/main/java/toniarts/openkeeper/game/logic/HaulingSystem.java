@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -59,13 +60,16 @@ public final class HaulingSystem implements IGameLogicUpdatable {
     private final EntityData entityData;
     private final IMapInformation<?> mapInformation;
     private final ICreaturesController creaturesController;
+    private final FloorHeights floorHeights;
     private final EntitySet hauledEntities;
     private final EntitySet carryingEntities;
 
-    public HaulingSystem(EntityData entityData, IMapInformation<?> mapInformation, ICreaturesController creaturesController) {
+    public HaulingSystem(EntityData entityData, IMapInformation<?> mapInformation, ICreaturesController creaturesController,
+            FloorHeights floorHeights) {
         this.entityData = entityData;
         this.mapInformation = mapInformation;
         this.creaturesController = creaturesController;
+        this.floorHeights = floorHeights;
 
         // Position is not in the sets, a set gets every change of its components, and Position changes with every step of every creature
         hauledEntities = entityData.getEntities(HauledBy.class);
@@ -146,7 +150,7 @@ public final class HaulingSystem implements IGameLogicUpdatable {
             return;
         }
         float eyeHeight = creaturesController.createController(entity.getId()).getCreature().getAttributes().getEyeHeight();
-        Vector3f carryPosition = position.position.add(0, eyeHeight, 0);
+        Vector3f carryPosition = position.position.clone().setY(floorHeights.getHeight(position.position) + eyeHeight);
         Vector3f step = new Vector3f(FastMath.sin(position.rotation), 0, FastMath.cos(position.rotation)).multLocal(CARRY_DISTANCE / CARRY_STEPS);
         for (int i = 0; i < CARRY_STEPS; i++) {
             Point tile = WorldUtils.vectorToPoint(carryPosition.add(step));

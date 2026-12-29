@@ -65,6 +65,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureFlagFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
@@ -131,7 +132,7 @@ class PossessedSpellTest {
         keeper = new Keeper(false, KEEPER);
 
         // A level 1 creature that gets Lightning only at level 4
-        creature = new Creature();
+        creature = CreatureFlagFixtures.creature((short) 0, EnumSet.noneOf(Creature.CreatureFlag.class));
         PossessionFixtures.setSpells(creature, List.of(PossessionFixtures.spell(FIREBALL, 1, 0.5f),
                 PossessionFixtures.spell(HEAL, 1, 0), PossessionFixtures.spell(LIGHTNING, 4, 0)));
         levelSpells.put(FIREBALL, PossessionFixtures.creatureSpell(FIREBALL, SHOT, RECHARGE, RANGE,
@@ -580,6 +581,7 @@ class PossessedSpellTest {
             return null;
         });
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
+            case "getCreature" -> creature;
             case "getCreatureFirstPersonStats" -> firstPersonStats;
             case "getCreatureSpellById" -> levelSpells.get((Short) args[0]);
             case "getShotById" -> ShotFixtures.fireball();

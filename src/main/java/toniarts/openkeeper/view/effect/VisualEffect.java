@@ -356,8 +356,9 @@ public class VisualEffect {
             step.set(velocity).multLocal(EFFECT_TICK);
         }
         origin.addLocal(step);
-        float below = WorldUtils.FLOOR_HEIGHT - from.y - step.y;
-        boolean landed = from.y >= WorldUtils.FLOOR_HEIGHT && below > 0;
+        float floorHeight = effectManagerState.getFloorHeight(to);
+        float below = floorHeight - from.y - step.y;
+        boolean landed = from.y >= floorHeight && below > 0;
         if (landed) {
             origin.y += below;
             handleEffectHit(origin);
@@ -394,8 +395,9 @@ public class VisualEffect {
 
     private void addGeneratedEffect(Integer id) {
         if (id != 0) {
-            float floorHeight = WorldUtils.FLOOR_HEIGHT - effectNode.getWorldTranslation().y;
             Vector3f offset = randomGenerationOffset();
+            float floorHeight = effectManagerState.getFloorHeight(effectNode.localToWorld(offset, null))
+                    - effectNode.getWorldTranslation().y;
             offset.y = EffectControl.getStartHeight(offset.y, floorHeight, kwdFile.getEffect(id).getElasticity());
             VisualEffect generated = addEffect(id, offset);
             if (generated.flying) {
@@ -511,6 +513,7 @@ public class VisualEffect {
             // height band instead of jME3's default emission point
             emitter.setShape(new EmitterCubeGenShape(effect, origin));
         }
+        emitter.setFloorHeight(effectManagerState::getFloorHeight);
         emitter.setDieWhenHitSolid(element.getFlags().contains(EffectElement.EffectElementFlag.DIE_WHEN_HIT_SOLID));
         configureParticleEmissionRate(emitter, element);
 
@@ -681,6 +684,11 @@ public class VisualEffect {
             @Override
             public void onHit(Vector3f location) {
                 handleElementHit(element, location);
+            }
+
+            @Override
+            public float getFloorHeight(Vector3f position) {
+                return effectManagerState.getFloorHeight(position);
             }
         };
     }

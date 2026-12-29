@@ -32,6 +32,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.map.WallSection;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.Point;
@@ -66,9 +67,11 @@ public final class CombatPitBodySystem implements IGameLogicUpdatable {
     private final GameEventService gameEventService;
     private final RandomGenerator random = Utils.getRandom();
     private final EntitySet knockedOut;
+    private final FloorHeights floorHeights;
 
     public CombatPitBodySystem(EntityData entityData, IKwdFile kwdFile, IMapController mapController, IGameTimer gameTimer,
-            GameEventService gameEventService) {
+            GameEventService gameEventService, FloorHeights floorHeights) {
+        this.floorHeights = floorHeights;
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.mapController = mapController;
@@ -121,7 +124,7 @@ public final class CombatPitBodySystem implements IGameLogicUpdatable {
 
         // A worker that has reached the body already just pulls it up
         if (!body.rising && entityData.getComponent(entityId, HauledBy.class) == null) {
-            float height = position.position.y - HEIGHT_PER_TICK;
+            float height = floorHeights.getHeight(position.position) - HEIGHT_PER_TICK;
             if (height > WorldUtils.UNDERFLOOR_HEIGHT) {
                 setHeight(entityId, position, height);
             } else {
