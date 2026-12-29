@@ -24,8 +24,8 @@ public final class CreatureStunnedFixtures {
 
     public static Creature creature(boolean immune,boolean horny) {
         Creature creature=CreatureSleepFixtures.sleeper(1);
-        creature.setFlags3(immune ? EnumSet.of(Creature.CreatureFlag3.IS_IMMUNE_TO_LIGHTNING)
-                : EnumSet.noneOf(Creature.CreatureFlag3.class));
+        creature.setFlags2(immune ? EnumSet.of(Creature.CreatureFlag2.IS_IMMUNE_TO_LIGHTNING)
+                : EnumSet.noneOf(Creature.CreatureFlag2.class));
         if(horny) creature.setFlags(EnumSet.of(Creature.CreatureFlag.IS_HORNY));
         return creature;
     }

@@ -252,9 +252,9 @@ class MentorHintSystemTest {
     }
 
     private MentorHintSystem createSystem() {
-        Creature reaper = ShotFixtures.creature(REAPER_ID, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag3.class));
-        Creature goblin = ShotFixtures.creature(GOBLIN_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
-        Creature mistress = ShotFixtures.creature(MISTRESS_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature reaper = ShotFixtures.creature(REAPER_ID, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag2.class));
+        Creature goblin = ShotFixtures.creature(GOBLIN_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
+        Creature mistress = ShotFixtures.creature(MISTRESS_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         IKwdFile kwdFile = stub(IKwdFile.class, (method, args) -> switch (method) {
             case "getCreatureList" -> List.of(goblin, mistress, reaper);
             case "getGameLevel" -> ShotFixtures.gameLevel(TICKS_PER_SECOND);

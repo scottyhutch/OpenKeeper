@@ -257,7 +257,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
     }
 
     public static boolean isEmotionless(Creature creature) {
-        return creature.getFlags2() != null && creature.getFlags2().contains(Creature.CreatureFlag2.IS_EMOTIONLESS);
+        return creature.getFlags2().contains(Creature.CreatureFlag2.IS_EMOTIONLESS);
     }
 
     private void applyLairMoodRecovery(Entity entity, CreatureMood mood) {

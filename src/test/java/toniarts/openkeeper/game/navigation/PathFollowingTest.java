@@ -86,7 +86,7 @@ class PathFollowingTest {
     private final NavigationService navigationService = new NavigationService(mapController, positionLookup());
     private final Map<Short, Creature> creatures = Map.of(
             KNIGHT, ShotFixtures.creature(KNIGHT, 2 * KNIGHT_RADIUS, 4),
-            IMP, ShotFixtures.creature(IMP, EnumSet.of(Creature.CreatureFlag.IS_WORKER), EnumSet.noneOf(Creature.CreatureFlag3.class)));
+            IMP, ShotFixtures.creature(IMP, EnumSet.of(Creature.CreatureFlag.IS_WORKER), EnumSet.noneOf(Creature.CreatureFlag2.class)));
 
     @Test
     void crossesAnOpenRoomInAStraightLine() {

@@ -174,7 +174,7 @@ class HealthSystemVampireTest {
     private HealthSystem createHealthSystem() {
         Creature vampire = ShotFixtures.creature(VAMPIRE_ID,
                 EnumSet.of(Creature.CreatureFlag.GENERATE_DEAD_BODY, Creature.CreatureFlag.CAN_BE_RESURECTED),
-                EnumSet.noneOf(Creature.CreatureFlag3.class));
+                EnumSet.noneOf(Creature.CreatureFlag2.class));
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> switch (method) {
             case "getCreature" -> vampire;
             case "getGameLevel" -> CreatureSleepFixtures.level(4);

@@ -128,14 +128,14 @@ class PossessedAbilityTest {
         // A Knight can be hypnotised, King Reginald can't and Prince Felix is immune to turncoat
         creatures = new HashMap<>();
         creatures.put((short) 13, ShotFixtures.creature((short) 13, EnumSet.of(Creature.CreatureFlag.CAN_BE_HYPNOTIZED),
-                EnumSet.noneOf(Creature.CreatureFlag3.class)));
+                EnumSet.noneOf(Creature.CreatureFlag2.class)));
         creatures.put((short) 21, ShotFixtures.creature((short) 21, EnumSet.noneOf(Creature.CreatureFlag.class),
-                EnumSet.noneOf(Creature.CreatureFlag3.class)));
+                EnumSet.noneOf(Creature.CreatureFlag2.class)));
         creatures.put((short) 26, ShotFixtures.creature((short) 26, EnumSet.of(Creature.CreatureFlag.CAN_BE_HYPNOTIZED,
-                Creature.CreatureFlag.IS_IMMUNE_TO_TURNCOAT), EnumSet.noneOf(Creature.CreatureFlag3.class)));
+                Creature.CreatureFlag.IS_IMMUNE_TO_TURNCOAT), EnumSet.noneOf(Creature.CreatureFlag2.class)));
 
         // A Vampire, it doesn't fly on its own
-        creature = ShotFixtures.creature((short) 8, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        creature = ShotFixtures.creature((short) 8, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.TURN_TO_BAT, Creature.SpecialAbility.HYPNOTISE);
         us = createCreature(KEEPER, new Vector3f(10, 0, 2));
         entityData.setComponents(us, new Possessed(0, 0), new Mobile(false, false, false, 1));

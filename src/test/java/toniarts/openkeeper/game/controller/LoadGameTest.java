@@ -267,7 +267,7 @@ class LoadGameTest {
                     }
                     return null;
                 });
-        Creature goblin = ShotFixtures.creature((short) 4, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature goblin = ShotFixtures.creature((short) 4, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         EntityData entityData = new DefaultEntityData();
         GameController game = new GameController(level, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, playerService);
         game.start();

@@ -421,7 +421,7 @@ class BoulderSystemTest {
     }
 
     private BoulderSystem createSystem() {
-        Creature goblin = ShotFixtures.creature(GOBLIN_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature goblin = ShotFixtures.creature(GOBLIN_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         ShotFixtures.setSize(goblin, 0.5f, 0.5f);
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> switch (method) {
             case "getGameLevel" -> ShotFixtures.gameLevel(4);

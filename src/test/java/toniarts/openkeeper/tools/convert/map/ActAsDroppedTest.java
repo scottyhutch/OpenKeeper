@@ -216,7 +216,7 @@ class ActAsDroppedTest {
     }
 
     private static CreaturesController creaturesController(EntityData entityData, IRoomController room, Thing.HeroParty... heroParties) {
-        Creature dwarf = ShotFixtures.creature(DWARF, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature dwarf = ShotFixtures.creature(DWARF, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         dwarf.setMeleeAttackType(Creature.AttackType.MELEE_BLUNT);
         dwarf.setSpells(List.of());
         dwarf.getAttributes().setStunDuration(2);
@@ -225,7 +225,7 @@ class ActAsDroppedTest {
             case "getGameLevel" -> new GameLevel();
             case "getCreature" -> dwarf;
             case "getCreatureList" -> List.of(dwarf);
-            case "getImp" -> ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+            case "getImp" -> ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
             default -> null;
         });
         // The room covers the tiles from 1 to 5

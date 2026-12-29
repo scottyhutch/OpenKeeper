@@ -408,21 +408,21 @@ public final class ShotFixtures {
         spell.setShotOffset(0, 0, 0);
         creature.setSpells(List.of(spell));
         // Lightning hurts it, but doesn't knock it down
-        creature.setFlags3(EnumSet.of(Creature.CreatureFlag3.IS_IMMUNE_TO_LIGHTNING));
+        creature.setFlags2(EnumSet.of(Creature.CreatureFlag2.IS_IMMUNE_TO_LIGHTNING));
         return creature;
     }
 
-    public static Creature creature(short creatureId, EnumSet<Creature.CreatureFlag> flags, EnumSet<Creature.CreatureFlag3> flags3) {
+    public static Creature creature(short creatureId, EnumSet<Creature.CreatureFlag> flags, EnumSet<Creature.CreatureFlag2> flags2) {
         Creature creature = new Creature();
         creature.setCreatureId(creatureId);
         creature.setName("Creature " + creatureId);
         creature.setFlags(flags);
-        creature.setFlags3(flags3);
+        creature.setFlags2(flags2);
         return creature;
     }
 
     public static Creature creature(short creatureId, float width, float mass) {
-        Creature creature = creature(creatureId, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature creature = creature(creatureId, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         creature.getAttributes().setWidth(width);
         creature.setMass(mass);
         return creature;

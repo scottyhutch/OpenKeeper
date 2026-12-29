@@ -163,7 +163,7 @@ class TaskManagerGraveyardMessageTest {
                 RoomTileWorld.defaultValue(proxy, method);
         });
         Creature creature = ShotFixtures.creature(CREATURE_ID, EnumSet.of(Creature.CreatureFlag.GENERATE_DEAD_BODY),
-                EnumSet.noneOf(Creature.CreatureFlag3.class));
+                EnumSet.noneOf(Creature.CreatureFlag2.class));
         IKwdFile kwdFile = RoomTileWorld.stub(IKwdFile.class, (proxy, method, args)
                 -> method.getName().equals("getCreature") ? creature : RoomTileWorld.defaultValue(proxy, method));
         ILevelInfo levelInfo = RoomTileWorld.stub(ILevelInfo.class, (proxy, method, args)

@@ -125,8 +125,8 @@ class ReaperVictorySoundsTest {
 
     private static IKwdFile level() {
         var level = ShotFixtures.gameLevel(4);
-        var reaper = ShotFixtures.creature(HORNY, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag3.class));
-        var imp = ShotFixtures.creature((short) 1, EnumSet.of(Creature.CreatureFlag.IS_WORKER), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        var reaper = ShotFixtures.creature(HORNY, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag2.class));
+        var imp = ShotFixtures.creature((short) 1, EnumSet.of(Creature.CreatureFlag.IS_WORKER), EnumSet.noneOf(Creature.CreatureFlag2.class));
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getGameLevel" -> level;

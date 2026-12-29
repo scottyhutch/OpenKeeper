@@ -113,7 +113,7 @@ class CreatureHeartCallTest {
     private CreatureController controller(CreatureState state, Health health, Creature.CreatureFlag... flags) {
         EnumSet<Creature.CreatureFlag> flagSet = EnumSet.noneOf(Creature.CreatureFlag.class);
         flagSet.addAll(List.of(flags));
-        Creature creature = ShotFixtures.creature((short) 1, flagSet, EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature creature = ShotFixtures.creature((short) 1, flagSet, EnumSet.noneOf(Creature.CreatureFlag2.class));
         entityData.setComponents(entity, new Owner((short) 3, (short) 3), health, new Position(0, new Vector3f(5, 1, 5)),
                 new CreatureAi(0, state, (short) 1));
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(),

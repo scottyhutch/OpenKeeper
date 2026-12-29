@@ -58,7 +58,7 @@ class HaulingSystemTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final Creature bileDemon = ShotFixtures.creature((short) 3, EnumSet.noneOf(Creature.CreatureFlag.class),
-            EnumSet.noneOf(Creature.CreatureFlag3.class));
+            EnumSet.noneOf(Creature.CreatureFlag2.class));
     private final Set<Point> solidTiles = new HashSet<>();
     private final HaulingSystem haulingSystem = new HaulingSystem(entityData, mapInformation(), (ICreaturesController) Proxy.newProxyInstance(
             ICreaturesController.class.getClassLoader(), new Class<?>[]{ICreaturesController.class},
