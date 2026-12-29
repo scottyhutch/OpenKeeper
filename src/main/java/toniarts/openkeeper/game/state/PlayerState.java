@@ -1022,7 +1022,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     boolean isLevelWon() {
-        return levelWon;
+        return gameResult != null && gameResult.isLevelWon();
     }
 
     String getTooltipText(String text) {

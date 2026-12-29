@@ -339,6 +339,17 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             updateCursor();
             refreshCursor = false;
         }
+
+        if (hoverSoundTimer.update(tpf) && isOnMap && !isOnGui && !isTaggable && !isPointedTileUnexplored()
+                && !selectionHandler.isActive() && reactionCursor == null
+                && interactionState.getType() == Type.NONE && keeperHandState.getItem() == null
+                && interactiveControl instanceof CreatureViewControl creature && creature.getSpatial() != null) {
+            Point position = WorldUtils.vectorToPoint(creature.getSpatial().getWorldTranslation());
+            IMapTileInformation tile = mapInformation.getMapData().getTile(position);
+            if (tile != null) {
+                creature.playHoverSound(player.getPlayerId(), tile.getRoomId() != null);
+            }
+        }
     }
 
     /**
@@ -356,17 +367,6 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
         if (constructionBlockingTraps.applyChanges()) {
             constructionBlockingTiles.applyChanges(constructionBlockingTraps, entity -> true);
-        }
-
-        if (hoverSoundTimer.update(tpf) && isOnMap && !isOnGui && !isTaggable && !isPointedTileUnexplored()
-                && !selectionHandler.isActive() && reactionCursor == null
-                && interactionState.getType() == Type.NONE && keeperHandState.getItem() == null
-                && interactiveControl instanceof CreatureViewControl creature && creature.getSpatial() != null) {
-            Point position = WorldUtils.vectorToPoint(creature.getSpatial().getWorldTranslation());
-            IMapTileInformation tile = mapInformation.getMapData().getTile(position);
-            if (tile != null) {
-                creature.playHoverSound(player.getPlayerId(), tile.getRoomId() != null);
-            }
         }
     }
 
