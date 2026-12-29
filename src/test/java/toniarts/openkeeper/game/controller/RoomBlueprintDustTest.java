@@ -147,8 +147,9 @@ class RoomBlueprintDustTest {
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name, args) -> List.of());
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(library));
         roomControl.setTypeAvailable(library, true, true);
-        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
-        PlayerStatsControl statsControl = new PlayerStatsControl();
+        DefaultEntityData entityData = new DefaultEntityData();
+        PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
+        PlayerStatsControl statsControl = new PlayerStatsControl(keeper);
         IPlayerController playerController = proxy(IPlayerController.class, (name, args) -> switch (name) {
             case "getRoomControl" ->
                 roomControl;
@@ -161,13 +162,13 @@ class RoomBlueprintDustTest {
         });
         GameWorldController gameWorld = new GameWorldController(
                 proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
-                levelInfo, new DefaultEntityData(), Map.of(), Map.of(KEEPER_ID, playerController), null,
+                levelInfo, entityData, Map.of(), Map.of(KEEPER_ID, playerController), null,
                 proxy(GameEventService.class, (name, args) -> {
                     if (args[0] == GameEventType.ROOM_TILE_MARKED) {
                         dust.add((Point) args[1]);
                     }
                     return null;
-                }));
+                }), null);
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;
     }

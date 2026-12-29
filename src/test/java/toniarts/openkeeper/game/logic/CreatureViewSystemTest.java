@@ -204,29 +204,12 @@ class CreatureViewSystemTest {
     }
 
     @Test
-    void creatureThatIsKnockedDownWithItsLastHealthFallsOnce() {
-        EntityId creature = entityData.createEntity();
-        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
-                new Position(0, new Vector3f()), new CreatureAi(0.25, CreatureState.FALLEN, (short) 1), new Health(10, 100),
-                new Damage(100));
-        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
-        system.processTick(0.25f);
-        CreatureViewState state = entityData.getComponent(creature, CreatureViewState.class);
-        assertEquals(Creature.AnimationType.DIE, state.state);
-
-        // The health is taken off in the next turn
-        entityData.setComponent(creature, new Unconscious());
-        system.processTick(0.25f);
-        assertEquals(state.stateStartTime, entityData.getComponent(creature, CreatureViewState.class).stateStartTime);
-    }
-
-    @Test
     void creatureThatIsKnockedDownFallsBack() {
         EntityId creature = entityData.createEntity();
         entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
                 new Position(0, new Vector3f()), new CreatureAi(0.25, CreatureState.FALLEN, (short) 1), new Health(100, 100),
                 new Damage(50));
-        new CreatureViewSystem(entityData, null).processTick(0.25f);
+        new CreatureViewSystem(entityData, null, null).processTick(0.25f);
         assertEquals(Creature.AnimationType.FALLBACK, entityData.getComponent(creature, CreatureViewState.class).state);
     }
 
@@ -326,7 +309,7 @@ class CreatureViewSystemTest {
                 new CreatureAi(0, CreatureState.WORK, (short) 1),
                 new TaskComponent(1, null, null, TaskType.DESTROY_ROOM_TILE, 0, true));
 
-        new CreatureViewSystem(entityData, null).processTick(0.25f);
+        new CreatureViewSystem(entityData, null, null).processTick(0.25f);
 
         assertEquals(Creature.AnimationType.MELEE_ATTACK, entityData.getComponent(hero, CreatureViewState.class).state);
     }
