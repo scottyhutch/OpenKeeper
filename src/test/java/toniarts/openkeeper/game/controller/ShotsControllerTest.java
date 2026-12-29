@@ -144,6 +144,7 @@ class ShotsControllerTest {
     private final Set<Point> solidTiles = new HashSet<>();
     private final Set<Point> validTiles = new HashSet<>();
     private final List<EntityId> gasReactions = new ArrayList<>();
+    private final List<EntityId> removedCorpses = new ArrayList<>();
     private final List<List<Object>> raiseDeadHitEvents = new ArrayList<>();
     private final List<Object[]> spawnedCreatures = new ArrayList<>();
     private final List<List<Object>> skeletonArmyEvents = new ArrayList<>();
@@ -256,6 +257,8 @@ class ShotsControllerTest {
                 raiseDeadHitEvents.add(List.of(args));
             } else if (method.getName().equals("emit") && args[0] == GameEventType.SKELETON_ARMY_CREATED) {
                 skeletonArmyEvents.add(List.of(args));
+            } else if (method.getName().equals("emit") && args[0] == GameEventType.CORPSE_REMOVED) {
+                removedCorpses.add((EntityId) args[1]);
             }
             return null;
         });
@@ -818,6 +821,7 @@ class ShotsControllerTest {
 
         assertEquals(List.of(List.of(GameEventType.RAISE_DEAD_HIT, ThingFlag.SHOT,
                 (int) ShotFixtures.RAISE_DEAD_ID, impactPosition)), raiseDeadHitEvents);
+        assertEquals(List.of(hit, onTheTile), removedCorpses);
         assertEquals(2, raised.size());
         assertArrayEquals(new Object[]{hit, PLAYER_ID, SKELETON_ID, ICreaturesController.SpawnType.PLACE}, raised.get(0));
         assertArrayEquals(new Object[]{onTheTile, PLAYER_ID, SKELETON_ID, ICreaturesController.SpawnType.PLACE}, raised.get(1));

@@ -400,5 +400,8 @@ public enum GameEventType {
     TIME_LIMIT_WARNING,
 
     /** Sent to the keeper whose trap could not afford its shot. */
-    TRAP_INSUFFICIENT_MANA
+    TRAP_INSUFFICIENT_MANA,
+
+    /** A creature's corpse decays or is consumed by Raise Dead. */
+    CORPSE_REMOVED
 }

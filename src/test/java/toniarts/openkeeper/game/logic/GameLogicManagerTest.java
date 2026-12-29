@@ -94,7 +94,7 @@ class GameLogicManagerTest {
         IEntityPositionLookup positions = (IEntityPositionLookup) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IEntityPositionLookup.class}, (proxy, method, args) -> controller);
         GameLogicManager manager = new GameLogicManager(new DeathSystem(entityData, Map.of(Variable.MiscVariable.MiscType.DEAD_BODY_DIES_AFTER_SECONDS,
-                PassiveExperienceFixtures.miscVariable(Variable.MiscVariable.MiscType.DEAD_BODY_DIES_AFTER_SECONDS, 30)), positions));
+                PassiveExperienceFixtures.miscVariable(Variable.MiscVariable.MiscType.DEAD_BODY_DIES_AFTER_SECONDS, 30)), positions, null));
         manager.setTimeElapsed(1010);
 
         manager.processTick(19f);
