@@ -36,8 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A creature putting gold in a Treasury makes the coins clink only when there was room for some of it, and that much
- * floats up over it, as in DK II (0x466AC0, 0x457560). At a Dungeon Heart it hands over all its gold, and what the heart can't hold lands as loose gold
+ * A creature putting gold in a Treasury makes the coins clink only when there was room for some of it, and no figure
+ * floats up, as in DK II (0x466AC0). At a Dungeon Heart it hands over all its gold, and what the heart can't hold lands as loose gold
  * (0x4F3C60)
  */
 class CarryGoldToTreasuryTaskTest {
@@ -51,7 +51,7 @@ class CarryGoldToTreasuryTaskTest {
     void storingGoldClinks() {
         task(200).executeTask(creature(300), 0);
 
-        assertEquals(List.of("substractGold 100", "fireEvent CREATURE_STORE_GOLD " + TILE, "showGoldCollected 100"), calls);
+        assertEquals(List.of("substractGold 100", "fireEvent CREATURE_STORE_GOLD " + TILE), calls);
     }
 
     @Test
@@ -65,14 +65,14 @@ class CarryGoldToTreasuryTaskTest {
     void fullDungeonHeartGetsTheRestAsLooseGold() {
         task(200, 16000).executeTask(creature(300), 0);
 
-        assertEquals(List.of("addLooseGold 5 6 200 max 250", "substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE, "showGoldCollected 300"), calls);
+        assertEquals(List.of("addLooseGold 5 6 200 max 250", "substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE), calls);
     }
 
     @Test
     void dungeonHeartWithRoomForAllDropsNothing() {
         task(0, 15000).executeTask(creature(300), 0);
 
-        assertEquals(List.of("substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE, "showGoldCollected 300"), calls);
+        assertEquals(List.of("substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE), calls);
     }
 
     /**
