@@ -78,7 +78,7 @@ public final class GameEventSounds {
                     || type == GameEventType.CREATURE_REACTED_TO_GAS
                     || type == GameEventType.BOULDER_ROLLED || type == GameEventType.BOULDER_IN_WATER
                     || type == GameEventType.BOULDER_ON_LAVA
-                    || type == GameEventType.CHICKEN_FLAPPED;
+                    || type == GameEventType.TREMOR_SHAKE || type == GameEventType.CHICKEN_FLAPPED;
         }
 
     /**
