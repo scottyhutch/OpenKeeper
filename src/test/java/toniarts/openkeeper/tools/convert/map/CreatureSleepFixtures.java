@@ -97,7 +97,10 @@ public final class CreatureSleepFixtures {
     }
 
     public static Creature scout() {
-        Creature creature = worker();
+        return scout(worker());
+    }
+
+    public static Creature scout(Creature creature) {
         creature.setJobClass(Creature.JobClass.SCOUT);
         return creature;
     }
@@ -108,7 +111,6 @@ public final class CreatureSleepFixtures {
         creature.setName("Imp");
         creature.setLairObjectId((short) 0);
         creature.setFightStyle(Creature.FightStyle.NON_FIGHTER);
-        creature.setJobClass(Creature.JobClass.SCOUT);
         creature.setFlags(EnumSet.of(Creature.CreatureFlag.IS_WORKER, Creature.CreatureFlag.ALWAYS_FLEE));
         return creature;
     }

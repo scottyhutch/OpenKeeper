@@ -381,7 +381,7 @@ class CreatureBackOffTest {
         EntityId second = guard(new Point(20, 10), 200);
         EntityId third = guard(new Point(20, 10), 200);
         EntityId farGuard = guard(new Point(30, 10), 200);
-        CreatureController controller = controller(imp, CreatureSleepFixtures.worker());
+        CreatureController controller = controller(imp, CreatureSleepFixtures.scout());
 
         // Of the Giant's 160 the Imp's 2 meet one, the guards have to make up for one and a half times the rest
         assertTrue(controller.reportThreat());
@@ -411,7 +411,7 @@ class CreatureBackOffTest {
     void onlyAScoutOfTheWeakerSideReportsAndOnlyOneAtATime() {
         EntityId imp = scoutFightingAGiantAtItsGuardRoom();
         assertFalse(controller(imp).reportThreat(), "Not a scout");
-        CreatureController controller = controller(imp, CreatureSleepFixtures.worker());
+        CreatureController controller = controller(imp, CreatureSleepFixtures.scout());
 
         EntityId banner = data.createEntity();
         data.setComponents(banner, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID), new CallToArms());
@@ -438,7 +438,7 @@ class CreatureBackOffTest {
         EntityId imp = scoutFightingAGiantAtItsGuardRoom();
         data.removeComponent(imp, AttackTarget.class);
         data.setComponent(imp, new CreatureAi(0, CreatureState.CELEBRATING, (short) 1));
-        CreatureController controller = controller(imp, CreatureSleepFixtures.worker());
+        CreatureController controller = controller(imp, CreatureSleepFixtures.scout());
 
         assertTrue(controller.shouldFleeOrAttack());
         assertEquals(CreatureState.GUARD_CALL, controller.getStateMachine().getCurrentState());
@@ -451,13 +451,13 @@ class CreatureBackOffTest {
         data.setComponents(other, new CreatureAi(0, CreatureState.GUARD_CALL, (short) 1), new Navigation(new Point(20, 10), null, List.of()),
                 new GuardCall(Player.KEEPER1_ID, new Point(11, 10), null, 100));
         data.setComponent(imp, new CreatureAi(0, CreatureState.CELEBRATING, (short) 1));
-        controller = controller(imp, CreatureSleepFixtures.worker());
+        controller = controller(imp, CreatureSleepFixtures.scout());
         assertTrue(controller.shouldFleeOrAttack());
         assertEquals(CreatureState.FLEE, controller.getStateMachine().getCurrentState());
 
         // It works on when its side is a match for the Giant
         creature(Player.KEEPER1_ID, 9, 100, 300, 1);
-        controller = controller(imp, CreatureSleepFixtures.worker());
+        controller = controller(imp, CreatureSleepFixtures.scout());
         assertFalse(controller.shouldFleeOrAttack());
     }
 

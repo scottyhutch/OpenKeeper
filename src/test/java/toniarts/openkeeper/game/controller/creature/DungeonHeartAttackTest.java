@@ -490,6 +490,11 @@ class DungeonHeartAttackTest {
         entityData.removeComponent(hero, AttackTarget.class);
         assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
         assertEquals(10.0, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
+
+        entityData.setComponent(worker, new GuardCall(KEEPER, new Point(10, 20), null, 0));
+        entityData.removeComponent(hero, AttackTarget.class);
+        assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
+        assertEquals(Double.NaN, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
     }
 
     @Test

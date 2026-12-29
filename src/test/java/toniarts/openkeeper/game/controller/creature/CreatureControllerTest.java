@@ -1053,12 +1053,12 @@ class CreatureControllerTest {
             assertEquals(CreatureState.GUARD_CALL, f.state());
             assertEquals(new Point(8, 4), f.data.getComponent(f.entity, Navigation.class).target);
             f.controller.getStateMachine().update();
-            assertTrue(f.events.isEmpty());
+            assertEquals(List.of(GameEventType.CREATURE_FLED), f.events);
             f.data.setComponent(f.sensed.iterator().next(), new Position(0, new Vector3f(6, 0, 4)));
             f.data.setComponent(f.entity, new Position(0, new Vector3f(8, 0, 4)));
             f.controller.stopCreature();
             f.controller.getStateMachine().update();
-            assertEquals(List.of(GameEventType.CREATURE_REPORTED_THREAT), f.events);
+            assertEquals(List.of(GameEventType.CREATURE_FLED, GameEventType.CREATURE_REPORTED_THREAT), f.events);
             assertEquals(CreatureState.BLOWING_HORN, f.state());
             assertNull(f.data.getComponent(f.entity, GuardCall.class));
             assertNull(f.data.getComponent(hurt, Navigation.class));
@@ -1089,7 +1089,7 @@ class CreatureControllerTest {
                 f.time += .25;
                 f.controller.processTick(.25f);
                 assertEquals(CreatureState.FLEE, f.state());
-                assertEquals(List.of(GameEventType.CREATURE_REPORTED_THREAT), f.events);
+                assertEquals(1, f.events.stream().filter(event -> event == GameEventType.CREATURE_REPORTED_THREAT).count());
                 assertNull(f.data.getComponent(f.entity, GuardCall.class));
             }
         }
@@ -1107,14 +1107,14 @@ class CreatureControllerTest {
                 f.data.setComponent(f.entity, new Position(0, new Vector3f(8, 0, 4)));
                 f.controller.stopCreature();
                 f.controller.getStateMachine().update();
-                assertEquals(lost ? List.of() : List.of(GameEventType.CREATURE_REPORTED_THREAT), f.events);
+                assertEquals(lost ? List.of(GameEventType.CREATURE_FLED) : List.of(GameEventType.CREATURE_FLED, GameEventType.CREATURE_REPORTED_THREAT), f.events);
                 assertNull(f.data.getComponent(f.entity, GuardCall.class));
             }
         }
     }
 
     @Test
-    void scoutReportsAtThreeQuartersOfFriendlyStrengthButNotBelowIt() {
+    void scoutReportsAtThreeQuartersOfFriendlyStrengthAndWorksOnBelowIt() {
         for (int enemyStrength : List.of(74, 75)) {
             try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
                 threatenScout(f);
@@ -1123,8 +1123,9 @@ class CreatureControllerTest {
                 EntityId ally = postGuard(f, 100);
                 f.data.setComponents(ally, new Threat(100), new Position(0, new Vector3f(5, 0, 4)));
                 f.sensed = Set.of(attacker, ally);
-                f.controller.shouldFleeOrAttack();
-                assertEquals(enemyStrength == 75 ? CreatureState.GUARD_CALL : CreatureState.FLEE, f.state());
+                CreatureState before = f.state();
+                assertEquals(enemyStrength == 75, f.controller.shouldFleeOrAttack());
+                assertEquals(enemyStrength == 75 ? CreatureState.GUARD_CALL : before, f.state());
             }
         }
     }
