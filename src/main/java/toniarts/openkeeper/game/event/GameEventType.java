@@ -52,8 +52,6 @@ public enum GameEventType {
      * A prisoner died and rose as a Skeleton, only the keeper of the Prison gets this
      */
     PRISON_SKELETON_RISEN,
-    PRISON_DOOR_OPENED,
-    PRISON_DOOR_CLOSED,
     /**
      * Prisoners are on their way out of a Prison, only the keeper of the Prison gets this
      */
@@ -406,5 +404,9 @@ public enum GameEventType {
     POSSESSION_BROKEN_BY_FEAR,
 
     /** A creature told the guards of a Guard Room about an enemy. */
-    CREATURE_REPORTED_THREAT
+    CREATURE_REPORTED_THREAT,
+
+    /** The gate of a Prison's cage opened or closed for whoever goes through it. */
+    PRISON_GATE_OPENED,
+    PRISON_GATE_CLOSED
 }

@@ -262,7 +262,7 @@ public final class GameLoopManager implements IGameLoopManager {
                 new CreatureTorturingSystem(entityData, gameWorldController.getCreaturesController(),
                         gameWorldController.getMapController(), gameEventService, gameSettings, playerControllers,
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec()),
-                new PrisonOvercrowdingSystem(entityData, gameWorldController.getMapController(), gameSettings),
+                new PrisonOvercrowdingSystem(entityData, gameWorldController.getMapController(), gameSettings, gameEventService),
                 new KeeperDefeatSystem(entityData, levelInfo, gameController, gameWorldController.getMapController(),
                         gameWorldController.getObjectsController(), gameEventService, players != null && !players.isEmpty()),
                 new DeathSystem(entityData, gameSettings, positionSystem, gameEventService),

@@ -162,12 +162,12 @@ public final class GameEventSounds {
             }
             case CREATURE_DIE ->
                 add(sounds, subject, ThingSounds.CREATURE_DIE, event.position);
+            case PRISON_GATE_OPENED ->
+                add(sounds, subject, GlobalType.ROOM_PRISON_OPEN.getId(), event.position);
+            case PRISON_GATE_CLOSED ->
+                add(sounds, subject, GlobalType.ROOM_PRISON_CLOSE.getId(), event.position);
             case PRISON_SKELETON_RISEN ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.PRISN004.getId(), null);
-            case PRISON_DOOR_OPENED ->
-                add(sounds, subject, GlobalType.ROOM_PRISON_OPEN.getId(), event.position);
-            case PRISON_DOOR_CLOSED ->
-                add(sounds, subject, GlobalType.ROOM_PRISON_CLOSE.getId(), event.position);
             case PRISONERS_ESCAPING ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.PRISN006.getId(), null);
             case CREATURE_CLAIM_TILE ->
