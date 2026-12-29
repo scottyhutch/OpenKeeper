@@ -47,6 +47,7 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.animation.PoseBlend;
@@ -263,7 +264,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private float previousStepTime = -1;
     private boolean stepWarningLogged;
-    private Predicate<Spatial> firstPersonCheck = model -> false;
+    private Supplier<Spatial> possessedModel = () -> null;
+    private int wingSound = SoundEngine.NO_HANDLE;
+    private float wingRetry;
     private Predicate<Vector3f> waterCheck = position -> false;
     private CreatureAnimationRequest lastAttempt;
     private CreatureAnimationRequest activeRequest;
@@ -497,6 +500,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     public void setSpatial(Spatial spatial) {
+        stopWings();
         clearPortalGemEffect();
         clearFireEffect();
         clearFieryFeet();
@@ -544,6 +548,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         stopUnhappySound();
         stopAngryMoodSound();
         stopDigSound();
+        stopWings();
         clearPortalGemEffect();
         if (speedBlurTrail != null) {
             speedBlurTrail.remove();
@@ -912,6 +917,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
 
         updateDigSound();
+        updateWings(tpf);
         playFootsteps();
     }
 
@@ -1407,6 +1413,51 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
     }
 
+    // DK II 0x48FE30 checks local possession, then the emitting creature's type.
+    // Only the ordinary Firefly (12) and Fairy (20) use 338, even when a variant shares their bank.
+    private void updateWings(float tpf) {
+        Creature creature = getDataObject();
+        if (creature.getCreatureId() != 12 && creature.getCreatureId() != 20) {
+            return;
+        }
+        if (possessedModel.get() == null || !isHeard() || !creature.getFlags().contains(CreatureFlag.CAN_FLY)
+                || isChicken() || getEntity().get(Death.class) != null || !isAirborne(currentState)) {
+            stopWings();
+            return;
+        }
+
+        SoundEngine engine = SoundManager.getEngine();
+        if (engine == null) {
+            return;
+        }
+        var tile = WorldUtils.vectorToPoint(spatial.getWorldTranslation());
+        if (wingSound != SoundEngine.NO_HANDLE && engine.move(wingSound, tile)) {
+            return;
+        }
+        wingRetry -= tpf;
+        if (wingRetry <= 0) {
+            wingSound = ThingSounds.play(creature.getSoundCategory(), ThingSounds.CREATURE_WINGS, tile);
+            wingRetry = wingSound == SoundEngine.NO_HANDLE ? 1f / Math.max(1, ticksPerSecond) : 0;
+        }
+    }
+
+    private static boolean isAirborne(Creature.AnimationType animation) {
+        return switch (animation) {
+            case null -> false;
+            case IN_HAND, DRAGGED, STUNNED, FALLBACK, GET_UP, SLEEPING, DIE, DEATH_POSE,
+                    TORTURED_WHEEL, TORTURED_CHAIR, TORTURED_CHAIR_SKELETON -> false;
+            default -> true;
+        };
+    }
+
+    private void stopWings() {
+        if (wingSound != SoundEngine.NO_HANDLE) {
+            SoundManager.stopSound(wingSound);
+            wingSound = SoundEngine.NO_HANDLE;
+        }
+        wingRetry = 0;
+    }
+
     /**
      * The native work animation begins at the strike pose. Sound it when the
      * main animation reaches that pose, after any wind-up, and when it wraps
@@ -1414,7 +1465,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     private void updateDigSound() {
         // The possessed creature strikes blow by blow, each one brings its own sound
-        if (currentState == Creature.AnimationType.DIG && firstPersonCheck.test(spatial)) {
+        if (currentState == Creature.AnimationType.DIG && possessedModel.get() == spatial) {
             return;
         }
         if (currentState != Creature.AnimationType.DIG || targetState != Creature.AnimationType.DIG) {
@@ -1474,7 +1525,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * is, although its model is hidden
      */
     private boolean isHeard() {
-        return spatial != null && (!AnimationLoader.isHidden(spatial) || firstPersonCheck.test(spatial));
+        return spatial != null && (!AnimationLoader.isHidden(spatial) || possessedModel.get() == spatial);
     }
 
     /**
@@ -1537,11 +1588,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     /**
-     * @param firstPersonCheck tells if a model is the one of the creature the
-     * player looks out of
+     * @param possessedModel the creature the local player looks out of, or null in overhead view
      */
-    public void setFirstPersonCheck(Predicate<Spatial> firstPersonCheck) {
-        this.firstPersonCheck = firstPersonCheck;
+    public void setPossessedModel(Supplier<Spatial> possessedModel) {
+        this.possessedModel = possessedModel;
     }
 
     /**
@@ -1589,7 +1639,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                     && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
                     ? Creature.AnimationType.TRAINING : state;
             // The strikes of a dig are heard one by one as they land
-            if (state == Creature.AnimationType.DIG && !firstPersonCheck.test(spatial)) {
+            if (state == Creature.AnimationType.DIG && possessedModel.get() != spatial) {
                 return;
             }
             // Prisoners share the angry animation, but have their own reaction voice.
