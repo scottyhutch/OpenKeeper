@@ -80,7 +80,7 @@ class CreatureViewSystemTest {
     void reportingImpShowsTheHornUntilInterrupted() {
         EntityId imp = entityData.createEntity();
         entityData.setComponents(imp, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
-                new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.BLOWING_HORN, (short) 1));
+                new Position(0, new Vector3f()), new CreatureAi(.25, CreatureState.BLOWING_HORN, (short) 1));
         CreatureViewSystem system = new CreatureViewSystem(entityData, null);
         system.processTick(.25f);
         assertEquals(Creature.AnimationType.IMP_HORN, entityData.getComponent(imp, CreatureViewState.class).state);

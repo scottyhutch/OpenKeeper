@@ -231,9 +231,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
                 // Create Imp costs more the more imps we have
                 int impCount = creatureCardManager.getImpCount();
-                boolean specialsChanged = updateSpecialButtons();
-                if (impCount != lastImpCount || specialsChanged) {
-                    lastImpCount = impCount;
+                boolean impCountChanged = impCount != lastImpCount;
+                lastImpCount = impCount;
+                if (updateSpecialButtons()) {
+                    populateSpellTab();
+                } else if (impCountChanged) {
                     updateSpellPrices();
                 }
             }
@@ -2008,7 +2010,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 icon.getControl(GuiIconControl.class).setTexts(getSpellHint(keeperSpell, spell), getSpellTooltip(keeperSpell, spell));
             }
         }
-        updateSpellAffordability(state.getPlayer().getMana() - state.getPlayer().getManaLoose());
+        updateSpellAffordability(state.getPlayerMana().mana);
     }
 
     private String getSpellHint(KeeperSpell keeperSpell, ResearchableEntity spell) {
