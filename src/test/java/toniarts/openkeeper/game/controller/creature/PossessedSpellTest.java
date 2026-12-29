@@ -58,6 +58,7 @@ import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.ShotsController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -106,6 +107,8 @@ class PossessedSpellTest {
     private List<Object> shotTargets;
     private List<Object[]> effects;
     private List<Object> castSounds;
+    private final List<Vector3f> releaseSounds = new ArrayList<>();
+    private boolean canFire = true;
     private Set<Point> walls;
     private List<Integer> shotDamages;
     private double gameTime;
@@ -250,7 +253,32 @@ class PossessedSpellTest {
         Vector3f aim = (Vector3f) shotTargets.get(0);
         assertEquals(10, aim.x, 0.001f);
         assertTrue(aim.z > 2);
+        assertTrue(releaseSounds.isEmpty());
         assertEquals(gameTime, getSpell(FIREBALL).attactStartTime);
+    }
+
+    @Test
+    void freeAimPlaysOneReleaseSoundAtTheShotOriginEvenWhenAttackIsHeld() {
+        ShotFixtures.withSoundEvent(levelSpells.get(FIREBALL), 0x115);
+        ShotFixtures.withShotOffset(creature, 1, 0);
+        CreatureController controller = createController();
+
+        cast(controller, 1);
+        cast(controller, 1);
+
+        assertEquals(1, shotTargets.size());
+        assertEquals(List.of(new Vector3f(10, 0, 3)), releaseSounds);
+    }
+
+    @Test
+    void rejectedFreeAimShotStaysSilent() {
+        ShotFixtures.withSoundEvent(levelSpells.get(FIREBALL), 0x115);
+        canFire = false;
+
+        cast(createController(), 1);
+
+        assertEquals(1, shotTargets.size());
+        assertTrue(releaseSounds.isEmpty());
     }
 
     @Test
@@ -545,7 +573,7 @@ class PossessedSpellTest {
             if ("fireShot".equals(name)) {
                 shotTargets.add(args[5]);
                 shotDamages.add((Integer) args[1]);
-                return true;
+                return canFire;
             }
             return null;
         });
@@ -569,6 +597,11 @@ class PossessedSpellTest {
                         effects.add(args);
                     } else if (name.equals("emit") && args[0] == GameEventType.SHOT_LAUNCH) {
                         castSounds.add(args[2]);
+                    }
+                    if ("emit".equals(name) && args[0] == GameEventType.SHOT_LAUNCH) {
+                        assertEquals(ThingFlag.CREATURE_SPELL, args[1]);
+                        assertEquals((int) FIREBALL, args[2]);
+                        releaseSounds.add((Vector3f) args[3]);
                     }
                     return null;
                 }));
