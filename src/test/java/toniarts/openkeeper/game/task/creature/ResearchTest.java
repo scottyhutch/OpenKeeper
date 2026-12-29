@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
@@ -122,7 +123,7 @@ class ResearchTest {
         Keeper keeper = new Keeper(false, (short) 1);
         keeper.getAvailableSpells().add(new PlayerSpell(spellId, true));
         PlayerResearchControl researchControl = new PlayerResearchControl(keeper, proxy(IKwdFile.class, "getResearchOrder",
-                List.of(ResearchOrderFixtures.researchOrder(ResearchOrderType.SPELL, spellId, 1000))));
+                List.of(ResearchOrderFixtures.researchOrder(ResearchOrderType.SPELL, spellId, 1000))), new PlayerStatsControl(keeper));
         researchControl.initialize();
         Research research = new Research(null, null, new Point(1, 1), keeper.getId(), library, null, researchControl, null);
         assertEquals(0, researchers[0].getCurrentCapacity());
@@ -144,7 +145,7 @@ class ResearchTest {
         PlayerSpell spell = new PlayerSpell(spellId, true);
         keeper.getAvailableSpells().add(spell);
         PlayerResearchControl researchControl = new PlayerResearchControl(keeper, proxy(IKwdFile.class, "getResearchOrder",
-                List.of(ResearchOrderFixtures.researchOrder(ResearchOrderType.SPELL, spellId, 1000))), new toniarts.openkeeper.game.controller.player.PlayerStatsControl(keeper));
+                List.of(ResearchOrderFixtures.researchOrder(ResearchOrderType.SPELL, spellId, 1000))), new PlayerStatsControl(keeper));
         researchControl.initialize();
         IRoomObjectControl<?> storage = (IRoomObjectControl<?>) Proxy.newProxyInstance(
                 IRoomObjectControl.class.getClassLoader(), new Class<?>[]{IRoomObjectControl.class}, (proxy, method, args) -> switch (method.getName()) {
