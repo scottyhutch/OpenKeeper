@@ -18,6 +18,7 @@ package toniarts.openkeeper.view;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.AppStateManager;
+import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.event.EventBus;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -71,10 +72,10 @@ class DiscoViewStateTest {
                 default -> throw new UnsupportedOperationException(method.getName());
             });
     private final GameEventSoundPlayer eventSounds = new GameEventSoundPlayer(kwdFile, speech -> {
-    });
+    }, () -> true);
     private Map<String, SoundCategory> categories;
     private boolean explored = true;
-    private final DiscoViewState disco = new DiscoViewState(kwdFile, tile -> explored);
+    private final DiscoViewState disco = new DiscoViewState(new DefaultEntityData(), kwdFile, tile -> explored);
 
     @BeforeEach
     @SuppressWarnings("unchecked")

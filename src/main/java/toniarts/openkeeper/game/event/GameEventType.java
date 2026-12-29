@@ -263,6 +263,9 @@ public enum GameEventType {
     /** A Workshop Steel Bucket spills lava; the entity is the bucket, the view pours the bucket's own effect. */
     LAVA_SPILL,
 
+    /** A Workshop blows smoke off a wall; the subject is the room and the place where the smoke comes out. */
+    WORKSHOP_SMOKE,
+
     /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
     PORTAL_UNIQUE_ARRIVED,
 

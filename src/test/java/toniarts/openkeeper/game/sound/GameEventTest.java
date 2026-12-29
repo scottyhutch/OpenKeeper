@@ -616,6 +616,17 @@ class GameEventTest {
     }
 
     @Test
+    void workshopSteamAndSmokeAreHeardWhereTheyAre() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getRoomById") ? SoundFixtures.room("ROOM_WORKSHOP") : null);
+
+        assertEquals(List.of(new GameEventSounds.Sound("ROOM_WORKSHOP", 0x2E9, new Point(3, 4))), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.WORKSHOP_STEAM, ThingFlag.ROOM, 10, null, 0, null, new Point(3, 4)), kwdFile));
+        assertEquals(List.of(new GameEventSounds.Sound("ROOM_WORKSHOP", 0x2E8, new Point(3, 4))), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.WORKSHOP_SMOKE, ThingFlag.ROOM, 10, null, 0, null, new Point(3, 4)), kwdFile));
+    }
+
+    @Test
     void insufficientTrapManaRequestsMentorSpeechWithoutAPosition() {
         GameEvent event = new GameEvent(GameEventType.TRAP_INSUFFICIENT_MANA, null, 0, null, 0, null, null);
         assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, 454, null)),
