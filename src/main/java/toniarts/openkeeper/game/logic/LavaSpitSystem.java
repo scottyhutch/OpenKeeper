@@ -65,11 +65,12 @@ public final class LavaSpitSystem implements IGameLogicUpdatable {
             return;
         }
 
-        // The fireball starts a tile above the floor, a firework on the floor
+        // The fireball starts at the height of the ground, above the lava, a firework on the bed of the lava. On the
+        // ground's level itself the fireball would be put on the bed too
         int roll = random.nextInt(FIREWORK_ROLL);
         boolean firework = roll < FIREWORKS;
         Vector3f position = WorldUtils.pointToVector3f(tile)
-                .setY(firework ? WorldUtils.FLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT + WorldUtils.TILE_HEIGHT);
+                .setY(firework ? WorldUtils.FLOOR_HEIGHT : Math.nextUp(WorldUtils.FLOOR_HEIGHT));
         events.emitEffect(firework ? FIREWORK_EFFECT_ID + roll : LAVA_FIREBALL_EFFECT_ID, position,
                 random.nextInt(DIRECTIONS) * FastMath.TWO_PI / DIRECTIONS);
     }
