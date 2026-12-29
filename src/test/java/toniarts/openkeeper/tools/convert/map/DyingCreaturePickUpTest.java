@@ -143,7 +143,7 @@ class DyingCreaturePickUpTest {
         }
 
         // And the hand can let go of what it held before
-        world.drop(held, TILE, new Vector2f(1, 1), null, 0, KEEPER_ID);
+        world.drop(held, TILE, new Vector2f(1, 1), 0, null, KEEPER_ID);
         assertEquals(0, hand.getCount());
         assertNotNull(entityData.getComponent(held, Position.class));
     }

@@ -1884,7 +1884,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     @Override
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation, short playerId) {
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, float rotation, EntityId dropOnEntity, short playerId) {
         PlayerHandControl playerHandControl = playerControllers.get(playerId).getHandControl();
         // A queued drop may arrive after the item was already dropped or the hand changed.
         EntityId heldEntity = playerHandControl.peek();
@@ -2037,7 +2037,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Maybe in the future the physics deal with this and we just need to detect that we are airborne
         Vector3f pos = new Vector3f(coordinates.x, (tortureOrImprisonment ? WorldUtils.FLOOR_HEIGHT : WorldUtils.HAND_DROP_HEIGHT), coordinates.y);
         if (!torture) {
-            entityData.setComponent(entity, new Position(getDroppedRotation(entity, rotation), pos));
+            entityData.setComponent(entity, new Position(Float.isFinite(rotation) ? getDroppedRotation(entity, rotation) : 0f, pos));
         }
 
         if (!torture) {
