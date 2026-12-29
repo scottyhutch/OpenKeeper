@@ -78,6 +78,7 @@ public final class GameEventSounds {
                     || type == GameEventType.CREATURE_REACTED_TO_GAS
                     || type == GameEventType.BOULDER_ROLLED || type == GameEventType.BOULDER_IN_WATER
                     || type == GameEventType.BOULDER_ON_LAVA
+                    || type == GameEventType.POSSESSION_BROKEN_BY_FEAR
                     || type == GameEventType.TREMOR_SHAKE || type == GameEventType.CHICKEN_FLAPPED;
         }
 
@@ -120,6 +121,8 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.REAPER_GEM_PICKUP, event.position);
             case CREATURE_LAND ->
                 add(sounds, subject, ThingSounds.CREATURE_LAND, event.position);
+            case POSSESSION_BROKEN_BY_FEAR ->
+                add(sounds, subject, ThingSounds.CREATURE_FEAR_HEARTBEAT, event.position);
             case CREATURE_TELEPORT_OUT ->
                 add(sounds, subject, ThingSounds.CREATURE_TELEPORT_OUT, event.position);
             case CREATURE_TELEPORT_IN ->

@@ -403,5 +403,8 @@ public enum GameEventType {
     TRAP_INSUFFICIENT_MANA,
 
     /** A creature's corpse decays or is consumed by Raise Dead. */
-    CORPSE_REMOVED
+    CORPSE_REMOVED,
+
+    /** A Fear Trap forced the keeper out of the creature. */
+    POSSESSION_BROKEN_BY_FEAR
 }

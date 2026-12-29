@@ -60,6 +60,7 @@ public final class ThingSounds {
     public static final int CREATURE_DIE = 0xDA;
     public static final int CREATURE_LAND = 0xF6;
     public static final int CREATURE_DIG_BLOCKED = 0x335;
+    public static final int CREATURE_FEAR_HEARTBEAT = 0x317;
     public static final int CREATURE_GAS_REACTION = 0x336;
     // The Boulder's own sounds (DKII.EXE 0x4A0E30, 0x4A0930, 0x4A10E0)
     public static final int BOULDER_HIT_WALL = 0x149;
