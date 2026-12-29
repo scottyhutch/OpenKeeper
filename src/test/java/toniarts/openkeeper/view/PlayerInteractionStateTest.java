@@ -60,6 +60,8 @@ import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.EntityViewControl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -273,6 +275,18 @@ class PlayerInteractionStateTest {
         var cursor = camera.getScreenCoordinates(new Vector3f(cursorX, 0, cursorZ));
 
         return PlayerInteractionState.findEntityViewControlNear(root, camera, new Vector2f(cursor.x, cursor.y), new Vector2f(pointedX, pointedZ), objectsOnly);
+    }
+
+    @Test
+    void hoverSoundSamplesEveryThreeSecondsWithoutCatchingUpMissedSounds() {
+        var timer = new PlayerInteractionState.HoverSoundTimer();
+        assertFalse(timer.update(2.75f));
+        assertTrue(timer.update(0.5f));
+        assertFalse(timer.update(2.5f));
+        assertTrue(timer.update(0.25f));
+        assertTrue(timer.update(7f));
+        assertFalse(timer.update(0f));
+        assertTrue(timer.update(2f));
     }
 
     @Test

@@ -57,10 +57,10 @@ import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
-import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.CreatureComponent;
-import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.CreatureTortured;
+import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Health;
@@ -253,6 +253,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private Creature.AnimationType interruptedBySlap;
     private CreatureViewState stateAfterSlap;
     private long nextInHandSound;
+    private int voiceSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
     private long digTaskId = -1;
     private Point digTarget;
@@ -1633,33 +1634,81 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         // State exit always releases a loop, including transitions hidden by fog.
         stopDigSound();
         if (isHeard()) {
-            // Dummy training shares the melee animation, but has its own voice.
-            TaskComponent task = getEntity().get(TaskComponent.class);
-            Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK
-                    && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
-                    ? Creature.AnimationType.TRAINING : state;
             // The strikes of a dig are heard one by one as they land
             if (state == Creature.AnimationType.DIG && possessedModel.get() != spatial) {
                 return;
             }
-            // Prisoners share the angry animation, but have their own reaction voice.
-            // The Horned Reaper's praying slot is his pick-up of the Portal Gem, which has its own sound (0x4744F0)
+            int event = getActionSound(state);
             int handle;
-            if (state == Creature.AnimationType.PRAYING && getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)) {
-                handle = SoundEngine.NO_HANDLE;
-            } else if (state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null) {
-                handle = ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
-                        spatial.getWorldTranslation());
-            } else if (state == Creature.AnimationType.ANGRY && SoundManager.isPlaying(angryMoodSound)) {
+            if (event == ThingSounds.CREATURE_ANGRY && SoundManager.isPlaying(angryMoodSound)) {
                 handle = angryMoodSound;
             } else {
-                handle = ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
-                if (state == Creature.AnimationType.ANGRY) {
+                handle = playVoice(event);
+                if (event == ThingSounds.CREATURE_ANGRY) {
                     angryAnimationSound = handle;
                 }
             }
             digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
         }
+    }
+
+    private int getActionSound(Creature.AnimationType state) {
+        // Dummy training shares the melee animation, prisoners share the angry animation.
+        TaskComponent task = getEntity().get(TaskComponent.class);
+        if (state == Creature.AnimationType.MELEE_ATTACK && task != null && task.taskType == TaskType.TRAIN
+                && task.taskStarted && task.targetEntity == null) {
+            return ThingSounds.CREATURE_TRAIN;
+        }
+        if (state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null) {
+            return ThingSounds.CREATURE_IMPRISONED;
+        }
+        // The Horned Reaper's praying slot is his pick-up of the Portal Gem, which has its own sound (0x4744F0)
+        if (state == Creature.AnimationType.PRAYING && getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)) {
+            return -1;
+        }
+        return ThingSounds.getCreatureEvent(state);
+    }
+
+    private int playVoice(int event) {
+        if (event < 0) {
+            return SoundEngine.NO_HANDLE;
+        }
+        int handle = ThingSounds.play(getDataObject().getSoundCategory(), event, spatial.getWorldTranslation());
+        if (handle != SoundEngine.NO_HANDLE) {
+            voiceSound = handle;
+        }
+        return handle;
+    }
+
+    public void playHoverSound(short playerId, boolean inRoom) {
+        if (spatial == null || AnimationLoader.isHidden(spatial) || SoundManager.isPlaying(voiceSound)
+                || SoundManager.isPlaying(angryMoodSound) || SoundManager.isPlaying(unhappySound)) {
+            return;
+        }
+        playVoice(getHoverSound(playerId, inRoom));
+    }
+
+    int getHoverSound(short playerId, boolean inRoom) {
+        // The strikes of a dig are already heard one by one, see updateDigSound().
+        if (!isSlappable(playerId) || !isPickable(playerId) || drawnAsChicken || currentState == null
+                || currentState == Creature.AnimationType.IN_HAND || currentState == Creature.AnimationType.DIG
+                || currentState == Creature.AnimationType.DIE || currentState == Creature.AnimationType.DEATH_POSE) {
+            return -1;
+        }
+        int action = getActionSound(currentState);
+        if (action >= 0 || inRoom) {
+            return action;
+        }
+        CreatureMood mood = getEntity().get(CreatureMood.class);
+        if (mood == null) {
+            return -1;
+        }
+        int threshold = CreatureMood.toRuntimeThreshold(getDataObject().getAttributes().getUnhappyThreshold());
+        return switch (mood.getState(threshold)) {
+            case 1 -> ThingSounds.CREATURE_UNHAPPY;
+            case 2 -> ThingSounds.CREATURE_ANGRY;
+            default -> ThingSounds.CREATURE_HAPPY;
+        };
     }
 
     @Override

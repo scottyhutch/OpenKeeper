@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.Owner;
@@ -46,6 +47,7 @@ import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
+import toniarts.openkeeper.tools.convert.map.CreatureMoodFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.animation.AnimationLoader;
@@ -62,6 +64,42 @@ class CreatureViewControlTest {
      * The Mistress walk, Mis_Walk: 48 frames at 20 a second, start distance 573
      */
     private static final float MISTRESS_START_DISTANCE = 573 / 4096f;
+
+    private static final short KEEPER = 3;
+
+    private static CreatureViewControl hoverCreature(Creature.AnimationType animation, int anger) {
+        var data = new DefaultEntityData();
+        EntityId id = data.createEntity();
+        data.setComponents(id, new Owner(KEEPER, KEEPER), new Interaction(true, true, true, false, false),
+                new CreatureMood(anger, 0, 0, 0, 0, 0));
+        Creature creature = CreatureMoodFixtures.creature((short) 2, "Goblin", (short) 0, (short) 0, (short) 50);
+        return new CreatureViewControl(id, data, creature, animation, null, null, null);
+    }
+
+    @Test
+    void hoverUsesMoodOnlyOutsideRooms() {
+        assertEquals(202, hoverCreature(Creature.AnimationType.WALK, 0).getHoverSound(KEEPER, false));
+        assertEquals(203, hoverCreature(Creature.AnimationType.IDLE_1, 20000).getHoverSound(KEEPER, false));
+        var angry = hoverCreature(Creature.AnimationType.STAND_STILL, 32768);
+        assertEquals(204, angry.getHoverSound(KEEPER, false));
+        assertEquals(-1, angry.getHoverSound(KEEPER, true));
+    }
+
+    @Test
+    void hoverPrefersAnActionEvenInARoom() {
+        var eating = hoverCreature(Creature.AnimationType.EATING, 32768);
+        assertEquals(205, eating.getHoverSound(KEEPER, true));
+        assertEquals(205, eating.getHoverSound(KEEPER, false));
+        assertEquals(-1, eating.getHoverSound((short) 4, false));
+    }
+
+    @Test
+    void hoverDoesNotRepeatDiggingOrHeldAndDeadCreatureSounds() {
+        for (var animation : new Creature.AnimationType[]{Creature.AnimationType.DIG, Creature.AnimationType.IN_HAND,
+            Creature.AnimationType.DIE, Creature.AnimationType.DEATH_POSE}) {
+            assertEquals(-1, hoverCreature(animation, 0).getHoverSound(KEEPER, false));
+        }
+    }
 
     @Test
     void modelScaleFollowsComponentChangesWithoutCompounding() {
