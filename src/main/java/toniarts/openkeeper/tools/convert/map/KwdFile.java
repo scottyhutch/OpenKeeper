@@ -1535,7 +1535,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setSoundCategory(reader.readString(32).trim());
             creature.setMaterial(reader.readByteAsEnum(Material.class));
             creature.setFirstPersonFilterResource(readArtResource(reader));
-            creature.setUnkfcb(reader.readUnsignedShort());
+            creature.setSatisfyAngerTreatGold(reader.readUnsignedShort());
             creature.setScale(reader.readIntegerAsFloat());
             creature.setAnimation(AnimationSlot.SLOT_25, readArtResource(reader));
             creature.setSpecial1Swipe(reader.readByteAsEnum(Creature.Swipe.class));
