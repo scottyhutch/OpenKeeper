@@ -67,7 +67,11 @@ class PossessionZoomTest {
         set(LegacyApplication.class, app, "inputManager", new InputManager(stub(MouseInput.class, null), stub(KeyInput.class, null), null, null));
 
         IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
-                (proxy, method, args) -> method.getName().equals("getGameLevel") ? new GameLevel() : null);
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getGameLevel" -> new GameLevel();
+                    case "getThings" -> List.of();
+                    default -> null;
+                });
         ClientInfo player = new ClientInfo(0, null, 0);
         player.setKeeper(new Keeper(false, Player.KEEPER1_ID));
         Creature creature = new Creature();

@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.component.Opacity;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.ReaperStamp;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -352,6 +353,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         ICreatureController creatureController = creaturesController.createController(entityId);
         creatureController.unassingCurrentTask();
         creatureController.playAnimation(Creature.AnimationType.ROAR);
+        entityData.removeComponent(entityId, ReaperStamp.class);
         entityData.removeComponent(entityId, CreatureAi.class);
         entityData.removeComponent(entityId, Navigation.class);
     }

@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CasinoDisco;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.ChaseBackOff;
+import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -99,6 +100,7 @@ import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.component.PossessionInfluence;
+import toniarts.openkeeper.game.component.ReaperStamp;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
@@ -128,6 +130,7 @@ import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
+import toniarts.openkeeper.game.controller.chicken.ChickenState;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
@@ -404,6 +407,12 @@ public final class CreatureController extends EntityController implements ICreat
      * go to, in DK II's order (0x463BE0)
      */
     private static final int[][] CHICKEN_STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+    /**
+     * The directions in which the Horned Reaper looks for a chicken to stamp
+     * on, in DK II's order (0x453840)
+     */
+    private static final int[][] CHICKEN_SEARCH_DIRECTIONS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
 
     /**
      * The jobs done standing beside a piece of furniture. DK II holds the
@@ -1115,6 +1124,91 @@ public final class CreatureController extends EntityController implements ICreat
                 .findFirst();
         heart.ifPresent(this::setAttackTarget);
         return heart.isPresent();
+    }
+
+    @Override
+    public boolean goToChicken() {
+        if (creature.getAnimation(Creature.AnimationType.STAMP_ON_CHICKEN) == null) {
+            return false;
+        }
+        Point start = getCreatureCoordinates();
+        Point tile = start;
+
+        // It looks in a clockwise spiral that takes 1, 1, 2, 2, ... 7, 7 steps
+        for (int leg = 0; leg < 14; leg++) {
+            int[] direction = CHICKEN_SEARCH_DIRECTIONS[leg % CHICKEN_SEARCH_DIRECTIONS.length];
+            for (int step = 0; step <= leg / 2; step++) {
+                tile = new Point(tile.x + direction[0], tile.y + direction[1]);
+                for (EntityId chicken : entityPositionLookup.getEntitiesInLocation(tile)) {
+                    if (!isChickenAt(chicken, tile) || entityData.findEntity(
+                            new FieldFilter<>(ReaperStamp.class, "chicken", chicken), ReaperStamp.class) != null) {
+                        continue;
+                    }
+                    if (createNavigation(start, tile, null)) {
+                        return false;
+                    }
+
+                    // A door in the way is broken down first
+                    Navigation navigation = entityData.getComponent(entityId, Navigation.class);
+                    if (navigation == null || !tile.equals(navigation.target)) {
+                        return true;
+                    }
+                    entityData.removeComponent(chicken, Navigation.class);
+                    entityData.setComponent(chicken, new ChickenAi(gameTimer.getGameTime(), ChickenState.PECKING));
+                    entityData.setComponent(entityId, new ReaperStamp(chicken, tile, 0));
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isChickenAt(EntityId thing, Point tile) {
+        ObjectComponent object = entityData.getComponent(thing, ObjectComponent.class);
+        Position position = entityData.getComponent(thing, Position.class);
+        return object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID
+                && position != null && tile.equals(WorldUtils.vectorToPoint(position.position))
+                && entityData.getComponent(thing, InHand.class) == null;
+    }
+
+    @Override
+    public boolean stampOnChicken() {
+        ReaperStamp stamp = entityData.getComponent(entityId, ReaperStamp.class);
+        if (stamp == null) {
+            return false;
+        }
+        double now = gameTimer.getGameTime();
+        if (stamp.isStamping()) {
+            return now < stamp.endTime;
+        }
+        Navigation navigation = entityData.getComponent(entityId, Navigation.class);
+        if (!isChickenAt(stamp.chicken, stamp.tile)) {
+            leaveChicken();
+            if (navigation != null && stamp.tile.equals(navigation.target)) {
+                entityData.removeComponent(entityId, Navigation.class);
+            }
+            return false;
+        }
+        if (navigation != null) {
+            return true;
+        }
+        if (!stamp.tile.equals(getCreatureCoordinates())) {
+            leaveChicken();
+            return false;
+        }
+
+        // Both sounds before the chicken is gone
+        gameEventService.emitAt(GameEventType.REAPER_STAMPED_CHICKEN, ThingFlag.CREATURE, creature.getCreatureId(),
+                stamp.chicken, entityData.getComponent(stamp.chicken, Position.class).position);
+        entityPositionLookup.getEntityController(stamp.chicken).remove();
+        entityData.setComponent(entityId, new ReaperStamp(stamp.chicken, stamp.tile,
+                now + getAnimationTime(creature, Creature.AnimationType.STAMP_ON_CHICKEN)));
+        return true;
+    }
+
+    @Override
+    public void leaveChicken() {
+        entityData.removeComponent(entityId, ReaperStamp.class);
     }
 
     @Override

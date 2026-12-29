@@ -88,6 +88,7 @@ public final class ThingSounds {
     public static final int CREATURE_STORE_ITEM = 0x326;
     public static final int CREATURE_REINFORCE = 0x33D;
     public static final int CREATURE_REPAIR = 0x10C;
+    public static final int REAPER_STAMP = 0x323; // squish
     public static final int CREATURE_ELECTROCUTED = 0x156; // on the Electric Chair
     public static final int CREATURE_WINGS = 338;
     public static final int CREATURE_ON_FIRE = 0x340;

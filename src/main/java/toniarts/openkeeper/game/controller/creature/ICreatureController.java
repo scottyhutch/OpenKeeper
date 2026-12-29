@@ -102,6 +102,27 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean attackNearestEnemyHeart();
 
     /**
+     * The Horned Reaper goes to the first chicken around it to stamp on it, the
+     * chicken stays where it is (DK II 0x453840)
+     *
+     * @return true if there is one it can get to
+     */
+    public boolean goToChicken();
+
+    /**
+     * Stamps on the chicken the Horned Reaper went to, once it is there (DK II
+     * 0x474B6D)
+     *
+     * @return true while it is on its way or stamping
+     */
+    public boolean stampOnChicken();
+
+    /**
+     * The Horned Reaper has no chicken to stamp on any more
+     */
+    public void leaveChicken();
+
+    /**
      * Walks to a random tile in the Combat Pit we fight in, off its edge
      */
     public void navigateToRandomPointInCombatPit();

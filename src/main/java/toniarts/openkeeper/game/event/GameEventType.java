@@ -414,5 +414,8 @@ public enum GameEventType {
     DUNGEON_HEART_DEFEATED,
 
     /** A deconstructor sends a bolt to another tile of the defeated dungeon. */
-    DUNGEON_HEART_STORM
+    DUNGEON_HEART_STORM,
+
+    /** The summoned Reaper stamps on a chicken at its tile. */
+    REAPER_STAMPED_CHICKEN
 }

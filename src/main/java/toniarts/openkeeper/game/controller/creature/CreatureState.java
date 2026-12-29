@@ -1473,11 +1473,13 @@ public enum CreatureState implements State<ICreatureController> {
         public void update(ICreatureController entity) {
 
             // The Horned Reaper's own main state, as in DK II (state 0xEE, 0x4748E0). One time in three it wanders a
-            // little first. Otherwise it attacks the nearest enemy creature it can reach, then the nearest enemy
+            // little first, and half of those times it looks for a chicken to stamp on (0x453840). Otherwise it attacks the nearest enemy creature it can reach, then the nearest enemy
             // Dungeon Heart (0x45E1B0, both handed to 0x48F390 as the target), and with neither it leaves
             if (ThreadLocalRandom.current().nextInt(3) == 0) {
                 entity.getStateMachine().changeState(REAPER_WANDER);
-                entity.navigateToRandomPoint();
+                if (ThreadLocalRandom.current().nextBoolean() || !entity.goToChicken()) {
+                    entity.navigateToRandomPoint();
+                }
             } else if (entity.huntNearestEnemy() || entity.attackNearestEnemyHeart()) {
                 entity.getStateMachine().changeState(FIGHT);
             } else {
@@ -1504,15 +1506,16 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // Once it gets where it was going it hunts again (DK II state 0xEF, 0x474960)
-            if (entity.isStopped()) {
+            // Once it gets where it was going, and has stamped on the chicken there, it hunts again (DK II state 0xEF,
+            // 0x474960)
+            if (!entity.stampOnChicken() && entity.isStopped()) {
                 entity.getStateMachine().changeState(REAPER_HUNT);
             }
         }
 
         @Override
         public void exit(ICreatureController entity) {
-
+            entity.leaveChicken();
         }
 
         @Override

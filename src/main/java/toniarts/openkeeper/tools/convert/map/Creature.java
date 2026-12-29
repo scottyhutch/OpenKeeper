@@ -88,6 +88,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         NULL_4, // always null
         DRAG, // Gameplay state; worker descriptor 0x13. Appended for enum compatibility.
         IMP_HORN, // Runtime animation, not assigned in the creature data
+        STAMP_ON_CHICKEN, // Horny
     }
 
     public static enum OffsetType {
