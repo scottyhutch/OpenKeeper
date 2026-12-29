@@ -47,6 +47,7 @@ class CreatureSlapRecoilTest {
         for (var animation : EnumSet.of(IDLE_1, WALK, RECOIL_FORWARDS, IN_HAND, DIE, DEATH_POSE, MELEE_ATTACK)) {
             creature.setAnimation(animation, new ArtResource("slap-test-" + animation,
                     ArtResource.ArtResourceType.ANIMATING_MESH));
+            creature.getAnimation(animation).setData(ArtResource.KEY_FRAMES, 30);
         }
         var assets = new DesktopAssetManager() {
             @Override

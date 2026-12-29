@@ -2608,7 +2608,6 @@ class CreatureControllerTest {
         EntityId trap;
         IRoomController guardRoom;
         final Map<EntityId, CreatureController> guards = new HashMap<>();
-        Set<EntityId> sensed = Set.of();
         List<EntityId> onTile = List.of();
         CreatureController controller;
         final java.util.function.Supplier<CreatureController> controllers;
