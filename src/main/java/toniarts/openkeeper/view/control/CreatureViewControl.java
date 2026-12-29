@@ -249,6 +249,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private final MatParamOverride opacityOverride = new MatParamOverride(VarType.Float, "Opacity", 1f);
     private final Set<Material> fadedMaterials = new HashSet<>();
 
+    private Creature.AnimationType interruptedBySlap;
+    private CreatureViewState stateAfterSlap;
     private long nextInHandSound;
     private int digSound = SoundEngine.NO_HANDLE;
     private long digTaskId = -1;
@@ -320,6 +322,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (request.equals(lastAttempt) || request.equals(activeRequest)) return false;
         lastAttempt = request;
         acceptLogicalState(state.state);
+        if (getDataObject() == creature && outlastsSlap(state.state)) {
+            super.setTargetState(state.state);
+            stateAfterSlap = state;
+            return false;
+        }
+        interruptedBySlap = null;
+        stateAfterSlap = null;
         Creature previous = getDataObject();
         if (previous != creature && spatial != null) {
             var cache = spatial.getControl(toniarts.openkeeper.view.animation.PreparedAnimationCache.class);
@@ -342,16 +351,20 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 getPlaybackPolicy(), AnimationLoader.getWrapPeriod(spatial));
         presentationOrigin = request.startTime() - offset;
         walked = gameTime != LOCAL_TIME && toniarts.openkeeper.animation.AnimationTiming.isWalked(activeAnimation, state.state);
+        walkedTime = 0;
+        bindPlaybackClock();
+        previousStepTime = -1;
+        return true;
+    }
+
+    private void bindPlaybackClock() {
         if (walked) {
-            walkedTime = 0;
             walkedAt = gameTime.getAsDouble();
             walkedFrom.set(spatial.getWorldTranslation());
-            AnimationLoader.bindPlaybackClock(spatial, this::getWalkedTime, -offset);
+            AnimationLoader.bindPlaybackClock(spatial, this::getWalkedTime, presentationOrigin - activeRequest.startTime());
         } else {
             AnimationLoader.bindPlaybackClock(spatial, () -> gameTime.getAsDouble(), presentationOrigin);
         }
-        previousStepTime = -1;
-        return true;
     }
 
     /**
@@ -658,6 +671,77 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 && creatureAi.getCreatureState() == CreatureState.IMPRISONED;
     }
 
+    /**
+     * Play the confirmed slap once, independently of the creature's ongoing activity.
+     * The slap event already supplies the voice. Starting a normal recoil through
+     * setTargetState would also play the combat hit sound.
+     */
+    public void playSlapRecoil() {
+        if (spatial == null || AnimationLoader.isHidden(spatial) || targetState == null
+                || !canRecoil(targetState) || frozen || drawnAsChicken || isChicken() || getEntity().get(Death.class) != null) {
+            return;
+        }
+        ArtResource recoil = getDataObject().getAnimation(Creature.AnimationType.RECOIL_FORWARDS);
+        if (recoil == null || recoil.getType() != ArtResource.ArtResourceType.ANIMATING_MESH) {
+            return;
+        }
+
+        // Without a model the creature just goes on with what it does
+        if (playAnimation(Creature.AnimationType.RECOIL_FORWARDS) && interruptedBySlap == null) {
+            interruptedBySlap = targetState;
+        }
+    }
+
+    private static boolean canRecoil(Creature.AnimationType state) {
+        return switch (state) {
+            case IN_HAND, DRAGGED, DIE, DEATH_POSE, FALLBACK, STUNNED, GET_UP,
+                    TORTURED_WHEEL, TORTURED_CHAIR, TORTURED_CHAIR_SKELETON -> false;
+            default -> true;
+        };
+    }
+
+    /**
+     * Work may give way to idling or walking on the same tick as the slap.
+     * New actions such as attacks, pickup and death take over immediately.
+     *
+     * @param state the new state of the creature
+     * @return true if the new state has to wait for the end of the recoil
+     */
+    private boolean outlastsSlap(Creature.AnimationType state) {
+        if (interruptedBySlap == null) {
+            return false;
+        }
+        boolean waits = state == interruptedBySlap || switch (state) {
+            case STAND_STILL, IDLE_1, IDLE_2, IDLE_3, IDLE_4, IDLE_3_1, IDLE_4_1, DRUNKED_IDLE,
+                    WALK, RUN, DRUNKED_WALK, STEALTH_WALK, BACK_OFF -> true;
+            default -> false;
+        };
+        stateAfterSlap = null;
+        if (!waits) {
+            interruptedBySlap = null;
+        }
+        return waits;
+    }
+
+    /**
+     * Goes on with what the creature does by now. An activity that is still the
+     * same goes on where it would be without the slap, and isn't heard again
+     */
+    private void resumeAfterSlap() {
+        boolean unchanged = interruptedBySlap == targetState;
+        CreatureViewState state = stateAfterSlap;
+        interruptedBySlap = null;
+        stateAfterSlap = null;
+        if (state != null) {
+            lastAttempt = null;
+            setViewState(getDataObject(), state);
+        } else if (!unchanged) {
+            setTargetState(targetState);
+        } else if (playAnimation(targetState) && activeRequest != null) {
+            bindPlaybackClock();
+        }
+    }
+
     private boolean playAnimation(Creature.AnimationType animation) {
         // DK II keeps advancing the skeleton descriptor during a shock (0x48C124).
         // Its animation clock wraps back to the start at the end of each cycle (0x4B3F67).
@@ -759,6 +843,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     protected void controlUpdate(float tpf) {
         super.controlUpdate(tpf);
+        if (interruptedBySlap != null && !isAnimationPlaying) {
+            resumeAfterSlap();
+        }
         updateFrozen();
         updateOpacity(tpf);
         markersRendered = false;
@@ -773,7 +860,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (nowChicken != drawnAsChicken) {
             ArtResource before = currentState != null ? getAnimationData(currentState) : null;
             drawnAsChicken = nowChicken;
-            if (currentState != null && before != getAnimationData(currentState)) {
+            if (interruptedBySlap != null) {
+                resumeAfterSlap();
+            } else if (currentState != null && before != getAnimationData(currentState)) {
                 playAnimation(currentState);
             }
         }
@@ -1476,6 +1565,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (requestedState != state) acceptLogicalState(state);
         Creature.AnimationType previousTarget = targetState;
         super.setTargetState(state);
+        if (outlastsSlap(state)) {
+            return;
+        }
 
         // Play immediately
         if (!Objects.equals(currentState, targetState) || !visualRequestActive) {
