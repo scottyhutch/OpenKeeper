@@ -110,7 +110,7 @@ public class VisualEffect {
     private boolean spent;
     private float flightTime;
 
-    private record MeshCollectionPart(String name, Vector3f offset) {
+    record MeshCollectionPart(String name, Vector3f offset) {
     }
 
     public VisualEffect(EffectManagerState effectManagerState, Node node, Effect effect) {
@@ -175,7 +175,7 @@ public class VisualEffect {
             effectNode.attachChild(model);
 
             if (resource.getType() == ArtResourceType.MESH_COLLECTION) {
-                meshCollectionParts = loadMeshCollectionParts(resource);
+                meshCollectionParts = loadMeshCollectionParts(assetManager, resource);
             }
         } else {
             // Off the way it faces and upwards, at a speed within its limits (0x4347E0)
@@ -690,7 +690,7 @@ public class VisualEffect {
      * part - from the pre-converted group asset
      * The group's own art is never rendered; only these parts are.
      */
-    private List<MeshCollectionPart> loadMeshCollectionParts(ArtResource resource) {
+    static List<MeshCollectionPart> loadMeshCollectionParts(AssetManager assetManager, ArtResource resource) {
         // Not through AssetUtils.loadModel(), it sets every part back to the middle
         Spatial group = assetManager.loadModel(new ModelKey(AssetUtils.getCanonicalAssetKey(
                 AssetsConverter.MODELS_FOLDER + File.separator + resource.getName() + ".j3o")));
