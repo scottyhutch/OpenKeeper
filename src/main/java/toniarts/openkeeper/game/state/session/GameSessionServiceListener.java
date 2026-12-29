@@ -93,7 +93,6 @@ public interface GameSessionServiceListener {
      * @param coordinates the real world coordinates on the tile
      * @param rotation camera yaw in radians at the time of the drop
      * @param dropOnEntity if there is an entity to which we drop this one to
-     * @param rotation the way the player's camera looks, around the y-axis
      * @param playerId the player who drops
      */
     @Asynchronous

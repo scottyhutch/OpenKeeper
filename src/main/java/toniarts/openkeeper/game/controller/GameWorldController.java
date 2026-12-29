@@ -2108,11 +2108,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     /**
-     * Like in DK II, a dropped creature gets the direction of the camera of
-     * the player (0x4C0EE0, 0x4BC710). On the same tick every creature but
-     * the Imp turns once towards map north, by its turning rate at most
-     * (0x488930, 0x4B2AE0). A rotation is the angle from +z towards +x, so
-     * map north (-z) is pi
+     * On the tick a creature is dropped, every creature but the Imp turns once
+     * from the direction of the camera towards map north, by its turning rate
+     * at most, like in DK II (0x488930, 0x4B2AE0). A rotation is the angle from
+     * +z towards +x, so map north (-z) is pi
      */
     private float getDroppedRotation(EntityId entity, float rotation) {
         Creature creature = kwdFile.getCreature(entityData.getComponent(entity, CreatureComponent.class).creatureId);
