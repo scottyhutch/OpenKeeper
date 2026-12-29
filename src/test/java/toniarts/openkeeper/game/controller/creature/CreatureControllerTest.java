@@ -1107,7 +1107,7 @@ class CreatureControllerTest {
                 f.data.setComponent(f.entity, new Position(0, new Vector3f(8, 0, 4)));
                 f.controller.stopCreature();
                 f.controller.getStateMachine().update();
-                assertEquals(lost ? List.of(GameEventType.CREATURE_FLED) : List.of(GameEventType.CREATURE_FLED, GameEventType.CREATURE_REPORTED_THREAT), f.events);
+                assertEquals(lost ? 0 : 1, f.events.stream().filter(event -> event == GameEventType.CREATURE_REPORTED_THREAT).count());
                 assertNull(f.data.getComponent(f.entity, GuardCall.class));
             }
         }
@@ -1144,7 +1144,7 @@ class CreatureControllerTest {
                 }
                 f.controller.shouldFleeOrAttack();
                 assertEquals(CreatureState.FLEE, f.state());
-                assertTrue(f.events.isEmpty());
+                assertEquals(List.of(GameEventType.CREATURE_FLED), f.events);
             }
         }
     }
@@ -2806,7 +2806,7 @@ class CreatureControllerTest {
             });
             ICreaturesController[] creaturesController = new ICreaturesController[1];
             creaturesController[0] = proxy(ICreaturesController.class, (method, args) -> switch (method) {
-                case "createController" -> data.getComponent((EntityId) args[0], CreatureComponent.class) != null
+                case "createController" -> guards.containsKey(args[0]) ? guards.get(args[0]) : data.getComponent((EntityId) args[0], CreatureComponent.class) != null
                         ? new CreatureController((EntityId) args[0], data, definition, navigation, taskManager, () -> time,
                                 settings, creaturesController[0], lookup, map, levelInfo, null, null, eventService)
                         : proxy(ICreatureController.class, (method2, args2) -> switch (method2) {
