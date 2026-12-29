@@ -521,6 +521,8 @@ public class Variable {
             WORKER_FULL_GOLD_MARGIN(74), // value=340
             LEVEL_RATING(241),
             AVERAGE_TIME(242),
+
+            // Unused by DKII, purpose unknown.
             UNKNOWN_61(61), // value=305493641, unknown_1=-1413218304, unknown_2=0}
             UNKNOWN_62(62), // value=-377003726, unknown_1=1420541952, unknown_2=0}
             UNKNOWN_63(63); // value=305498471, unknown_1=-878624768, unknown_2=0}
