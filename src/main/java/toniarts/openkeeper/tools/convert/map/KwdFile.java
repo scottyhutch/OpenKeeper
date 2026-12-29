@@ -1284,6 +1284,11 @@ public final class KwdFile implements IKwdFile, IKwdMap {
         return reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT;
     }
 
+    static void readCreatureMassAndAirFriction(IResourceChunkReader reader, Creature creature) {
+        creature.setMass(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
+        creature.setAirFriction(reader.readUnsignedIntegerAsLong() / ConversionUtils.DOUBLE);
+    }
+
     /**
      * Reads the Creatures.kwd
      *
@@ -1452,8 +1457,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             );
             creature.getAttributes().setWidth(reader.readIntegerAsFloat());
             creature.getAttributes().setHeight(reader.readIntegerAsFloat());
-            creature.setUnkea8(reader.readIntegerAsFloat());
-            creature.setUnk3ab(reader.readUnsignedInteger());
+            readCreatureMassAndAirFriction(reader, creature);
             creature.getAttributes().setEyeHeight(reader.readIntegerAsFloat());
             creature.getAttributes().setSpeed(reader.readIntegerAsFloat());
             creature.getAttributes().setRunSpeed(reader.readIntegerAsFloat());
