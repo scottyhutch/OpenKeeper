@@ -5726,27 +5726,25 @@ public final class CreatureController extends EntityController implements ICreat
         CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
         int pointsPerTick = creatureComponent.researchPerTick;
 
-        // A slapped creature researches faster, and so does one whose type the keeper tortures in his own torture
-        // chamber. DK II adds the bonuses on the first tick of every second (DKII.EXE 0x4C2DC0)
+        // A slapped creature researches faster, and so does one whose type its keeper is torturing. DK II adds the
+        // bonuses on the first tick of every second (DKII.EXE 0x4C2DC0)
         int ticksPerSecond = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
         if (Math.round(gameTimer.getGameTime() * ticksPerSecond) % ticksPerSecond == 0) {
-            int basePointsPerTick = creatureComponent.researchPerTick;
             if (isSlapped()) {
                 int bonusPercentage = (int) gameSettings.get(Variable.MiscVariable.MiscType.INCREASED_WORK_RATE_PECENTAGE_FROM_SLAPPING).getValue();
-                pointsPerTick += ticksPerSecond * ticksPerSecond * bonusPercentage * basePointsPerTick / 100;
+                pointsPerTick += ticksPerSecond * ticksPerSecond * bonusPercentage * creatureComponent.researchPerTick / 100;
             }
-            Variable.MiscVariable torturedTypePercentage = gameSettings.get(Variable.MiscVariable.MiscType.INCREASED_WORK_RATE_PERCENTAGE_OF_PLAYERS_TORTURED_CREATURE_TYPES);
-            if (torturedTypePercentage != null && isTypeTortured()) {
-                pointsPerTick += (ticksPerSecond + (int) torturedTypePercentage.getValue()) * ticksPerSecond * basePointsPerTick / 100;
+            if (isTypeTortured()) {
+                int bonusPercentage = (int) gameSettings.get(Variable.MiscVariable.MiscType.INCREASED_WORK_RATE_PERCENTAGE_OF_PLAYERS_TORTURED_CREATURE_TYPES).getValue();
+                pointsPerTick += (ticksPerSecond + bonusPercentage) * ticksPerSecond * creatureComponent.researchPerTick / 100;
             }
         }
         return pointsPerTick;
     }
 
     /**
-     * Is the keeper torturing one of his own creatures of this creature's type, in his own torture chamber
-     *
-     * @return true if such a creature is tortured
+     * Is the keeper torturing one of its own creatures of this creature's type
+     * (DKII.EXE 0x4F2300)
      */
     private boolean isTypeTortured() {
         short ownerId = getOwnerId();
