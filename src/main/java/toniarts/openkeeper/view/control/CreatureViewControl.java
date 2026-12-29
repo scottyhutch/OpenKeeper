@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -748,12 +749,30 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
     }
 
+    // Resolve the visual once per start. Keep the action for sounds, looping and interruptions.
+    static Creature.AnimationType playbackSlot(Creature creature, Creature.AnimationType action, BooleanSupplier chooseAlternative) {
+        if (action == Creature.AnimationType.DIG) {
+            // Dig action 2 requests slot 5 (0x4951B6), the same swing timed by DigTileTask.
+            ArtResource swing = creature.getAnimation(Creature.AnimationType.MELEE_ATTACK);
+            if (swing != null && swing.getType() != ArtResource.ArtResourceType.NONE) {
+                return Creature.AnimationType.MELEE_ATTACK;
+            }
+        }
+        // Combat already chose its swing on the server. Only roll here for the idle clips.
+        if ((action == Creature.AnimationType.IDLE_1 || action == Creature.AnimationType.IDLE_2)
+                && creature.hasFirstAlternative(action) && chooseAlternative.getAsBoolean()) {
+            return Creature.AnimationType.SWIPE;
+        }
+        return action;
+    }
+
     private boolean playAnimation(Creature.AnimationType animation) {
         // DK II keeps advancing the skeleton descriptor during a shock (0x48C124).
         // Its animation clock wraps back to the start at the end of each cycle (0x4B3F67).
         LoopMode playbackMode = animation == Creature.AnimationType.TORTURED_CHAIR_SKELETON ? LoopMode.Loop : null;
-        ArtResource resource = getAnimationData(animation);
-        boolean variantTextures = resource == getDataObject().getAnimationForState(getAvailableAnimation(animation))
+        Creature.AnimationType slot = playbackSlot(getDataObject(), animation, ThreadLocalRandom.current()::nextBoolean);
+        ArtResource resource = getAnimationData(slot);
+        boolean variantTextures = resource == getDataObject().getAnimationForState(getAvailableAnimation(slot))
                 && getDataObject().getFlags() != null && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE);
         PoseBlend blend = PoseBlend.from(getSpatial(), PoseBlend.SECONDS);
         if (AnimationLoader.playAnimation(getSpatial(), resource, (name, art) -> {
@@ -1744,11 +1763,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     protected ArtResource getAnimationData(Creature.AnimationType state) {
 
-        // DK II digs with the melee animation, the Imp's is called Imp_Dig. Nothing plays the data's dig animation
-        if (state == Creature.AnimationType.DIG) {
-            return getAnimationData(Creature.AnimationType.MELEE_ATTACK);
-        }
-
+        // DK II digs with the melee animation, the Imp's is called Imp_Dig
+        state = playbackSlot(getDataObject(), state, () -> false);
         if (usesChickenMesh(state)) {
             return state == Creature.AnimationType.IN_HAND ? chickenObject.getInHandMeshResource() : chickenObject.getMeshResource();
         }

@@ -107,7 +107,7 @@ class PossessionFearTest {
     @Test
     void fearBreaksPossessionBeforeTheHeldAttackAndRequestsOnePositionalHeartbeat() {
         PossessedSystem system = new PossessedSystem(List.of(), data, stub(IGameController.class, (name, args) -> null),
-                stub(ICreaturesController.class, (name, args) -> controller));
+                stub(ICreaturesController.class, (name, args) -> controller), null);
         system.processTick(0.1f);
         system.processTick(0.1f);
         system.stop();
