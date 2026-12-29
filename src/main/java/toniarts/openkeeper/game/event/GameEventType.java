@@ -235,9 +235,6 @@ public enum GameEventType {
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
     DUNGEON_HEART_OPENING,
 
-    /** A keeper's Dungeon Heart was destroyed, at the Heart's tile. */
-    DUNGEON_HEART_DESTROYED,
-
     /** Terrain reached full health and changed type; the subject is its original terrain type. */
     TERRAIN_CONVERTED,
 
@@ -411,5 +408,11 @@ public enum GameEventType {
 
     /** The gate of a Prison's cage opened or closed for whoever goes through it. */
     PRISON_GATE_OPENED,
-    PRISON_GATE_CLOSED
+    PRISON_GATE_CLOSED,
+
+    /** A live Dungeon Heart has fallen, at the centre of its room. */
+    DUNGEON_HEART_DEFEATED,
+
+    /** A deconstructor sends a bolt to another tile of the defeated dungeon. */
+    DUNGEON_HEART_STORM
 }
