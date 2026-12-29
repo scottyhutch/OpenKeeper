@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
@@ -148,6 +150,7 @@ class RoomBlueprintDustTest {
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(library));
         roomControl.setTypeAvailable(library, true, true);
         DefaultEntityData entityData = new DefaultEntityData();
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(KEEPER_ID), new Gold(0, 0));
         PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
         PlayerStatsControl statsControl = new PlayerStatsControl(keeper);
         IPlayerController playerController = proxy(IPlayerController.class, (name, args) -> switch (name) {

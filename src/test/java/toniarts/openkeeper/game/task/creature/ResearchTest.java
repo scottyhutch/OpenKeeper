@@ -103,6 +103,7 @@ class ResearchTest {
                 IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEntityId" -> roomEntity;
                     case "getOwnerId" -> (short) 1;
+                    case "isRemoved", "isDestroyed" -> false;
                     case "getObjectControl" -> args[0] == ObjectType.RESEARCHER ? researchers[0] : null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
@@ -115,6 +116,7 @@ class ResearchTest {
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEntityId" -> researcher;
+                    case "getOwnerId" -> (short) 1;
                     case "getResearchPerTick" -> 1;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
@@ -157,6 +159,7 @@ class ResearchTest {
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEntityId" -> new EntityId(99);
+                    case "getOwnerId" -> (short) 3;
                     case "getResearchPerTick" -> 1000;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });

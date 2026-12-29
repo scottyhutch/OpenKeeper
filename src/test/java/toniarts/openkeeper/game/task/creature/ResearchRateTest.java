@@ -77,7 +77,12 @@ class ResearchRateTest {
         IRoomObjectControl<?> researchers = (IRoomObjectControl<?>) Proxy.newProxyInstance(
                 IRoomObjectControl.class.getClassLoader(), new Class<?>[]{IRoomObjectControl.class}, (proxy, method, args) -> null);
         IRoomController library = (IRoomController) Proxy.newProxyInstance(
-                IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> researchers);
+                IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getObjectControl" -> researchers;
+                    case "getOwnerId" -> keeper.getId();
+                    case "isRemoved", "isDestroyed" -> false;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
         Research research = new Research(null, null, new Point(0, 0), keeper.getId(), library, null, researchControl, null);
         ICreatureController creature = creature(researchPerTick);
         research.assign(creature, false);
@@ -103,6 +108,7 @@ class ResearchRateTest {
                 new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getResearchPerTick" -> researchPerTick;
                     case "getEntityId" -> new EntityId(99);
+                    case "getOwnerId" -> (short) 3;
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
