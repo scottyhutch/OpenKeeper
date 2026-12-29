@@ -97,7 +97,8 @@ public final class Water {
         Dk2EmbmResources embmResources = Settings.getInstance().getBoolean(Settings.Setting.EMBM_ENABLED)
                 ? Dk2EmbmResources.load(assetManager, liquid).orElse(null) : null;
         boolean enhanced = embmResources != null;
-        Mesh mesh = createMesh(entityInstances, water ? WorldUtils.WATER_LEVEL : WorldUtils.LAVA_LEVEL,
+        // The lava needs points in the middle of the tiles for its waves, as in DK II (0x5A2BE0)
+        Mesh mesh = createMesh(entityInstances, water ? WorldUtils.WATER_LEVEL : WorldUtils.LAVA_LEVEL, water ? 1 : 2,
                 (water && WATER_TYPE == WaterType.SIMPLE), deformer);
 
         // Create the geometry
@@ -171,13 +172,14 @@ public final class Water {
      *
      * @param entityInstances the instances
      * @param height how high the surface is
+     * @param parts how many quads lie along each side of a tile
      * @param shareVertices no duplicate vertices, if no texture coordinates are
      * needed
      * @param deformer bends the shores, may be {@code null}
      * @return returns a mesh
      */
-    private static Mesh createMesh(List<EntityInstance<Terrain>> entityInstances, float height, boolean shareVertices,
-            TerrainDeformer deformer) {
+    private static Mesh createMesh(List<EntityInstance<Terrain>> entityInstances, float height, int parts,
+            boolean shareVertices, TerrainDeformer deformer) {
 
         // Create new mesh
         Mesh mesh = new Mesh();
@@ -195,34 +197,21 @@ public final class Water {
             Map<Vector3f, Integer> verticeHash = HashMap.newHashMap(entityInstance.getCoordinates().size());
             for (Point tile : entityInstance.getCoordinates()) {
 
-                // For each tile, create a quad, in a way
-                // Texture coordinates
-                Vector2f textureCoord1 = new Vector2f(0, 0);
-                Vector2f textureCoord2 = new Vector2f(1, 0);
-                Vector2f textureCoord3 = new Vector2f(0, 1);
-                Vector2f textureCoord4 = new Vector2f(1, 1);
+                // For each part of a tile, create a quad, in a way
+                for (int part = 0; part < parts * parts; part++) {
+                    int[] corners = new int[4];
+                    for (int corner = 0; corner < corners.length; corner++) {
+                        Vector2f textureCoord = new Vector2f((part % parts + corner % 2) / (float) parts,
+                                (part / parts + corner / 2) / (float) parts);
+                        Vector3f vertice = new Vector3f((tile.x - 0.5f + textureCoord.x) * WorldUtils.TILE_WIDTH,
+                                height, (tile.y - 0.5f + textureCoord.y) * WorldUtils.TILE_WIDTH);
+                        corners[corner] = addVertice(verticeHash, vertice, vertices, textureCoord,
+                                textureCoordinates, normals, shareVertices);
+                    }
 
-                // Vertices
-                Vector3f vertice1 = new Vector3f((tile.x - 0.5f) * WorldUtils.TILE_WIDTH,
-                        height, (tile.y - 0.5f) * WorldUtils.TILE_WIDTH);
-                Vector3f vertice2 = new Vector3f((tile.x + 0.5f) * WorldUtils.TILE_WIDTH,
-                        height, (tile.y - 0.5f) * WorldUtils.TILE_WIDTH);
-                Vector3f vertice3 = new Vector3f((tile.x - 0.5f) * WorldUtils.TILE_WIDTH,
-                        height, (tile.y + 0.5f) * WorldUtils.TILE_WIDTH);
-                Vector3f vertice4 = new Vector3f((tile.x + 0.5f) * WorldUtils.TILE_WIDTH,
-                        height, (tile.y + 0.5f) * WorldUtils.TILE_WIDTH);
-
-                int vertice1Index = addVertice(verticeHash, vertice1, vertices, textureCoord1,
-                        textureCoordinates, normals, shareVertices);
-                int vertice2Index = addVertice(verticeHash, vertice2, vertices, textureCoord2,
-                        textureCoordinates, normals, shareVertices);
-                int vertice3Index = addVertice(verticeHash, vertice3, vertices, textureCoord3,
-                        textureCoordinates, normals, shareVertices);
-                int vertice4Index = addVertice(verticeHash, vertice4, vertices, textureCoord4,
-                        textureCoordinates, normals, shareVertices);
-
-                // Indexes
-                indexes.addAll(Arrays.asList(vertice3Index, vertice4Index, vertice2Index, vertice2Index, vertice1Index, vertice3Index));
+                    // Indexes
+                    indexes.addAll(Arrays.asList(corners[2], corners[3], corners[1], corners[1], corners[0], corners[2]));
+                }
             }
         }
 

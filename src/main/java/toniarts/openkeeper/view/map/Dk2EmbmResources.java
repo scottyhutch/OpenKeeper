@@ -108,9 +108,10 @@ final class Dk2EmbmResources {
 
             material.setBoolean("EmbmEnabled", true);
             if (liquid == Liquid.LAVA) {
-                // Keep the existing OpenKeeper lava sway on the GPU without adding vertices.
+                // The waves of LavaWaveControl on the GPU (0x5A2BE0): two, each 0.04 tiles high and 2 tiles long, that
+                // move 1/128 of their length with every picture, at 30 pictures a second.
                 // These wave parameters are separate from EMBM texture perturbation.
-                material.setVector4("LavaWaveParameters", new Vector4f(0.04f, 0.04f, 3.0f, 3.0f * animationSpeed));
+                material.setVector4("LavaWaveParameters", new Vector4f(0.04f, 0.04f, 2.0f, 2.0f * 30 / 128 * animationSpeed));
                 material.setBoolean("LavaWavesEnabled", true);
             }
         }

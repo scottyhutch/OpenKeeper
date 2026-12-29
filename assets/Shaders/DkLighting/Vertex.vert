@@ -38,13 +38,14 @@ void main() {
     vec3 localNormal = inNormal;
 #ifdef LAVA_WAVES
     float waveNumber = 6.28318530718 / max(m_LavaWaveParameters.z, 0.001);
-    float phaseA = (inPosition.x + inPosition.z - g_Time * m_LavaWaveParameters.w) * waveNumber;
-    float phaseB = (inPosition.x - inPosition.z - g_Time * m_LavaWaveParameters.w) * waveNumber;
+    // One wave along each side of the map, they start at the corner of the tile
+    float phaseA = (inPosition.x + 0.5 + g_Time * m_LavaWaveParameters.w) * waveNumber;
+    float phaseB = (inPosition.z + 0.5 + g_Time * m_LavaWaveParameters.w) * waveNumber;
     float amplitudeA = m_LavaWaveParameters.x;
     float amplitudeB = m_LavaWaveParameters.y;
-    modelSpacePos.y += amplitudeA * sin(phaseA) + amplitudeB * sin(phaseB);
-    float slopeX = waveNumber * (amplitudeA * cos(phaseA) + amplitudeB * cos(phaseB));
-    float slopeZ = waveNumber * (amplitudeA * cos(phaseA) - amplitudeB * cos(phaseB));
+    modelSpacePos.y -= amplitudeA * sin(phaseA) + amplitudeB * sin(phaseB);
+    float slopeX = -waveNumber * amplitudeA * cos(phaseA);
+    float slopeZ = -waveNumber * amplitudeB * cos(phaseB);
     localNormal = normalize(vec3(-slopeX, 1.0, -slopeZ));
 #endif
     gl_Position = TransformWorldViewProjection(modelSpacePos);
