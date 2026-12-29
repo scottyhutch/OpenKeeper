@@ -23,9 +23,7 @@ import com.jme3.util.SafeArrayList;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
-import com.simsilica.es.filter.AndFilter;
 import com.simsilica.es.filter.FieldFilter;
-import toniarts.openkeeper.game.component.AllianceOffer;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CombatPitFighter;
@@ -853,11 +851,26 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
         List<Point> changedTiles = new ArrayList<>();
-        roomActions.add(first, last, () -> diagonal -> sellRoomTiles(diagonal, playerId, changedTiles),
-                () -> notifyOnRoomSelectionComplete(playerId, changedTiles));
+        roomActions.add(first, last, () -> {
+            Set<Point> saleTiles = getSellableTiles(first, last, playerId);
+            return diagonal -> sellRoomTiles(diagonal, playerId, saleTiles, changedTiles);
+        }, () -> notifyOnRoomSelectionComplete(playerId, changedTiles));
     }
 
-    private void sellRoomTiles(List<Point> tiles, short playerId, List<Point> changedTiles) {
+    private Set<Point> getSellableTiles(Point first, Point last, short playerId) {
+        Set<Point> tiles = new LinkedHashSet<>();
+        for (int x = first.x; x <= last.x; x++) {
+            for (int y = first.y; y <= last.y; y++) {
+                Point tile = new Point(x, y);
+                if (mapController.isSellable(tile, playerId)) {
+                    tiles.add(tile);
+                }
+            }
+        }
+        return tiles;
+    }
+
+    private void sellRoomTiles(List<Point> tiles, short playerId, Set<Point> saleTiles, List<Point> changedTiles) {
         Sale sale = sellTiles(tiles, playerId);
         if (sale.soldTiles.isEmpty()) {
             return;
@@ -869,7 +882,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         reattachLairs(detachedLairs);
         reattachPrisoners(prisoners);
         restoreGoldCapacity(sale.roomCoordinates);
-        returnSaleRevenue(playerId, sale.moneyToReturnByPoint);
+        returnSaleRevenue(playerId, sale.moneyToReturnByPoint, saleTiles);
         changedTiles.addAll(sale.soldTiles);
         notifyOnSold(playerId, sale.soldTiles);
     }
@@ -892,7 +905,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             int saleValue = TrapSellRules.getSellValue(trap.getGoldCost(),
                     gameSettings.get(Variable.MiscVariable.MiscType.TRAP_SELL_VALUE_PERCENTAGE_OF_COST).getValue());
             trapsController.createController(entityId).remove();
-            returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue)));
+            returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue)), Set.of());
             return true;
         }
         return false;
@@ -909,7 +922,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
 
-        returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue.getAsInt())));
+        returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue.getAsInt())), Set.of());
         return true;
     }
 
@@ -988,23 +1001,34 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     /**
      * Where the gold of a sold tile that fits in no store is left. A keeper
      * only gets hold of gold on own land and a sold bridge tile is nobody's, so
-     * it goes on the keeper's floor next to the sale
+     * it goes on the keeper's floor next to the sale. Bridge tiles of the same
+     * sale do not count, they are given back to the water or the lava as well
      *
      * @param sold the sold tile
      * @param playerId the selling keeper
-     * @param sales all the sold tiles with their revenue
+     * @param sales the tiles sold just now with their revenue
+     * @param saleTiles all the tiles of the whole sale, sold or still to be sold
      * @return the tile for the gold, the sold one if there is no other
      */
-    private Point getRevenueTile(Point sold, short playerId, List<Map.Entry<Point, Integer>> sales) {
+    private Point getRevenueTile(Point sold, short playerId, List<Map.Entry<Point, Integer>> sales,
+            Set<Point> saleTiles) {
         if (mapController.getMapData().getTile(sold).getOwnerId() == playerId) {
             return sold;
         }
-        for (Map.Entry<Point, Integer> sale : sales) {
-            for (Point p : WorldUtils.getSurroundingTiles(mapController.getMapData(), sale.getKey(), false)) {
+        Set<Point> checked = new HashSet<>();
+        Set<Point> soldAlong = new LinkedHashSet<>();
+        sales.forEach(sale -> soldAlong.add(sale.getKey()));
+        soldAlong.addAll(saleTiles);
+        for (Point neighbour : soldAlong) {
+            for (Point p : WorldUtils.getSurroundingTiles(mapController.getMapData(), neighbour, false)) {
+                if (!checked.add(p)) {
+                    continue;
+                }
                 IMapTileController tile = mapController.getMapData().getTile(p);
                 Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
                 if (tile.getOwnerId() == playerId && terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE)
-                        && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+                        && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                        && !(saleTiles.contains(p) && isBridge(terrain))) {
                     return p;
                 }
             }
@@ -1012,7 +1036,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         return sold;
     }
 
-    private void returnSaleRevenue(short playerId, List<Map.Entry<Point, Integer>> moneyToReturnByPoint) {
+    private boolean isBridge(Terrain terrain) {
+        return terrain.getFlags().contains(Terrain.TerrainFlag.ROOM) && !kwdFile.getRoomByTerrain(terrain.getTerrainId())
+                .getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAND);
+    }
+
+    private void returnSaleRevenue(short playerId, List<Map.Entry<Point, Integer>> moneyToReturnByPoint,
+            Set<Point> saleTiles) {
         // Finally we have all the rooms and such, return the revenue to the player
         // Do it this point to avoid placing the profit to the actual room we were selling
         for (Map.Entry<Point, Integer> moneyToReturn : moneyToReturnByPoint) {
@@ -1020,7 +1050,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             if (goldLeft > 0) {
 
                 // Add loose gold to this tile
-                Point drop = getRevenueTile(moneyToReturn.getKey(), playerId, moneyToReturnByPoint);
+                Point drop = getRevenueTile(moneyToReturn.getKey(), playerId, moneyToReturnByPoint, saleTiles);
                 objectsController.addLooseGold(drop.x, drop.y, goldLeft, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue());
             }
         }
@@ -2556,84 +2586,6 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     @Override
     public GameEventService getGameEventService() {
         return gameEventService;
-    }
-
-    /**
-     * A keeper offers an alliance to another keeper, who is told of it, or
-     * takes its offer back (DKII.EXE 0x513EE0)
-     *
-     * @param playerId the keeper making the offer
-     * @param otherPlayerId the keeper it is offered to
-     * @param offer {@code false} takes the offer back
-     */
-    @Override
-    public void offerAlliance(short playerId, short otherPlayerId, boolean offer) {
-        EntityId existingOffer = findAllianceOffer(playerId, otherPlayerId);
-        if (!offer) {
-            if (existingOffer != null) {
-                entityData.removeEntity(existingOffer);
-            }
-            return;
-        }
-        if (otherPlayerId < Player.KEEPER1_ID || otherPlayerId == playerId || !players.containsKey(otherPlayerId)) {
-            return;
-        }
-        if (existingOffer == null) {
-            entityData.setComponent(entityData.createEntity(), new AllianceOffer(playerId, otherPlayerId));
-        }
-        gameEventService.emitToPlayer(GameEventType.ALLIANCE_OFFERED, playerId, otherPlayerId);
-    }
-
-    /**
-     * A keeper accepts the alliance another keeper has offered to it. The
-     * offers between the two are cleared, they become allies of each other and
-     * every keeper is told (DKII.EXE 0x513FF0)
-     *
-     * @param playerId the keeper accepting
-     * @param otherPlayerId the keeper who made the offer
-     */
-    @Override
-    public void acceptAlliance(short playerId, short otherPlayerId) {
-        EntityId offer = findAllianceOffer(otherPlayerId, playerId);
-        if (offer == null) {
-            return;
-        }
-        entityData.removeEntity(offer);
-        EntityId ownOffer = findAllianceOffer(playerId, otherPlayerId);
-        if (ownOffer != null) {
-            entityData.removeEntity(ownOffer);
-        }
-        players.get(playerId).createAlliance(otherPlayerId);
-        players.get(otherPlayerId).createAlliance(playerId);
-        for (Keeper keeper : players.values()) {
-            if (keeper.getId() >= Player.KEEPER1_ID) {
-                gameEventService.emitToPlayer(GameEventType.ALLIANCE_FORMED, playerId, otherPlayerId, keeper.getId());
-            }
-        }
-    }
-
-    /**
-     * A keeper breaks its alliance with another keeper. It ends both ways and
-     * the two are told (DKII.EXE 0x513F60)
-     *
-     * @param playerId the keeper breaking the alliance
-     * @param otherPlayerId the keeper it was allied with
-     */
-    @Override
-    public void breakAlliance(short playerId, short otherPlayerId) {
-        if (otherPlayerId < Player.KEEPER1_ID || !players.get(playerId).isAlly(otherPlayerId)) {
-            return;
-        }
-        players.get(playerId).breakAlliance(otherPlayerId);
-        players.get(otherPlayerId).breakAlliance(playerId);
-        gameEventService.emitToPlayer(GameEventType.ALLIANCE_BROKEN, playerId, otherPlayerId, playerId);
-        gameEventService.emitToPlayer(GameEventType.ALLIANCE_BROKEN, playerId, otherPlayerId, otherPlayerId);
-    }
-
-    private EntityId findAllianceOffer(short offererId, short targetId) {
-        return entityData.findEntity(AndFilter.create(AllianceOffer.class,
-                new FieldFilter<>(AllianceOffer.class, "offererId", offererId),
-                new FieldFilter<>(AllianceOffer.class, "targetId", targetId)), AllianceOffer.class);
     }
 
     @Override

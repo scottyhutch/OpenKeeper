@@ -816,7 +816,9 @@ public class VisualEffect {
      * Emit the elements each effect tick for the effect's authored lifetime.
      * Portal build-up needs a sustained emitter instead of the legacy one-shot burst.
      * The effects this one generates, chains to or dies into do the same, each
-     * for its own lifetime, and the death effect comes when that is over.
+     * for its own lifetime, and the death effect comes when that is over. DK II
+     * runs every effect's generator on each of its turns while its hp lasts
+     * (0x434E80).
      */
     public void generateThroughoutLifetime() {
         generatingThroughoutLifetime = true;

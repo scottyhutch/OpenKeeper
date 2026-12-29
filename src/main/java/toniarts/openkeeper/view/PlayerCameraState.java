@@ -32,11 +32,7 @@ import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Spatial;
-import toniarts.openkeeper.utils.Point;
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
 import javax.annotation.Nullable;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.cinematics.Cinematic;
@@ -44,17 +40,22 @@ import toniarts.openkeeper.game.control.Container;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.data.Settings.Setting;
+import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.state.AbstractPauseAwareState;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.game.state.SoundState;
-import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.camera.PlayerCameraControl;
 import toniarts.openkeeper.view.camera.PlayerCameraRotateControl;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * The player camera state. Listens for camera movement inputs.
@@ -191,18 +192,12 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
+        if(!initialized) {
+           return;
+        }
 
         if (enabled) {
-            /*
-             if (storedCamera != null) {
-             Camera cam = app.getCamera();
-             cam.setLocation(storedCamera.getLocation().clone());
-             cam.setRotation(storedCamera.getRotation().clone());
-             //cam.setAxes(storedCamera.getLeft(), storedCamera.getUp(), storedCamera.getDirection());
-             //camera.setZoomValue(storedCamera.getLocation().y);
-             camera.setLookAt(cam.getLocation());
-             //cameraRestore();
-             }*/
+
             // The controls
             registerInput();
         } else {
@@ -338,11 +333,14 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
             @Override
             public void onStop(CinematicEvent cinematic) {
                 PlayerState playerState = stateManager.getState(PlayerState.class);
-                playerState.setTransitionEnd(true);
+                // Gone with the level when this is a second path, started while the first one played
+                if (playerState != null) {
+                    playerState.setTransitionEnd(true);
 
-                // If the level has ended, the end screen is up and stays
-                if (playerState.isEnabled()) {
-                    playerState.setWideScreen(false);
+                    // If the level has ended, the end screen is up and stays
+                    if (playerState.isEnabled()) {
+                        playerState.setWideScreen(false);
+                    }
                 }
                 inputManager.setCursorVisible(true);
                 PlayerCameraState.this.cameraRestore();
@@ -351,10 +349,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         if (listener != null) {
             c.addListener(listener);
         }
-        // GuiEvent ce = new GuiEvent(app.getNifty(), PlayerState.CINEMATIC_SCREEN_ID);
-        // c.addCinematicEvent(0, ce);
-        // SoundEvent se = new SoundEvent(sweepFile);
-        // c.addCinematicEvent(0, se);
+
         stateManager.getState(PlayerState.class).setTransitionEnd(false);
         stateManager.attach(c);
         c.play();

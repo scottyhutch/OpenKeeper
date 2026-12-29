@@ -40,7 +40,7 @@ public final class ConsoleState extends AbstractPauseAwareState {
     public void initialize(AppStateManager stateManager, Application app) {
         super.initialize(stateManager, app);
         this.app = (Main) app;
-        console = new GameConsole(stateManager);
+        console = new GameConsole(this.app, stateManager);
         inputListener = new ConsoleInputListener(this);
         setEnabled(false);
     }
@@ -63,6 +63,9 @@ public final class ConsoleState extends AbstractPauseAwareState {
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
+        if (!initialized) {
+            return;
+        }
 
         PlayerInteractionState pis = app.getStateManager().getState(PlayerInteractionState.class);
         if (pis != null && pis.isInitialized()) {

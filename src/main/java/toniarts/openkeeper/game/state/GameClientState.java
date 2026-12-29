@@ -18,8 +18,6 @@ package toniarts.openkeeper.game.state;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.AppStateManager;
-import com.jme3.cinematic.events.CinematicEvent;
-import com.jme3.cinematic.events.CinematicEventListener;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityId;
@@ -39,9 +37,9 @@ import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.ClientEvents;
-import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.game.sound.MentorType;
@@ -61,7 +59,6 @@ import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Point;
-import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.SystemMessageState;
@@ -77,7 +74,6 @@ import javax.annotation.Nullable;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.Collection;
-import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -150,8 +146,6 @@ public final class GameClientState extends AbstractPauseAwareState {
     private boolean closing;
     private boolean cleaned;
     private boolean readyPending;
-    private final ArrayDeque<CameraTransition> pendingCameraTransitions = new ArrayDeque<>();
-    private record CameraTransition(short pathId, Vector3f start) { }
 
     /**
      * Single use game states
@@ -286,7 +280,6 @@ public final class GameClientState extends AbstractPauseAwareState {
         if (closing) return;
         closing = true;
         readyPending = false;
-        pendingCameraTransitions.clear();
         loading.close();
         gameClientService.removeGameSessionListener(gameSessionListener);
 
@@ -338,7 +331,7 @@ public final class GameClientState extends AbstractPauseAwareState {
     @Override
     public void update(float tpf) {
         if (loading.isClosed()) return;
-        // enqueue() drains recursively in the same frame. Initialization must be observed here,
+        // enqueue() drains recursively in the same frame. Initialization (the player's own states with it) must be observed here,
         // after AppStateManager.initializePending(), before preloading the live scene or starting play.
         if (readyPending && playerState.isInitialized() && playerModelViewState.isInitialized()
                 && playerMapViewState.isInitialized() && minimapPanelState.isInitialized()
@@ -347,13 +340,6 @@ public final class GameClientState extends AbstractPauseAwareState {
             readyPending = false;
             app.getRenderManager().preloadScene(app.getRootNode());
             gameClientService.loadComplete();
-        }
-        if (!pendingCameraTransitions.isEmpty()) {
-            PlayerCameraState camera = stateManager.getState(PlayerCameraState.class);
-            if (camera != null && camera.isInitialized()) {
-                CameraTransition transition = pendingCameraTransitions.removeFirst();
-                gameSessionListener.startTransition(transition.pathId(), transition.start());
-            }
         }
         if (portalLimits != null && portalLimits.applyChanges()) {
             copyPortalLimits(portalLimits.getAddedEntities());
@@ -439,7 +425,7 @@ public final class GameClientState extends AbstractPauseAwareState {
 
     private IPlayerLoadingProgress createLoadingState(Main app) {
 
-        // Create the appropriate loaging screen
+        // Create the appropriate loading screen
         IPlayerLoadingProgress loader;
         if (isMultiplayer()) {
             loader = new MultiplayerLoadingState(app, "Multiplayer") {
@@ -864,37 +850,9 @@ public final class GameClientState extends AbstractPauseAwareState {
 
             // Called from the game logic thread, the camera and the scene belong to the render thread
             Vector3f startPoint = start.clone();
-            loading.publish(() -> startTransition(pathId, startPoint));
-        }
-
-        /**
-         * Starts the camera transition on the render thread. If the camera
-         * state is not initialized yet, update() retries after a real state-manager boundary.
-         */
-        private void startTransition(short pathId, Vector3f start) {
-            PlayerCameraState cameraState = stateManager.getState(PlayerCameraState.class);
-            if (cameraState == null || !cameraState.isInitialized()) {
-                pendingCameraTransitions.addLast(new CameraTransition(pathId, start));
-                return;
-            }
-
-            // TODO: Refactor
-            cameraState.doTransition(pathId, start, new CinematicEventListener() {
-                @Override
-                public void onPlay(CinematicEvent cinematic) {
-
-                }
-
-                @Override
-                public void onPause(CinematicEvent cinematic) {
-
-                }
-
-                @Override
-                public void onStop(CinematicEvent cinematic) {
-                    if (!loading.isClosed()) gameClientService.transitionEnd();
-                }
-            });
+            loading.publish(() -> playerState.startTransition(pathId, startPoint, () -> {
+                if (!loading.isClosed()) gameClientService.transitionEnd();
+            }));
         }
 
         @Override
