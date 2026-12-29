@@ -116,6 +116,22 @@ class LeaveMultiplayerTest {
         assertFalse(stateManager.hasState(server));
     }
 
+    /**
+     * A game loaded from the pause menu starts its server before the old
+     * client is cleaned up
+     */
+    @Test
+    void theOldGameLeavesTheServerOfTheLoadedOneAlone() {
+        GameServerState oldServer = startServer(new GameSessionServiceListener[1]);
+
+        client.detach();
+        GameServerState newServer = startServer(new GameSessionServiceListener[1]);
+        client.cleanup();
+
+        assertFalse(stateManager.hasState(oldServer));
+        assertTrue(stateManager.hasState(newServer));
+    }
+
     @Test
     void theGuestLeavesTheLevelWhenTheHostIsGone() throws Exception {
         MainMenuState menu = new MainMenuState(false, null, app);
