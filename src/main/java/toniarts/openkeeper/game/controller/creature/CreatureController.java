@@ -3441,6 +3441,7 @@ public final class CreatureController extends EntityController implements ICreat
                 Vector3f shotPosition = levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getProcessType() == Shot.ProcessType.LIGHTNING
                         ? getShotPosition(spell.creatureSpellId, getPosition(entityData, target)) : getPosition();
                 shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(), shotPosition, target, entityId);
+                emitSpellReleaseSound(creatureSpell, shotPosition);
                 return;
             }
         }
