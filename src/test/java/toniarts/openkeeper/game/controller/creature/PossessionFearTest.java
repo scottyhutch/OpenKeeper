@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrapComponent;
+import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
@@ -106,7 +107,7 @@ class PossessionFearTest {
 
     @Test
     void fearBreaksPossessionBeforeTheHeldAttackAndRequestsOnePositionalHeartbeat() {
-        PossessedSystem system = new PossessedSystem(List.of(), data, stub(IGameController.class, (name, args) -> null),
+        PossessedSystem system = new PossessedSystem(List.of(), data, stub(IGameController.class, (name, args) -> (IGameTimer) () -> 5),
                 stub(ICreaturesController.class, (name, args) -> controller), null);
         system.processTick(0.1f);
         system.processTick(0.1f);

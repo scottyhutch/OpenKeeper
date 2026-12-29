@@ -870,6 +870,8 @@ public final class CreatureController extends EntityController implements ICreat
         Vector3f position = getPosition(entityData, entity);
         return position != null && entityPositionLookup.hasLineOfSight(getPosition(), position,
                 door -> !door.blueprint && !levelInfo.getLevelData().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE));
+    }
+
     @Override
     public boolean isInMeleeDanger() {
         return targetingEnemyFighter(enemy -> {

@@ -244,6 +244,7 @@ class PossessedSpellTest {
     void shootsStraightAheadWhenNothingIsWithinTheAccuracy() {
 
         // The 45 degrees of the levels let through about 20 degrees off the view
+        ShotFixtures.withSoundEvent(levelSpells.get(FIREBALL), 0);
         createCreature(HERO, aside(4, 25));
         gameSettings.put(Variable.MiscVariable.MiscType.FIRST_PERSON_ACCURACY_ANGLE_DEGREES,
                 PossessionFixtures.miscVariable(Variable.MiscVariable.MiscType.FIRST_PERSON_ACCURACY_ANGLE_DEGREES, 45));
@@ -268,6 +269,7 @@ class PossessedSpellTest {
 
         assertEquals(1, shotTargets.size());
         assertEquals(List.of(new Vector3f(10, 0, 3)), releaseSounds);
+        assertEquals(List.of((int) FIREBALL), castSounds);
     }
 
     @Test
@@ -596,11 +598,8 @@ class PossessedSpellTest {
                     if (name.equals("emitEffect")) {
                         effects.add(args);
                     } else if (name.equals("emit") && args[0] == GameEventType.SHOT_LAUNCH) {
-                        castSounds.add(args[2]);
-                    }
-                    if ("emit".equals(name) && args[0] == GameEventType.SHOT_LAUNCH) {
                         assertEquals(ThingFlag.CREATURE_SPELL, args[1]);
-                        assertEquals((int) FIREBALL, args[2]);
+                        castSounds.add(args[2]);
                         releaseSounds.add((Vector3f) args[3]);
                     }
                     return null;
