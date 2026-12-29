@@ -548,6 +548,10 @@ class BoulderSystemTest {
                         effects.add(args[0] + " at " + args[1]);
                         return null;
                     }
+                    if (method.equals("emitEffect")) {
+                        effects.add(args[0] + " at " + args[1]);
+                        return null;
+                    }
                     heard.computeIfAbsent((EntityId) args[1], key -> new ArrayList<>()).add((GameEventType) args[0]);
                     return null;
                 }));
