@@ -742,9 +742,9 @@ public enum CreatureState implements State<ICreatureController> {
 
             // Our time is up or we can't back away. We withdraw, and finding nowhere to go once our time is up we go idle
             // (0x4602E0 fails, so 0x476FC0 makes us idle). With the enemy at one of our Guard Rooms we don't withdraw at
-            // all (0x460B50): a scout fetches the guards, and the others go idle too
+            // all (0x460B50): a scout reports it there, and the others go idle too
             if (entity.isEnemyAtOurGuardRoom()) {
-                if (!entity.fetchGuards()) {
+                if (!entity.reportThreat()) {
                     entity.dropOutOfFight();
                 }
             } else if (!entity.flee() && entity.isBackOffOver()) {
@@ -1303,35 +1303,30 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void exit(ICreatureController entity) {
-
+            entity.clearGuardCall();
         }
 
         @Override
         public boolean onMessage(ICreatureController entity, Telegram telegram) {
             return true;
         }
-    }, FETCH_GUARDS {
+    }, GUARD_CALL {
 
         @Override
         public void enter(ICreatureController entity) {
             entity.resetFollowTarget();
             entity.unassingCurrentTask();
-            entity.setMovementSpeed(true);
+            entity.stopCreature();
         }
 
         @Override
         public void update(ICreatureController entity) {
-
-            // It minds no enemy until it gets there (DK II 0x475660)
-            if (entity.isStopped()) {
-                entity.sendGuards();
-                entity.getStateMachine().changeState(IDLE);
-            }
+            entity.updateGuardCall();
         }
 
         @Override
         public void exit(ICreatureController entity) {
-            entity.setMovementSpeed(false);
+            entity.clearGuardCall();
         }
 
         @Override
@@ -1656,6 +1651,27 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void exit(ICreatureController entity) {
 
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, BLOWING_HORN {
+
+        @Override
+        public void enter(ICreatureController entity) {
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            if (entity.isStateTimeExceeded() || entity.isInMeleeDanger()) {
+                entity.getStateMachine().changeState(IDLE);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
         }
 
         @Override

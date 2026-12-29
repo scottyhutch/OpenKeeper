@@ -129,8 +129,6 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_TELEPORT_IN, event.position);
             case CREATURE_FLED ->
                 add(sounds, subject, GlobalType.CREATURE_FLEE.getId(), event.position);
-            case CREATURE_REPORTED ->
-                add(sounds, subject, GlobalType.CREATURE_REPORT.getId(), event.position);
             case CREATURE_STUNNED_BY_DROP ->
                 add(sounds, subject, GlobalType.CREATURE_STUNNED_DROPPED.getId(), event.position);
             case CREATURE_GAMBLED ->
@@ -174,6 +172,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.PRISN006.getId(), null);
             case CREATURE_CLAIM_TILE ->
                 add(sounds, subject, ThingSounds.CREATURE_CLAIM, event.position);
+            case CREATURE_REPORTED_THREAT ->
+                add(sounds, subject, GlobalType.CREATURE_REPORT.getId(), event.position);
             case CREATURE_STANDING_GUARD ->
                 add(sounds, subject, ThingSounds.CREATURE_GUARD, event.position);
             case CREATURE_STORED_ITEM ->

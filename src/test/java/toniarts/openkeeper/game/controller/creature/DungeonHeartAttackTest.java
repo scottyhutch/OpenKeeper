@@ -41,6 +41,7 @@ import toniarts.openkeeper.game.component.CreatureSpell;
 import toniarts.openkeeper.game.component.CreatureSpells;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -483,8 +484,9 @@ class DungeonHeartAttackTest {
         assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
         assertEquals(10.0, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
 
-        // One that fetches the guards runs away too (0x45F000)
-        entityData.setComponent(worker, new CreatureAi(5, CreatureState.FETCH_GUARDS, IMP));
+        // A scout on its way to a Guard Room runs away too (0x45F000)
+        entityData.setComponent(worker, new CreatureAi(5, CreatureState.GUARD_CALL, IMP));
+        entityData.setComponent(worker, new GuardCall(KEEPER, new Point(10, 20), hero, 1));
         entityData.removeComponent(hero, AttackTarget.class);
         assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
         assertEquals(10.0, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);

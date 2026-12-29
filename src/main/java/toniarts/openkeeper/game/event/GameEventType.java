@@ -291,9 +291,6 @@ public enum GameEventType {
     /** A creature started moving away from a threat. */
     CREATURE_FLED,
 
-    /** A creature told the guards of a Guard Room about an enemy. */
-    CREATURE_REPORTED,
-
     /** A creature landed stunned after being dropped from the hand. */
     CREATURE_STUNNED_BY_DROP,
 
@@ -406,5 +403,8 @@ public enum GameEventType {
     CORPSE_REMOVED,
 
     /** A Fear Trap forced the keeper out of the creature. */
-    POSSESSION_BROKEN_BY_FEAR
+    POSSESSION_BROKEN_BY_FEAR,
+
+    /** A creature told the guards of a Guard Room about an enemy. */
+    CREATURE_REPORTED_THREAT
 }

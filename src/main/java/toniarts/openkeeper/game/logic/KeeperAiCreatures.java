@@ -730,7 +730,7 @@ final class KeeperAiCreatures {
         CreatureState state = creature.get(CreatureAi.class).getCreatureState();
 
         return !battles.isLeftAlone(creature) && !hasDroppedJob(creature) && !battles.isResting(creature, false)
-                && !KeeperAiBattles.HELPLESS.contains(state) && !KeeperAiBattles.FIGHTING.contains(state);
+                && !KeeperAiBattles.HELPLESS.contains(state) && !battles.isInFight(creature);
     }
 
     /**

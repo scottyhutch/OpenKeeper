@@ -16,6 +16,7 @@ import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorViewState;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Owner;
@@ -111,10 +112,11 @@ public final class DoorDiscoverySystem implements IGameLogicUpdatable {
             return entityData.getComponent(creature, Possessed.class) != null;
         }
         return switch (ai.getCreatureState()) {
-            case DEAD, SLAPPED, ENTERING_DUNGEON, PICKED_UP, FIGHT, FLEE, FETCH_GUARDS, BACK_OFF,
+            case DEAD, SLAPPED, ENTERING_DUNGEON, PICKED_UP, FIGHT, FLEE, BACK_OFF,
                     UNCONSCIOUS, STUNNED, IMPRISONED, TORTURED, SLEEPING, RECUPERATING,
                     DRAGGED, FALLEN, GETTING_UP, MELEE_ATTACK, CAST_SPELL, CELEBRATING,
                     CHICKEN, HERO_RECUPERATING -> false;
+            case GUARD_CALL -> !GuardCall.isReporting(entityData, creature);
             default -> true;
         };
     }

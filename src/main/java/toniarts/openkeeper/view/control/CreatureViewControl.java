@@ -135,6 +135,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * tiles (0x5A3AA0)
      */
     private static final float FIRE_STEP_HEIGHT = 0.01f;
+
+    // The Imp's report uses three meshes present in the archives but absent from its animation table.
+    private static final ArtResource IMP_HORN = new ArtResource("IMP_Horn", ArtResource.ArtResourceType.ANIMATING_MESH);
+    static {
+        IMP_HORN.getFlags().add(ArtResource.ArtResourceFlag.HAS_START_ANIMATION);
+        IMP_HORN.getFlags().add(ArtResource.ArtResourceFlag.HAS_END_ANIMATION);
+    }
+
     /**
      * The "Horney Eye Glow Effect" at the Horned Reaper's head point
      */
@@ -1767,6 +1775,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         state = playbackSlot(getDataObject(), state, () -> false);
         if (usesChickenMesh(state)) {
             return state == Creature.AnimationType.IN_HAND ? chickenObject.getInHandMeshResource() : chickenObject.getMeshResource();
+        }
+        if (state == Creature.AnimationType.IMP_HORN) {
+            return IMP_HORN;
         }
         ArtResource animation = getDataObject().getAnimationForState(getAvailableAnimation(state));
         if (animation == null && state == Creature.AnimationType.TORTURED_CHAIR_SKELETON) {

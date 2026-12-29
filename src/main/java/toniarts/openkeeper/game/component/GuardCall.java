@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2014-2026 OpenKeeper
+ * Copyright (C) 2026 OpenKeeper
  *
  * OpenKeeper is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,31 +17,33 @@
 package toniarts.openkeeper.game.component;
 
 import com.simsilica.es.EntityComponent;
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
 import toniarts.openkeeper.utils.Point;
 
-/**
- * The news a scout runs to a Guard Room with: where the enemy is and how
- * strong
- */
+/** A scout reporting a threat, or a guard on the way to the reported tile. */
 public final class GuardCall implements EntityComponent {
 
-    /**
-     * Where the enemy was when the scout set off
-     */
-    public Point enemyTile;
-
-    /**
-     * The threat the guards have to exceed
-     */
-    public int threatToMeet;
+    public short ownerId;
+    public Point threat;
+    /** The scout's destination. Null for a responding guard. */
+    public EntityId room;
+    public int strength;
 
     public GuardCall() {
         // For serialization
     }
 
-    public GuardCall(Point enemyTile, int threatToMeet) {
-        this.enemyTile = enemyTile;
-        this.threatToMeet = threatToMeet;
+    public GuardCall(short ownerId, Point threat, EntityId room, int strength) {
+        this.ownerId = ownerId;
+        this.threat = threat;
+        this.room = room;
+        this.strength = strength;
     }
 
+    /** Whether the creature is a scout on its way to a Guard Room. */
+    public static boolean isReporting(EntityData entityData, EntityId entityId) {
+        GuardCall call = entityData.getComponent(entityId, GuardCall.class);
+        return call != null && call.room != null;
+    }
 }

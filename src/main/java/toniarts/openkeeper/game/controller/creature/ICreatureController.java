@@ -330,6 +330,22 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean flee();
 
     /**
+     * Takes word of the enemy we fight to a Guard Room. Only a scout does, when
+     * its side is no match for the enemy's (DK II 0x4752B0)
+     *
+     * @return true if we are on our way there
+     */
+    public boolean reportThreat();
+
+    /** Deliver a scout's report on arrival or finish a guard's response. */
+    public void updateGuardCall();
+
+    public void clearGuardCall();
+
+    /** Whether a hostile fighter targeting us is close enough to strike. */
+    public boolean isInMeleeDanger();
+
+    /**
      * After a withdraw, a creature other than an Imp walks back to where it
      * withdrew from once it has over three quarters of its health, if that was
      * less than 500 turns ago (DK II 0x4773D0). Starts the walk if so
@@ -371,24 +387,6 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * enemy again on another tile or some turns later (DK II 0x4602E0, 0x45E9F0)
      */
     public void dropOutOfFight();
-
-    /**
-     * Runs to the Guard Room nearest the enemy creature we fight, to fetch the
-     * guards. Only a scout does, such as an Imp, when the enemy's side within 5
-     * tiles of us has at least three quarters of the threat ours has there. Not
-     * while a Call to Arms is up or somebody is already on the way (DK II
-     * 0x4752B0)
-     *
-     * @return true if we run there
-     */
-    public boolean fetchGuards();
-
-    /**
-     * Sends the guards of the Guard Room we ran to to the enemy, until their
-     * threat exceeds one and a half times what our side was short of (DK II
-     * 0x475660)
-     */
-    public void sendGuards();
 
     /**
      * Starts backing off from the attack target, sets how long we back off
