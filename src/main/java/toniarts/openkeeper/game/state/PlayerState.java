@@ -206,8 +206,14 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     @Override
     public void stateDetached(AppStateManager stateManager) {
-        // jME skips cleanup for states detached from its initialization queue
-        if (!initialized) cleanup();
+        if (!initialized) {
+            // jME skips cleanup for states detached from its initialization queue
+            cleanup();
+            return;
+        }
+
+        // The game is gone already, and there is still input before our cleanup
+        stateManager.detach(possessionState);
     }
 
     private void initializeStates() {
