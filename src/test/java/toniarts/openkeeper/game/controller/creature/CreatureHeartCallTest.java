@@ -167,7 +167,10 @@ class CreatureHeartCallTest {
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(),
                 new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> null);
         INavigationService navigationService = (INavigationService) Proxy.newProxyInstance(INavigationService.class.getClassLoader(),
-                new Class<?>[]{INavigationService.class}, (proxy, method, args) -> reachable ? new DefaultGraphPath<>() : null);
+                new Class<?>[]{INavigationService.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "smoothPath" -> args[0];
+            default -> reachable ? new DefaultGraphPath<>() : null;
+        });
         CreatureController controller = new CreatureController(entity, entityData, creature, navigationService, null, () -> 0,
                 Map.of(), null, null, null, levelInfo, null, null, null);
         controller.getStateMachine().setInitialState(state);

@@ -150,6 +150,7 @@ class CreatureCallToArmsMillTest {
                 path.add(tile((Point) args[1]));
                 yield path;
             }
+            case "smoothPath" -> args[0];
             default -> throw new UnsupportedOperationException(method.getName());
         });
         IEntityPositionLookup positionLookup = (IEntityPositionLookup) Proxy.newProxyInstance(getClass().getClassLoader(),

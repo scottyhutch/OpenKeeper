@@ -740,6 +740,7 @@ class CreatureBackOffTest {
         });
         INavigationService navigation = proxy(INavigationService.class, (method, args) -> switch (method) {
             case "findPath" -> walkable.contains((Point) args[1]) ? path : null;
+            case "smoothPath" -> args[0];
             case "isReachable" -> walkable.contains((Point) args[1]);
             default -> throw new UnsupportedOperationException(method);
         });
