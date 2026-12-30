@@ -16,6 +16,9 @@
  */
 package toniarts.openkeeper.tools.convert.map;
 
+import com.jme3.asset.AssetInfo;
+import com.jme3.asset.AssetKey;
+import com.jme3.asset.AssetManager;
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.asset.ModelKey;
 import com.jme3.asset.TextureKey;
@@ -25,6 +28,12 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -38,6 +47,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -189,6 +199,11 @@ class MapTileUpdateTest {
             public Texture loadTexture(TextureKey key) {
                 return new Texture2D();
             }
+
+            @Override
+            public AssetInfo locateAsset(AssetKey<?> key) {
+                return key.getName().endsWith("MapTileUpdateTestWater0.png") ? waterFrame(this, key) : super.locateAsset(key);
+            }
         };
         IFogOfWarInformation fog = new IFogOfWarInformation() {
             @Override
@@ -234,6 +249,24 @@ class MapTileUpdateTest {
         };
         view.setCeilingVisible(false);
         map = (Node) view.load(assetManager, kwdFile);
+    }
+
+    /**
+     * The water's surface is built again with the tiles, it needs a picture
+     */
+    private static AssetInfo waterFrame(AssetManager assetManager, AssetKey<?> key) {
+        return new AssetInfo(assetManager, key) {
+            @Override
+            public InputStream openStream() {
+                try {
+                    ByteArrayOutputStream png = new ByteArrayOutputStream();
+                    ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", png);
+                    return new ByteArrayInputStream(png.toByteArray());
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+        };
     }
 
     @Test
