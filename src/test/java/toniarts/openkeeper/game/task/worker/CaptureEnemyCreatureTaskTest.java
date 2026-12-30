@@ -50,28 +50,28 @@ class CaptureEnemyCreatureTaskTest {
 
     @Test
     void enemyOnOurLandIsCaptured() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), null, enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), enemy(), KEEPER, null);
 
         assertTrue(task.isValid(null));
     }
 
     @Test
     void enemyOnUnclaimedLandIsLeft() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(Player.NEUTRAL_PLAYER_ID), null, enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(Player.NEUTRAL_PLAYER_ID), enemy(), KEEPER, null);
 
         assertFalse(task.isValid(null));
     }
 
     @Test
     void enemyOnEnemyLandIsLeft() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(ENEMY), null, enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(ENEMY), enemy(), KEEPER, null);
 
         assertFalse(task.isValid(null));
     }
 
     @Test
     void enemyDroppedOnTheWayIsCapturedFromThere() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), null, enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), enemy(), KEEPER, null);
 
         enemyLocation = new Point(7, 8);
 
@@ -86,7 +86,7 @@ class CaptureEnemyCreatureTaskTest {
                     released.compareAndSet(false, method.getName().equals("unassingCurrentTask"));
                     return null;
                 });
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), null, enemy(), KEEPER,
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), enemy(), KEEPER,
                 proxy(ITaskManager.class, "assignClosestRoomTask", false));
 
         task.executeTask(worker, 0);
@@ -103,7 +103,7 @@ class CaptureEnemyCreatureTaskTest {
     private boolean reachable(boolean wayToPrison) {
         INavigationService navigation = (INavigationService) Proxy.newProxyInstance(INavigationService.class.getClassLoader(),
                 new Class<?>[]{INavigationService.class}, (proxy, method, args) -> true);
-        return new CaptureEnemyCreatureTask(navigation, map(KEEPER), null, enemy(), KEEPER,
+        return new CaptureEnemyCreatureTask(navigation, map(KEEPER), enemy(), KEEPER,
                 proxy(ITaskManager.class, "assignClosestRoomTask", wayToPrison)).isReachable(enemy());
     }
 

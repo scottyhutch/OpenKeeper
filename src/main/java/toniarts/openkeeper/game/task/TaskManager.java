@@ -528,7 +528,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 } else if (playerControllers.get(entry.getKey()).getKeeper().isEnemy(owner.ownerId)) {
 
                     // Capture
-                    task = new CaptureEnemyCreatureTask(navigationService, mapController, entityData, creaturesController.createController(entity.getId()), entry.getKey(), this);
+                    task = new CaptureEnemyCreatureTask(navigationService, mapController, creaturesController.createController(entity.getId()), entry.getKey(), this);
                 }
 
                 if (task == null) {
