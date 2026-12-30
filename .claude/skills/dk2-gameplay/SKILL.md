@@ -5,7 +5,7 @@ description: Gameplay cheat sheet for Dungeon Keeper 2 as OpenKeeper plays it: d
 
 # Dungeon Keeper 2: gameplay cheat sheet
 
-How the game plays. MCP calls and waiting: `openkeeper-playtest`. **Every tool with its arguments: [MCP cheat sheet](../openkeeper-playtest/mcp-cheatsheet.md)**; read it before the first move. Level walkthroughs: `dk2-m1-campaign` to `dk2-m10-campaign`.
+How the game plays. MCP calls and waiting: `openkeeper-playtest`. **Every tool with its arguments: [MCP cheat sheet](../openkeeper-playtest/mcp-cheatsheet.md)**; read it before the first move. Level walkthroughs: `dk2-m1-campaign` to `dk2-m12-campaign`.
 
 Tags: **[C]** read in the game code, **[O]** seen in playtests or in games a human played, **[G]** general DK2 knowledge or a guess (not verified here), **[?]** unverified. **(house rule)** is a playing rule that has proven itself.
 
