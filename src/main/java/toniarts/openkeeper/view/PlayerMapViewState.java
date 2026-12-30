@@ -46,6 +46,7 @@ import toniarts.openkeeper.game.map.MapInformation;
 import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.game.sound.GameEventSoundPlayer;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.game.sound.TimeLimitSpeech;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.SoundState;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -243,17 +244,23 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         flashTileControl = new FlashTileViewState(mapLoader);
 
         gameEventSoundPlayer = new GameEventSoundPlayer(kwdFile,
-                speech -> stateManager.getState(SoundState.class)
-                        .attachMentorSpeech(speech, () -> {
-                            SystemMessageState messages = stateManager.getState(SystemMessageState.class);
-                            if (messages != null) {
-                                messages.addMessage(SystemMessageState.MessageType.INFO,
-                                        String.format("${speech.%d}", speech - 1));
-                            }
-                        }), () -> {
-                            GameClientState gameState = stateManager.getState(GameClientState.class);
-                            return gameState != null && gameState.isSystemMessagesEnabled();
-                        });
+                speech -> {
+
+                    // Dropped, not kept for later. DK II still says the level's own speeches, which don't come through
+                    // here, and the lines about specials, which we don't have (0x4C4600). The time left is no message,
+                    // it is spoken anyway (0x4B9740)
+                    GameClientState gameState = stateManager.getState(GameClientState.class);
+                    if (!TimeLimitSpeech.isTimeLeft(speech) && (gameState == null || !gameState.isSystemMessagesEnabled())) {
+                        return;
+                    }
+                    stateManager.getState(SoundState.class).attachMentorSpeech(speech, () -> {
+                        SystemMessageState messages = stateManager.getState(SystemMessageState.class);
+                        if (messages != null) {
+                            messages.addMessage(SystemMessageState.MessageType.INFO,
+                                    String.format("${speech.%d}", speech - 1));
+                        }
+                    });
+                });
         discoViewState = new DiscoViewState(entityData, kwdFile, fogOfWarController::isExplored);
 
         // Start collecting the map entities. In a local game the whole map is

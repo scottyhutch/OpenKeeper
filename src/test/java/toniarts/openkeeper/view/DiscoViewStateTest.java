@@ -72,7 +72,7 @@ class DiscoViewStateTest {
                 default -> throw new UnsupportedOperationException(method.getName());
             });
     private final GameEventSoundPlayer eventSounds = new GameEventSoundPlayer(kwdFile, speech -> {
-    }, () -> true);
+    });
     private Map<String, SoundCategory> categories;
     private boolean explored = true;
     private final DiscoViewState disco = new DiscoViewState(new DefaultEntityData(), kwdFile, tile -> explored);
