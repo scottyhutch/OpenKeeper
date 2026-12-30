@@ -372,7 +372,6 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
             detachPlayerStates();
             screen.cleanup();
-            screen.goToScreen(IPlayerScreenController.SCREEN_EMPTY_ID);
         }
     }
 

@@ -153,6 +153,26 @@ class LeaveMultiplayerTest {
         assertTrue(menu.isEnabled());
     }
 
+    /**
+     * Nifty goes to one screen at a time and forgets the others asked for
+     * meanwhile, so the level must not ask for one when it goes
+     */
+    @Test
+    void theLevelLeavesTheScreenToTheMainMenu() throws Exception {
+        Nifty gui = app.getNifty();
+        new ScreenBuilder("empty") {}.build(gui);
+        gui.update();
+        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, level, new DefaultEntityData(), true, app, null, null);
+        playerState.initialize(stateManager, app);
+        stateManager.attach(playerState);
+        field(GameClientState.class, "playerState").set(client, playerState);
+
+        client.detach();
+        gui.update();
+
+        assertEquals("hud", gui.getCurrentScreen().getScreenId());
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void aLostConnectionIsReportedOnce() throws Exception {
