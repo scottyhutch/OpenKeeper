@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
@@ -49,10 +50,11 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
+import toniarts.openkeeper.tools.convert.map.GraveyardFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
-import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
@@ -66,13 +68,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A killed Vampire above level 1 comes back in its keeper's Graveyard one level
  * lower while the Graveyards have a free place (DKII.EXE 0x48FFC0, 0x4DDCA0,
- * 0x48AFA0)
+ * 0x48AFA0). With no free place the keeper is told that the Graveyard is too
+ * small
  */
 class HealthSystemVampireTest {
 
     private static final short KEEPER = 3;
     private static final short ENEMY = 4;
     private static final short VAMPIRE_ID = 8;
+    private static final int TOO_SMALL_SPEECH = 206;
     private static final Point GRAVEYARD_CENTRE = new Point(11, 21);
 
     private final EntityData entityData = new DefaultEntityData();
@@ -81,6 +85,7 @@ class HealthSystemVampireTest {
     private int graveyardPlaces = 1;
     private final EntityId prison = entityData.createEntity();
     private final List<EntityId> releasedPrisoners = new ArrayList<>();
+    private final List<List<Object>> speeches = new ArrayList<>();
 
     @Test
     void killedVampireComesBackInTheGraveyardALevelLower() {
@@ -96,6 +101,7 @@ class HealthSystemVampireTest {
         assertEquals(WorldUtils.pointToVector3f(GRAVEYARD_CENTRE).x, position.x);
         assertEquals(WorldUtils.pointToVector3f(GRAVEYARD_CENTRE).z, position.z);
         assertEquals(List.of(CreatureState.IDLE), states);
+        assertTrue(speeches.isEmpty());
         assertNull(entityData.getComponent(vampire, Unconscious.class));
     }
 
@@ -151,6 +157,25 @@ class HealthSystemVampireTest {
     }
 
     @Test
+    void keeperIsToldThatTheGraveyardIsTooSmallForAKilledVampire() {
+        createVampire(5, new Owner(KEEPER, KEEPER));
+        entityData.setComponent(createVampire(1, new Owner(KEEPER, KEEPER)), new Damage(500));
+
+        createHealthSystem().processTick(0.25f);
+
+        assertEquals(List.of(List.of(TOO_SMALL_SPEECH, KEEPER)), speeches);
+    }
+
+    @Test
+    void keeperWithoutAGraveyardIsNotToldItIsTooSmall() {
+        entityData.setComponent(createVampire(3, new Owner(ENEMY, ENEMY)), new Damage(500));
+
+        createHealthSystem().processTick(0.25f);
+
+        assertTrue(speeches.isEmpty());
+    }
+
+    @Test
     void vampireComesBackWhileAPlaceIsLeftBesideTheOtherVampires() {
         graveyardPlaces = 2;
         createVampire(5, new Owner(KEEPER, KEEPER));
@@ -188,12 +213,13 @@ class HealthSystemVampireTest {
         });
         IEntityPositionLookup positionLookup = proxy(IEntityPositionLookup.class,
                 (method, args) -> method.equals("getEntityLocation") ? tile : null);
-        RoomInstance roomInstance = new RoomInstance(new Room());
+        RoomInstance roomInstance = new RoomInstance(GraveyardFixtures.graveyard(VAMPIRE_ID));
         roomInstance.addCoordinate(GRAVEYARD_CENTRE);
         IRoomObjectControl<?> bodies = proxy(IRoomObjectControl.class,
                 (method, args) -> method.equals("getMaxCapacity") ? graveyardPlaces : null);
         IRoomController graveyard = proxy(IRoomController.class, (method, args) -> switch (method) {
             case "getObjectControl" -> bodies;
+            case "getRoom" -> roomInstance.getRoom();
             case "getRoomInstance" -> roomInstance;
             default -> null;
         });
@@ -227,11 +253,18 @@ class HealthSystemVampireTest {
             default -> null;
         });
 
+        PlayerService playerService = proxy(PlayerService.class, (method, args) -> {
+            if (method.equals("showMentorMessage")) {
+                speeches.add(List.of(args[0], args[3]));
+            }
+            return null;
+        });
+
         return new HealthSystem(entityData, positionLookup,
                 Map.of(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 10),
                         MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CreatureSleepFixtures.variable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, -5),
                         MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 10)),
-                creaturesController, null, levelInfo, List.of(), mapController, () -> 0.0, proxy(GameEventService.class, (method, args) -> null));
+                creaturesController, new RoomAttackMessages(entityData, playerService, () -> 0, 4), levelInfo, List.of(), mapController, () -> 0.0, proxy(GameEventService.class, (method, args) -> null));
     }
 
     @SuppressWarnings("unchecked")

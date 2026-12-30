@@ -22,6 +22,7 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
+import com.simsilica.event.EventBus;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,12 +39,15 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.GraveyardController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.RoomWanted;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Variable;
@@ -59,7 +63,9 @@ import toniarts.openkeeper.utils.WorldUtils;
  * at the room centre if it has no crypts.<br>
  * The owner can only have as many vampires (creatures that can resurrect) as
  * all his graveyards have tiles for bodies. While that limit is reached no
- * vampire rises and the graveyard keeps gathering.<br>
+ * vampire rises and the graveyard keeps gathering, and with every body that
+ * rots away the owner is told that the graveyard is too small (0x4DD470,
+ * 0x4DDCA0, message 0x2A).<br>
  * The mentor tells the owner when a vampire rises (Graveyard_cpp_4DD820,
  * message 0x48), and the vampire appears with an effect.
  */
@@ -74,6 +80,7 @@ public final class GraveyardSystem implements IGameLogicUpdatable {
     private final EntityData entityData;
     private final IMapController mapController;
     private final ICreaturesController creaturesController;
+    private final RoomAttackMessages roomAttackMessages;
     private final GameEventService gameEventService;
     private final int decomposeValueNeededForVampire;
     private final Set<Short> vampireTypes = new HashSet<>();
@@ -83,10 +90,12 @@ public final class GraveyardSystem implements IGameLogicUpdatable {
 
     public GraveyardSystem(EntityData entityData, IKwdFile kwdFile,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
-            IMapController mapController, ICreaturesController creaturesController, GameEventService gameEventService) {
+            IMapController mapController, ICreaturesController creaturesController, RoomAttackMessages roomAttackMessages,
+            GameEventService gameEventService) {
         this.entityData = entityData;
         this.mapController = mapController;
         this.creaturesController = creaturesController;
+        this.roomAttackMessages = roomAttackMessages;
         this.gameEventService = gameEventService;
         decomposeValueNeededForVampire = (int) gameSettings.get(Variable.MiscVariable.MiscType.DECOMPOSE_VALUE_NEEDED_FOR_VAMPIRE).getValue();
         for (Creature creature : kwdFile.getCreatureList()) {
@@ -145,7 +154,12 @@ public final class GraveyardSystem implements IGameLogicUpdatable {
     private void corpseDecomposed(IRoomController room, int decomposeValue) {
         GraveyardDecompose gathered = entityData.getComponent(room.getEntityId(), GraveyardDecompose.class);
         int value = (gathered != null ? gathered.value : 0) + Math.max(0, decomposeValue);
-        if (value >= decomposeValueNeededForVampire && !isVampireLimitReached(room.getOwnerId())) {
+        if (isVampireLimitReached(room.getOwnerId())) {
+            EventBus.publish(ServerEvents.ROOM_TOO_SMALL, new RoomWanted(room.getOwnerId(), ObjectType.CORPSE));
+            if (roomAttackMessages != null) {
+                roomAttackMessages.roomTooSmall(room.getOwnerId(), room.getRoom());
+            }
+        } else if (value >= decomposeValueNeededForVampire) {
             value = 0;
             raiseVampire(room);
         }

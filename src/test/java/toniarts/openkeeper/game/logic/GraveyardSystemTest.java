@@ -38,11 +38,13 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.room.GraveyardController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.RoomCorpseControl;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GraveyardFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -58,6 +60,7 @@ class GraveyardSystemTest {
     private static final short PLAYER = 3;
     private static final short VAMPIRE = 8;
     private static final short GOBLIN = 7;
+    private static final int TOO_SMALL_SPEECH = 206;
     private static final Point CRYPT_LOCATION = new Point(7, 8);
 
     private final EntityData entityData = new DefaultEntityData();
@@ -66,6 +69,7 @@ class GraveyardSystemTest {
     private final List<Object[]> spawned = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
     private final List<List<Object>> effects = new ArrayList<>();
+    private final List<List<Object>> speeches = new ArrayList<>();
     private final RoomInstance roomInstance = new RoomInstance(GraveyardFixtures.graveyard(VAMPIRE));
     private final IRoomController graveyard = createGraveyard();
     private final RoomCorpseControl storage = new RoomCorpseControl(null, graveyard, entityData, () -> 0) {
@@ -77,7 +81,8 @@ class GraveyardSystemTest {
     private final GraveyardSystem system = new GraveyardSystem(entityData, kwdFile(), Map.of(
             Variable.MiscVariable.MiscType.DECOMPOSE_VALUE_NEEDED_FOR_VAMPIRE,
             GraveyardFixtures.miscVariable(Variable.MiscVariable.MiscType.DECOMPOSE_VALUE_NEEDED_FOR_VAMPIRE, 1000)),
-            mapController(), creaturesController(), gameEventService());
+            mapController(), creaturesController(), new RoomAttackMessages(entityData, playerService(), () -> 0, 4),
+            gameEventService());
 
     @Test
     void vampireRisesAtACryptWhenEnoughBodiesHaveDecomposed() {
@@ -95,6 +100,7 @@ class GraveyardSystemTest {
 
         decompose(second);
         assertEquals(1, spawned.size());
+        assertTrue(speeches.isEmpty());
         assertEquals(List.of(List.of(GameEventType.GRAVEYARD_VAMPIRE_RISEN, PLAYER)), playerEvents);
         assertEquals(List.of(List.of(312, WorldUtils.pointToVector3f(CRYPT_LOCATION).setY(WorldUtils.FLOOR_HEIGHT), 0f)), effects);
         assertEquals(VAMPIRE, spawned.get(0)[0]);
@@ -151,6 +157,7 @@ class GraveyardSystemTest {
         assertTrue(spawned.isEmpty());
 
         assertEquals(1000, gathered());
+        assertEquals(List.of(List.of(TOO_SMALL_SPEECH, PLAYER)), speeches);
         // The value is kept, once there is room the next body raises the vampire
         entityData.removeComponent(vampire, Health.class);
         decompose(second);
@@ -246,6 +253,17 @@ class GraveyardSystemTest {
                     case "spawnCreature" -> {
                         spawned.add(args);
                         yield entityData.createEntity();
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private PlayerService playerService() {
+        return (PlayerService) Proxy.newProxyInstance(
+                PlayerService.class.getClassLoader(), new Class<?>[]{PlayerService.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "showMentorMessage" -> {
+                        speeches.add(List.of(args[0], args[3]));
+                        yield null;
                     }
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
