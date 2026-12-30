@@ -34,7 +34,6 @@ import com.jme3.input.event.KeyInputEvent;
 import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.input.event.TouchEvent;
-import com.jme3.math.FastMath;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
@@ -52,25 +51,18 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import de.lessvoid.nifty.controls.Label;
 import de.lessvoid.nifty.elements.Element;
-import toniarts.openkeeper.utils.Point;
 import java.nio.FloatBuffer;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.function.Predicate;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.animation.Pose;
 import toniarts.openkeeper.animation.PoseTrack;
-import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TrapComponent;
+import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.controller.DoorPlacementValidator;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.KeeperSpellCastValidator;
@@ -93,16 +85,16 @@ import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.gui.nifty.MapHoverHint;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
-import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.AssetUtils;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
-import toniarts.openkeeper.view.PlayerInteractionState.InteractionState;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState.Type;
 import toniarts.openkeeper.view.animation.AnimationLoader;
 import toniarts.openkeeper.view.control.CreatureViewControl;
@@ -111,10 +103,17 @@ import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightRules;
-import toniarts.openkeeper.view.selection.SelectionArea;
 import toniarts.openkeeper.view.map.TerrainDeformer;
+import toniarts.openkeeper.view.selection.SelectionArea;
 import toniarts.openkeeper.view.selection.SelectionHandler;
 import toniarts.openkeeper.view.text.TextParser;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * State for managing player interactions in the world. Heavily drawn from
@@ -163,6 +162,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private CursorIcon.Price cursorPrice;
     private final Vector2f mousePosition = new Vector2f(Vector2f.ZERO);
     private final InteractionState interactionState = new InteractionState();
+    private final HoverSoundTimer hoverSoundTimer = new HoverSoundTimer();
     private float timeFromLastUpdate = CURSOR_UPDATE_INTERVAL;
     private boolean refreshCursor;
     private Element view;
@@ -249,6 +249,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
+        if(!initialized) {
+            return;
+        }
+
         if (!enabled && fogHint != null) {
             fogHint.clear();
         }
@@ -338,6 +342,17 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             updateCursor();
             refreshCursor = false;
         }
+
+        if (hoverSoundTimer.update(tpf) && isOnMap && !isOnGui && !isTaggable && !isPointedTileUnexplored()
+                && !selectionHandler.isActive() && reactionCursor == null
+                && interactionState.getType() == Type.NONE && keeperHandState.getItem() == null
+                && interactiveControl instanceof CreatureViewControl creature && creature.getSpatial() != null) {
+            Point position = WorldUtils.vectorToPoint(creature.getSpatial().getWorldTranslation());
+            IMapTileInformation tile = mapInformation.getMapData().getTile(position);
+            if (tile != null) {
+                creature.playHoverSound(player.getPlayerId(), tile.getRoomId() != null);
+            }
+        }
     }
 
     /**
@@ -355,6 +370,22 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
         if (constructionBlockingTraps.applyChanges()) {
             constructionBlockingTiles.applyChanges(constructionBlockingTraps, entity -> true);
+        }
+    }
+
+    // DK II samples the current pick every three seconds (0x40C290).
+    // Moving the pointer or switching creatures does not restart the clock.
+    static final class HoverSoundTimer {
+        private static final float INTERVAL = 3f;
+        private float elapsed;
+
+        boolean update(float tpf) {
+            elapsed += tpf;
+            if (elapsed < INTERVAL) {
+                return false;
+            }
+            elapsed %= INTERVAL;
+            return true;
         }
     }
 
@@ -398,7 +429,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
      * far)
      */
     public SelectionArea getActiveSelectionArea() {
-        return selectionHandler.isActive() ? selectionHandler.getSelectionArea() : null;
+        return selectionHandler != null && selectionHandler.isActive() ? selectionHandler.getSelectionArea() : null;
     }
 
     private boolean isCursorOnGUI() {
@@ -1152,8 +1183,9 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                     IMapTileInformation mapTile = gameClientState.getMapClientService().getMapData().getTile(p);
                     if (mapTile != null && !isDropBlocked(entityViewControl, p)
                             && entityViewControl.getDroppableStatus(mapTile, gameClientState.getMapClientService().getTerrain(mapTile), player.getPlayerId()) != IEntityViewControl.DroppableStatus.NOT_DROPPABLE) {
-                        gameClientState.getGameClientService().drop(entityViewControl.getEntityId(), p, selectionHandler.getActualPointedPosition(), interactiveControl != null ? interactiveControl.getEntityId() : null,
-                                FastMath.atan2(app.getCamera().getDirection().x, app.getCamera().getDirection().z));
+                        gameClientState.getGameClientService().drop(entityViewControl.getEntityId(), p,
+                                selectionHandler.getActualPointedPosition(), PlayerCamera.dropYaw(app.getCamera()),
+                                interactiveControl != null ? interactiveControl.getEntityId() : null);
 
                         // Show the hand letting go of it, the updateCursor() call below picks it up
                         CursorFactory.CursorType dropCursor = entityViewControl.getDropCursor();

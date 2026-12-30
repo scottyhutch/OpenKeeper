@@ -60,6 +60,7 @@ public final class ThingSounds {
     public static final int CREATURE_DIE = 0xDA;
     public static final int CREATURE_LAND = 0xF6;
     public static final int CREATURE_DIG_BLOCKED = 0x335;
+    public static final int CREATURE_FEAR_HEARTBEAT = 0x317;
     public static final int CREATURE_GAS_REACTION = 0x336;
     // The Boulder's own sounds (DKII.EXE 0x4A0E30, 0x4A0930, 0x4A10E0)
     public static final int BOULDER_HIT_WALL = 0x149;
@@ -69,6 +70,7 @@ public final class ThingSounds {
     public static final int BOULDER_HIT_CREATURE = 0x14D;
     public static final int BOULDER_CRUSH_CREATURE = 0x14E;
     public static final int BOULDER_ROLL = 0x14F;
+    public static final int BOULDER_HIT_METAL_DOOR = 0x15A;
     public static final int CREATURE_LEVEL_UP = 0x349; // level up
     public static final int CREATURE_TELEPORT_OUT = 0x343;
     public static final int CREATURE_TELEPORT_IN = 0x342;
@@ -86,7 +88,9 @@ public final class ThingSounds {
     public static final int CREATURE_STORE_ITEM = 0x326;
     public static final int CREATURE_REINFORCE = 0x33D;
     public static final int CREATURE_REPAIR = 0x10C;
+    public static final int REAPER_STAMP = 0x323; // squish
     public static final int CREATURE_ELECTROCUTED = 0x156; // on the Electric Chair
+    public static final int CREATURE_WINGS = 338;
     public static final int CREATURE_ON_FIRE = 0x340;
     public static final int CREATURE_TORTURE_FIRE = 0x31B; // upside down over the coals, on a wheel on the wall
     public static final int CREATURE_TORTURE_WATER = 0x31C; // upside down over the water, on a wheel on the wall
@@ -132,7 +136,6 @@ public final class ThingSounds {
     public static final int ROOM_CASINO_DISCO_MUSIC = 0x316;
     public static final int ROOM_CASINO_DISCO_OVER = 0x33E; // the needle comes off the record
     public static final int FIREWORKS = 0x344; // in the global effects bank
-    public static final String CATEGORY_WORKSHOP = "ROOM_WORKSHOP";
     public static final String CATEGORY_LIBRARY = "ROOM_LIBRARY";
     public static final String CATEGORY_DUNGEON_HEART = "ROOM_DUNGEON_HEART";
 

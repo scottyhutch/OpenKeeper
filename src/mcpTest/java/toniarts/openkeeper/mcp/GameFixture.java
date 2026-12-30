@@ -96,6 +96,11 @@ final class GameFixture implements AutoCloseable {
         control.setGoldMax(max);
     }
 
+    /** Gives the keeper a type of room, the game only builds what he has */
+    static void unlockRoom(WorldSource source, short room) {
+        source.game().getPlayerController(LevelWorld.KEEPER).getRoomControl().setTypeAvailable(source.level().getRoomById(room), true, true);
+    }
+
     /** What the game tells the player at the end of the level */
     static GameResult result(boolean won) {
         GameResult result = new GameResult();

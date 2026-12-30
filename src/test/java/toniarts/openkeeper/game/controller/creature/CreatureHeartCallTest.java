@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
@@ -64,6 +65,7 @@ class CreatureHeartCallTest {
 
         assertEquals(CreatureState.HEART_CALL, controller.getStateMachine().getCurrentState());
         assertEquals(ENEMY_TILE, entityData.getComponent(entity, Navigation.class).target);
+        assertEquals(ENEMY_TILE, entityData.getComponent(entity, GuardCall.class).threat);
     }
 
     @Test
@@ -113,7 +115,7 @@ class CreatureHeartCallTest {
     private CreatureController controller(CreatureState state, Health health, Creature.CreatureFlag... flags) {
         EnumSet<Creature.CreatureFlag> flagSet = EnumSet.noneOf(Creature.CreatureFlag.class);
         flagSet.addAll(List.of(flags));
-        Creature creature = ShotFixtures.creature((short) 1, flagSet, EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature creature = ShotFixtures.creature((short) 1, flagSet, EnumSet.noneOf(Creature.CreatureFlag2.class));
         entityData.setComponents(entity, new Owner((short) 3, (short) 3), health, new Position(0, new Vector3f(5, 1, 5)),
                 new CreatureAi(0, state, (short) 1));
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(),

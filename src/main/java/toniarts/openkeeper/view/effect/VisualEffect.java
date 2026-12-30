@@ -110,7 +110,7 @@ public class VisualEffect {
     private boolean spent;
     private float flightTime;
 
-    private record MeshCollectionPart(String name, Vector3f offset) {
+    record MeshCollectionPart(String name, Vector3f offset) {
     }
 
     public VisualEffect(EffectManagerState effectManagerState, Node node, Effect effect) {
@@ -175,7 +175,7 @@ public class VisualEffect {
             effectNode.attachChild(model);
 
             if (resource.getType() == ArtResourceType.MESH_COLLECTION) {
-                meshCollectionParts = loadMeshCollectionParts(resource);
+                meshCollectionParts = loadMeshCollectionParts(assetManager, resource);
             }
         } else {
             // Off the way it faces and upwards, at a speed within its limits (0x4347E0)
@@ -356,8 +356,9 @@ public class VisualEffect {
             step.set(velocity).multLocal(EFFECT_TICK);
         }
         origin.addLocal(step);
-        float below = WorldUtils.FLOOR_HEIGHT - from.y - step.y;
-        boolean landed = from.y >= WorldUtils.FLOOR_HEIGHT && below > 0;
+        float floorHeight = effectManagerState.getFloorHeight(to);
+        float below = floorHeight - from.y - step.y;
+        boolean landed = from.y >= floorHeight && below > 0;
         if (landed) {
             origin.y += below;
             handleEffectHit(origin);
@@ -394,8 +395,9 @@ public class VisualEffect {
 
     private void addGeneratedEffect(Integer id) {
         if (id != 0) {
-            float floorHeight = WorldUtils.FLOOR_HEIGHT - effectNode.getWorldTranslation().y;
             Vector3f offset = randomGenerationOffset();
+            float floorHeight = effectManagerState.getFloorHeight(effectNode.localToWorld(offset, null))
+                    - effectNode.getWorldTranslation().y;
             offset.y = EffectControl.getStartHeight(offset.y, floorHeight, kwdFile.getEffect(id).getElasticity());
             VisualEffect generated = addEffect(id, offset);
             if (generated.flying) {
@@ -511,6 +513,7 @@ public class VisualEffect {
             // height band instead of jME3's default emission point
             emitter.setShape(new EmitterCubeGenShape(effect, origin));
         }
+        emitter.setFloorHeight(effectManagerState::getFloorHeight);
         emitter.setDieWhenHitSolid(element.getFlags().contains(EffectElement.EffectElementFlag.DIE_WHEN_HIT_SOLID));
         configureParticleEmissionRate(emitter, element);
 
@@ -682,6 +685,11 @@ public class VisualEffect {
             public void onHit(Vector3f location) {
                 handleElementHit(element, location);
             }
+
+            @Override
+            public float getFloorHeight(Vector3f position) {
+                return effectManagerState.getFloorHeight(position);
+            }
         };
     }
 
@@ -690,7 +698,7 @@ public class VisualEffect {
      * part - from the pre-converted group asset
      * The group's own art is never rendered; only these parts are.
      */
-    private List<MeshCollectionPart> loadMeshCollectionParts(ArtResource resource) {
+    static List<MeshCollectionPart> loadMeshCollectionParts(AssetManager assetManager, ArtResource resource) {
         // Not through AssetUtils.loadModel(), it sets every part back to the middle
         Spatial group = assetManager.loadModel(new ModelKey(AssetUtils.getCanonicalAssetKey(
                 AssetsConverter.MODELS_FOLDER + File.separator + resource.getName() + ".j3o")));
@@ -808,7 +816,9 @@ public class VisualEffect {
      * Emit the elements each effect tick for the effect's authored lifetime.
      * Portal build-up needs a sustained emitter instead of the legacy one-shot burst.
      * The effects this one generates, chains to or dies into do the same, each
-     * for its own lifetime, and the death effect comes when that is over.
+     * for its own lifetime, and the death effect comes when that is over. DK II
+     * runs every effect's generator on each of its turns while its hp lasts
+     * (0x434E80).
      */
     public void generateThroughoutLifetime() {
         generatingThroughoutLifetime = true;

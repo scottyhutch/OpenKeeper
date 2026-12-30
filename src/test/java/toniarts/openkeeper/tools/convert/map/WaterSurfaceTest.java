@@ -24,14 +24,18 @@ import com.jme3.math.ColorRGBA;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.VertexBuffer;
 import com.jme3.texture.Texture;
 import com.jme3.texture.image.ImageRaster;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Proxy;
+import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +49,7 @@ import toniarts.openkeeper.view.map.Water;
 import toniarts.openkeeper.view.map.construction.room.TempleConstructor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * How see-through the water is and how deep it lies, on the map and in the
@@ -56,6 +61,7 @@ class WaterSurfaceTest {
     private Path assets;
     private DesktopAssetManager assetManager;
     private Terrain waterTerrain;
+    private Terrain lavaTerrain;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -77,11 +83,13 @@ class WaterSurfaceTest {
 
         waterTerrain = TerrainFixtures.terrain((short) 4, TerrainFixtures.flags(Terrain.TerrainFlag.WATER), 0, 0, 0, (short) 0);
         waterTerrain.setTopResource(resource(name));
+        lavaTerrain = TerrainFixtures.terrain((short) 5, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA), 0, 0, 0, (short) 0);
+        lavaTerrain.setTopResource(resource(name + "0"));
     }
 
     @Test
     void waterIsAsOpaqueAsInDk2() {
-        Geometry water = waterOnTheMap();
+        Geometry water = onTheMap(waterTerrain);
 
         Texture texture = (Texture) water.getMaterial().getParamValue("DiffuseMap");
         ColorRGBA colour = ImageRaster.create(texture.getImage()).getPixel(0, 0);
@@ -90,7 +98,25 @@ class WaterSurfaceTest {
 
     @Test
     void waterOnTheMapLiesATenthOfATileBelowTheFloor() {
-        assertEquals(0.9f, height(waterOnTheMap()), 0.0001f);
+        assertEquals(0.9f, height(onTheMap(waterTerrain)), 0.0001f);
+    }
+
+    @Test
+    void lavaLiesDeeperThanWater() {
+        assertEquals(0.85f, height(onTheMap(lavaTerrain)), 0.0001f);
+    }
+
+    @Test
+    void lavaHasPointsInTheMiddleOfTheTileForItsWaves() {
+        FloatBuffer lava = onTheMap(lavaTerrain).getMesh().getFloatBuffer(VertexBuffer.Type.Position);
+
+        Set<List<Float>> points = new HashSet<>();
+        for (int i = 0; i < lava.limit(); i += 3) {
+            points.add(List.of(lava.get(i), lava.get(i + 2)));
+        }
+
+        assertEquals(9, points.size());
+        assertTrue(points.contains(List.of(0f, 0f)));
     }
 
     @Test
@@ -116,8 +142,8 @@ class WaterSurfaceTest {
         assertEquals(0.85f, height(room.getChild("Water")), 0.0001f);
     }
 
-    private Geometry waterOnTheMap() {
-        EntityInstance<Terrain> lake = new EntityInstance<>(waterTerrain);
+    private Geometry onTheMap(Terrain terrain) {
+        EntityInstance<Terrain> lake = new EntityInstance<>(terrain);
         lake.addCoordinate(new Point(0, 0));
         return (Geometry) Water.construct(assetManager, List.of(lake));
     }

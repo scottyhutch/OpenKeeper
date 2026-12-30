@@ -18,10 +18,8 @@ package toniarts.openkeeper.game.task.worker;
 
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
-import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Objects;
-import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -40,13 +38,11 @@ import toniarts.openkeeper.utils.WorldUtils;
  */
 public final class CaptureEnemyCreatureTask extends AbstractTileTask {
 
-    private final EntityData entityData;
     private final ICreatureController creature;
     private final ITaskManager taskManager;
 
-    public CaptureEnemyCreatureTask(final INavigationService navigationService, final IMapController mapController, EntityData entityData, ICreatureController creature, short playerId, ITaskManager taskManager) {
+    public CaptureEnemyCreatureTask(final INavigationService navigationService, final IMapController mapController, ICreatureController creature, short playerId, ITaskManager taskManager) {
         super(navigationService, mapController, WorldUtils.vectorToPoint(creature.getPosition()), playerId);
-        this.entityData = entityData;
         this.creature = creature;
         this.taskManager = taskManager;
     }
@@ -82,8 +78,7 @@ public final class CaptureEnemyCreatureTask extends AbstractTileTask {
      * @return true if the creature carries the keeper's capture mark
      */
     public boolean isMarked() {
-        CaptureMark mark = entityData.getComponent(creature.getEntityId(), CaptureMark.class);
-        return mark != null && mark.isMarkedBy(playerId);
+        return creature.isMarkedForCapture(playerId);
     }
 
     @Override
@@ -102,6 +97,8 @@ public final class CaptureEnemyCreatureTask extends AbstractTileTask {
         // Assign carry to prison
         if (taskManager.assignClosestRoomTask(creature, ObjectType.PRISONER, this.creature.getEntityId())) {
             this.creature.setHaulable(creature);
+        } else {
+            creature.unassingCurrentTask();
         }
     }
 
@@ -112,6 +109,15 @@ public final class CaptureEnemyCreatureTask extends AbstractTileTask {
             }
         }
         return true;
+    }
+
+    /**
+     * Without a way to a Prison that has room the worker doesn't set off, like
+     * in DK II (DKII.EXE 0x46D810)
+     */
+    @Override
+    public boolean isReachable(ICreatureController creature) {
+        return super.isReachable(creature) && taskManager.assignClosestRoomTask(creature, ObjectType.PRISONER, this.creature.getEntityId(), false);
     }
 
     @Override

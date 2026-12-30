@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.event.CreatureScriptEvent;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import toniarts.openkeeper.utils.Point;
@@ -74,6 +75,7 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
     private final GameEventService gameEventService;
     private final ICreaturesController creaturesController;
     private final SacrificeController sacrificeController;
+    private final FloorHeights floorHeights;
     private final EntitySet fallEntities;
 
     /**
@@ -86,10 +88,11 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
      * @param gameEventService the game events, for the landing and its dust
      * @param creaturesController the creatures, one dropped on its keeper's portal leaves the dungeon
      * @param sacrificeController the sacrifices, one dropped into a Temple's pool is sacrificed
+     * @param floorHeights the heights of the floor
      */
     public CreatureLandingSystem(EntityData entityData, IMapInformation<?> mapInformation, float gravityConstant,
             IGameTimer gameTimer, GameEventService gameEventService, ICreaturesController creaturesController,
-            SacrificeController sacrificeController) {
+            SacrificeController sacrificeController, FloorHeights floorHeights) {
         this.entityData = entityData;
         this.mapInformation = mapInformation;
         this.gravity = gravityConstant * GRAVITY_CONSTANT_SCALE;
@@ -97,6 +100,7 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
         this.gameEventService = gameEventService;
         this.creaturesController = creaturesController;
         this.sacrificeController = sacrificeController;
+        this.floorHeights = floorHeights;
 
         // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
         fallEntities = entityData.getEntities(CreatureFall.class, CreatureComponent.class);
@@ -112,13 +116,8 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
                 continue;
             }
             CreatureFall creatureFall = entity.get(CreatureFall.class);
-
-            // Like in DK II, the floor in the middle of the portal and of a Temple's pool is a level lower, the
-            // creature falls through
             boolean sinking = creatureFall.fallType == CreatureFall.FallType.POOL_DROP;
-            float floorHeight = creatureFall.fallType == CreatureFall.FallType.PORTAL_DROP || sinking
-                    ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
-            if (creatureFall.thrown && position.position.y > WorldUtils.FLOOR_HEIGHT) {
+            if (creatureFall.thrown && isAboveFloor(position)) {
                 position = fly(entity.getId(), position, creatureFall);
             }
 
@@ -129,12 +128,12 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
                 sacrificeController.sink(entity.getId(), motion != null ? motion.y >= WorldUtils.FLOOR_HEIGHT
                         : position.position.y >= WorldUtils.FLOOR_HEIGHT - CreatureFallSystem.GRAVITY * tpf);
             }
-            if (position.position.y > floorHeight) {
+            if (isAboveFloor(position)) {
                 continue;
             }
 
             // The creature is drawn a turn behind where it is, it is taken once it has been shown at the bottom
-            if (sinking && motion != null && motion.y > floorHeight) {
+            if (sinking && motion != null && motion.y > floorHeights.getFloorHeight(motion.x, motion.z)) {
                 continue;
             }
 
@@ -152,11 +151,15 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
                 position = new Position(position.rotation, position.position.clone().setY(WorldUtils.FLOOR_HEIGHT));
                 entityData.setComponent(entity.getId(), position);
             }
-            if (creatureFall.damage > 0) {
-                EntityController.setDamage(entityData, entity.getId(), creatureFall.damage);
-            }
             if (creatureFall.thrown) {
                 gameEventService.emitEffect(FOOT_DUST_EFFECT_ID, position.position, 0);
+            }
+
+            // At this height it stands on the floor, however high that is
+            position = Position.integrated(position, position.rotation, position.position.x, WorldUtils.FLOOR_HEIGHT, position.position.z);
+            entityData.setComponent(entity.getId(), position);
+            if (creatureFall.damage > 0) {
+                EntityController.setDamage(entityData, entity.getId(), creatureFall.damage);
             }
 
             // The landing, on touchdown (hand drops and conjured creatures alike)
@@ -221,11 +224,19 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
             stepsLeft -= step;
             step = 0;
         }
-        newPosition.y = Math.max(newPosition.y + velocity.y, WorldUtils.FLOOR_HEIGHT);
+        float floorHeight = floorHeights.getFloorHeight(newPosition.x, newPosition.z);
+        newPosition.y = Math.max(newPosition.y + velocity.y, floorHeight);
+        if (newPosition.y == WorldUtils.FLOOR_HEIGHT && floorHeight < newPosition.y) {
+            newPosition.y = Math.nextUp(newPosition.y);
+        }
 
         Position result = new Position(position.rotation, newPosition);
         entityData.setComponents(entityId, result, new CreatureFall(velocity, creatureFall.damage));
         return result;
+    }
+
+    private boolean isAboveFloor(Position position) {
+        return floorHeights.getHeight(position.position) > floorHeights.getFloorHeight(position.position.x, position.position.z);
     }
 
     private boolean isSolid(float x, float z) {

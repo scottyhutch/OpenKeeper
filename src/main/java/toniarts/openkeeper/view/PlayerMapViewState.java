@@ -46,6 +46,7 @@ import toniarts.openkeeper.game.map.MapInformation;
 import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.game.sound.GameEventSoundPlayer;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.game.sound.TimeLimitSpeech;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.SoundState;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -109,7 +110,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     // Tile updates (the fog seeding, fog changes from the server) that came
     // while the map was still loading. Render thread only
     private final Set<Point> pendingTileUpdates = new HashSet<>();
-    private final List<Consumer<Point[]>> tileChangeListeners = new ArrayList<>();
+    private final List<Runnable> mapChangeListeners = new ArrayList<>();
 
     // Scripted reveals/conceals (action point triggers) that arrive before the fog has been seeded
     // would be wiped by the seeding, so they wait for it and are applied right after
@@ -153,7 +154,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         // Make sure we load the whole map before we continue
         mapTileContainer = new MapTileContainer(entityData, kwdFile, points -> {
             updateTiles(points);
-            tileChangeListeners.forEach(listener -> listener.accept(points));
+            mapChangeListeners.forEach(Runnable::run);
         }) {
 
             @Override
@@ -196,6 +197,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                             updateTiles(pendingTileUpdates.toArray(new Point[0]));
                             pendingTileUpdates.clear();
                         }
+                        mapChangeListeners.forEach(Runnable::run);
 
                         loadCompleteNotifier.onLoadComplete();
                     });
@@ -242,17 +244,23 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         flashTileControl = new FlashTileViewState(mapLoader);
 
         gameEventSoundPlayer = new GameEventSoundPlayer(kwdFile,
-                speech -> stateManager.getState(SoundState.class)
-                        .attachMentorSpeech(speech, () -> {
-                            SystemMessageState messages = stateManager.getState(SystemMessageState.class);
-                            if (messages != null) {
-                                messages.addMessage(SystemMessageState.MessageType.INFO,
-                                        String.format("${speech.%d}", speech - 1));
-                            }
-                        }), () -> {
-                            GameClientState gameState = stateManager.getState(GameClientState.class);
-                            return gameState != null && gameState.isSystemMessagesEnabled();
-                        });
+                speech -> {
+
+                    // Dropped, not kept for later. DK II still says the level's own speeches, which don't come through
+                    // here, and the lines about specials, which we don't have (0x4C4600). The time left is no message,
+                    // it is spoken anyway (0x4B9740)
+                    GameClientState gameState = stateManager.getState(GameClientState.class);
+                    if (!TimeLimitSpeech.isTimeLeft(speech) && (gameState == null || !gameState.isSystemMessagesEnabled())) {
+                        return;
+                    }
+                    stateManager.getState(SoundState.class).attachMentorSpeech(speech, () -> {
+                        SystemMessageState messages = stateManager.getState(SystemMessageState.class);
+                        if (messages != null) {
+                            messages.addMessage(SystemMessageState.MessageType.INFO,
+                                    String.format("${speech.%d}", speech - 1));
+                        }
+                    });
+                });
         discoViewState = new DiscoViewState(entityData, kwdFile, fogOfWarController::isExplored);
 
         // Start collecting the map entities. In a local game the whole map is
@@ -542,14 +550,14 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     }
 
     /**
-     * Registers a listener for the tiles that changed, like their terrain when
+     * Registers a listener for changes of the tiles, like of their terrain when
      * a room is built or sold. It is called on the render thread, when the
-     * map data has the change already
+     * map data has the change already, and once when the map has loaded
      *
-     * @param listener gets the changed tiles
+     * @param listener the listener
      */
-    public void addTileChangeListener(Consumer<Point[]> listener) {
-        tileChangeListeners.add(listener);
+    public void addMapChangeListener(Runnable listener) {
+        mapChangeListeners.add(listener);
     }
 
     /**

@@ -174,8 +174,8 @@ public final class SeparationSystem implements IGameLogicUpdatable {
         }
         away.normalizeLocal();
         float push = getPushStrength(distance / reach, otherId, other);
-        float mass = Math.max(1, creature.getUnkea8()); // Mass 1-5, 0x4D2A60
-        float otherMass = Math.max(1, other.getUnkea8());
+        float mass = Math.max(1, creature.getMass()); // Mass 1-5, 0x4D2A60
+        float otherMass = Math.max(1, other.getMass());
         float alignment = (away.x * heading.x + away.y * heading.y) / 2 + 0.7f;
         separation.addLocal(away.multLocal(push * otherMass / (mass + otherMass) * alignment));
     }

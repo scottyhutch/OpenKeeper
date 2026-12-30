@@ -79,8 +79,8 @@ class CreatureSeparationTest {
             KNIGHT, ShotFixtures.creature(KNIGHT, KNIGHT_WIDTH, 4),
             GIANT, ShotFixtures.creature(GIANT, 0.9f, 5),
             IMP, ShotFixtures.creature(IMP, 0.9f, 1),
-            WORKER, ShotFixtures.creature(WORKER, EnumSet.of(Creature.CreatureFlag.IS_WORKER), EnumSet.noneOf(Creature.CreatureFlag3.class)),
-            REAPER, ShotFixtures.creature(REAPER, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag3.class)));
+            WORKER, ShotFixtures.creature(WORKER, EnumSet.of(Creature.CreatureFlag.IS_WORKER), EnumSet.noneOf(Creature.CreatureFlag2.class)),
+            REAPER, ShotFixtures.creature(REAPER, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag2.class)));
     private final Set<Point> solidTiles = Set.of(new Point(2, 1), new Point(3, 1), new Point(4, 1), new Point(5, 1), new Point(6, 1),
             new Point(2, 3), new Point(3, 3), new Point(4, 3), new Point(5, 3), new Point(6, 3));
     private final Map<Point, IMapTileInformation> tiles = new HashMap<>();

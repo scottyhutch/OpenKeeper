@@ -81,7 +81,7 @@ public class Variable {
     public final static int PLAYER_ALLIANCE = 66;
 
     public final static int UNKNOWN_0 = 0;
-    public final static int UNKNOWN_77 = 77;
+    public final static int MODIFY_CREATURE_STATS = 77;
 
     public static final class CreaturePool extends Variable {
 
@@ -377,7 +377,6 @@ public class Variable {
             CREATURES_SUPPORTED_BY_FIRST_PORTAL(73), // value=15
             MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND(75), // value=100
             MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND(76), // value=-550
-            MODIFY_CREATURE_STATS(77), // used in level1 for the hero to bump up his stats (damage 200, threat 125)
             MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND(78), // value=150
             FORCE_APPLIED_TO_SLAPPED_CREATURE(79), // value=1024
             CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND(82), // value=0
@@ -385,7 +384,7 @@ public class Variable {
             PLAYER_RESCAN_INTERVAL_SECONDS(84), // value=-1
             PLAYER_RESCAN_RANGE(85), // value=-1
             MAX_FREE_RANGE_CHICKENS_PER_PLAYER(86), // value=12
-            WOOD_BRIDGE_LIFE_ON_LAVA_SECONDS(87), // value=30
+            WOOD_BRIDGE_LIFE_ON_LAVA_SECONDS(87), // value=30, DK II never reads it, see WoodenBridgeDecaySystem
             CREATURE_SLEEPS_WHEN_BELOW_PERCENT_HEALTH(88), // value=50
             DOOR_PICKED_TIME_SECONDS(93), // value=5
             MINIMUM_IMP_THRESHOLD(94), // value=4
@@ -522,6 +521,8 @@ public class Variable {
             WORKER_FULL_GOLD_MARGIN(74), // value=340
             LEVEL_RATING(241),
             AVERAGE_TIME(242),
+
+            // Unused by DKII, purpose unknown.
             UNKNOWN_61(61), // value=305493641, unknown_1=-1413218304, unknown_2=0}
             UNKNOWN_62(62), // value=-377003726, unknown_1=1420541952, unknown_2=0}
             UNKNOWN_63(63); // value=305498471, unknown_1=-878624768, unknown_2=0}
@@ -539,6 +540,8 @@ public class Variable {
 
         private MiscType variableId;
         private float value;
+        // DKII's scalar variable handlers read only the ID and value. These two fields can be
+        // nonzero and often repeat the previous record's last two fields. Keep them as read.
         private int unknown1;
         private int unknown2;
 
@@ -839,6 +842,7 @@ public class Variable {
 
         private int playerIdOne;
         private int playerIdTwo;
+        // DKII reads only the two player IDs here. Runtime alliance changes update the players directly.
         private int unknown1;
 
         public int getPlayerIdOne() {

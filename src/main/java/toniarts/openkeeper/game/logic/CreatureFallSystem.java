@@ -22,6 +22,7 @@ import com.simsilica.es.EntitySet;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -37,15 +38,18 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
     static final float GRAVITY = 2.0f;
 
     private final EntityData entityData;
+    private final FloorHeights floorHeights;
     private final EntitySet fallEntities;
 
     /**
      * Creates the system
      *
      * @param entityData the entity data
+     * @param floorHeights the heights of the floor
      */
-    public CreatureFallSystem(EntityData entityData) {
+    public CreatureFallSystem(EntityData entityData, FloorHeights floorHeights) {
         this.entityData = entityData;
+        this.floorHeights = floorHeights;
 
         // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
         fallEntities = entityData.getEntities(CreatureFall.class, CreatureComponent.class);
@@ -58,25 +62,26 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
 
         // Process ticks
         for (Entity entity : fallEntities) {
-
-            // Like in DK II, the floor in the middle of the portal and of a Temple's pool is a level lower, the
-            // creature falls through
-            CreatureFall.FallType fallType = entity.get(CreatureFall.class).fallType;
-            float floorHeight = fallType == CreatureFall.FallType.PORTAL_DROP || fallType == CreatureFall.FallType.POOL_DROP
-                    ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
             Position position = entityData.getComponent(entity.getId(), Position.class);
             if (position == null) {
                 continue;
             }
-            if (position.position.y <= floorHeight || entity.get(CreatureFall.class).thrown) {
+            float floorHeight = floorHeights.getFloorHeight(position.position.x, position.position.z);
+            float height = floorHeights.getHeight(position.position);
+            if (height <= floorHeight || entity.get(CreatureFall.class).thrown) {
 
                 // Down already, waiting for the game logic to land it, or thrown, the game logic flies it
                 continue;
             }
 
             // A vector of its own: the game logic lands the creature when it sees it on the floor
-            Position newPosition = Position.integrated(position, position.rotation, position.position.x,
-                    Math.max(position.position.y - tpf * GRAVITY, floorHeight), position.position.z);
+            height = Math.max(height - tpf * GRAVITY, floorHeight);
+            if (height == WorldUtils.FLOOR_HEIGHT && floorHeight < height) {
+
+                // On its way down into a pit it doesn't stand yet
+                height = Math.nextUp(height);
+            }
+            Position newPosition = Position.integrated(position, position.rotation, position.position.x, height, position.position.z);
             entityData.setComponent(entity.getId(), newPosition);
         }
     }

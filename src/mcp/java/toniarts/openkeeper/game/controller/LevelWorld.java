@@ -47,6 +47,8 @@ import toniarts.openkeeper.game.controller.creature.PartyController;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.ResearchableEntity;
+import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -462,12 +464,12 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
 
             @Override
             public void drop(EntityId entity, Point tile, Vector2f coordinates) {
-                world().drop(entity, tile, coordinates, null, 0, KEEPER);
+                world().drop(entity, tile, coordinates, 0, null, KEEPER);
             }
 
             @Override
             public void dropOn(EntityId entity, Point tile, Vector2f coordinates, EntityId target) {
-                world().drop(entity, tile, coordinates, target, 0, KEEPER);
+                world().drop(entity, tile, coordinates, 0, target, KEEPER);
             }
 
             @Override
@@ -648,7 +650,8 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
 
     /**
      * Test set-up: builds a room for any keeper at once and for nothing. The game builds each tile itself, over its own
-     * order and queue. The keeper gets what the tile costs just before and has the gold it had before afterwards
+     * order and queue. The keeper gets what the tile costs just before and has the gold it had before afterwards. The game
+     * only builds a room the keeper has, so it has the type for as long as this takes
      *
      * @param roomId the room type
      * @param playerId the keeper that owns it
@@ -657,6 +660,8 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
      */
     public int layRoom(short roomId, short playerId, List<Point> tiles) {
         Room room = level.getRoomById(roomId);
+        Map<Room, ResearchableEntity> types = game.getPlayerController(playerId).getRoomControl().getTypes();
+        ResearchableEntity had = types.put(room, new ResearchableEntity(roomId, true, ResearchableType.ROOM));
         int before = gold(playerId);
         List<Point> left = new ArrayList<>(tiles);
         // The tiles of a bridge need one that is there already, so another round may do what the last could not
@@ -678,6 +683,11 @@ public final class LevelWorld implements WorldSource, Vigil.Watched {
             world().addGold(playerId, change);
         } else if (change < 0) {
             world().substractGold(-change, playerId);
+        }
+        if (had != null) {
+            types.put(room, had);
+        } else if (!game.getPlayerController(playerId).getKeeper().getRoomsAvailableWhenOwned().contains(roomId)) {
+            types.remove(room);
         }
         return tiles.size() - left.size();
     }

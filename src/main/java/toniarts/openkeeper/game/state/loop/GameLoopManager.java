@@ -102,6 +102,7 @@ import toniarts.openkeeper.game.logic.WoodenBridgeDecaySystem;
 import toniarts.openkeeper.game.logic.WorkshopSparkSystem;
 import toniarts.openkeeper.game.logic.WorkshopSteamSystem;
 import toniarts.openkeeper.game.logic.WorkshopForgeSystem;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.task.ITaskManager;
@@ -217,6 +218,7 @@ public final class GameLoopManager implements IGameLoopManager {
         final IEntityPositionLookup positionSystem = gameController.getEntityLookupService();
         final Map<Short, IPlayerController> playerControllers = gameController.getPlayerControllers();
         final ITaskManager taskManager = gameController.getTaskManager();
+        final FloorHeights floorHeights = new FloorHeights(gameWorldController.getMapController().getMapData(), level);
         final GameEventService gameEventService = gameController.getGameEventService();
 
         payDaySystem = new PayDaySystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(),
@@ -232,15 +234,12 @@ public final class GameLoopManager implements IGameLoopManager {
                 gameWorldController.getMapController(),
                 new DecaySystem(entityData),
                 new WoodenBridgeDecaySystem(entityData, gameController.getGameTimer(), gameWorldController,
-                        level, gameWorldController.getMapController(),
-                        gameController.getLevelVariable(Variable.MiscVariable.MiscType.WOOD_BRIDGE_LIFE_ON_LAVA_SECONDS)),
-                new WallDeteriorationSystem(gameWorldController.getMapController(), playerControllers.values(),
-                        (int) gameController.getLevelVariable(Variable.MiscVariable.MiscType.NUMBER_OF_RANDOM_WALL_DETERIORATIONS_PER_SECOND),
-                        (int) gameController.getLevelVariable(Variable.MiscVariable.MiscType.WALL_DETERIORATION_DAMAGE)),
+                        level, gameWorldController.getMapController(), gameEventService),
                 new VerminSystem(entityData, gameWorldController.getMapController(),
                         gameWorldController.getObjectsController(), playerControllers.values()),
                 new TremorSystem(entityData, gameController.getGameTimer(), gameWorldController.getMapController(), gameSettings,
                         gameEventService, positionSystem),
+                new WallDeteriorationSystem(gameWorldController.getMapController(), playerControllers.values(), gameSettings),
                 new CreatureExperienceSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getCreaturesController()),
                 new CreatureSleepSystem(entityData, levelInfo.getLevelData(),
@@ -259,7 +258,7 @@ public final class GameLoopManager implements IGameLoopManager {
                         levelInfo, playerControllers.values(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
                 new CombatPitBodySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
-                        gameController.getGameTimer(), gameEventService),
+                        gameController.getGameTimer(), gameEventService, floorHeights),
                 // Right after the knock-outs, before the winner picks its next opponent
                 Settings.getInstance().getBoolean(Settings.Setting.UNFINISHED_EXTRAS)
                 ? new CombatPitVictorySystem(entityData, gameWorldController.getCreaturesController(), gameController.getGameTimer())
@@ -268,10 +267,12 @@ public final class GameLoopManager implements IGameLoopManager {
                 new CreatureTorturingSystem(entityData, gameWorldController.getCreaturesController(),
                         gameWorldController.getMapController(), gameEventService, gameSettings, playerControllers,
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec()),
-                new PrisonOvercrowdingSystem(entityData, gameWorldController.getMapController(), gameSettings),
+                new PrisonOvercrowdingSystem(entityData, levelInfo.getLevelData().getImp().getCreatureId(),
+                        gameWorldController.getMapController(), gameSettings, gameEventService),
                 new KeeperDefeatSystem(entityData, levelInfo, gameController, gameWorldController.getMapController(),
-                        gameWorldController.getObjectsController(), gameEventService, players != null && !players.isEmpty()),
-                new DeathSystem(entityData, gameSettings, positionSystem),
+                        gameWorldController.getObjectsController(), gameEventService, players != null && !players.isEmpty(),
+                        campaign),
+                new DeathSystem(entityData, gameSettings, positionSystem, gameEventService),
                 new GraveyardSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getMapController(), gameWorldController.getCreaturesController(), gameEventService),
                 new ManufactureProgressSystem(entityData, playerControllers.values(),
@@ -315,7 +316,7 @@ public final class GameLoopManager implements IGameLoopManager {
                 new CreatureLandingSystem(entityData, gameWorldController.getMapController(),
                         gameController.getLevelVariable(Variable.MiscVariable.MiscType.GRAVITY_CONSTANT),
                         gameController.getGameTimer(), gameEventService, gameWorldController.getCreaturesController(),
-                        gameWorldController.getSacrificeController()),
+                        gameWorldController.getSacrificeController(), floorHeights),
                 new DungeonHeartCallSystem(entityData, gameSettings, levelInfo, positionSystem,
                         gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new GuardPostSystem(entityData, gameSettings, levelInfo, gameWorldController.getMapController(), positionSystem,
@@ -349,7 +350,8 @@ public final class GameLoopManager implements IGameLoopManager {
                         gameEventService),
                 new SpinSystem(entityData, gameController.getGameTimer()),
                 new LooseObjectSystem(entityData, gameWorldController.getMapController(), playerControllers, positionSystem),
-                new HaulingSystem(entityData, gameWorldController.getMapController(), gameWorldController.getCreaturesController()),
+                new HaulingSystem(entityData, gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
+                        floorHeights),
                 // Before the animations are chosen, a creature falls in the turn the boulder hits it
                 new BoulderSystem(entityData, level, gameSettings, gameWorldController.getMapController(), positionSystem,
                         gameWorldController.getCreaturesController(), playerControllers, gameEventService),
@@ -365,7 +367,8 @@ public final class GameLoopManager implements IGameLoopManager {
                 new FreezeSystem(entityData, gameWorldController.getCreaturesController(), gameController.getGameTimer()),
                 new ShotSystem(entityData, level, gameEventService, gameWorldController.getShotsController(), positionSystem,
                         gameWorldController.getMapController(), playerControllers, gameController.getGameTimer()),
-                new OnFireSystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(), gameEventService),
+                new OnFireSystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(), gameEventService,
+                        floorHeights),
                 new WorkshopSteamSystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
                 new WorkshopSparkSystem(entityData, levelInfo.getLevelData(), gameEventService),
@@ -385,7 +388,7 @@ public final class GameLoopManager implements IGameLoopManager {
                         entityData,
                         gameController.getLevelVariable(Variable.MiscVariable.MiscType.TIME_BEFORE_DUNGEON_HEART_CONSTRUCTION_BEGINS),
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec(), gameEventService),
-                new CreatureFallSystem(entityData));
+                new CreatureFallSystem(entityData, floorHeights));
         loops.add(new GameLoop(gameAnimationThread, GameLoop.INTERVAL_FPS_60, "Animation"));
 
         // A loaded game goes on from the time it was saved at, the times in its components are from that clock

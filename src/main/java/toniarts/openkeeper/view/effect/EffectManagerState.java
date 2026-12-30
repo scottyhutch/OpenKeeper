@@ -23,8 +23,10 @@ import com.jme3.asset.AssetManager;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Node;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.lighting.LightRules;
 
@@ -209,6 +211,16 @@ public class EffectManagerState extends AbstractAppState {
     public PlayerMapViewState getPlayerMapViewState() {
         // Effects may be loaded before this state has been initialized (or after cleanup)
         return stateManager != null ? stateManager.getState(PlayerMapViewState.class) : null;
+    }
+
+    /**
+     * @param position a position in the world
+     * @return the height of the floor there, what an effect throws lands on it
+     */
+    public float getFloorHeight(Vector3f position) {
+        PlayerMapViewState mapViewState = getPlayerMapViewState();
+        return mapViewState != null ? new FloorHeights(mapViewState.getMapInformation().getMapData(), kwdFile)
+                .getFloorHeight(position.x, position.z) : WorldUtils.FLOOR_HEIGHT;
     }
 
     public AssetManager getAssetManger() {

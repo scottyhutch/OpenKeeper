@@ -61,6 +61,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.IdleAnimation;
 import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.MeleeHit;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.PathRetry;
@@ -72,6 +73,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Peaceful;
+import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Unattackable;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
@@ -117,6 +119,7 @@ import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.CombatCreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAttractionFixtures;
+import toniarts.openkeeper.tools.convert.map.CombatCreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.DoorFixtures;
@@ -1009,6 +1012,143 @@ class CreatureControllerTest {
         }
     }
 
+    private static void threatenScout(Fixture f) {
+        CreatureComponent scout = new CreatureComponent();
+        scout.worker = true;
+        scout.creatureId = 1;
+        f.data.setComponent(f.entity, scout);
+        EntityId attacker = heroNextToWorker(f, 4, 20);
+        CreatureComponent fighter = new CreatureComponent();
+        fighter.creatureId = 99;
+        f.data.setComponents(attacker, fighter, new AttackTarget(f.entity));
+        RoomInstance instance = room((short) 9, (short) 3, 8, 4, 1).getRoomInstance();
+        f.guardRoom = proxy(IRoomController.class, (method, args) -> switch (method) {
+            case "getRoomInstance" -> instance;
+            case "getEntityId" -> f.room;
+            case "getOwnerId" -> (short) 3;
+            case "hasObjectControl" -> args[0] == ObjectType.GUARD;
+            case "isDestroyed" -> false;
+            default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    private static EntityId postGuard(Fixture f, int health) {
+        EntityId guard = f.data.createEntity();
+        CreatureComponent fighter = new CreatureComponent();
+        fighter.creatureId = 99;
+        f.data.setComponents(guard, fighter, new Owner((short) 3, (short) 3), new Threat(150),
+                new Health(health, 100), new Position(0, new Vector3f(8, WorldUtils.FLOOR_HEIGHT, 4)),
+                new CreatureAi(0, CreatureState.WORK, (short) 99), new Stored(f.room, ObjectType.GUARD));
+        f.guards.put(guard, f.guardController.apply(guard));
+        return guard;
+    }
+
+    @Test
+    void scoutReportsOnlyOnArrivalAndSendsEnoughFitGuardsToTheRememberedTile() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+            threatenScout(f);
+            EntityId hurt = postGuard(f, 25);
+            List<EntityId> fit = List.of(postGuard(f, 100), postGuard(f, 100));
+            assertTrue(f.controller.shouldFleeOrAttack());
+            assertEquals(CreatureState.GUARD_CALL, f.state());
+            assertEquals(new Point(8, 4), f.data.getComponent(f.entity, Navigation.class).target);
+            f.controller.getStateMachine().update();
+            assertEquals(List.of(GameEventType.CREATURE_FLED), f.events);
+            f.data.setComponent(f.sensed.iterator().next(), new Position(0, new Vector3f(6, 0, 4)));
+            f.data.setComponent(f.entity, new Position(0, new Vector3f(8, 0, 4)));
+            f.controller.stopCreature();
+            f.controller.getStateMachine().update();
+            assertEquals(List.of(GameEventType.CREATURE_FLED, GameEventType.CREATURE_REPORTED_THREAT), f.events);
+            assertEquals(CreatureState.BLOWING_HORN, f.state());
+            assertNull(f.data.getComponent(f.entity, GuardCall.class));
+            assertNull(f.data.getComponent(hurt, Navigation.class));
+            assertEquals(List.of(new Point(4, 4)), fit.stream().map(id -> f.data.getComponent(id, Navigation.class))
+                    .filter(java.util.Objects::nonNull).map(n -> n.target).toList());
+        }
+    }
+
+    @Test
+    void impPlaysTheWholeHornSequenceOnceUnlessInterrupted() {
+        for (boolean interrupted : List.of(false, true)) {
+            try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+                threatenScout(f);
+                f.controller.shouldFleeOrAttack();
+                f.data.setComponent(f.entity, new Position(0, new Vector3f(8, 0, 4)));
+                f.controller.stopCreature();
+                f.time = 8;
+                f.controller.processTick(.25f);
+                assertEquals(CreatureState.BLOWING_HORN, f.state());
+                EntityId attacker = f.sensed.iterator().next();
+                f.data.setComponent(attacker, new CreatureMeleeAttack(0, 30, 1, 1.2f));
+                f.time = interrupted ? 10 : 19.75;
+                f.controller.processTick(.25f);
+                assertEquals(CreatureState.BLOWING_HORN, f.state());
+                if (interrupted) {
+                    f.data.setComponent(attacker, new Position(0, new Vector3f(7, 0, 4)));
+                }
+                f.time += .25;
+                f.controller.processTick(.25f);
+                assertEquals(CreatureState.FLEE, f.state());
+                assertEquals(1, f.events.stream().filter(event -> event == GameEventType.CREATURE_REPORTED_THREAT).count());
+                assertNull(f.data.getComponent(f.entity, GuardCall.class));
+            }
+        }
+    }
+
+    @Test
+    void scoutReportsInAnEmptyRoomButNotWhenTheRoomWasLost() {
+        for (boolean lost : List.of(false, true)) {
+            try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+                threatenScout(f);
+                f.controller.shouldFleeOrAttack();
+                if (lost) {
+                    f.guardRoom = null;
+                }
+                f.data.setComponent(f.entity, new Position(0, new Vector3f(8, 0, 4)));
+                f.controller.stopCreature();
+                f.controller.getStateMachine().update();
+                assertEquals(lost ? 0 : 1, f.events.stream().filter(event -> event == GameEventType.CREATURE_REPORTED_THREAT).count());
+                assertNull(f.data.getComponent(f.entity, GuardCall.class));
+            }
+        }
+    }
+
+    @Test
+    void scoutReportsAtThreeQuartersOfFriendlyStrengthAndWorksOnBelowIt() {
+        for (int enemyStrength : List.of(74, 75)) {
+            try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+                threatenScout(f);
+                EntityId attacker = f.sensed.iterator().next();
+                f.data.setComponent(attacker, new Threat(enemyStrength));
+                EntityId ally = postGuard(f, 100);
+                f.data.setComponents(ally, new Threat(100), new Position(0, new Vector3f(5, 0, 4)));
+                f.sensed = Set.of(attacker, ally);
+                CreatureState before = f.state();
+                assertEquals(enemyStrength == 75, f.controller.shouldFleeOrAttack());
+                assertEquals(enemyStrength == 75 ? CreatureState.GUARD_CALL : before, f.state());
+            }
+        }
+    }
+
+    @Test
+    void scoutWithdrawsNormallyIfGuardsAreAlreadyComingOrTheRoomIsUnreachable() {
+        for (boolean pending : List.of(false, true)) {
+            try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+                threatenScout(f);
+                if (pending) {
+                    Point destination = new Point(5, 4);
+                    f.data.setComponents(f.data.createEntity(), new GuardCall((short) 3, destination, null, 0),
+                            new Navigation(destination, null, List.of()));
+                } else {
+                    f.walkable = tile -> tile.x != 8;
+                }
+                f.controller.shouldFleeOrAttack();
+                assertEquals(CreatureState.FLEE, f.state());
+                assertEquals(List.of(GameEventType.CREATURE_FLED), f.events);
+            }
+        }
+    }
+
     @Test
     void scaredFighterGoesIntoTheFightFirst() {
         assertEquals(CreatureState.FIGHT, stateWhenAttackedByAHero(250));
@@ -1623,6 +1763,62 @@ class CreatureControllerTest {
     }
 
     @Test
+    void workerStepsAsideFromAFiredTrapAndLeavesItsTaskForOthers() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.startWork(TaskType.DIG_TILE);
+            firedTrapNextTo(f);
+
+            f.controller.getStateMachine().update();
+            Point step = f.data.getComponent(f.entity, Sidestep.class).tile;
+            assertEquals(step, f.data.getComponent(f.entity, Navigation.class).target);
+            assertTrue(step.y >= 4);
+            assertNull(f.controller.getAssignedTask());
+            assertEquals(1, f.oldJobUnassignments);
+            assertEquals(CreatureState.WORK, f.state());
+
+            // Not scared again on the way
+            f.controller.getStateMachine().update();
+            assertEquals(step, f.data.getComponent(f.entity, Sidestep.class).tile);
+
+            // Calm again it looks for work once it is there
+            f.sensed = Set.of();
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.controller.getStateMachine().update();
+            assertNull(f.data.getComponent(f.entity, Sidestep.class));
+            assertEquals(CreatureState.IDLE, f.state());
+        }
+    }
+
+    @Test
+    void workerWithdrawingFromAnEnemyDoesNotStepAsideFromATrap() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 6, 20);
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+            f.rooms = List.of(room((short) 5, (short) 3, 18, 2, 5));
+            firedTrapNextTo(f);
+
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FLEE, f.state());
+            assertNull(f.data.getComponent(f.entity, Sidestep.class));
+
+            // Back from its withdraw the trap scares it again
+            f.data.removeComponent(hero, AttackTarget.class);
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.IDLE, f.state());
+            assertNotNull(f.data.getComponent(f.entity, Sidestep.class));
+        }
+    }
+
+    private static void firedTrapNextTo(Fixture f) {
+        f.trap = f.data.createEntity();
+        f.data.setComponents(f.trap, new Owner((short) 4, (short) 4), new Health(500, 500), new Threat(600),
+                new Position(0, new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 2)));
+        f.data.removeComponent(f.entity, Fearless.class);
+        f.sensed = Set.of(f.trap);
+    }
+
+    @Test
     void hungryIdleCreatureRetriesEatingEveryFourTicks() {
         try (Fixture f = new Fixture(9)) {
             f.reachable.set(false);
@@ -1874,7 +2070,7 @@ class CreatureControllerTest {
         // The Knight's first melee animation is flagged, its second one takes 9 + 29 + 12 frames at 30 fps, 6.7 turns,
         // so a swing with it ends on turn 8
         CreatureSleepFixtures.setSwing(definition, Creature.AnimationType.MELEE_ATTACK, 30, 18, 9, 11,
-                ArtResource.ArtResourceFlag.RANDOM_SWIPE);
+                ArtResource.ArtResourceFlag.ALTERNATIVE_ANIMATION_1);
         CreatureSleepFixtures.setSwing(definition, Creature.AnimationType.SWIPE, 29, 30, 9, 12);
         try (Fixture f = new Fixture(definition)) {
             EntityId target = f.meleeTarget();
@@ -2409,6 +2605,9 @@ class CreatureControllerTest {
         final Creature definition;
         final Keeper keeper = new Keeper(false, (short) 3);
         IRoomController roomHere;
+        EntityId trap;
+        IRoomController guardRoom;
+        final Map<EntityId, CreatureController> guards = new HashMap<>();
         List<EntityId> onTile = List.of();
         CreatureController controller;
         final java.util.function.Supplier<CreatureController> controllers;
@@ -2421,6 +2620,7 @@ class CreatureControllerTest {
         Set<EntityId> sensed = new java.util.HashSet<>();
         final List<Short> droppingPlayers = new java.util.ArrayList<>();
         final ICreaturesController creatures;
+        final java.util.function.Function<EntityId, CreatureController> guardController;
         boolean clearSight = true;
         final List<Object[]> eventArguments = new java.util.ArrayList<>();
         boolean jobAvailable;
@@ -2455,8 +2655,8 @@ class CreatureControllerTest {
         }
 
         Fixture(Creature definition) {
-            fall = new CreatureFallSystem(data);
-            landing = new CreatureLandingSystem(data, null, 0f, () -> time, eventService, null, null);
+            fall = new CreatureFallSystem(data, new toniarts.openkeeper.game.map.FloorHeights(new toniarts.openkeeper.game.map.FakeMapData(0, 0), null));
+            landing = new CreatureLandingSystem(data, null, 0f, () -> time, eventService, null, null, new toniarts.openkeeper.game.map.FloorHeights(new toniarts.openkeeper.game.map.FakeMapData(0, 0), null));
             this.definition = definition;
             CreatureComponent component = new CreatureComponent();
             component.creatureId = 6;
@@ -2486,6 +2686,8 @@ class CreatureControllerTest {
             IMapController map = proxy(IMapController.class, (method, args) -> switch (method) {
                 case "getRoomControllerByCoordinates" -> roomHere;
                 case "getRoomControllers" -> rooms;
+                case "getRoomsByFunction" -> args[0] == ObjectType.GUARD && guardRoom != null ? List.of(guardRoom) : List.of();
+                case "getRoomController" -> room.equals(args[0]) ? guardRoom : null;
                 case "getMapData" -> mapData;
                 case "isSolid" -> false;
                 default -> throw new UnsupportedOperationException(method);
@@ -2546,13 +2748,16 @@ class CreatureControllerTest {
                     CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150));
             settings.put(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND,
                     CreatureSleepFixtures.variable(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND, 0));
+            settings.put(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES,
+                    CreatureSleepFixtures.variable(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES, 7));
             settings.put(MiscType.WORKER_FULL_GOLD_MARGIN, CreatureSleepFixtures.variable(MiscType.WORKER_FULL_GOLD_MARGIN, 340));
             settings.put(MiscType.IMP_IDLE_DELAY_BEFORE_REEVALUATION_SECONDS,
                     CreatureSleepFixtures.variable(MiscType.IMP_IDLE_DELAY_BEFORE_REEVALUATION_SECONDS, 1));
             IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (method, args) -> switch (method) {
                 case "getSensedEntities" -> sensed;
                 case "hasLineOfSight" -> clearSight;
-                case "getEntityLocation" -> null; // Not on a Hero Lair
+                case "getEntityLocation" -> !args[0].equals(trap) ? null // Not on a Hero Lair
+                        : proxy(IMapTileInformation.class, (method2, args2) -> new Point(3, 2));
                 case "getBlockingDoor" -> doorTile != null && doorTile.equals(new Point((int) args[0], (int) args[1]))
                         ? door : null;
                 case "getEntitiesInLocation" -> {
@@ -2565,7 +2770,8 @@ class CreatureControllerTest {
                 default -> throw new UnsupportedOperationException(method);
             });
             IKwdFile kwd = proxy(IKwdFile.class, (method, args) -> switch (method) {
-                case "getCreature" -> definition;
+                case "getCreature" -> (short) args[0] == 99
+                        ? CombatCreatureFixtures.fighter((short) 99, Creature.FightStyle.BLITZER) : definition;
                 case "getImp" -> CreatureSleepFixtures.worker();
                 case "getDoorById" -> DoorFixtures.door(((Number) args[0]).shortValue(), 0);
                 case "getGameLevel" -> CreatureSleepFixtures.level(4);
@@ -2600,7 +2806,7 @@ class CreatureControllerTest {
             });
             ICreaturesController[] creaturesController = new ICreaturesController[1];
             creaturesController[0] = proxy(ICreaturesController.class, (method, args) -> switch (method) {
-                case "createController" -> data.getComponent((EntityId) args[0], CreatureComponent.class) != null
+                case "createController" -> guards.containsKey(args[0]) ? guards.get(args[0]) : data.getComponent((EntityId) args[0], CreatureComponent.class) != null
                         ? new CreatureController((EntityId) args[0], data, definition, navigation, taskManager, () -> time,
                                 settings, creaturesController[0], lookup, map, levelInfo, null, null, eventService)
                         : proxy(ICreatureController.class, (method2, args2) -> switch (method2) {
@@ -2614,6 +2820,8 @@ class CreatureControllerTest {
                 default -> null;
             });
             creatures = creaturesController[0];
+            guardController = id -> new CreatureController(id, data, kwd.getCreature((short) 99), navigation, taskManager,
+                    () -> time, settings, creatures, lookup, map, levelInfo, objects, null, eventService);
             controllers = () -> new CreatureController(entity, data, definition, navigation, taskManager, () -> time,
                     settings, creaturesController[0], lookup, map, levelInfo, objects, null, eventService);
             controller = controllers.get();

@@ -105,7 +105,7 @@ public final class WorldFixtures {
     public static Creature creature(short creatureId, Creature.CreatureFlag... flags) {
         EnumSet<Creature.CreatureFlag> set = EnumSet.noneOf(Creature.CreatureFlag.class);
         set.addAll(List.of(flags));
-        Creature creature = ShotFixtures.creature(creatureId, set, EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature creature = ShotFixtures.creature(creatureId, set, EnumSet.noneOf(Creature.CreatureFlag2.class));
         creature.setMeleeAttackType(Creature.AttackType.MELEE_BLUNT);
         creature.setSpells(List.of());
         creature.getAttributes().setHp(100);

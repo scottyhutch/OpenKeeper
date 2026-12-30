@@ -732,9 +732,9 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation) {
+        public void drop(EntityId entity, Point tile, Vector2f coordinates, float rotation, EntityId dropOnEntity) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
-                listener.onDrop(entity, tile, coordinates, dropOnEntity, rotation, clientInfo.getKeeper().getId());
+                listener.onDrop(entity, tile, coordinates, rotation, dropOnEntity, clientInfo.getKeeper().getId());
             }
         }
 

@@ -19,20 +19,23 @@ package toniarts.openkeeper.game.component;
 import com.simsilica.es.EntityComponent;
 
 /**
- * The steam of a Workshop: the game time the room lets off its next cloud of
- * steam, and the game time one of its Steel Buckets spills lava next.
+ * The steam and the smoke of a Workshop: the game time the room lets off its
+ * next cloud of steam, the game time it lets off its next blast of smoke, and
+ * the game time one of its Steel Buckets spills lava next.
  */
 public final class WorkshopSteam implements EntityComponent {
 
     public double nextTime;
+    public double nextSmokeTime;
     public double nextSpillTime;
 
     public WorkshopSteam() {
         // For serialization
     }
 
-    public WorkshopSteam(double nextTime, double nextSpillTime) {
+    public WorkshopSteam(double nextTime, double nextSmokeTime, double nextSpillTime) {
         this.nextTime = nextTime;
+        this.nextSmokeTime = nextSmokeTime;
         this.nextSpillTime = nextSpillTime;
     }
 

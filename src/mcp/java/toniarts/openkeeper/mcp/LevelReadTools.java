@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
-import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
@@ -237,17 +236,27 @@ final class LevelReadTools {
         return w.game().getLevelVariable(Variable.MiscVariable.MiscType.CALL_TO_ARMS_FIGHT_DISTANCE_TILES);
     }
 
-    /** The keeper's fighters that have an enemy beside them but heed the banner, too far from it to hit back */
+    /**
+     * The keeper's fighters that have an enemy fighter beside them but heed the banner, too far from it to hit back. The game
+     * lets them forget their target out there, so this asks what they sense
+     */
     static List<EntityId> heldBack(WorldSource w, KeeperActions.Banner banner) {
         EntityData data = w.entityData();
         return banner.tile() == null ? List.of() : w.creatures().stream().filter(id -> {
             CreatureAi ai = data.getComponent(id, CreatureAi.class);
-            AttackTarget enemy = data.getComponent(id, AttackTarget.class);
             Point at = w.tileOf(id);
-            Point beside = enemy == null ? null : w.tileOf(enemy.entityId);
             return w.ownerOf(id) == LevelWorld.KEEPER && Vigil.active(w, id) && ai != null && ai.getCreatureState() == CreatureState.CALL_TO_ARMS
-                    && at != null && beside != null && Vigil.distance(at, beside) <= BESIDE && Math.hypot(at.x - banner.tile().x, at.y - banner.tile().y) > fightDistance(w);
+                    && at != null && Math.hypot(at.x - banner.tile().x, at.y - banner.tile().y) > fightDistance(w) && enemyBeside(w, id, at);
         }).toList();
+    }
+
+    private static boolean enemyBeside(WorldSource w, EntityId id, Point at) {
+        Keeper keeper = w.game().getLevelInfo().getPlayer(LevelWorld.KEEPER);
+        return w.game().getEntityLookupService().getSensedEntities(id).stream().anyMatch(other -> {
+            Point beside = w.tileOf(other);
+            return beside != null && Vigil.distance(at, beside) <= BESIDE && w.entityData().getComponent(other, CreatureComponent.class) != null
+                    && keeper.isEnemy(w.ownerOf(other)) && Vigil.active(w, other) && Vigil.fighter(w, other);
+        });
     }
 
     /**

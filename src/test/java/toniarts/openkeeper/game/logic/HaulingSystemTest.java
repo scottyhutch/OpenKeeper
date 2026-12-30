@@ -35,10 +35,14 @@ import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -58,12 +62,16 @@ class HaulingSystemTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final Creature bileDemon = ShotFixtures.creature((short) 3, EnumSet.noneOf(Creature.CreatureFlag.class),
-            EnumSet.noneOf(Creature.CreatureFlag3.class));
+            EnumSet.noneOf(Creature.CreatureFlag2.class));
     private final Set<Point> solidTiles = new HashSet<>();
+    private final FakeMapData mapData = new FakeMapData(20, 20);
     private final HaulingSystem haulingSystem = new HaulingSystem(entityData, mapInformation(), (ICreaturesController) Proxy.newProxyInstance(
             ICreaturesController.class.getClassLoader(), new Class<?>[]{ICreaturesController.class},
             (proxy, method, args) -> Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
-                    new Class<?>[]{ICreatureController.class}, (controller, controllerMethod, controllerArgs) -> "getCreature".equals(controllerMethod.getName()) ? bileDemon : null)));
+                    new Class<?>[]{ICreatureController.class}, (controller, controllerMethod, controllerArgs) -> "getCreature".equals(controllerMethod.getName()) ? bileDemon : null)),
+            new FloorHeights(mapData, (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                    (proxy, method, args) -> "getRoomByTerrain".equals(method.getName())
+                    ? RoomFixtures.room((short) 16, 0, Room.RoomFlag.PLACEABLE_ON_LAND) : null)));
     private final EntityId imp = entityData.createEntity();
     private final EntityId creature = entityData.createEntity();
 
@@ -135,6 +143,20 @@ class HaulingSystemTest {
     }
 
     @Test
+    void carriedWorkerIsHeldLowInTheCombatPit() {
+        PossessionFixtures.setEyeHeight(bileDemon, BILE_DEMON_EYE_HEIGHT);
+        EntityId demon = entityData.createEntity();
+        EntityId worker = entityData.createEntity();
+        entityData.setComponents(demon, new Position(0, new Vector3f(10, WorldUtils.FLOOR_HEIGHT, 2)),
+                new PossessedAbility(Creature.SpecialAbility.PICK_UP_WORKERS, 0, worker));
+        entityData.setComponent(worker, new Position(0, new Vector3f(10, WorldUtils.FLOOR_HEIGHT, 2.6f)));
+
+        haulingSystem.processTick(0.25f);
+
+        assertEquals(0.25f + BILE_DEMON_EYE_HEIGHT, entityData.getComponent(worker, Position.class).position.y, 0.0001f);
+    }
+
+    @Test
     void carriedWorkerIsHeldShortOfAWall() {
         solidTiles.add(new Point(10, 3));
         EntityId demon = entityData.createEntity();
@@ -189,7 +211,6 @@ class HaulingSystemTest {
     }
 
     private IMapInformation<?> mapInformation() {
-        FakeMapData mapData = new FakeMapData(20, 20);
         return (IMapInformation<?>) Proxy.newProxyInstance(IMapInformation.class.getClassLoader(),
                 new Class<?>[]{IMapInformation.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getMapData" -> mapData;

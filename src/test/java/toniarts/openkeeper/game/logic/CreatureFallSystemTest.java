@@ -39,7 +39,13 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.map.IMapInformation;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
+import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -57,10 +63,12 @@ class CreatureFallSystemTest {
     private static final float TURN = 1f / 4;
 
     private DefaultEntityData entityData;
+    private final FakeMapData mapData = new FakeMapData(10, 10);
     private final Set<Point> solidTiles = new HashSet<>();
     private final List<Integer> effects = new ArrayList<>();
     private final List<EntityId> left = new ArrayList<>();
     private final List<GameEventType> events = new ArrayList<>();
+    private Room room;
     private CreatureFallSystem fallSystem;
     private CreatureLandingSystem landingSystem;
 
@@ -72,7 +80,6 @@ class CreatureFallSystemTest {
             case "getGameTime" -> 0d;
             default -> throw new UnsupportedOperationException(method.getName());
         });
-        FakeMapData mapData = new FakeMapData(10, 10);
         IMapInformation<?> mapInformation = (IMapInformation<?>) Proxy.newProxyInstance(IMapInformation.class.getClassLoader(),
                 new Class<?>[]{IMapInformation.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getMapData" -> mapData;
@@ -96,8 +103,8 @@ class CreatureFallSystemTest {
             }
             return null;
         });
-        fallSystem = new CreatureFallSystem(entityData);
-        landingSystem = new CreatureLandingSystem(entityData, mapInformation, GRAVITY_CONSTANT, gameTimer, gameEventService, creaturesController, null);
+        fallSystem = new CreatureFallSystem(entityData, createFloorHeights());
+        landingSystem = new CreatureLandingSystem(entityData, mapInformation, GRAVITY_CONSTANT, gameTimer, gameEventService, creaturesController, null, createFloorHeights());
     }
 
     @AfterEach
@@ -176,7 +183,9 @@ class CreatureFallSystemTest {
 
         assertEquals(CreatureState.FALLEN, entityData.getComponent(creature, CreatureAi.class).getCreatureState());
         assertNull(entityData.getComponent(creature, CreatureFall.class));
-        assertEquals(WorldUtils.FLOOR_HEIGHT, entityData.getComponent(creature, Position.class).position.y);
+        Position landed = entityData.getComponent(creature, Position.class);
+        assertEquals(new Vector3f(1.45f, WorldUtils.FLOOR_HEIGHT, 0.6f), landed.position);
+        assertEquals(1.25f, landed.rotation);
         assertTrue(left.isEmpty(), "it stays");
         fallSystem.processTick(1f);
         assertEquals(List.of(GameEventType.CREATURE_LAND, GameEventType.CREATURE_STUNNED_BY_DROP), events);
@@ -211,6 +220,13 @@ class CreatureFallSystemTest {
 
     @Test
     void creatureDroppedOnThePortalLeavesWhenItLands() {
+        room = RoomFixtures.room((short) 3, 0, Room.RoomFlag.PLACEABLE_ON_LAND);
+        EntityId portal = entityData.createEntity();
+        for (int x = 0; x <= 2; x++) {
+            for (int y = 0; y <= 2; y++) {
+                mapData.getTile(x, y).roomId = portal;
+            }
+        }
         EntityId creature = drop(new CreatureFall(CreatureFall.FallType.PORTAL_DROP), 3f);
 
         // Still falling
@@ -219,10 +235,10 @@ class CreatureFallSystemTest {
         assertTrue(left.isEmpty());
 
         fallSystem.processTick(10f);
-        landingSystem.processTick(TURN);
-        assertEquals(List.of(GameEventType.CREATURE_LAND), events);
         assertEquals(WorldUtils.UNDERFLOOR_HEIGHT, entityData.getComponent(creature, Position.class).position.y,
                 "it falls through the floor");
+        landingSystem.processTick(TURN);
+        assertEquals(List.of(GameEventType.CREATURE_LAND), events);
         assertNull(entityData.getComponent(creature, CreatureAi.class), "it doesn't get up");
         assertEquals(List.of(creature), left);
     }
@@ -241,7 +257,7 @@ class CreatureFallSystemTest {
 
         EntityId creature = entityData.createEntity();
         entityData.setComponents(creature, creatureComponent, creatureFall,
-                new Position(0, new Vector3f(1, WorldUtils.DROP_HEIGHT, 1)));
+                new Position(1.25f, new Vector3f(1.45f, WorldUtils.DROP_HEIGHT, 0.6f)));
 
         return creature;
     }
@@ -253,4 +269,13 @@ class CreatureFallSystemTest {
         return entity;
     }
 
+    private FloorHeights createFloorHeights() {
+        Terrain ground = TerrainFixtures.terrain((short) 0, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
+        return new FloorHeights(mapData, (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getRoomByTerrain" -> room;
+            case "getTerrain" -> ground;
+            default -> throw new UnsupportedOperationException(method.getName());
+        }));
+    }
 }

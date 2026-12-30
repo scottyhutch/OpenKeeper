@@ -99,6 +99,17 @@ class RoomTaskSharingTest {
         assertFalse(taskManager.assignTask(creature(), Creature.JobType.MANUFACTURE));
     }
 
+    @Test
+    void researcherCountedInTheLibraryIsNotCountedTwice() {
+
+        // One bookcase, two researchers, the first one is at work and counts in the room
+        TaskManager taskManager = taskManager(room(2, 1, Set.of()));
+
+        assertTrue(taskManager.assignClosestRoomTask(creature(), ObjectType.RESEARCHER, null));
+        assertTrue(taskManager.assignClosestRoomTask(creature(), ObjectType.RESEARCHER, null));
+        assertFalse(taskManager.assignClosestRoomTask(creature(), ObjectType.RESEARCHER, null));
+    }
+
     private static TaskManager taskManager(IRoomController room) {
         return taskManager(new DefaultEntityData(), room);
     }

@@ -25,10 +25,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CreatureAi;
@@ -82,10 +86,13 @@ class CreatureTorturingSystemTest {
     private static final short IMP = 1;
     private static final short TORTURE_WHEEL = 8;
     private static final short ELECTRIC_CHAIR = 61;
+    private static final short TORTURE_COALS = 62;
+    private static final short TORTURE_WATER = 63;
 
     private final EntityData entityData = new DefaultEntityData();
     private final List<EntityId> leftDevice = new ArrayList<>();
     private final List<Integer> toldReasons = new ArrayList<>();
+    private final Set<EntityId> wallFurniture = new HashSet<>();
     private final Map<EntityId, Short> converted = new HashMap<>();
     private final Map<EntityId, CreatureState> states = new HashMap<>();
     private final RoomInstance chamberInstance = new RoomInstance(new Room());
@@ -336,6 +343,28 @@ class CreatureTorturingSystemTest {
                 List.of(3, "emit", GameEventType.TORTURE_WHEEL, victim)), soundEvents);
     }
 
+    @ParameterizedTest
+    @ValueSource(shorts = {TORTURE_COALS, TORTURE_WATER})
+    void victimOnAWheelOverATroughDoesNotCryOutAllTheTime(short trough) {
+        victimOn(TORTURE_WHEEL);
+        wallObject(trough, CHAMBER_TILE);
+
+        tick(1);
+
+        assertEquals(List.of(), soundEvents);
+    }
+
+    @Test
+    void troughOnAnotherTileDoesNotSilenceTheVictim() {
+        victimOn(TORTURE_WHEEL);
+        wallObject(TORTURE_WHEEL, CHAMBER_TILE);
+        wallObject(TORTURE_COALS, new Point(CHAMBER_TILE.x + 1, CHAMBER_TILE.y));
+
+        tick(1);
+
+        assertEquals(4, soundEvents.size());
+    }
+
     @Test
     void deadVictimLeavesTheDevice() {
         EntityId victim = victim(HERO_ID, 100);
@@ -489,6 +518,13 @@ class CreatureTorturingSystemTest {
         }
     }
 
+    private void wallObject(short objectId, Point tile) {
+        EntityId object = entityData.createEntity();
+        entityData.setComponents(object, new ObjectComponent(objectId, ObjectType.TORTUREE),
+                new Position(0, WorldUtils.pointToVector3f(tile)));
+        wallFurniture.add(object);
+    }
+
     private EntityId victimOn(short deviceObjectId) {
         EntityId device = entityData.createEntity();
         entityData.setComponent(device, new ObjectComponent(deviceObjectId, ObjectType.TORTUREE));
@@ -567,6 +603,7 @@ class CreatureTorturingSystemTest {
                     case "getRoomInstance" -> chamberInstance;
                     case "hasObjectControl" -> args[0] == ObjectType.TORTUREE;
                     case "getObjectControl" -> torturees;
+                    case "getWallFurniture" -> wallFurniture;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         return (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),

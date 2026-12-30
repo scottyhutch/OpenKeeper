@@ -16,6 +16,7 @@ varying vec3 vOverlay;
 varying vec3 vGlow;
 varying vec2 liquidTexCoord;
 varying vec2 embmEnvironmentTexCoord;
+varying vec2 embmWorldPosition;
 varying float vSurfaceVisibility;
 #ifdef ENVIRONMENT_MAP
 uniform sampler2D m_EnvironmentMap;
@@ -23,6 +24,12 @@ varying vec2 environmentCoord;
 #endif
 
 #ifdef EMBM_ENABLED
+// The original spreads the environment over 12 x 12 tiles and the slope of the
+// waves moves it (0x5875D0). The waves are 2 tiles long and take 32 frames (0x5A2570).
+const float ENVIRONMENT_TILES = 12.0;
+const float WAVE_FRAMES = 32.0;
+const float PI = 3.14159265359;
+
 uniform sampler2D m_EmbmBaseMap;
 uniform sampler2D m_EmbmEnvironmentMap;
 uniform vec4 m_EmbmBumpMatrix;
@@ -44,6 +51,14 @@ uniform sampler2D m_EmbmBumpMap;
 #ifdef EMBM_BUMP_FRAMES
 uniform sampler2DArray m_EmbmBumpFrames;
 #endif
+#endif
+
+#ifdef EMBM_ENABLED
+vec2 waveEnvironmentTexCoord() {
+    vec2 phase = PI * (embmWorldPosition + 2.0 * g_Time * m_EmbmBumpAnimationSpeed / WAVE_FRAMES);
+    vec3 normal = normalize(vec3(cos(phase), 3.0));
+    return embmWorldPosition / ENVIRONMENT_TILES + normal.xy + 0.5;
+}
 #endif
 
 void main() {
@@ -101,7 +116,7 @@ void main() {
     mat2 bumpMatrix = mat2(m_EmbmBumpMatrix.x, m_EmbmBumpMatrix.z,
             m_EmbmBumpMatrix.y, m_EmbmBumpMatrix.w);
     vec2 environmentBaseUv = m_EmbmUseSphereEnvironmentUv
-            ? embmEnvironmentTexCoord : liquidTexCoord;
+            ? embmEnvironmentTexCoord : waveEnvironmentTexCoord();
     vec2 environmentUv = environmentBaseUv + bumpMatrix * bumpDelta;
     vec4 embmBase = texture2D(m_EmbmBaseMap, liquidTexCoord);
     diffuse.rgb = mix(diffuse.rgb, embmBase.rgb, clamp(m_EmbmBaseColorMix, 0.0, 1.0));

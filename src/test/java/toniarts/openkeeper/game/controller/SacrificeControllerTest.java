@@ -48,8 +48,15 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.CreatureFallSystem;
 import toniarts.openkeeper.game.logic.CreatureLandingSystem;
+import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.FloorHeights;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.TempleFixtures;
+import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
@@ -150,9 +157,9 @@ class SacrificeControllerTest {
         EntityId creature = creature(TROLL, 1);
         entityData.setComponents(creature, new CreatureFall(CreatureFall.FallType.POOL_DROP),
                 new Position(0, new Vector3f(12, WorldUtils.HAND_DROP_HEIGHT, 22)));
-        CreatureFallSystem fallSystem = new CreatureFallSystem(entityData);
+        CreatureFallSystem fallSystem = new CreatureFallSystem(entityData, createFloorHeights());
         CreatureLandingSystem landingSystem = new CreatureLandingSystem(entityData, null, 0f, () -> 0, gameEventService, null,
-                sacrificeController);
+                sacrificeController, createFloorHeights());
 
         // Still above the water
         fallSystem.processTick(0.1f);
@@ -163,11 +170,13 @@ class SacrificeControllerTest {
         fallSystem.processTick(1f);
         landingSystem.processTick(0.25f);
         Vector3f surface = new Vector3f(12, WorldUtils.FLOOR_HEIGHT, 22);
-        assertEquals(List.of(List.of(98, surface, 0f), List.of(GameEventType.CREATURE_SACRIFICED, creature, surface)), events);
+        assertEquals(List.of(List.of(98, surface.clone().setY(Math.nextUp(surface.y)), 0f), List.of(GameEventType.CREATURE_SACRIFICED, creature, surface)), events);
         assertTrue(entityData.getComponent(creature, Position.class).position.y < WorldUtils.FLOOR_HEIGHT);
 
         // At the bottom it waits until it has been drawn there
         CreatureMotion motion = new CreatureMotion();
+        motion.x = 12;
+        motion.z = 22;
         motion.y = entityData.getComponent(creature, Position.class).position.y;
         entityData.setComponent(creature, motion);
         fallSystem.processTick(10f);
@@ -192,8 +201,8 @@ class SacrificeControllerTest {
                 new Position(0, new Vector3f(12, WorldUtils.HAND_DROP_HEIGHT, 22)));
         templeSold = true;
 
-        new CreatureFallSystem(entityData).processTick(10f);
-        new CreatureLandingSystem(entityData, null, 0f, () -> 0, gameEventService, null, sacrificeController).processTick(0.25f);
+        new CreatureFallSystem(entityData, createFloorHeights()).processTick(10f);
+        new CreatureLandingSystem(entityData, null, 0f, () -> 0, gameEventService, null, sacrificeController, createFloorHeights()).processTick(0.25f);
 
         assertEquals(WorldUtils.FLOOR_HEIGHT, entityData.getComponent(creature, Position.class).position.y);
         assertEquals(List.of(GameEventType.CREATURE_LAND), events.stream().map(event -> event.get(0)).toList());
@@ -386,4 +395,17 @@ class SacrificeControllerTest {
                 });
     }
 
+    /**
+     * The whole map is a Temple, until it is sold
+     */
+    private FloorHeights createFloorHeights() {
+        Room temple = RoomFixtures.room((short) 13, 0, Room.RoomFlag.PLACEABLE_ON_LAND);
+        Terrain ground = TerrainFixtures.terrain((short) 0, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
+        return new FloorHeights(new FakeMapData(30, 30), (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getRoomByTerrain" -> templeSold ? null : temple;
+            case "getTerrain" -> ground;
+            default -> throw new UnsupportedOperationException(method.getName());
+        }));
+    }
 }

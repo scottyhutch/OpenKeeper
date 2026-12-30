@@ -29,6 +29,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import toniarts.openkeeper.game.component.Armour;
 import toniarts.openkeeper.game.component.Boulder;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -38,6 +42,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -50,6 +55,8 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.FakeMapTile;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -57,13 +64,17 @@ import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Material;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
-import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -91,17 +102,23 @@ class BoulderSystemTest {
     private static final short GOLD_ID = 1;
     private static final short SENTRY_TRAP_ID = 3;
     private static final short TRIGGER_TRAP_ID = 9;
+    private static final short WATER_ID = 5;
+    private static final short LAVA_ID = 6;
+    private static final short ROOM_TERRAIN_ID = 30;
     private static final short KEEPER = 3;
     private static final short ENEMY = 4;
 
     private final EntityData entityData = new DefaultEntityData();
     private final Set<Point> solidTiles = new HashSet<>();
-    private final Set<Point> lavaTiles = new HashSet<>();
-    private final Set<Point> waterTiles = new HashSet<>();
+    private final FakeMapData mapData = new FakeMapData(20, 20);
     private final Map<Point, List<EntityId>> entitiesByTile = new HashMap<>();
     private final List<EntityId> knockedDown = new ArrayList<>();
     private final Map<EntityId, List<GameEventType>> heard = new HashMap<>();
     private final List<String> effects = new ArrayList<>();
+    private Room room;
+    private Material doorMaterial = Material.WOOD;
+    private final Creature goblinType = ShotFixtures.creature(GOBLIN_ID,
+            EnumSet.of(Creature.CreatureFlag.GENERATE_DEAD_BODY), EnumSet.noneOf(Creature.CreatureFlag2.class));
     private final BoulderSystem system = createSystem();
 
     @Test
@@ -238,6 +255,52 @@ class BoulderSystemTest {
     }
 
     @Test
+    void armourCanTurnACrushingBlowIntoAnOrdinaryHit() {
+        EntityId boulder = createBoulder(5, 5, 1, 0, HEALTH);
+        EntityId goblin = createCreature(5, 5, new Health(200, 300));
+        entityData.setComponent(goblin, new Armour(10));
+
+        system.processTick(TICK);
+
+        assertEquals(150, entityData.getComponent(goblin, Damage.class).damage);
+        assertEquals(List.of(GameEventType.BOULDER_HIT_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
+    }
+
+    @Test
+    void earlierDamageThisTickCanMakeTheBoulderKnockACreatureOut() {
+        EntityId boulder = createBoulder(5, 5, 1, 0, 120);
+        EntityId goblin = createCreature(5, 5, new Health(200, 300));
+        entityData.setComponent(goblin, new Damage(80));
+
+        system.processTick(TICK);
+
+        assertEquals(List.of(GameEventType.BOULDER_CRUSHED_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
+    }
+
+    @Test
+    void evenALethalHitOnAPossessedCreatureSkipsTheKnockoutSound() {
+        EntityId boulder = createBoulder(5, 5, 1, 0, HEALTH);
+        EntityId goblin = createCreature(5, 5, new Health(100, 300));
+        entityData.setComponent(goblin, new Possessed());
+
+        system.processTick(TICK);
+
+        assertEquals(150, entityData.getComponent(goblin, Damage.class).damage);
+        assertEquals(List.of(GameEventType.BOULDER_HIT_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
+    }
+
+    @Test
+    void creaturesThatLeaveNoBodyCannotBeKnockedOut() {
+        goblinType.getFlags().remove(Creature.CreatureFlag.GENERATE_DEAD_BODY);
+        EntityId boulder = createBoulder(5, 5, 1, 0, HEALTH);
+        createCreature(5, 5, new Health(100, 300));
+
+        system.processTick(TICK);
+
+        assertEquals(List.of(GameEventType.BOULDER_HIT_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
+    }
+
+    @Test
     void leavesAloneTheCreaturesItDoesNotTouchOrThatAreDownAlready() {
         EntityId boulder = createBoulder(5, 5, 0, 1, HEALTH);
 
@@ -257,8 +320,10 @@ class BoulderSystemTest {
         assertTrue(knockedDown.isEmpty());
     }
 
-    @Test
-    void smashesTheDoorItTouchesAndPaysWithItsHealth() {
+    @ParameterizedTest
+    @EnumSource(Material.class)
+    void smashesTheDoorItTouchesAndPaysWithItsHealth(Material material) {
+        doorMaterial = material;
         EntityId boulder = createBoulder(5, 5, 1, 0, HEALTH);
         EntityId weakDoor = place(new Point(5, 5), new DoorComponent((short) 1, false, false), new Health(500, 1500));
         EntityId blueprint = place(new Point(5, 5), new DoorComponent((short) 1, false, true), new Health(1500, 1500));
@@ -271,7 +336,11 @@ class BoulderSystemTest {
         assertNull(entityData.getComponent(blueprint, Damage.class));
         assertNull(entityData.getComponent(doorAhead, Damage.class));
         assertEquals(500, entityData.getComponent(boulder, Damage.class).damage);
-        assertEquals(List.of(GameEventType.BOULDER_HIT_DOOR, GameEventType.BOULDER_ROLLED), heard.get(boulder));
+        GameEventType impact = switch (material) {
+            case METAL1, METAL2 -> GameEventType.BOULDER_HIT_METAL_DOOR;
+            default -> GameEventType.BOULDER_HIT_DOOR;
+        };
+        assertEquals(List.of(impact, GameEventType.BOULDER_ROLLED), heard.get(boulder));
     }
 
     @Test
@@ -307,8 +376,8 @@ class BoulderSystemTest {
 
     @Test
     void losesASixthOfItsHealthATickOnLavaAndATenthInWater() {
-        lavaTiles.add(new Point(6, 5));
-        waterTiles.add(new Point(5, 9));
+        mapData.getTile(6, 5).terrainId = LAVA_ID;
+        mapData.getTile(5, 9).terrainId = WATER_ID;
         EntityId onLava = createBoulder(5, 5, 1, 0, HEALTH);
         EntityId inWater = createBoulder(5, 8, 0, 1, HEALTH / 2);
         EntityId onDryGround = createBoulder(9, 9, 1, 0, HEALTH);
@@ -324,6 +393,27 @@ class BoulderSystemTest {
         assertEquals(List.of(GameEventType.BOULDER_ROLLED), heard.get(onDryGround));
     }
 
+    @ParameterizedTest
+    @CsvSource({"3, 1333", "13, 1333", "16, 1333", "4, 0"})
+    void losesAThirdOfItsHealthDownInARoom(short roomId, int damage) {
+        room = RoomFixtures.room(roomId, 0, Room.RoomFlag.PLACEABLE_ON_LAND);
+        EntityId roomEntity = entityData.createEntity();
+        flood(6, 5, ROOM_TERRAIN_ID);
+        for (int x = 5; x <= 7; x++) {
+            for (int y = 4; y <= 6; y++) {
+                mapData.getTile(x, y).roomId = roomEntity;
+            }
+        }
+        EntityId inTheMiddle = createBoulder(5, 5, 1, 0, HEALTH);
+        EntityId atTheEdge = createBoulder(6, 3, 0, 1, HEALTH);
+
+        system.processTick(TICK);
+
+        Damage worn = entityData.getComponent(inTheMiddle, Damage.class);
+        assertEquals(damage, worn != null ? worn.damage : 0);
+        assertNull(entityData.getComponent(atTheEdge, Damage.class));
+    }
+
     @Test
     void leavesDustWhereItIsAfterItsMove() {
         createBoulder(5, 5, 1, 0, HEALTH);
@@ -336,19 +426,19 @@ class BoulderSystemTest {
     }
 
     @Test
-    void splashesInWaterAndHalfATickAheadOnLava() {
-        waterTiles.add(new Point(5, 9));
+    void splashesOnTheBedOfWaterAndHalfATickAheadOnLava() {
+        flood(5, 9, WATER_ID);
         EntityId inWater = createBoulder(5, 8, 0, 1, HEALTH);
         system.processTick(TICK);
-        assertEquals(List.of("256 at " + new Vector3f(5, WorldUtils.WATER_LEVEL, 8 + 3684f / 4096),
+        assertEquals(List.of("256 at " + new Vector3f(5, 0.65f, 8 + 3684f / 4096),
                 "272 at " + new Vector3f(5, 1, 8 + 3684f / 4096)), effects);
 
         effects.clear();
         entityData.removeEntity(inWater);
-        lavaTiles.add(new Point(6, 5));
+        flood(6, 5, LAVA_ID);
         createBoulder(5, 5, 1, 0, HEALTH);
         system.processTick(TICK);
-        assertEquals(List.of("270 at " + new Vector3f(5 + 1.5f * 3684 / 4096, WorldUtils.WATER_LEVEL, 5),
+        assertEquals(List.of("270 at " + new Vector3f(5 + 1.5f * 3684 / 4096, 0.75f, 5),
                 "272 at " + new Vector3f(5 + 3684f / 4096, 1, 5)), effects);
     }
 
@@ -414,6 +504,14 @@ class BoulderSystemTest {
         return boulder;
     }
 
+    private void flood(int middleX, int middleY, short terrainId) {
+        for (int x = middleX - 1; x <= middleX + 1; x++) {
+            for (int y = middleY - 1; y <= middleY + 1; y++) {
+                mapData.getTile(x, y).terrainId = terrainId;
+            }
+        }
+    }
+
     private void placeObject(short objectId, Point tile) {
         EntityId object = entityData.createEntity();
         entityData.setComponent(object, new ObjectComponent(objectId, null));
@@ -421,12 +519,17 @@ class BoulderSystemTest {
     }
 
     private BoulderSystem createSystem() {
-        Creature goblin = ShotFixtures.creature(GOBLIN_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
-        ShotFixtures.setSize(goblin, 0.5f, 0.5f);
+        ShotFixtures.setSize(goblinType, 0.5f, 0.5f);
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> switch (method) {
             case "getGameLevel" -> ShotFixtures.gameLevel(4);
-            case "getCreature" -> goblin;
-            case "getDoorById" -> DoorFixtures.door((short) 1, 0, 1500);
+            case "getCreature" -> goblinType;
+            case "getRoomByTerrain" -> (short) args[0] == ROOM_TERRAIN_ID ? room : null;
+            case "getTerrain" -> TerrainFixtures.terrain((short) args[0], switch ((short) args[0]) {
+                case WATER_ID -> TerrainFixtures.flags(Terrain.TerrainFlag.WATER);
+                case LAVA_ID -> TerrainFixtures.flags(Terrain.TerrainFlag.LAVA);
+                default -> TerrainFixtures.flags();
+            }, 0, 0, 0, (short) 0);
+            case "getDoorById" -> DoorFixtures.door((short) 1, 0, 1500, doorMaterial);
             case "getTrapById" -> TrapFiringFixtures.withHealth(TrapFiringFixtures.trap(((Number) args[0]).shortValue(),
                     ((Number) args[0]).shortValue() == TRIGGER_TRAP_ID ? Trap.TriggerType.TRIGGER : Trap.TriggerType.LINE_OF_SIGHT, 0, 0, (short) 0), 3000);
             case "getObject" -> switch ((int) args[0]) {
@@ -445,17 +548,22 @@ class BoulderSystemTest {
             default -> null;
         });
 
-        // A map of 20 x 20 tiles
-        IMapTileController tile = proxy(IMapTileController.class, (method, args) -> null);
-        IMapDataInformation<?> mapData = proxy(IMapDataInformation.class, (method, args) -> {
-            Point p = (Point) args[0];
-            return method.equals("getTile") && p.x >= 0 && p.y >= 0 && p.x < 20 && p.y < 20 ? tile : null;
+        IMapDataInformation<?> mapTiles = proxy(IMapDataInformation.class, (method, args) -> {
+            FakeMapTile tile = args.length == 1 ? mapData.getTile((Point) args[0]) : mapData.getTile((int) args[0], (int) args[1]);
+            return tile == null ? null : proxy(IMapTileController.class, (tileMethod, tileArgs) -> switch (tileMethod) {
+                case "getTerrainId" -> tile.getTerrainId();
+                case "getOwnerId" -> tile.getOwnerId();
+                case "getRoomId" -> tile.getRoomId();
+                case "getX" -> tile.getX();
+                case "getY" -> tile.getY();
+                default -> null;
+            });
         });
         IMapController mapController = proxy(IMapController.class, (method, args) -> switch (method) {
-            case "getMapData" -> mapData;
+            case "getMapData" -> mapTiles;
             case "isSolid" -> solidTiles.contains((Point) args[0]);
-            case "isLava" -> lavaTiles.contains((Point) args[0]);
-            case "isWater" -> waterTiles.contains((Point) args[0]);
+            case "isLava" -> mapData.getTile((Point) args[0]).terrainId == LAVA_ID;
+            case "isWater" -> mapData.getTile((Point) args[0]).terrainId == WATER_ID;
             default -> null;
         });
         IEntityPositionLookup positionLookup = proxy(IEntityPositionLookup.class, (method, args) -> {

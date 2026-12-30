@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
@@ -153,6 +154,8 @@ final class LevelSummary {
             case IMPRISONED, TORTURED -> "captive";
             case FIGHT, MELEE_ATTACK, CAST_SPELL -> "fighting";
             case FLEE -> "fleeing";
+            // A scout that runs to a Guard Room with word of the enemy flees too, a guard that answers doesn't
+            case GUARD_CALL -> GuardCall.isReporting(data, id) ? "fleeing" : "working";
             case IDLE, WANDER -> data.getComponent(id, TaskComponent.class) == null ? "idle" : "working";
             default -> "working";
         };
@@ -993,7 +996,7 @@ final class LevelSummary {
                 for (AbstractRoomController.ObjectType type : AbstractRoomController.ObjectType.values()) {
                     if (room.hasObjectControl(type) && room.getObjectControl(type).getMaxCapacity() > 0) {
                         int[] sum = use.computeIfAbsent(room.getRoom().getName() + " " + type.name().toLowerCase(), k -> new int[2]);
-                        // The game's Library does not count who researches in it
+                        // The game's Library only counts who stands in it, not who is on the way
                         sum[0] += type == AbstractRoomController.ObjectType.RESEARCHER ? JobRooms.researchers(w, room)
                                 : room.getObjectControl(type).getCurrentCapacity();
                         sum[1] += room.getObjectControl(type).getMaxCapacity();

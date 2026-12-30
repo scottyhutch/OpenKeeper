@@ -133,6 +133,8 @@ public final class TrapSystem implements IGameLogicUpdatable {
      */
     private static final int TRACKING_EXTRA_RANGE = 2;
 
+    private static final short ALARM_SHOT_ID = 13;
+
     /**
      * The original's game ticks per second, its turn speeds are per tick
      */
@@ -450,7 +452,11 @@ public final class TrapSystem implements IGameLogicUpdatable {
 
         // The trap makes its trigger sound (0x4A80E0), besides the shot's own launch cue
         notifyShotLaunch(trap, trapPosition);
-        gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), trapPosition);
+        if (trap.getShotTypeId() == ALARM_SHOT_ID) {
+            soundAlarm(trap, ownerId, target);
+        } else {
+            gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), trapPosition);
+        }
 
         // A trap that turns into its shot, like the Boulder Trap or the Jack in the Box, is gone
         if (entityData.getComponent(trapEntity.getId(), TrapComponent.class) == null) {
@@ -496,6 +502,18 @@ public final class TrapSystem implements IGameLogicUpdatable {
         Shot shot = kwdFile.getShotById(trap.getShotTypeId());
         if (shot.getCreationEffectId() != 0 && shot.getProcessType() != Shot.ProcessType.LIGHTNING) {
             gameEventService.emitEffect(shot.getCreationEffectId(), position, 0);
+        }
+    }
+
+    /**
+     * Like in DK II (0x4A80E0), only the trap's keeper and the keeper of the
+     * creature that set it off hear an Alarm Trap, but wherever they look
+     */
+    private void soundAlarm(Trap trap, short ownerId, EntityId target) {
+        gameEventService.emitToPlayer(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), ownerId);
+        if (target != null) {
+            gameEventService.emitToPlayer(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(),
+                    entityData.getComponent(target, Owner.class).ownerId);
         }
     }
 

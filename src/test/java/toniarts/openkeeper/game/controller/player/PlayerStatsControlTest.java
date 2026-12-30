@@ -96,6 +96,6 @@ class PlayerStatsControlTest {
     }
 
     private static Creature creature(short id) {
-        return ShotFixtures.creature(id, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        return ShotFixtures.creature(id, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
     }
 }

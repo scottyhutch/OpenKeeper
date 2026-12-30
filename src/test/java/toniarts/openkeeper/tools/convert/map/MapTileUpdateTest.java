@@ -16,6 +16,9 @@
  */
 package toniarts.openkeeper.tools.convert.map;
 
+import com.jme3.asset.AssetInfo;
+import com.jme3.asset.AssetKey;
+import com.jme3.asset.AssetManager;
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.asset.ModelKey;
 import com.jme3.asset.TextureKey;
@@ -25,11 +28,18 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -37,6 +47,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +61,7 @@ import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
+import toniarts.openkeeper.view.lighting.LightSource;
 import toniarts.openkeeper.view.map.MapViewController;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,6 +82,7 @@ class MapTileUpdateTest {
     private static final short ROCK_ID = 2;
     private static final short PATH_ID = 3;
     private static final short LAVA_ID = 4;
+    private static final short WATER_ID = 5;
     private static final short CLAIMED_PATH_ID = 8;
     private static final short WALL_ID = 9;
     private static final short ROOM_ID = 10;
@@ -83,6 +96,7 @@ class MapTileUpdateTest {
     private final Set<Point> tagged = new HashSet<>();
     private final Set<Point> hidden = new HashSet<>();
     private final Map<Point, Point> roomAlignments = new HashMap<>();
+    private final Set<Point> burnt = new HashSet<>();
     private int health = 100;
     private boolean roomDestroyed;
 
@@ -90,6 +104,9 @@ class MapTileUpdateTest {
     private Terrain roomTerrain;
     private MapViewController view;
     private Node map;
+    private Terrain lava;
+    private Terrain water;
+    private Terrain bridged; // What the room is a bridge over
 
     @BeforeAll
     static void silenceMissingModels() {
@@ -111,8 +128,12 @@ class MapTileUpdateTest {
         Terrain rock = TerrainFixtures.terrain(ROCK_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID), 0, 0, 0, ROCK_ID);
         rock.setName("Rock");
         Terrain path = TerrainFixtures.terrain(PATH_ID, TerrainFixtures.flags(), 0, 0, 0, PATH_ID);
-        Terrain lava = TerrainFixtures.terrain(LAVA_ID, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA,
-                Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER), 0, 0, 0, LAVA_ID);
+        lava = TerrainFixtures.terrain(LAVA_ID, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA,
+                Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER, Terrain.TerrainFlag.TERRAIN_LIGHT), 0, 0, 0, LAVA_ID);
+        lava.setTerrainLight(new Color(44, 100, 20));
+        water = TerrainFixtures.terrain(WATER_ID, TerrainFixtures.flags(Terrain.TerrainFlag.WATER,
+                Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER, Terrain.TerrainFlag.TERRAIN_LIGHT), 0, 0, 0, WATER_ID);
+        water.setTerrainLight(new Color(10, 60, 50));
         Terrain claimedPath = TerrainFixtures.terrain(CLAIMED_PATH_ID, TerrainFixtures.flags(), 0, 0, 0, CLAIMED_PATH_ID);
         claimedPath.setWibbleH((short) 100);
         wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
@@ -127,11 +148,14 @@ class MapTileUpdateTest {
         room.setTorchColor(new Color(44, 44, 44));
         room.setTorchRadius(3);
         room.setTorchIntensity((short) 128);
-        for (Terrain terrain : List.of(rock, path, lava, claimedPath, wall)) {
+        for (Terrain terrain : List.of(rock, path, lava, water, claimedPath, wall)) {
             terrain.setCompleteResource(model);
             terrain.setTopResource(model);
             terrain.setSideResource(model);
         }
+        ArtResource waterSurface = new ArtResource("MapTileUpdateTestWater", ArtResource.ArtResourceType.ALPHA);
+        waterSurface.setFlags(EnumSet.of(ArtResource.ArtResourceFlag.ANIMATING_TEXTURE));
+        water.setTopResource(waterSurface);
         IKwdFile kwdFile = proxy(IKwdFile.class, (proxy, method, args) -> switch (method.getName()) {
             case "getTerrain" ->
                 switch ((short) args[0]) {
@@ -139,6 +163,8 @@ class MapTileUpdateTest {
                         rock;
                     case LAVA_ID ->
                         lava;
+                    case WATER_ID ->
+                        water;
                     case CLAIMED_PATH_ID ->
                         claimedPath;
                     case WALL_ID ->
@@ -155,7 +181,7 @@ class MapTileUpdateTest {
             case "getDungeonHeart", "getEffect" ->
                 null;
             case "getTerrainBridge" ->
-                null;
+                args[1] instanceof Room || args[1] == roomTerrain ? bridged : null;
             case "getThings" ->
                 List.of();
             case "getGameLevel" ->
@@ -172,6 +198,11 @@ class MapTileUpdateTest {
             @Override
             public Texture loadTexture(TextureKey key) {
                 return new Texture2D();
+            }
+
+            @Override
+            public AssetInfo locateAsset(AssetKey<?> key) {
+                return key.getName().endsWith("MapTileUpdateTestWater0.png") ? waterFrame(this, key) : super.locateAsset(key);
             }
         };
         IFogOfWarInformation fog = new IFogOfWarInformation() {
@@ -218,6 +249,24 @@ class MapTileUpdateTest {
         };
         view.setCeilingVisible(false);
         map = (Node) view.load(assetManager, kwdFile);
+    }
+
+    /**
+     * The water's surface is built again with the tiles, it needs a picture
+     */
+    private static AssetInfo waterFrame(AssetManager assetManager, AssetKey<?> key) {
+        return new AssetInfo(assetManager, key) {
+            @Override
+            public InputStream openStream() {
+                try {
+                    ByteArrayOutputStream png = new ByteArrayOutputStream();
+                    ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", png);
+                    return new ByteArrayInputStream(png.toByteArray());
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+        };
     }
 
     @Test
@@ -331,6 +380,52 @@ class MapTileUpdateTest {
 
         view.setCeilingVisible(false);
         assertNull(ceiling());
+    }
+
+    @Test
+    void theMiddleOfABridgeShinesLikeTheBridgeUntilTheLavaIsBack() {
+        bridgeShinesUntilItIsGone(lava);
+    }
+
+    @Test
+    void theMiddleOfABridgeShinesLikeTheBridgeUntilTheWaterIsBack() {
+        bridgeShinesUntilItIsGone(water);
+    }
+
+    private void bridgeShinesUntilItIsGone(Terrain liquid) {
+        bridged = liquid;
+        roomTerrain.setFlags(TerrainFixtures.flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.TERRAIN_LIGHT));
+        roomTerrain.setTerrainLight(new Color(100, 95, 90));
+        List<Integer> liquidLight = List.of(liquid.getTerrainLight().getRed(), liquid.getTerrainLight().getGreen(),
+                liquid.getTerrainLight().getBlue());
+        Point edge = new Point(TILE.x + 1, TILE.y);
+        Point middle = new Point(TILE.x + 2, TILE.y + 1);
+
+        buildRoom();
+        assertEquals(List.of(100, 95, 90), light(middle));
+        assertEquals(List.of(), light(edge));
+
+        terrainIds[edge.x][edge.y] = liquid.getTerrainId();
+        view.updateTiles(edge);
+        assertEquals(List.of(), light(middle));
+        assertEquals(liquidLight, light(edge));
+
+        terrainIds[middle.x][middle.y] = liquid.getTerrainId();
+        view.updateTiles(middle);
+        assertEquals(liquidLight, light(middle));
+    }
+
+    /**
+     * The colours of the lights the tile has of its own
+     */
+    private List<Integer> light(Point tile) {
+        List<Integer> colours = new ArrayList<>();
+        for (LightSource light : view.getLightRules().getLightsNear(new Vector3f(tile.x, 0, tile.y), 1)) {
+            if (tile.equals(light.getOwner())) {
+                colours.addAll(List.of(light.getRed(), light.getGreen(), light.getBlue()));
+            }
+        }
+        return colours;
     }
 
     @Test
@@ -509,6 +604,30 @@ class MapTileUpdateTest {
         assertSame(ruin.getFirst(), rooms().getFirst());
     }
 
+    @Test
+    void aBridgeIsBuiltAgainWhenItsTilesTurnBlack() {
+        List<Spatial> rooms = buildRoom();
+        Point[] tiles = {new Point(TILE.x + 1, TILE.y), new Point(TILE.x + 2, TILE.y)};
+
+        burnt.addAll(List.of(tiles));
+        assertEquals(Set.of(), rebuilt(() -> view.updateTiles(tiles)), "The planks are in the room, not in the tiles");
+
+        assertEquals(1, rooms().size());
+        assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    @Test
+    void aBridgeStaysOnTheMapWhenAHiddenTileTurnsBlack() {
+        Point tile = new Point(TILE.x + 1, TILE.y);
+        hidden.add(tile);
+        List<Spatial> rooms = buildRoom();
+
+        burnt.add(tile);
+        view.updateTiles(tile);
+
+        assertEquals(rooms, rooms());
+    }
+
     /**
      * A 3x3 room to the right of the tile, which becomes Dirt Path
      */
@@ -636,6 +755,8 @@ class MapTileUpdateTest {
                         health;
                     case "isSelected" ->
                         tagged.contains(location);
+                    case "isBurnt" ->
+                        burnt.contains(location);
                     case "getBridgeTerrainType" ->
                         null;
                     default ->

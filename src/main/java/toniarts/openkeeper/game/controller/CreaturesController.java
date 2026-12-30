@@ -83,6 +83,7 @@ import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.PortalCreatureChoice;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.state.session.SaveGame;
+import toniarts.openkeeper.tools.convert.ConversionUtils;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -788,6 +789,10 @@ public final class CreaturesController implements ICreaturesController {
         Creature creature = kwdFile.getCreature(creatureComponent.creatureId);
         Map<Variable.CreatureStats.StatType, Variable.CreatureStats> stats = kwdFile.getCreatureStats(creatureExperience.level);
         Creature.Attributes attributes = creature.getAttributes();
+        // DK II scales the model separately from height, truncating in fixed point (0x487845).
+        Variable.CreatureStats scale = stats != null ? stats.get(Variable.CreatureStats.StatType.SCALE) : null;
+        creatureComponent.modelScale = creatureExperience.level <= 1 || scale == null ? creature.getScale()
+                : scaleByLevel((int) (creature.getScale() * ConversionUtils.FLOAT), scale.getValue()) / ConversionUtils.FLOAT;
         creatureComponent.height = scaleByLevel(attributes.getHeight(), getStatPercent(stats, Variable.CreatureStats.StatType.HEIGHT_TILES));
         if (healthComponent != null) {
             int prevMaxHealth = healthComponent.maxHealth;
@@ -1221,7 +1226,7 @@ public final class CreaturesController implements ICreaturesController {
             entityData.setComponent(entityId, new AngrySpecialTimer(ANGRY_SPECIAL_TICKS));
             CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
             Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
-            if (creature != null && creature.getFlags3().contains(Creature.CreatureFlag3.IS_IMMUNE_TO_ANGER)) {
+            if (creature != null && creature.getFlags2().contains(Creature.CreatureFlag2.IS_EMOTIONLESS)) {
                 continue;
             }
             entityData.setComponent(entityId, new CreatureMood(CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER,

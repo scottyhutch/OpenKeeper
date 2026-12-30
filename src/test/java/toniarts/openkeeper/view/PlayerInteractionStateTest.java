@@ -60,6 +60,8 @@ import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.EntityViewControl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -276,6 +278,18 @@ class PlayerInteractionStateTest {
     }
 
     @Test
+    void hoverSoundSamplesEveryThreeSecondsWithoutCatchingUpMissedSounds() {
+        var timer = new PlayerInteractionState.HoverSoundTimer();
+        assertFalse(timer.update(2.75f));
+        assertTrue(timer.update(0.5f));
+        assertFalse(timer.update(2.5f));
+        assertTrue(timer.update(0.25f));
+        assertTrue(timer.update(7f));
+        assertFalse(timer.update(0f));
+        assertTrue(timer.update(2f));
+    }
+
+    @Test
     void resolvesGoldPileControlFromNestedMeshCollision() {
         var entityData = new DefaultEntityData();
         var control = new EntityViewControl<Void, Void>(entityData.createEntity(), entityData, null, null, null, null) {
@@ -311,7 +325,7 @@ class PlayerInteractionStateTest {
                 return null;
             }
         };
-        var creature = new CreatureViewControl(entityData.createEntity(), entityData, null, null, null, null, null);
+        var creature = new CreatureViewControl(entityData.createEntity(), entityData, new Creature(), null, null, null, null);
         var root = new Node("Root");
         var goldPile = new Node("Gold Pile");
         goldPile.attachChild(new Geometry("Gold", new Box(0.5f, 0.1f, 0.5f)));

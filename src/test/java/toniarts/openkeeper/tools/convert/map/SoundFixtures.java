@@ -36,6 +36,19 @@ public final class SoundFixtures {
         return creature;
     }
 
+    public static Creature flyer(short id, String soundCategory) {
+        Creature creature = creature(soundCategory);
+        creature.setCreatureId(id);
+        creature.setFlags(java.util.EnumSet.of(Creature.CreatureFlag.CAN_FLY));
+        return creature;
+    }
+
+    public static Creature imp() {
+        Creature imp = CreatureSleepFixtures.worker();
+        imp.setDeathEffectId(226);
+        return imp;
+    }
+
     public static Creature jack() {
         return creatureWithoutBody("JACK_BANK", 0);
     }

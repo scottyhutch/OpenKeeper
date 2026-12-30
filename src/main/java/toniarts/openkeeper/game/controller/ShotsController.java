@@ -65,6 +65,7 @@ import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.KeeperAttacked;
 import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -251,7 +252,7 @@ public final class ShotsController implements IShotsController {
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), request.position(), 0);
             }
         });
-        result.put(POSSESS_CREATURE, this::possess);
+        result.put(POSSESS_CREATURE, this::possessTarget);
         result.put(MODIFY_HEALTH, request -> {
 
             // Healing does nothing without a creature to heal, or to a Horned Reaper (0x4ADB30)
@@ -326,7 +327,7 @@ public final class ShotsController implements IShotsController {
         // The shot is at its target at once and dies there, its death shot goes on with the same values
         result.put(INSTANTANEOUS_HIT, request -> {
             if (request.shot().getDeathShotId() != 0) {
-                Vector3f targetPosition = request.target() != null ? EntityController.getPosition(entityData, request.target()) : null;
+                Vector3f targetPosition = request.target() != null ? getPosition(request.target()) : null;
                 createShot(request.shot().getDeathShotId(), request.shotData1(), request.shotData2(), request.playerId(),
                         targetPosition != null ? targetPosition : request.position(), request.target(), null);
             }
@@ -420,6 +421,7 @@ public final class ShotsController implements IShotsController {
         for (EntityId entity : gameController.getEntityLookupService().getEntitiesInLocation(WorldUtils.vectorToPoint(targetPosition))) {
             if (entityData.getComponent(entity, Death.class) != null && entityData.getComponent(entity, CreatureComponent.class) != null) {
                 gameEventService.emitEffect(RAISE_DEAD_EFFECT_ID, EntityController.getPosition(entityData, entity), 0);
+                gameEventService.emit(GameEventType.CORPSE_REMOVED, entity);
                 creaturesController.turnCreatureIntoAnother(entity, request.playerId(), (short) request.shotData1(),
                         ICreaturesController.SpawnType.PLACE);
             }
@@ -746,7 +748,7 @@ public final class ShotsController implements IShotsController {
      *
      * @param request the shot
      */
-    private void possess(ShotRequest request) {
+    private void possessTarget(ShotRequest request) {
         CreatureComponent creature = entityData.getComponent(request.target(), CreatureComponent.class);
         if (creature != null && creature.creatureId == CREATURE_JACK_ID) {
             return;
@@ -911,13 +913,17 @@ public final class ShotsController implements IShotsController {
      * world
      */
     private Vector3f getAimPoint(EntityId target) {
-        Vector3f position = EntityController.getPosition(entityData, target);
+        Vector3f position = getPosition(target);
         CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
         if (position == null || creatureComponent == null) {
             return position;
         }
 
         return position.add(0, creatureComponent.height / 2, 0);
+    }
+
+    private Vector3f getPosition(EntityId thing) {
+        return new FloorHeights(mapController.getMapData(), kwdFile).getPosition(entityData, thing);
     }
 
     @Override

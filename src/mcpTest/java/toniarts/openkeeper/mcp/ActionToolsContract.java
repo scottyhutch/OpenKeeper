@@ -1801,6 +1801,7 @@ abstract class ActionToolsContract {
             }
         }
         setGold(100000);
+        GameFixture.unlockRoom(source(), roomType("Torture Chamber").getRoomId());
         source().game().getGameWorldController().build(new com.jme3.math.Vector2f(corner.x, corner.y),
                 new com.jme3.math.Vector2f(corner.x + 4, corner.y + 4), (short) KEEPER, roomType("Torture Chamber").getRoomId());
         run(40);
@@ -1851,6 +1852,7 @@ abstract class ActionToolsContract {
             }
         }
         setGold(100000);
+        GameFixture.unlockRoom(source(), roomType("Torture Chamber").getRoomId());
         source().game().getGameWorldController().build(new com.jme3.math.Vector2f(corner.x, corner.y),
                 new com.jme3.math.Vector2f(corner.x + 2, corner.y + 2), (short) KEEPER, roomType("Torture Chamber").getRoomId());
         run(40);

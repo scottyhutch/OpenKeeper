@@ -742,9 +742,9 @@ public enum CreatureState implements State<ICreatureController> {
 
             // Our time is up or we can't back away. We withdraw, and finding nowhere to go once our time is up we go idle
             // (0x4602E0 fails, so 0x476FC0 makes us idle). With the enemy at one of our Guard Rooms we don't withdraw at
-            // all (0x460B50): a scout fetches the guards, and the others go idle too
+            // all (0x460B50): a scout reports it there, and the others go idle too
             if (entity.isEnemyAtOurGuardRoom()) {
-                if (!entity.fetchGuards()) {
+                if (!entity.reportThreat()) {
                     entity.dropOutOfFight();
                 }
             } else if (!entity.flee() && entity.isBackOffOver()) {
@@ -975,6 +975,7 @@ public enum CreatureState implements State<ICreatureController> {
             @Override
             public void update(ICreatureController entity) {
                 if (entity.isStateTimeExceeded()) {
+                    entity.completeGetUp();
                     entity.getStateMachine().changeState(IDLE);
                 }
             }
@@ -1302,35 +1303,30 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void exit(ICreatureController entity) {
-
+            entity.clearGuardCall();
         }
 
         @Override
         public boolean onMessage(ICreatureController entity, Telegram telegram) {
             return true;
         }
-    }, FETCH_GUARDS {
+    }, GUARD_CALL {
 
         @Override
         public void enter(ICreatureController entity) {
             entity.resetFollowTarget();
             entity.unassingCurrentTask();
-            entity.setMovementSpeed(true);
+            entity.stopCreature();
         }
 
         @Override
         public void update(ICreatureController entity) {
-
-            // It minds no enemy until it gets there (DK II 0x475660)
-            if (entity.isStopped()) {
-                entity.sendGuards();
-                entity.getStateMachine().changeState(IDLE);
-            }
+            entity.updateGuardCall();
         }
 
         @Override
         public void exit(ICreatureController entity) {
-            entity.setMovementSpeed(false);
+            entity.clearGuardCall();
         }
 
         @Override
@@ -1477,11 +1473,13 @@ public enum CreatureState implements State<ICreatureController> {
         public void update(ICreatureController entity) {
 
             // The Horned Reaper's own main state, as in DK II (state 0xEE, 0x4748E0). One time in three it wanders a
-            // little first. Otherwise it attacks the nearest enemy creature it can reach, then the nearest enemy
+            // little first, and half of those times it looks for a chicken to stamp on (0x453840). Otherwise it attacks the nearest enemy creature it can reach, then the nearest enemy
             // Dungeon Heart (0x45E1B0, both handed to 0x48F390 as the target), and with neither it leaves
             if (Utils.getRandom().nextInt(3) == 0) {
                 entity.getStateMachine().changeState(REAPER_WANDER);
-                entity.navigateToRandomPoint();
+                if (Utils.getRandom().nextBoolean() || !entity.goToChicken()) {
+                    entity.navigateToRandomPoint();
+                }
             } else if (entity.huntNearestEnemy() || entity.attackNearestEnemyHeart()) {
                 entity.getStateMachine().changeState(FIGHT);
             } else {
@@ -1508,15 +1506,16 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // Once it gets where it was going it hunts again (DK II state 0xEF, 0x474960)
-            if (entity.isStopped()) {
+            // Once it gets where it was going, and has stamped on the chicken there, it hunts again (DK II state 0xEF,
+            // 0x474960)
+            if (!entity.stampOnChicken() && entity.isStopped()) {
                 entity.getStateMachine().changeState(REAPER_HUNT);
             }
         }
 
         @Override
         public void exit(ICreatureController entity) {
-
+            entity.leaveChicken();
         }
 
         @Override
@@ -1655,6 +1654,27 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void exit(ICreatureController entity) {
 
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, BLOWING_HORN {
+
+        @Override
+        public void enter(ICreatureController entity) {
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            if (entity.isStateTimeExceeded() || entity.isInMeleeDanger()) {
+                entity.getStateMachine().changeState(IDLE);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
         }
 
         @Override

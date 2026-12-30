@@ -30,7 +30,7 @@ Kill the Lord Of The Land (12000 HP) in his castle in the south-east, about (55,
 
 ## The castle
 - The Lord has about 8 guards (Giants up to level 7, 10000 HP; Knights; Wizards), 68000 HP together. 14 fighters with 26000 HP are clearly weaker.
-- Wooden Bridge (51,32) burns in about 30 s; the claimed tiles beyond it stay. No Stone Bridge was available.
+- Wooden Bridge (51,32) burns away in 35 to 40 s; the claimed tiles beyond it stay. No Stone Bridge was available.
 - Imps dropped past the lava lured the group out onto our land. Then Thunderbolt the Lord again and again (mana 200000 was full).
 
 ## Thunderbolt and Heal

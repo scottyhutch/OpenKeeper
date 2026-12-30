@@ -152,7 +152,8 @@ class BoulderTrapTest {
 
         return new ShotsController(kwdFile, entityData,
                 Map.of(MiscType.BOULDER_INITIAL_HEALTH, VariableFixtures.miscVariable(MiscType.BOULDER_INITIAL_HEALTH, BOULDER_HEALTH)),
-                () -> 0, gameController, null, null, objectsController, null, proxy(GameEventService.class, (method, args) -> null));
+                () -> 0, gameController, proxy(IMapController.class, (method, args) -> null), null, objectsController, null,
+                proxy(GameEventService.class, (method, args) -> null));
     }
 
     @SuppressWarnings("unchecked")

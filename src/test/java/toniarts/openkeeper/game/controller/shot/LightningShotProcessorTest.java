@@ -77,6 +77,9 @@ class LightningShotProcessorTest {
     private static final short HORNY_ID = 27;
     private static final Vector3f ON_FLOOR = new Vector3f(3.5f, 1f, 4.5f);
     private static final Vector3f ON_WATER = new Vector3f(6.5f, 1f, 4.5f);
+    private static final Terrain FLOOR_TERRAIN = TerrainFixtures.terrain((short) 1, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
+    private static final Terrain WATER_TERRAIN = TerrainFixtures.terrain((short) 2, TerrainFixtures.flags(Terrain.TerrainFlag.WATER),
+            0, 0, 0, (short) 0);
 
     private final EntityData entityData = new DefaultEntityData();
     private final Map<Short, Creature> creatures = new HashMap<>();
@@ -88,14 +91,16 @@ class LightningShotProcessorTest {
     private final Shot thunderbolt = ShotFixtures.thunderbolt();
 
     LightningShotProcessorTest() {
-        addCreature(TROLL_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
-        addCreature(STONE_KNIGHT_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.of(Creature.CreatureFlag3.IS_IMMUNE_TO_LIGHTNING));
-        addCreature(HORNY_ID, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        addCreature(TROLL_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
+        addCreature(STONE_KNIGHT_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.of(Creature.CreatureFlag2.IS_IMMUNE_TO_LIGHTNING));
+        addCreature(HORNY_ID, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag2.class));
         waterTiles.add(WorldUtils.vectorToPoint(ON_WATER));
 
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getCreature" -> creatures.get((Short) args[0]);
+            case "getRoomByTerrain", "getTerrainBridge" -> null;
+            case "getTerrain" -> (Short) args[0] == WATER_TERRAIN.getTerrainId() ? WATER_TERRAIN : FLOOR_TERRAIN;
             case "getGameLevel" -> ShotFixtures.gameLevel(TICKS_PER_SECOND);
             default -> throw new UnsupportedOperationException(method.getName());
         });
@@ -256,6 +261,17 @@ class LightningShotProcessorTest {
     }
 
     @Test
+    void strikeGoesDownToTheFeetOfACreatureInTheWater() {
+        Point tile = WorldUtils.vectorToPoint(ON_WATER);
+
+        processor.process(strike(createCreature(TROLL_ID, new Vector3f(tile.x, 1, tile.y))));
+
+        EntitySet shots = entityData.getEntities(ShotViewState.class, Position.class);
+        assertEquals(0.65f, shots.iterator().next().get(Position.class).position.y, 0.0001f);
+        shots.release();
+    }
+
+    @Test
     void everyCastIsItsOwnStrike() {
         EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
 
@@ -291,8 +307,8 @@ class LightningShotProcessorTest {
         assertEquals(0, countShotEntities());
     }
 
-    private void addCreature(short creatureId, EnumSet<Creature.CreatureFlag> flags, EnumSet<Creature.CreatureFlag3> flags3) {
-        creatures.put(creatureId, ShotFixtures.creature(creatureId, flags, flags3));
+    private void addCreature(short creatureId, EnumSet<Creature.CreatureFlag> flags, EnumSet<Creature.CreatureFlag2> flags2) {
+        creatures.put(creatureId, ShotFixtures.creature(creatureId, flags, flags2));
     }
 
     private EntityId createCreature(short creatureId, Vector3f position, EntityComponent... components) {
@@ -316,8 +332,6 @@ class LightningShotProcessorTest {
     }
 
     private IMapController map() {
-        Terrain floor = TerrainFixtures.terrain((short) 1, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
-        Terrain water = TerrainFixtures.terrain((short) 2, TerrainFixtures.flags(Terrain.TerrainFlag.WATER), 0, 0, 0, (short) 0);
         IMapDataInformation<?> mapData = (IMapDataInformation<?>) Proxy.newProxyInstance(IMapDataInformation.class.getClassLoader(),
                 new Class<?>[]{IMapDataInformation.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getTile" -> tile(args.length == 1 ? (Point) args[0] : new Point((int) args[0], (int) args[1]));
@@ -327,7 +341,7 @@ class LightningShotProcessorTest {
         return (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(), new Class<?>[]{IMapController.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getMapData" -> mapData;
-            case "getTerrain" -> waterTiles.contains(tileLocations.get(args[0])) ? water : floor;
+            case "getTerrain" -> waterTiles.contains(tileLocations.get(args[0])) ? WATER_TERRAIN : FLOOR_TERRAIN;
             default -> throw new UnsupportedOperationException(method.getName());
         });
     }
@@ -335,8 +349,13 @@ class LightningShotProcessorTest {
     private IMapTileController tile(Point point) {
         return tiles.computeIfAbsent(point, p -> {
             IMapTileController tile = (IMapTileController) Proxy.newProxyInstance(IMapTileController.class.getClassLoader(),
-                    new Class<?>[]{IMapTileController.class}, (proxy, method, args) -> {
-                        throw new UnsupportedOperationException(method.getName());
+                    new Class<?>[]{IMapTileController.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getX" -> p.x;
+                        case "getY" -> p.y;
+                        case "getOwnerId" -> (short) 0;
+                        case "getBridgeTerrainType" -> null;
+                        case "getTerrainId" -> (waterTiles.contains(p) ? WATER_TERRAIN : FLOOR_TERRAIN).getTerrainId();
+                        default -> throw new UnsupportedOperationException(method.getName());
                     });
             tileLocations.put(tile, p);
             return tile;

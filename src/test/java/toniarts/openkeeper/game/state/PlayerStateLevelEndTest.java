@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.state;
 
 import com.jme3.app.LegacyApplication;
+import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
@@ -24,13 +25,11 @@ import com.jme3.input.MouseInput;
 import com.jme3.niftygui.NiftyJmeDisplay;
 import com.simsilica.es.base.DefaultEntityData;
 import de.lessvoid.nifty.Nifty;
+import de.lessvoid.nifty.builder.ScreenBuilder;
 import de.lessvoid.nifty.nulldevice.NullSoundDevice;
 import de.lessvoid.nifty.spi.input.InputSystem;
 import de.lessvoid.nifty.spi.render.RenderDevice;
 import de.lessvoid.nifty.spi.time.impl.AccurateTimeProvider;
-import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,12 +39,19 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionListener;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.view.PossessionInteractionState;
+
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * What the player's states leave behind when a level ends
@@ -74,6 +80,8 @@ class PlayerStateLevelEndTest {
             }
         });
         set(Main.class, app, "gameUiXml", "<nifty xmlns=\"http://nifty-gui.lessvoid.com/nifty-gui\"/>".getBytes(StandardCharsets.UTF_8));
+        new ScreenBuilder("hud") {}.build(hud);
+        hud.gotoScreen("hud");
 
         stateManager = new AppStateManager(app);
         ClientInfo player = new ClientInfo(0, null, 0);
@@ -86,10 +94,18 @@ class PlayerStateLevelEndTest {
                     }
                     return null;
                 });
-        GameClientState client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), service, app, null, null);
+        var gameLevel = new GameLevel();
+        set(GameLevel.class, gameLevel, "textTableId", GameLevel.TextTable.LEVEL_1);
+        IKwdFile kwd = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getPlayer" -> new Player();
+                    case "getGameLevel" -> gameLevel;
+                    default -> null;
+                });
+        GameClientState client = new GameClientState(kwd, Player.KEEPER1_ID, List.of(player), service, app, null, null);
         stateManager.attach(client);
 
-        playerState = new PlayerState(Player.KEEPER1_ID, null, entityData, true, app, null, null);
+        playerState = new PlayerState(Player.KEEPER1_ID, kwd, entityData, true, app, null, null);
         playerState.initialize(stateManager, app);
         set(GameClientState.class, client, "playerState", playerState);
     }
@@ -97,6 +113,20 @@ class PlayerStateLevelEndTest {
     @AfterEach
     void close() {
         entityData.close();
+    }
+
+    /** The loading of the level is only done when the camera and the others can take what the level script asks */
+    @Test
+    void isReadyOnlyWhenItsOwnStatesAre() throws Exception {
+        assertFalse(playerState.isInitialized());
+
+        var appStates = PlayerState.class.getDeclaredField("appStates");
+        appStates.setAccessible(true);
+        for (Object state : (List<?>) appStates.get(playerState)) {
+            set(AbstractAppState.class, state, "initialized", true);
+        }
+
+        assertTrue(playerState.isInitialized());
     }
 
     @Test

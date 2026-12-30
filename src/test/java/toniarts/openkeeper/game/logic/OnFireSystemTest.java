@@ -29,10 +29,17 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.FakeMapTile;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFlagFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -44,10 +51,14 @@ class OnFireSystemTest {
     private static final float WIDTH = 0.6f;
     private static final float HEIGHT = 0.8f;
     private static final int FIRE_FLAME_EFFECT_ID = 88;
+    private static final short PIT_TERRAIN_ID = 30;
 
     private final EntityData entityData = new DefaultEntityData();
     private final List<Vector3f> flames = new ArrayList<>();
     private final Creature creature = CreatureFlagFixtures.creature(CREATURE_ID, EnumSet.noneOf(Creature.CreatureFlag.class));
+    private final Room combatPit = RoomFixtures.room((short) 16, 0, Room.RoomFlag.PLACEABLE_ON_LAND);
+    private final Terrain ground = TerrainFixtures.terrain((short) 0, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
+    private final FakeMapData mapData = new FakeMapData(20, 20);
     private double gameTime = 0;
     private final OnFireSystem system;
 
@@ -56,6 +67,8 @@ class OnFireSystemTest {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getCreature" -> (short) args[0] == CREATURE_ID ? creature : null;
+                    case "getRoomByTerrain" -> (short) args[0] == PIT_TERRAIN_ID ? combatPit : null;
+                    case "getTerrain" -> ground;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         GameEventService gameEventService = (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class},
@@ -66,7 +79,7 @@ class OnFireSystemTest {
                     }
                     return null;
                 });
-        system = new OnFireSystem(entityData, kwdFile, () -> gameTime, gameEventService);
+        system = new OnFireSystem(entityData, kwdFile, () -> gameTime, gameEventService, new FloorHeights(mapData, kwdFile));
     }
 
     @Test
@@ -83,6 +96,20 @@ class OnFireSystemTest {
             assertTrue(Math.abs(flame.x - position.x) <= WIDTH / 2, flame.toString());
             assertTrue(Math.abs(flame.z - position.z) <= WIDTH / 2, flame.toString());
             assertTrue(flame.y >= position.y && flame.y <= position.y + HEIGHT, flame.toString());
+        }
+    }
+
+    @Test
+    void aCreatureInTheCombatPitBurnsOnItsFloor() {
+        for (FakeMapTile tile : mapData) {
+            tile.terrainId = PIT_TERRAIN_ID;
+        }
+        burningCreature(new Vector3f(10, 1, 10), 2.5);
+
+        system.processTick(0.25f);
+
+        for (Vector3f flame : flames) {
+            assertTrue(flame.y >= 0.25f && flame.y <= 0.25f + HEIGHT, flame.toString());
         }
     }
 

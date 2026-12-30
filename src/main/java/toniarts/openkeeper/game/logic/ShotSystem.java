@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.controller.shot.ShotFlightRules;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Door;
@@ -80,6 +81,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
     private final IShotsController shotsController;
     private final IEntityPositionLookup entityPositionLookup;
     private final IMapInformation<?> mapInformation;
+    private final FloorHeights floorHeights;
     private final Map<Short, IPlayerController> playerControllers;
     private final IGameTimer gameTimer;
     private final EntitySet shots;
@@ -94,6 +96,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
         this.shotsController = shotsController;
         this.entityPositionLookup = entityPositionLookup;
         this.mapInformation = mapInformation;
+        this.floorHeights = new FloorHeights(mapInformation.getMapData(), kwdFile);
         this.playerControllers = playerControllers;
         this.gameTimer = gameTimer;
 
@@ -127,9 +130,9 @@ public final class ShotSystem implements IGameLogicUpdatable {
         // its target gone it dies (0x4AFCB0, 0x4ABD60)
         EntityId thing = null;
         if (shot.getProcessType() == Shot.ProcessType.INSTANTANEOUS_HIT) {
-            Position target = flight.target != null ? entityData.getComponent(flight.target, Position.class) : null;
+            Vector3f target = flight.target != null ? floorHeights.getPosition(entityData, flight.target) : null;
             if (target != null) {
-                position = target.position;
+                position = target;
                 thing = flight.target;
             } else {
                 health = 0;
@@ -154,28 +157,33 @@ public final class ShotSystem implements IGameLogicUpdatable {
             rotation = FastMath.atan2(flight.velocity.x, flight.velocity.z);
         }
 
+        // A shot that the move would take under the floor flies on level, unless it bounces (0x4ABD60, 0x4B5020)
+        boolean bounces = shot.getFlags().contains(Shot.ShotFlag.BOUNCE);
+        Vector3f velocity = flight.velocity.clone();
+        if (liftToFloor(halfway.set(velocity).addLocal(position))
+                | liftToFloor(halfway.set(velocity).multLocal(0.5f).addLocal(position)) && !bounces) {
+            velocity.y = 0;
+        }
+
         float part = 1;
-        if (thing == null && findThingHit(shot, flight, halfway.set(flight.velocity).multLocal(0.5f).addLocal(position)) != null) {
+        if (thing == null && findThingHit(shot, flight, halfway) != null) {
 
             // A thing halfway along the move, the move ends there so that the shot can't step over it (0x4ABD60)
             part = 0.5f;
         }
 
         // A shot with a mass falls while it is above the floor (0x4B2030, 0x4B7E40)
-        Vector3f velocity = flight.velocity.clone();
-        if (shot.getMass() > 0 && position.y > WorldUtils.FLOOR_HEIGHT) {
+        if (shot.getMass() > 0 && position.y > floorHeights.getFloorHeight(position.x, position.z)) {
             velocity.y -= kwdFile.getVariables().get(Variable.MiscVariable.MiscType.GRAVITY_CONSTANT).getValue() * GRAVITY_SCALE;
         }
-        boolean bounces = shot.getFlags().contains(Shot.ShotFlag.BOUNCE);
         Move move = move(position, velocity, part, bounces);
         float bounceSpeed = flight.bounceSpeed;
-        if (bounces && !move.hitWall() && move.position().y < WorldUtils.FLOOR_HEIGHT) {
+        if (liftToFloor(move.position()) && bounces && !move.hitWall()) {
 
             // It bounces off the floor with 2/3 of the speed it came down with the first time, after that with 2/3
             // of the speed of its last bounce (0x4B5020)
             bounceSpeed = (bounceSpeed == 0 ? -velocity.y : bounceSpeed) * 2 / 3;
             velocity.y = bounceSpeed;
-            move.position().y = WorldUtils.FLOOR_HEIGHT;
             gameEventService.emit(GameEventType.SHOT_BOUNCE, ThingFlag.SHOT, flight.shotId, move.position());
         }
         if (move.door() != null) {
@@ -225,6 +233,21 @@ public final class ShotSystem implements IGameLogicUpdatable {
     }
 
     /**
+     * Puts a shot that is under the floor onto it (0x4B5020)
+     *
+     * @return was it under the floor
+     */
+    private boolean liftToFloor(Vector3f position) {
+        float floorHeight = floorHeights.getFloorHeight(position.x, position.z);
+        if (position.y >= floorHeight) {
+            return false;
+        }
+        position.y = floorHeight;
+
+        return true;
+    }
+
+    /**
      * Guided shots turn towards their targets only on every 8th game turn, all
      * on the same turns, and fly straight in between (0x4AF3A0)
      *
@@ -246,12 +269,11 @@ public final class ShotSystem implements IGameLogicUpdatable {
      */
     private ShotFlight guide(EntityId shotEntity, Shot shot, ShotFlight flight, Vector3f position) {
         ShotTarget shotTarget = entityData.getComponent(shotEntity, ShotTarget.class);
-        Position targetPosition = shotTarget != null ? entityData.getComponent(shotTarget.target, Position.class) : null;
-        if (targetPosition == null) {
+        Vector3f aimPoint = shotTarget != null ? floorHeights.getPosition(entityData, shotTarget.target) : null;
+        if (aimPoint == null) {
             return flight;
         }
 
-        Vector3f aimPoint = new Vector3f(targetPosition.position);
         CreatureComponent creatureComponent = entityData.getComponent(shotTarget.target, CreatureComponent.class);
         if (creatureComponent != null) {
             aimPoint.y += creatureComponent.height / 2;
@@ -410,7 +432,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
     }
 
     private boolean isHit(Shot shot, ShotFlight flight, Vector3f position, EntityId entityId) {
-        Position thingPosition = entityData.getComponent(entityId, Position.class);
+        Vector3f thingPosition = floorHeights.getPosition(entityData, entityId);
         if (thingPosition == null) {
             return false;
         }
@@ -421,7 +443,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
             // A door has no width nor height (0x402AD0 for both in the door's vtable). A shot that collides with dead
             // bodies takes nothing else (0x4B59B0)
             return shot.getCollideType() != Shot.CollideType.DEAD_BODIES && isShutDoor(entityId)
-                    && ShotFlightRules.touches(position, shot.getRadius(), thingPosition.position, 0, 0);
+                    && ShotFlightRules.touches(position, shot.getRadius(), thingPosition, 0, 0);
         }
         if (creatureComponent == null) {
             Health health = entityData.getComponent(entityId, Health.class);
@@ -436,7 +458,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
 
         Creature creature = kwdFile.getCreature(creatureComponent.creatureId);
 
-        return ShotFlightRules.touches(position, shot.getRadius(), thingPosition.position,
+        return ShotFlightRules.touches(position, shot.getRadius(), thingPosition,
                 creature.getAttributes().getWidth(), creatureComponent.height);
     }
 
@@ -468,7 +490,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
      * A Boulder is hit by the shots that hit creatures, whoever it belongs to
      * (0x4B5800, 0x4B58E0)
      */
-    private boolean isBoulderHit(Shot shot, Vector3f position, EntityId entityId, Position boulderPosition) {
+    private boolean isBoulderHit(Shot shot, Vector3f position, EntityId entityId, Vector3f boulderPosition) {
         ObjectComponent objectComponent = entityData.getComponent(entityId, ObjectComponent.class);
         if (objectComponent == null || objectComponent.objectId != ObjectsController.OBJECT_BOULDER_ID
                 || shot.getCollideType() == Shot.CollideType.DEAD_BODIES) {
@@ -477,7 +499,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
 
         GameObject boulder = kwdFile.getObject(objectComponent.objectId);
 
-        return ShotFlightRules.touches(position, shot.getRadius(), boulderPosition.position, boulder.getWidth(), boulder.getHeight());
+        return ShotFlightRules.touches(position, shot.getRadius(), boulderPosition, boulder.getWidth(), boulder.getHeight());
     }
 
     /**
@@ -485,7 +507,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
      * enemies (0x4B5800). A trap has no width nor height (0x402AD0 for both).
      */
     private boolean isTrapHit(Shot shot, ShotFlight flight, Vector3f position, EntityId entityId, Owner owner,
-            Position trapPosition) {
+            Vector3f trapPosition) {
         TrapViewState trapViewState = entityData.getComponent(entityId, TrapViewState.class);
         boolean hitsEnemies = shot.getCollideType() == Shot.CollideType.ENEMY_CREATURES
                 || shot.getCollideType() == Shot.CollideType.ALL_CREATURES;
@@ -494,7 +516,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
             return false;
         }
 
-        return ShotFlightRules.touches(position, shot.getRadius(), trapPosition.position, 0, 0);
+        return ShotFlightRules.touches(position, shot.getRadius(), trapPosition, 0, 0);
     }
 
     /**

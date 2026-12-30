@@ -20,6 +20,7 @@ import com.jme3.asset.DesktopAssetManager;
 import com.jme3.asset.ModelKey;
 import com.jme3.asset.TextureKey;
 import com.jme3.material.Material;
+import com.jme3.math.Vector3f;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
@@ -34,8 +35,10 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
-import toniarts.openkeeper.game.component.Frozen;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -44,6 +47,7 @@ import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
+import toniarts.openkeeper.tools.convert.map.CreatureMoodFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.animation.AnimationLoader;
@@ -61,12 +65,89 @@ class CreatureViewControlTest {
      */
     private static final float MISTRESS_START_DISTANCE = 573 / 4096f;
 
+    private static final short KEEPER = 3;
+
+    private static CreatureViewControl hoverCreature(Creature.AnimationType animation, int anger) {
+        var data = new DefaultEntityData();
+        EntityId id = data.createEntity();
+        data.setComponents(id, new Owner(KEEPER, KEEPER), new Interaction(true, true, true, false, false),
+                new CreatureMood(anger, 0, 0, 0, 0, 0));
+        Creature creature = CreatureMoodFixtures.creature((short) 2, "Goblin", (short) 0, (short) 0, (short) 50);
+        return new CreatureViewControl(id, data, creature, animation, null, null, null);
+    }
+
+    @Test
+    void hoverUsesMoodOnlyOutsideRooms() {
+        assertEquals(202, hoverCreature(Creature.AnimationType.WALK, 0).getHoverSound(KEEPER, false));
+        assertEquals(203, hoverCreature(Creature.AnimationType.IDLE_1, 20000).getHoverSound(KEEPER, false));
+        var angry = hoverCreature(Creature.AnimationType.STAND_STILL, 32768);
+        assertEquals(204, angry.getHoverSound(KEEPER, false));
+        assertEquals(-1, angry.getHoverSound(KEEPER, true));
+    }
+
+    @Test
+    void hoverPrefersAnActionEvenInARoom() {
+        var eating = hoverCreature(Creature.AnimationType.EATING, 32768);
+        assertEquals(205, eating.getHoverSound(KEEPER, true));
+        assertEquals(205, eating.getHoverSound(KEEPER, false));
+        assertEquals(-1, eating.getHoverSound((short) 4, false));
+    }
+
+    @Test
+    void hoverDoesNotRepeatDiggingOrHeldAndDeadCreatureSounds() {
+        for (var animation : new Creature.AnimationType[]{Creature.AnimationType.DIG, Creature.AnimationType.IN_HAND,
+            Creature.AnimationType.DIE, Creature.AnimationType.DEATH_POSE}) {
+            assertEquals(-1, hoverCreature(animation, 0).getHoverSound(KEEPER, false));
+        }
+    }
+
+    @Test
+    void modelScaleFollowsComponentChangesWithoutCompounding() {
+        DefaultEntityData data = new DefaultEntityData();
+        EntityId id = data.createEntity();
+        CreatureComponent creature = new CreatureComponent();
+        creature.modelScale = 1.25f;
+        data.setComponent(id, creature);
+        CreatureViewControl control = new CreatureViewControl(id, data, new Creature(), null,
+                GameObjectFixtures.gameObject((short) 9, null), null, null);
+        Node root = new Node();
+        root.addControl(control);
+        assertEquals(new Vector3f(1.25f, 1.25f, 1.25f), root.getLocalScale());
+
+        CreatureComponent leveled = new CreatureComponent(creature);
+        assertEquals(1.25f, leveled.modelScale);
+        leveled.modelScale = 1.5f;
+        data.setComponent(id, leveled);
+        control.update(0.1f);
+        control.update(0.1f);
+        assertEquals(new Vector3f(1.5f, 1.5f, 1.5f), root.getLocalScale());
+
+        data.setComponent(id, new CreatureAi(0, CreatureState.CHICKEN, (short) 1));
+        control.update(0.1f);
+        assertEquals(Vector3f.UNIT_XYZ, root.getLocalScale());
+        data.removeComponent(id, CreatureAi.class);
+        control.update(0.1f);
+        assertEquals(1.5f, root.getLocalScale().x);
+    }
+
     @Test
     void shakingSkeletonRepeatsWhileTheShockIsActive() {
         var control = mistress(Creature.AnimationType.TORTURED_CHAIR_SKELETON, 0);
         assertFalse(control.isStopAnimation());
 
         assertTrue(mistress(Creature.AnimationType.TORTURED_CHAIR, 0).isStopAnimation());
+    }
+
+    @Test
+    void reportUsesAllThreeHornMeshesWithoutAnEntryInTheCreatureTable() {
+        DefaultEntityData data = new DefaultEntityData();
+        CreatureViewControl control = new CreatureViewControl(data.createEntity(), data, new Creature(),
+                Creature.AnimationType.IMP_HORN, null, null, null);
+        ArtResource horn = control.getAnimationData(Creature.AnimationType.IMP_HORN);
+        assertEquals("IMP_Horn", horn.getName());
+        assertEquals(ArtResource.ArtResourceType.ANIMATING_MESH, horn.getType());
+        assertEquals(java.util.EnumSet.of(ArtResource.ArtResourceFlag.HAS_START_ANIMATION,
+                ArtResource.ArtResourceFlag.HAS_END_ANIMATION), horn.getFlags());
     }
 
     @Test

@@ -183,7 +183,7 @@ class CollapsedHeroGateViewTest {
                 isGate ? GATE_TERRAIN_ID : (short) 1;
             case "getOwnerId" ->
                 (short) 1;
-            case "isSelected", "isFlashed" ->
+            case "isSelected", "isFlashed", "isBurnt" ->
                 false;
             case "getBridgeTerrainType" ->
                 null;

@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.KeeperAi;
@@ -115,10 +116,10 @@ final class KeeperAiBattles {
      * (0x47BBE0). Backing off from the enemy (state 0xCB, 0x4602E0, which the
      * fight state 0x45F030 goes to when the creature is scared) and the
      * withdrawal from a fight after it (0xC9 and 0xCA, 0x4611D0) are in that
-     * class too
+     * class too, see also {@link #isInFight(Entity)}
      */
-    static final Set<CreatureState> FIGHTING = Set.of(CreatureState.FIGHT, CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL,
-            CreatureState.BACK_OFF, CreatureState.FLEE, CreatureState.FETCH_GUARDS);
+    private static final Set<CreatureState> FIGHTING = Set.of(CreatureState.FIGHT, CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL,
+            CreatureState.BACK_OFF, CreatureState.FLEE);
 
     /**
      * The states the hand leaves a creature alone in
@@ -254,7 +255,7 @@ final class KeeperAiBattles {
      */
     boolean isFighting(short playerId) {
         for (Entity creature : getCreatures(playerId)) {
-            if (FIGHTING.contains(creature.get(CreatureAi.class).getCreatureState())) {
+            if (isInFight(creature)) {
                 return true;
             }
         }
@@ -278,7 +279,7 @@ final class KeeperAiBattles {
      */
     boolean seeToFight(KeeperAi keeperAi, IPlayerController playerController, AI ai, int ticksPerSecond) {
         for (Entity fighter : getCreatures(keeperAi.playerId)) {
-            if (!FIGHTING.contains(fighter.get(CreatureAi.class).getCreatureState())) {
+            if (!isInFight(fighter)) {
                 continue;
             }
             if (callToArms(keeperAi, playerController, ai, ticksPerSecond, fighter)) {
@@ -496,8 +497,17 @@ final class KeeperAiBattles {
         return dx * dx + dy * dy < tiles * tiles;
     }
 
-    private boolean isFighting(Entity creature) {
+    /**
+     * Whether the creature is in a fight, or a scout that takes word of one to a
+     * Guard Room
+     */
+    boolean isInFight(Entity creature) {
         return FIGHTING.contains(creature.get(CreatureAi.class).getCreatureState())
+                || GuardCall.isReporting(entityData, creature.getId());
+    }
+
+    private boolean isFighting(Entity creature) {
+        return isInFight(creature)
                 && entityData.getComponent(creature.getId(), AttackTarget.class) != null;
     }
 
@@ -657,7 +667,7 @@ final class KeeperAiBattles {
                     && entityData.getComponent(creature.getId(), CreatureFall.class) == null
                     && (retreat ? !isLeftAlone(creature) && isWithin(creature.get(Position.class).position, position, ATTACK_DROP_TILES)
                             : !creature.get(CreatureComponent.class).worker && health.health * 2 > health.maxHealth
-                            && !FIGHTING.contains(state) && !isResting(creature, true))) {
+                            && !isInFight(creature) && !isResting(creature, true))) {
                 picked = creature;
                 break;
             }
@@ -800,7 +810,7 @@ final class KeeperAiBattles {
         if (!creature.equals(playerController.getHandControl().peek())) {
             return false;
         }
-        gameWorldController.drop(creature, tile, WorldUtils.pointToVector2f(tile), null, 0, playerId);
+        gameWorldController.drop(creature, tile, WorldUtils.pointToVector2f(tile), null, playerId);
 
         return !creature.equals(playerController.getHandControl().peek());
     }

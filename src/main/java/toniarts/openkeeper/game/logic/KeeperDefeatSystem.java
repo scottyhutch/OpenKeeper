@@ -99,6 +99,8 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
     private final IObjectsController objectsController;
     private final GameEventService gameEventService;
     private final boolean lastKeeperWins;
+    private final boolean campaign;
+    private DungeonCollapseSounds collapse;
     private final EntitySet hearts;
     private final EntitySet defeats;
     private final EntitySet endedGames;
@@ -116,10 +118,11 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
      * @param gameEventService tells of the destroyed hearts
      * @param lastKeeperWins whether the last keeper standing wins the game,
      * as in a skirmish or multiplayer game
+     * @param campaign whether the local campaign keeper can get the delayed storm
      */
     public KeeperDefeatSystem(EntityData entityData, ILevelInfo levelInfo, IGameController gameController,
             IMapController mapController, IObjectsController objectsController, GameEventService gameEventService,
-            boolean lastKeeperWins) {
+            boolean lastKeeperWins, boolean campaign) {
         this.entityData = entityData;
         this.levelInfo = levelInfo;
         this.gameController = gameController;
@@ -127,6 +130,7 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         this.objectsController = objectsController;
         this.gameEventService = gameEventService;
         this.lastKeeperWins = lastKeeperWins;
+        this.campaign = campaign;
 
         hearts = entityData.getEntities(new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
                 ObjectComponent.class, Owner.class, Health.class);
@@ -145,7 +149,7 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
 
             // A removed entity has no components left, so we remember the owners
             for (Entity heart : hearts.getRemovedEntities()) {
-                heartDestroyed(heart.getId());
+                heartDestroyed(heart.getId(), true);
             }
         }
         if (endedGames.applyChanges() && lastKeeperWins) {
@@ -164,6 +168,9 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         defeats.applyChanges();
         double delay = (TURNS_BEFORE_CREATURES_GO - 0.5) / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
         double now = gameController.getGameTimer().getGameTime();
+        if (collapse != null && !collapse.update(now)) {
+            collapse = null;
+        }
         for (Entity defeat : defeats) {
             KeeperDefeated keeperDefeated = defeat.get(KeeperDefeated.class);
             if (now - keeperDefeated.time < delay) {
@@ -201,21 +208,22 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
     private void processAddedHearts(Set<Entity> addedHearts) {
         for (Entity heart : addedHearts) {
             heartOwners.put(heart.getId(), heart.get(Owner.class).ownerId);
+            // A Heart placed in ruins by the level editor has no live defeat to hear.
+            if (heart.get(Health.class).health <= 0) {
+                heartDestroyed(heart.getId(), false);
+            }
         }
-
-        // A heart that starts with no health, as set in the level editor, is already destroyed
-        processChangedHearts(addedHearts);
     }
 
     private void processChangedHearts(Set<Entity> changedHearts) {
         for (Entity heart : changedHearts) {
             if (heart.get(Health.class).health <= 0) {
-                heartDestroyed(heart.getId());
+                heartDestroyed(heart.getId(), true);
             }
         }
     }
 
-    private void heartDestroyed(EntityId heart) {
+    private void heartDestroyed(EntityId heart, boolean wasAlive) {
         Short ownerId = heartOwners.remove(heart);
         Keeper keeper = ownerId != null ? levelInfo.getPlayer(ownerId) : null;
         if (keeper == null || keeper.isDestroyed()) {
@@ -223,8 +231,9 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         }
 
         keeper.setDestroyed(getKiller(heart, keeper));
-        entityData.setComponent(entityData.createEntity(), new KeeperDefeated(keeper.getId(), gameController.getGameTimer().getGameTime(), false));
-        ruinHeartRoom(keeper);
+        double now = gameController.getGameTimer().getGameTime();
+        entityData.setComponent(entityData.createEntity(), new KeeperDefeated(keeper.getId(), now, false));
+        ruinHeartRoom(keeper, wasAlive, now);
         abandonLand(keeper.getId());
 
         // Every keeper's game ends with its heart, the computer keepers' too (0x4BB2A0 calls 0x4BE630)
@@ -258,13 +267,22 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         return 0;
     }
 
-    private void ruinHeartRoom(Keeper keeper) {
+    private void ruinHeartRoom(Keeper keeper, boolean wasAlive, double now) {
         if (keeper.getDungeonHeartLocation() == null) {
             return;
         }
 
         IRoomController room = mapController.getRoomControllerByCoordinates(keeper.getDungeonHeartLocation());
         if (room != null && room.isDungeonHeart()) {
+
+            // DK II requests 218 at Heart death (0x4DA5A6), before the player update.
+            if (wasAlive) {
+                gameEventService.emit(GameEventType.DUNGEON_HEART_DEFEATED, keeper.getDungeonHeartLocation());
+                // Only the local campaign player takes the delayed path (0x4BB368).
+                if (campaign && keeper.getId() == Player.KEEPER1_ID && !isAi(keeper)) {
+                    collapse = new DungeonCollapseSounds(now, levelInfo.getLevelData(), gameController, mapController);
+                }
+            }
 
             // The ruined heart no longer stores gold, what it held is no longer the keeper's
             PlayerGoldControl goldControl = gameController.getPlayerControllers().get(keeper.getId()).getGoldControl();
@@ -273,7 +291,6 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
 
             // By the map, so that the Imps beside it hear of the ruin they can claim now (0x454040)
             mapController.destroyRoom(room);
-            gameEventService.emit(GameEventType.DUNGEON_HEART_DESTROYED, keeper.getDungeonHeartLocation());
         }
     }
 
@@ -292,6 +309,9 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
             }
 
             IRoomController room = mapController.getRoomControllerByCoordinates(tile.getLocation());
+            if (collapse != null && keeperId == Player.KEEPER1_ID) {
+                collapse.remember(tile.getLocation(), room);
+            }
             if (room != null) {
                 if (!room.isDungeonHeart()) {
                     rooms.add(room);
@@ -449,6 +469,7 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         defeatedKeepersCreatures.clear();
         endedGames.release();
         heartOwners.clear();
+        collapse = null;
     }
 
 }

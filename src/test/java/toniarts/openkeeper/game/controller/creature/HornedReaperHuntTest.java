@@ -17,10 +17,12 @@
 package toniarts.openkeeper.game.controller.creature;
 
 import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,32 +32,41 @@ import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
+import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.ReaperStamp;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
+import toniarts.openkeeper.game.controller.ObjectsController;
+import toniarts.openkeeper.game.controller.chicken.ChickenState;
+import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapData;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.PayDayFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -65,6 +76,7 @@ import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -87,6 +99,7 @@ class HornedReaperHuntTest {
     private final Set<Point> unreachableTiles = new HashSet<>();
     private final EntityId reaper = entityData.createEntity();
     private final EntityId enemy = entityData.createEntity();
+    private final List<Object[]> sent = new ArrayList<>();
     private double now;
 
     HornedReaperHuntTest() {
@@ -300,6 +313,96 @@ class HornedReaperHuntTest {
         assertEquals(ENEMY_TILE, navigation.target);
     }
 
+    @Test
+    void stampsOnTheFirstChickenOnceAndFinishesTheAnimationBeforeItHuntsAgain() {
+        Point tile = new Point(11, 10);
+        EntityId other = addChicken(new Point(10, 11));
+        EntityId chicken = addChicken(tile);
+        CreatureController controller = wanderingReaper();
+
+        assertTrue(controller.goToChicken());
+        assertEquals(tile, entityData.getComponent(reaper, Navigation.class).target);
+        assertEquals(ChickenState.PECKING, entityData.getComponent(chicken, ChickenAi.class).getChickenState());
+        controller.getStateMachine().update();
+        assertTrue(sent.isEmpty());
+
+        entityData.removeComponent(reaper, Navigation.class);
+        entityData.setComponent(reaper, new Position(0, WorldUtils.pointToVector3f(tile)));
+        controller.getStateMachine().update();
+        assertNull(entityData.getComponent(chicken, ObjectComponent.class));
+        assertNotNull(entityData.getComponent(other, ObjectComponent.class));
+        entityData.setComponent(reaper, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK));
+        new CreatureViewSystem(entityData, null).processTick(0.1f);
+        assertEquals(Creature.AnimationType.STAMP_ON_CHICKEN, entityData.getComponent(reaper, CreatureViewState.class).state);
+
+        // The animation takes 2.6 seconds
+        now = 2.5;
+        controller.getStateMachine().update();
+        assertEquals(CreatureState.REAPER_WANDER, controller.getStateMachine().getCurrentState());
+        now = 2.7;
+        controller.getStateMachine().update();
+        assertEquals(CreatureState.REAPER_HUNT, controller.getStateMachine().getCurrentState());
+        assertNull(entityData.getComponent(reaper, ReaperStamp.class));
+        assertEquals(1, sent.size());
+        assertEquals(GameEventType.REAPER_STAMPED_CHICKEN, sent.getFirst()[0]);
+        assertEquals(chicken, sent.getFirst()[3]);
+        assertEquals(tile, WorldUtils.vectorToPoint((Vector3f) sent.getFirst()[4]));
+    }
+
+    @Test
+    void missingChickenCancelsTheStampSilently() {
+        EntityId chicken = addChicken(new Point(11, 10));
+        CreatureController controller = wanderingReaper();
+        controller.goToChicken();
+
+        entityData.removeEntity(chicken);
+        controller.getStateMachine().update();
+
+        assertEquals(CreatureState.REAPER_HUNT, controller.getStateMachine().getCurrentState());
+        assertNull(entityData.getComponent(reaper, ReaperStamp.class));
+        assertNull(entityData.getComponent(reaper, Navigation.class));
+        assertTrue(sent.isEmpty());
+    }
+
+    @Test
+    void unreachableChickenIsLeftAlone() {
+        Point tile = new Point(11, 10);
+        unreachableTiles.add(tile);
+        EntityId chicken = addChicken(tile);
+
+        assertFalse(wanderingReaper().goToChicken());
+
+        assertEquals(ChickenState.WANDERING, entityData.getComponent(chicken, ChickenAi.class).getChickenState());
+        assertNull(entityData.getComponent(reaper, ReaperStamp.class));
+    }
+
+    @Test
+    void chickenIsFreeAgainWhenTheReaperGoesToFight() {
+        addChicken(new Point(11, 10));
+        CreatureController controller = wanderingReaper();
+        controller.goToChicken();
+        assertNotNull(entityData.getComponent(reaper, ReaperStamp.class));
+
+        controller.getStateMachine().changeState(CreatureState.FIGHT);
+
+        assertNull(entityData.getComponent(reaper, ReaperStamp.class));
+    }
+
+    private EntityId addChicken(Point tile) {
+        EntityId chicken = entityData.createEntity();
+        entityData.setComponents(chicken, new ObjectComponent(ObjectsController.OBJECT_CHICKEN_ID, null),
+                new Position(0, WorldUtils.pointToVector3f(tile)), new ChickenAi(0, ChickenState.WANDERING));
+        return chicken;
+    }
+
+    private CreatureController wanderingReaper() {
+        CreatureController controller = reaperController(CreatureFixtures.withAnimation(
+                SummonReaperFixtures.creature((short) 27, Creature.CreatureFlag.IS_HORNY), Creature.AnimationType.STAMP_ON_CHICKEN, 78, 30));
+        entityData.setComponent(reaper, new SummonedReaper(0, 0, 100));
+        controller.getStateMachine().changeState(CreatureState.REAPER_WANDER);
+        return controller;
+    }
+
     private CreatureController summonedReaper() {
         CreatureController controller = reaperController(SummonReaperFixtures.creature((short) 27, Creature.CreatureFlag.IS_HORNY));
         entityData.setComponent(reaper, new SummonedReaper(0, 0, 100));
@@ -364,7 +467,10 @@ class HornedReaperHuntTest {
         });
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (method, args) -> switch (method) {
             case "getSensedEntities" -> Set.of();
-            case "getEntitiesInLocation" -> List.of();
+            case "getEntitiesInLocation" -> entityData.findEntities(null, Position.class).stream()
+                    .filter(entity -> args[0].equals(WorldUtils.vectorToPoint(entityData.getComponent(entity, Position.class).position)))
+                    .toList();
+            case "getEntityController" -> new EntityController((EntityId) args[0], entityData, null, null);
             case "getBlockingDoor" -> null;
             default -> throw new UnsupportedOperationException(method);
         });
@@ -415,7 +521,12 @@ class HornedReaperHuntTest {
 
         return new CreatureController(reaper, entityData, reaperDefinition, navigationService, null, () -> now,
                 Map.of(), creaturesController, lookup, mapController, levelInfo, objectsController, null,
-                proxy(GameEventService.class, (method, args) -> null));
+                proxy(GameEventService.class, (method, args) -> {
+                    if ("emitAt".equals(method)) {
+                        sent.add(args);
+                    }
+                    return null;
+                }));
     }
 
     @FunctionalInterface

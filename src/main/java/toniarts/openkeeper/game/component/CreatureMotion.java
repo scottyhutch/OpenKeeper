@@ -22,4 +22,13 @@ public final class CreatureMotion implements EntityComponent {
         this.request = new CreatureViewState(request.creatureId, request.stateStartTime, request.state, request.sequence);
         this.immediate = immediate;
     }
+
+    /** The same motion at another height, for drawing it on the floor of its place */
+    public CreatureMotion withHeight(float height) {
+        CreatureMotion result = new CreatureMotion();
+        result.time = time; result.interval = interval; result.epoch = epoch; result.sequence = sequence;
+        result.x = x; result.y = height; result.z = z; result.yaw = yaw;
+        result.request = request; result.hauler = hauler; result.immediate = immediate; result.walkEnding = walkEnding;
+        return result;
+    }
 }

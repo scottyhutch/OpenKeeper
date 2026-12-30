@@ -388,12 +388,12 @@ public final class RunningGameSource implements WorldSource, Vigil.Watched {
 
             @Override
             public void drop(EntityId entity, Point tile, Vector2f coordinates) {
-                send(() -> session.drop(entity, tile, coordinates, null, 0));
+                send(() -> session.drop(entity, tile, coordinates, 0, null));
             }
 
             @Override
             public void dropOn(EntityId entity, Point tile, Vector2f coordinates, EntityId target) {
-                send(() -> session.drop(entity, tile, coordinates, target, 0));
+                send(() -> session.drop(entity, tile, coordinates, 0, target));
             }
 
             @Override

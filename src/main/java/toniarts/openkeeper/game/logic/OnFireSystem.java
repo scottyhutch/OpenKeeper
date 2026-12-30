@@ -26,6 +26,7 @@ import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 
@@ -47,13 +48,16 @@ public final class OnFireSystem implements IGameLogicUpdatable {
     private final IKwdFile kwdFile;
     private final IGameTimer gameTimer;
     private final GameEventService gameEventService;
+    private final FloorHeights floorHeights;
     private final EntitySet burningCreatures;
 
-    public OnFireSystem(EntityData entityData, IKwdFile kwdFile, IGameTimer gameTimer, GameEventService gameEventService) {
+    public OnFireSystem(EntityData entityData, IKwdFile kwdFile, IGameTimer gameTimer, GameEventService gameEventService,
+            FloorHeights floorHeights) {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.gameTimer = gameTimer;
         this.gameEventService = gameEventService;
+        this.floorHeights = floorHeights;
         burningCreatures = entityData.getEntities(OnFire.class, CreatureComponent.class, Position.class);
     }
 
@@ -66,7 +70,7 @@ public final class OnFireSystem implements IGameLogicUpdatable {
             if (entity.get(OnFire.class).endTime <= gameTime) {
                 entityData.removeComponent(entity.getId(), OnFire.class);
             } else {
-                burn(entity.get(CreatureComponent.class), entity.get(Position.class).position);
+                burn(entity.get(CreatureComponent.class), floorHeights.getPosition(entityData, entity.getId()));
             }
         }
     }

@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
@@ -49,8 +50,8 @@ import toniarts.openkeeper.utils.WorldUtils;
 /**
  * The steam of the Workshop: DK II puts the room's "Workshop Steam" effect on a
  * furniture tile every 8 to 24 seconds and plays the steam sound there, with
- * nobody at work (DKII.EXE 0x4F4B20). On a timer of its own a Steel Bucket
- * spills lava.
+ * nobody at work (DKII.EXE 0x4F4B20). The "Workshop Smoke" comes off the walls
+ * the same way, and on a timer of its own a Steel Bucket spills lava.
  */
 public class WorkshopSteamSystemTest {
 
@@ -58,13 +59,16 @@ public class WorkshopSteamSystemTest {
     private static final short WORKSHOP = 10;
     private static final int WORKSHOP_STEAM = 50;
     private static final short STEEL_BUCKET = 16;
+    private static final int WORKSHOP_SMOKE = 51;
 
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final List<String> effects = new ArrayList<>();
     private final List<String> events = new ArrayList<>();
+    private final List<Float> yaws = new ArrayList<>();
     private final List<Double> steamTimes = new ArrayList<>();
-    private final Room workshop = RoomFixtures.roomWithEffects(WORKSHOP, 12, 49, WORKSHOP_STEAM, 51, 93);
+    private final Room workshop = RoomFixtures.roomWithEffects(WORKSHOP, 12, 49, WORKSHOP_STEAM, WORKSHOP_SMOKE, 93);
     private final EntityId furniture = entityData.createEntity();
+    private final EntityId wallFurniture = entityData.createEntity();
     private boolean manufacturer = true;
     private double gameTime;
     private final WorkshopSteamSystem system = new WorkshopSteamSystem(entityData, kwdFile(), mapController(),
@@ -124,6 +128,29 @@ public class WorkshopSteamSystemTest {
     }
 
     @Test
+    public void wallsSmokeEveryEightToTwentyFourSecondsTurnedToTheWall() {
+        EntityId room = entityData.createEntity();
+        entityData.setComponent(room, new RoomComponent(WORKSHOP, false, new Point(5, 5)));
+
+        // The furniture on a wall to the north faces south, angle 0
+        entityData.setComponent(wallFurniture, new Position(0, new Vector3f(5, 1.2f, 3.5625f)));
+
+        run(200);
+
+        assertTrue(steamTimes.size() >= 200 / 24, "Smoke at least every 24 seconds, got " + steamTimes);
+        assertTrue(steamTimes.get(0) < 4.5, "The first smoke comes within four seconds, got " + steamTimes);
+        for (int i = 1; i < steamTimes.size(); i++) {
+            double interval = steamTimes.get(i) - steamTimes.get(i - 1);
+            assertTrue(interval >= 8 && interval < 24, "8 to 24 seconds apart, got " + interval);
+        }
+        Vector3f place = new Vector3f(5, WorldUtils.FLOOR_HEIGHT, 3.5625f);
+        assertEquals(Set.of(WORKSHOP_SMOKE + " at " + place), Set.copyOf(effects));
+        assertEquals(Set.of(FastMath.PI), Set.copyOf(yaws));
+        assertEquals(Set.of(GameEventType.WORKSHOP_SMOKE + " " + ThingFlag.ROOM + " " + WORKSHOP + " at " + place), Set.copyOf(events));
+        assertEquals(effects.size(), events.size());
+    }
+
+    @Test
     public void onlyAStandingWorkshopWithFurnitureSteams() {
         EntityId destroyed = entityData.createEntity();
         entityData.setComponent(destroyed, new RoomComponent(WORKSHOP, true, new Point(5, 5)));
@@ -178,6 +205,8 @@ public class WorkshopSteamSystemTest {
                 workshop;
             case "getFloorFurniture" ->
                 entityData.getComponent(furniture, Position.class) != null ? Set.of(furniture) : Set.of();
+            case "getWallFurniture" ->
+                entityData.getComponent(wallFurniture, Position.class) != null ? Set.of(wallFurniture) : Set.of();
             default ->
                 throw new UnsupportedOperationException(method.getName());
         });
@@ -193,6 +222,7 @@ public class WorkshopSteamSystemTest {
                 (proxy, method, args) -> {
                     if (method.getName().equals("emitEffect")) {
                         effects.add(args[0] + " at " + args[1]);
+                        yaws.add((Float) args[2]);
                     } else if (args.length == 2) {
                         events.add(args[0] + " " + args[1]);
                     } else {

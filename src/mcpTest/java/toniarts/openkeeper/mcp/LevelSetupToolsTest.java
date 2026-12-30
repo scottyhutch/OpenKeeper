@@ -233,6 +233,15 @@ class LevelSetupToolsTest {
     }
 
     @Test
+    void aRoomTheKeeperDoesNotHaveIsLaidAndStaysLocked() {
+        withLevels();
+        ok("load_level", "level", "level1");
+        assertFalse(ok("level_available").toString().contains("Temple"), "the test needs a room that level 1 doesn't have");
+        assertEquals(9, ok("setup_room", "type", "Temple", "x1", 13, "y1", 32, "x2", 15, "y2", 34).get("built"));
+        assertFalse(ok("level_available").toString().contains("Temple"), "the keeper can't build one himself");
+    }
+
+    @Test
     void aGameIsSavedAndLoadedAgain(@TempDir Path folder) {
         withLevels();
         ok("load_level", "level", "Small", "computer", List.of(4));

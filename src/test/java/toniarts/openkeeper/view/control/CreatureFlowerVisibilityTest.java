@@ -104,6 +104,20 @@ class CreatureFlowerVisibilityTest {
     }
 
     @Test
+    void flowerKeepsItsSizeOnAScaledModel() {
+        Node model = new Node();
+        model.setLocalScale(1.4f);
+        model.addControl(flower);
+        flower.show();
+        assertEquals(1f, model.getChild(0).getWorldScale().x, .0001f);
+
+        // The Chicken spell takes the scale away for a while
+        model.setLocalScale(1);
+        flower.update(.1f);
+        assertEquals(1f, model.getChild(0).getWorldScale().x, .0001f);
+    }
+
+    @Test
     void lowHealthAutoShowsUntilRecoveryAndPreservesFogCulling() {
         Node model = new Node();
         model.setCullHint(Spatial.CullHint.Always);

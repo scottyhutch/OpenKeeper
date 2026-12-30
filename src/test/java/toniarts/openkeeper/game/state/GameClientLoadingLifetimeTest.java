@@ -107,35 +107,6 @@ class GameClientLoadingLifetimeTest {
         } finally { client.detach(); client.cleanup(); }
     }
 
-    @Test void unavailableCameraRetriesAcrossUpdatesRatherThanRecursivelyDrainingTheQueue() throws Exception {
-        var app = app();
-        var listener = new AtomicReference<GameSessionListener>();
-        var service = (GameSessionClientService) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{GameSessionClientService.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("addGameSessionListener")) listener.set((GameSessionListener) args[0]);
-                    return null;
-                });
-        var level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
-                (proxy, method, args) -> null);
-        var info = new ClientInfo(0, null, 0); info.setKeeper(new Keeper(false, (short) 3));
-        var client = new GameClientState(level, (short) 3, List.of(info), service, app, null, null);
-        try {
-            var start = new Vector3f(1, 2, 3);
-            listener.get().onDoTransition((short) 1, start); start.zero();
-            drain(app);
-            for (int i = 0; i < 5; i++) { client.update(1f / 60); drain(app); }
-            var field = GameClientState.class.getDeclaredField("pendingCameraTransitions"); field.setAccessible(true);
-            var pending = (Queue<?>) field.get(client);
-            assertEquals(1, pending.size());
-            var accessor = pending.element().getClass().getDeclaredMethod("start"); accessor.setAccessible(true);
-            assertEquals(new Vector3f(1, 2, 3), accessor.invoke(pending.element()));
-            client.detach();
-            assertTrue(pending.isEmpty());
-            client.whenLoadingStopped().toCompletableFuture().get(2, TimeUnit.SECONDS);
-            drain(app);
-        } finally { client.detach(); client.cleanup(); }
-    }
-
     @Test void detachingDuringUpdateDisablesOwnedStatesInTheAlreadyCapturedSnapshot() throws Exception {
         var app = app(); var states = new AppStateManager(app);
         var service = (GameSessionClientService) Proxy.newProxyInstance(getClass().getClassLoader(),

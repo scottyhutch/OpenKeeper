@@ -67,6 +67,7 @@ import toniarts.openkeeper.game.logic.SlapSystem;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.game.state.session.PlayerService;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -141,6 +142,10 @@ public final class SyntheticWorld {
         world.processRoomActions();
         for (short keeper : new short[]{KEEPER, RIVAL}) {
             world.addGold(keeper, STARTING_GOLD);
+            // The game only builds what the keeper has
+            for (Room room : w.rooms.values()) {
+                game.getPlayerController(keeper).getRoomControl().setTypeAvailable(room, true, true);
+            }
         }
         populate(width, height);
     }
@@ -232,6 +237,7 @@ public final class SyntheticWorld {
         IMapController map = world.getMapController();
         ICreaturesController creatures = world.getCreaturesController();
         RoomAttackMessages messages = world.getRoomAttackMessages();
+        FloorHeights floorHeights = new FloorHeights(map.getMapData(), level);
         logic.add(new DecaySystem(entityData));
         logic.add(new CreatureExperienceSystem(entityData, level, w.settings, creatures));
         logic.add(new CreatureSleepSystem(entityData, level, timer));
@@ -241,12 +247,12 @@ public final class SyntheticWorld {
         logic.add(new SlapSystem(entityData, level, players.values(), w.settings, world.getObjectsController(),
                 messages));
         logic.add(new HealthSystem(entityData, positions, w.settings, creatures, messages, levelInfo, players.values(), map, timer, events));
-        logic.add(new DeathSystem(entityData, w.settings, positions));
+        logic.add(new DeathSystem(entityData, w.settings, positions, events));
         logic.add(new GraveyardSystem(entityData, level, w.settings, map, creatures, events));
         logic.add(game);
         logic.add(new ManaCalculatorLogic(players.values(), entityData, 1));
         logic.add(new CreatureLandingSystem(entityData, map, game.getLevelVariable(MiscType.GRAVITY_CONSTANT), timer, events, creatures,
-                world.getSacrificeController()));
+                world.getSacrificeController(), floorHeights));
         logic.add(new CreatureAiSystem(entityData, creatures, taskManager));
         logic.add(new CasinoSystem(entityData, creatures, map, positions, timer, events, w.settings));
         logic.add(new ChickenAiSystem(entityData, world.getObjectsController()));
@@ -255,9 +261,9 @@ public final class SyntheticWorld {
         logic.add(new MovementSystem(entityData, map, level, positions, creatures));
         logic.add(new BattleSystem(entityData, timer));
         logic.add(new LooseObjectSystem(entityData, map, players, positions));
-        logic.add(new HaulingSystem(entityData, map, creatures));
+        logic.add(new HaulingSystem(entityData, map, creatures, floorHeights));
         logic.add((IGameLogicUpdatable) taskManager);
-        animation.add(new CreatureFallSystem(entityData));
+        animation.add(new CreatureFallSystem(entityData, floorHeights));
     }
 
     private void layOut(int width, int height) {
@@ -452,7 +458,7 @@ public final class SyntheticWorld {
         if (w.entityData.getComponent(creature, InHand.class) == null) {
             return "the keeper can't pick the creature up (busy, incapacitated or not on its own land)";
         }
-        world().drop(creature, tile, WorldUtils.pointToVector2f(tile), null, 0, keeper);
+        world().drop(creature, tile, WorldUtils.pointToVector2f(tile), 0, null, keeper);
         if (w.entityData.getComponent(creature, InHand.class) != null) {
             // Not expected after the checks above, put it back where it was taken from
             return "the drop was refused, the creature is still in the hand";

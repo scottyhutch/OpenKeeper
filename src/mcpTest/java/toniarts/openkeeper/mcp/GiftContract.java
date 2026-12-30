@@ -352,6 +352,7 @@ abstract class GiftContract {
         int gold = gold();
         GameFixture.setGold(source(), 100000);
         short room = source().level().getRooms().stream().filter(r -> r.getName().equals(name)).findFirst().orElseThrow().getRoomId();
+        GameFixture.unlockRoom(source(), room);
         source().game().getGameWorldController().build(new Vector2f(corner.x, corner.y), new Vector2f(corner.x + 4, corner.y + 4), KEEPER, room);
         tick(2);
         GameFixture.setGold(source(), gold);

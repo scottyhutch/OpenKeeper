@@ -52,8 +52,6 @@ public enum GameEventType {
      * A prisoner died and rose as a Skeleton, only the keeper of the Prison gets this
      */
     PRISON_SKELETON_RISEN,
-    PRISON_DOOR_OPENED,
-    PRISON_DOOR_CLOSED,
     /**
      * Prisoners are on their way out of a Prison, only the keeper of the Prison gets this
      */
@@ -113,7 +111,8 @@ public enum GameEventType {
      */
     SHOT_BOUNCE,
     /**
-     * A trap or a Magic Door fired its shot, the subject is the trap type
+     * A trap or a Magic Door fired its shot, the subject is the trap type. An Alarm Trap has no place, only its keeper
+     * and the keeper of the creature that set it off get this
      */
     TRAP_FIRED,
     IMPS_CREATED,
@@ -237,9 +236,6 @@ public enum GameEventType {
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
     DUNGEON_HEART_OPENING,
 
-    /** A keeper's Dungeon Heart was destroyed, at the Heart's tile. */
-    DUNGEON_HEART_DESTROYED,
-
     /** Terrain reached full health and changed type; the subject is its original terrain type. */
     TERRAIN_CONVERTED,
 
@@ -267,6 +263,9 @@ public enum GameEventType {
     /** A Workshop Steel Bucket spills lava; the entity is the bucket, the view pours the bucket's own effect. */
     LAVA_SPILL,
 
+    /** A Workshop blows smoke off a wall; the subject is the room and the place where the smoke comes out. */
+    WORKSHOP_SMOKE,
+
     /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
     PORTAL_UNIQUE_ARRIVED,
 
@@ -290,9 +289,6 @@ public enum GameEventType {
 
     /** A creature started moving away from a threat. */
     CREATURE_FLED,
-
-    /** A creature told the guards of a Guard Room about an enemy. */
-    CREATURE_REPORTED,
 
     /** A creature landed stunned after being dropped from the hand. */
     CREATURE_STUNNED_BY_DROP,
@@ -345,14 +341,17 @@ public enum GameEventType {
     /** A rolling boulder ran into something that blocks it and turned. */
     BOULDER_TURNED,
 
-    /** A boulder ran over a creature that is still on its feet after it. */
+    /** A boulder hit a creature without knocking it unconscious. */
     BOULDER_HIT_CREATURE,
 
-    /** A boulder ran over a creature and took all the health it had. */
+    /** A boulder knocked a creature unconscious. */
     BOULDER_CRUSHED_CREATURE,
 
     /** A boulder hit a door. */
     BOULDER_HIT_DOOR,
+
+    /** A boulder hit a door made of either kind of metal. */
+    BOULDER_HIT_METAL_DOOR,
 
     /** A boulder is in water, sent every tick it is. */
     BOULDER_IN_WATER,
@@ -400,5 +399,27 @@ public enum GameEventType {
     TIME_LIMIT_WARNING,
 
     /** Sent to the keeper whose trap could not afford its shot. */
-    TRAP_INSUFFICIENT_MANA
+    TRAP_INSUFFICIENT_MANA,
+
+    /** A creature's corpse decays or is consumed by Raise Dead. */
+    CORPSE_REMOVED,
+
+    /** A Fear Trap forced the keeper out of the creature. */
+    POSSESSION_BROKEN_BY_FEAR,
+
+    /** A creature told the guards of a Guard Room about an enemy. */
+    CREATURE_REPORTED_THREAT,
+
+    /** The gate of a Prison's cage opened or closed for whoever goes through it. */
+    PRISON_GATE_OPENED,
+    PRISON_GATE_CLOSED,
+
+    /** A live Dungeon Heart has fallen, at the centre of its room. */
+    DUNGEON_HEART_DEFEATED,
+
+    /** A deconstructor sends a bolt to another tile of the defeated dungeon. */
+    DUNGEON_HEART_STORM,
+
+    /** The summoned Reaper stamps on a chicken at its tile. */
+    REAPER_STAMPED_CHICKEN
 }

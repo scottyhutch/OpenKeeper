@@ -53,8 +53,12 @@ import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
@@ -71,6 +75,7 @@ class ShotSystemTest {
     private static final short PLAYER_ID = 3;
     private static final short ENEMY_ID = 4;
     private static final short IMP_ID = 1;
+    private static final short PIT_TERRAIN_ID = 30;
     private static final short WOODEN_DOOR = 1;
     private static final short BARRICADE = 6;
 
@@ -85,7 +90,7 @@ class ShotSystemTest {
             ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm(), ShotFixtures.CREATE_CREATURE_ID, ShotFixtures.createCreature(),
             ShotFixtures.GAS_MISSILE_CLOUD_ID, ShotFixtures.gasCloud(ShotFixtures.GAS_MISSILE_CLOUD_ID));
     private final Creature imp = ShotFixtures.creature(IMP_ID, EnumSet.noneOf(Creature.CreatureFlag.class),
-            EnumSet.noneOf(Creature.CreatureFlag3.class));
+            EnumSet.noneOf(Creature.CreatureFlag2.class));
     private final List<EntityId> creatures = new ArrayList<>();
     private final Set<Point> solidTiles = new HashSet<>();
     private final List<EntityId[]> hits = new ArrayList<>();
@@ -97,6 +102,9 @@ class ShotSystemTest {
     private final List<Object[]> destructionEvents = new ArrayList<>();
     private final List<Object[]> bounceEvents = new ArrayList<>();
     private final List<Object[]> moments = new ArrayList<>();
+    private final Room combatPit = RoomFixtures.room((short) 16, 0, Room.RoomFlag.PLACEABLE_ON_LAND);
+    private final Terrain ground = TerrainFixtures.terrain((short) 0, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
+    private final FakeMapData mapData = new FakeMapData(10, 10);
     private ShotSystem shotSystem;
     private double gameTime = 0;
 
@@ -112,6 +120,8 @@ class ShotSystemTest {
             case "getDoorById" -> (Integer) args[0] == BARRICADE
                     ? DoorFixtures.door(BARRICADE, 0, Door.DoorFlag.IS_BARRICADE) : DoorFixtures.door(WOODEN_DOOR, 0);
             case "getObject" -> GameObjectFixtures.furniture(((Number) args[0]).shortValue(), 0.5f);
+            case "getRoomByTerrain" -> (Short) args[0] == PIT_TERRAIN_ID ? combatPit : null;
+            case "getTerrain" -> ground;
             case "getVariables" -> Map.of(MiscType.GRAVITY_CONSTANT, VariableFixtures.miscVariable(MiscType.GRAVITY_CONSTANT, 240));
             default -> throw new UnsupportedOperationException(method.getName());
         });
@@ -150,7 +160,6 @@ class ShotSystemTest {
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
-        FakeMapData mapData = new FakeMapData(10, 10);
         IMapInformation<?> mapInformation = (IMapInformation<?>) Proxy.newProxyInstance(IMapInformation.class.getClassLoader(),
                 new Class<?>[]{IMapInformation.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getMapData" -> mapData;
@@ -391,6 +400,73 @@ class ShotSystemTest {
         shotSystem.processTick(0.25f);
 
         assertTrue(effects.isEmpty());
+    }
+
+    @Test
+    void shotOverTheCombatPitHitsTheFighterOnItsFloor() {
+        buildPit();
+        createCreature(ENEMY_ID, new Vector3f(5, 1, 5));
+        createShot(new Vector3f(5, 1.4f, 5), new Vector3f(), 0);
+
+        // It is 1.15 above the feet of the fighter, further than the fighter and the shot are high
+        shotSystem.processTick(0.25f);
+        assertTrue(hits.isEmpty());
+
+        EntityId shot = createShot(new Vector3f(5, 0.3f, 5), new Vector3f(0.1f, 0, 0), 0);
+        shotSystem.processTick(0.25f);
+
+        assertEquals(1, hits.size());
+        assertEquals(shot, hits.get(0)[0]);
+    }
+
+    @Test
+    void shotDoesNotSinkIntoTheGround() {
+        EntityId shot = createShot(new Vector3f(1, 1.3f, 1), new Vector3f(0.5f, -0.2f, 0), 0);
+
+        shotSystem.processTick(0.25f);
+        assertEquals(1.1f, positionOf(shot).y, DELTA);
+
+        // The next move would take it under the ground, it flies on level
+        shotSystem.processTick(0.25f);
+        shotSystem.processTick(0.25f);
+        assertEquals(1.1f, positionOf(shot).y, DELTA);
+        assertEquals(2.5f, positionOf(shot).x, DELTA);
+        assertEquals(new Vector3f(0.5f, 0, 0), entityData.getComponent(shot, ShotFlight.class).velocity);
+    }
+
+    @Test
+    void shotFliesDownIntoTheCombatPitAndUpOverItsEdge() {
+        buildPit();
+        EntityId down = createShot(new Vector3f(4.6f, 1.2f, 5), new Vector3f(0.4f, -0.4f, 0), 0);
+        EntityId out = createShot(new Vector3f(5, 0.5f, 5), new Vector3f(0.9f, 0, 0), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(0.8f, positionOf(down).y, DELTA);
+        assertEquals(WorldUtils.FLOOR_HEIGHT, positionOf(out).y, DELTA);
+    }
+
+    @Test
+    void guidedShotTurnsDownToItsTargetInTheCombatPit() {
+        buildPit();
+        EntityId target = createCreature(ENEMY_ID, new Vector3f(5, 1, 5));
+        EntityId shot = createGuidedShot(new Vector3f(5, 1.5f, 2), new Vector3f(0, 0, 0.7f), target);
+
+        shotSystem.processTick(0.25f);
+
+        // The middle of the target is at 0.5, a tile below the shot, three tiles away
+        Vector3f velocity = entityData.getComponent(shot, ShotFlight.class).velocity;
+        assertEquals(-1f / 3, velocity.y / velocity.z, DELTA);
+    }
+
+    @Test
+    void hailStormGoesDownOntoItsTargetInTheCombatPit() {
+        buildPit();
+        EntityId shot = createHailStorm(createCreature(ENEMY_ID, new Vector3f(5, 1, 5)));
+
+        shotSystem.processTick(0.25f);
+
+        assertChildShot(shot, ShotFixtures.HAIL_STORM_CLOUD_ID, new Vector3f(5, 0.25f, 5));
     }
 
     @Test
@@ -733,6 +809,14 @@ class ShotSystemTest {
 
         assertEquals(1, hits.size());
         assertEquals(shooter, hits.get(0)[1]);
+    }
+
+    private void buildPit() {
+        for (int x = 4; x <= 6; x++) {
+            for (int y = 4; y <= 6; y++) {
+                mapData.getTile(x, y).terrainId = PIT_TERRAIN_ID;
+            }
+        }
     }
 
     private EntityId createHailStorm(EntityId target) {

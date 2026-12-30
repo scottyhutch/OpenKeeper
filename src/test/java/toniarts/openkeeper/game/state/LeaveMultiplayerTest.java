@@ -21,11 +21,15 @@ import com.jme3.app.state.AppStateManager;
 import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
+import com.jme3.input.RawInputListener;
+import com.jme3.input.event.InputEvent;
+import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.network.Client;
 import com.jme3.network.ErrorListener;
 import com.jme3.niftygui.NiftyJmeDisplay;
 import com.simsilica.es.base.DefaultEntityData;
 import de.lessvoid.nifty.Nifty;
+import de.lessvoid.nifty.builder.ScreenBuilder;
 import de.lessvoid.nifty.nulldevice.NullSoundDevice;
 import de.lessvoid.nifty.spi.input.InputSystem;
 import de.lessvoid.nifty.spi.render.RenderDevice;
@@ -35,17 +39,23 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.map.IMapDataInformation;
+import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.state.session.GameSessionServiceListener;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.view.PossessionInteractionState;
+import toniarts.openkeeper.view.minimap.FullscreenMapState;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -59,6 +69,8 @@ class LeaveMultiplayerTest {
     private Main app;
     private AppStateManager stateManager;
     private GameClientState client;
+    private IKwdFile level;
+    private final List<String> commands = new ArrayList<>();
 
     @BeforeEach
     void enterLevel() throws Exception {
@@ -75,11 +87,27 @@ class LeaveMultiplayerTest {
         });
         field(Main.class, "inputManager").set(app, new InputManager(stub(MouseInput.class), stub(KeyInput.class), null, null));
         field(Main.class, "gameUiXml").set(app, "<nifty xmlns=\"http://nifty-gui.lessvoid.com/nifty-gui\"/>".getBytes(StandardCharsets.UTF_8));
+        new ScreenBuilder("hud") {}.build(gui);
+        gui.gotoScreen("hud");
 
         stateManager = new AppStateManager(app);
         ClientInfo player = new ClientInfo(0, null, 0);
         player.setKeeper(new Keeper(false, Player.KEEPER1_ID));
-        client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null, null);
+        var gameLevel = new GameLevel();
+        field(GameLevel.class, "textTableId").set(gameLevel, GameLevel.TextTable.LEVEL_1);
+        field(GameLevel.class, "lvlFlags").set(gameLevel, EnumSet.of(GameLevel.LevFlag.PAID_POSSESSION));
+        level = stub(IKwdFile.class, (proxy, method, args) -> switch (method.getName()) {
+            case "getPlayer" -> new Player();
+            case "getGameLevel" -> gameLevel;
+            default -> null;
+        });
+        var service = stub(GameSessionClientService.class, (proxy, method, args) -> {
+            if (method.getName().contains("Possess")) {
+                commands.add(method.getName());
+            }
+            return null;
+        });
+        client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), service, app, null, null);
         stateManager.attach(client);
         field(GameClientState.class, "stateManager").set(client, stateManager);
         field(GameClientState.class, "initialized").set(client, true);
@@ -104,25 +132,100 @@ class LeaveMultiplayerTest {
         assertFalse(stateManager.hasState(server));
     }
 
+    /**
+     * A game loaded from the pause menu starts its server before the old
+     * client is cleaned up
+     */
+    @Test
+    void theOldGameLeavesTheServerOfTheLoadedOneAlone() {
+        GameServerState oldServer = startServer(new GameSessionServiceListener[1]);
+
+        client.detach();
+        GameServerState newServer = startServer(new GameSessionServiceListener[1]);
+        client.cleanup();
+
+        assertFalse(stateManager.hasState(oldServer));
+        assertTrue(stateManager.hasState(newServer));
+    }
+
     @Test
     void theGuestLeavesTheLevelWhenTheHostIsGone() throws Exception {
-        MainMenuState menu = new MainMenuState(false, null, app);
-        field(MainMenuState.class, "stateManager").set(menu, stateManager);
-        field(MainMenuState.class, "app").set(menu, app);
-        stateManager.attach(menu);
-        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, null, new DefaultEntityData(), false, app, null, null);
-        playerState.initialize(stateManager, app);
-        stateManager.attach(playerState);
+        PlayerState playerState = startPlayer();
 
-        var listener = (ConnectionState.ConnectionErrorListener) field(MainMenuState.class, "connectionErrorListener").get(menu);
-        listener.showError("Disconnect", "Server closing!", null, true);
-        var runQueuedTasks = LegacyApplication.class.getDeclaredMethod("runQueuedTasks");
-        runQueuedTasks.setAccessible(true);
-        runQueuedTasks.invoke(app);
+        MainMenuState menu = loseHost();
 
         assertFalse(stateManager.hasState(client));
         assertFalse(stateManager.hasState(playerState));
         assertTrue(menu.isEnabled());
+    }
+
+    /**
+     * Nifty goes to one screen at a time and forgets the others asked for
+     * meanwhile, so the level must not ask for one when it goes
+     */
+    @Test
+    void theLevelLeavesTheScreenToTheMainMenu() throws Exception {
+        Nifty gui = app.getNifty();
+        new ScreenBuilder("empty") {}.build(gui);
+        gui.update();
+        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, level, new DefaultEntityData(), true, app, null, null);
+        playerState.initialize(stateManager, app);
+        stateManager.attach(playerState);
+        field(GameClientState.class, "playerState").set(client, playerState);
+
+        client.detach();
+        gui.update();
+
+        assertEquals("hud", gui.getCurrentScreen().getScreenId());
+    }
+
+    /**
+     * The input is handled after the queued tasks and before the states are
+     * cleaned up
+     */
+    @Test
+    void thePossessedCreatureTakesNoInputWhenTheHostIsGone() throws Exception {
+        PlayerState playerState = startPlayer();
+        var possession = (PossessionInteractionState) field(PlayerState.class, "possessionState").get(playerState);
+        possession.initialize(stateManager, app);
+        field(PossessionInteractionState.class, "stateManager").set(possession, stateManager);
+        field(PossessionInteractionState.class, "action").set(possession, PossessionInteractionState.Action.MELEE);
+        InputManager input = app.getInputManager();
+        input.addRawInputListener((RawInputListener) field(PossessionInteractionState.class, "inputListener").get(possession));
+        click(input);
+        assertEquals(List.of("setPossessedAttack", "endPossession"), commands);
+
+        loseHost();
+        click(input);
+
+        assertEquals(2, commands.size());
+    }
+
+    @Test
+    void theFullscreenMapTakesNoInputWhenTheHostIsGone() throws Exception {
+        startPlayer();
+        var mapData = stub(IMapDataInformation.class);
+        FullscreenMapState map = new FullscreenMapState(app, stub(IMapInformation.class, (proxy, method, args) -> mapData),
+                null, null, null, level, List.of(), null);
+        stateManager.attach(map);
+        field(GameClientState.class, "fullscreenMapState").set(client, map);
+        List<String> clicks = new ArrayList<>();
+        RawInputListener listener = stub(RawInputListener.class, (proxy, method, args) -> {
+            if (method.getName().equals("onMouseButtonEvent")) {
+                clicks.add(method.getName());
+            }
+            return method.getName().equals("equals") ? proxy == args[0] : null;
+        });
+        field(FullscreenMapState.class, "inputListener").set(map, listener);
+        InputManager input = app.getInputManager();
+        input.addRawInputListener(listener);
+        click(input);
+        assertEquals(2, clicks.size());
+
+        loseHost();
+        click(input);
+
+        assertEquals(2, clicks.size());
     }
 
     @Test
@@ -139,6 +242,38 @@ class LeaveMultiplayerTest {
         connection.onDisconnected(null);
 
         assertEquals(1, errors.size());
+    }
+
+    private PlayerState startPlayer() {
+        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, level, new DefaultEntityData(), false, app, null, null);
+        playerState.initialize(stateManager, app);
+        stateManager.attach(playerState);
+        return playerState;
+    }
+
+    private MainMenuState loseHost() throws Exception {
+        MainMenuState menu = new MainMenuState(false, null, app);
+        field(MainMenuState.class, "stateManager").set(menu, stateManager);
+        field(MainMenuState.class, "app").set(menu, app);
+        stateManager.attach(menu);
+
+        var listener = (ConnectionState.ConnectionErrorListener) field(MainMenuState.class, "connectionErrorListener").get(menu);
+        listener.showError("Disconnect", "Server closing!", null, true);
+        var runQueuedTasks = LegacyApplication.class.getDeclaredMethod("runQueuedTasks");
+        runQueuedTasks.setAccessible(true);
+        runQueuedTasks.invoke(app);
+        return menu;
+    }
+
+    /**
+     * Attacks with the left mouse button and leaves the creature with the right
+     */
+    @SuppressWarnings("unchecked")
+    private void click(InputManager input) throws Exception {
+        var events = (List<InputEvent>) field(InputManager.class, "inputQueue").get(input);
+        events.add(new MouseButtonEvent(MouseInput.BUTTON_LEFT, true, 0, 0));
+        events.add(new MouseButtonEvent(MouseInput.BUTTON_RIGHT, false, 0, 0));
+        input.update(0);
     }
 
     /**

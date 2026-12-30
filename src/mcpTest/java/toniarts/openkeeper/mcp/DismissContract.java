@@ -318,6 +318,7 @@ abstract class DismissContract {
         int gold = source().gold((short) KEEPER);
         GameFixture.setGold(source(), 100000);
         short room = source().level().getRooms().stream().filter(r -> r.getName().equals("Temple")).findFirst().orElseThrow().getRoomId();
+        GameFixture.unlockRoom(source(), room);
         source().game().getGameWorldController().build(new Vector2f(corner.x, corner.y), new Vector2f(corner.x + 4, corner.y + 4), KEEPER, room);
         tick(40);
         GameFixture.setGold(source(), gold);

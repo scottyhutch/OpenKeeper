@@ -6,6 +6,7 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,6 +68,22 @@ class GameEventTest {
                 null, 0, new EntityId(1), new Point(2, 3));
 
         assertEquals(List.of(new GameEventSounds.Sound("EATER", 205, null)), GameEventSounds.getSounds(event, level));
+    }
+
+    @Test
+    void boulderImpactsUseTheBouldersBankAtTheCollisionTile() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) ->
+                        method.getName().equals("getObject") ? SoundFixtures.object("BOULDER_BANK") : null);
+        Point tile = new Point(2, 3);
+        Map.of(GameEventType.BOULDER_HIT_DOOR, 0x14A,
+                GameEventType.BOULDER_HIT_METAL_DOOR, 0x15A,
+                GameEventType.BOULDER_HIT_CREATURE, 0x14D,
+                GameEventType.BOULDER_CRUSHED_CREATURE, 0x14E).forEach((type, sound) -> {
+                    GameEvent event = new GameEvent(type, ThingFlag.OBJECT, 74, null, 0, new EntityId(1), tile);
+                    assertEquals(List.of(new GameEventSounds.Sound("BOULDER_BANK", sound, tile)),
+                            GameEventSounds.getSounds(event, level));
+                });
     }
 
     @Test
@@ -314,13 +331,23 @@ class GameEventTest {
     }
 
     @Test
-    void destroyedHeartExplodesFromTheRoomBank() {
-        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+    void heartDefeatAndStormUseTheHeartBankAtTheirOwnPositions() {
+        Point centre = new Point(3, 4);
+        service.emit(GameEventType.DUNGEON_HEART_DEFEATED, centre);
+        Object[] args = sent.getFirst();
+        assertNull(args[7]);
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getDungeonHeart")
                         ? SoundFixtures.room("HEART_ROOM_BANK") : null);
-        GameEvent event = new GameEvent(GameEventType.DUNGEON_HEART_DESTROYED, null, 0, null, 0, null, new Point(3, 4));
-        assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", 0xF4, new Point(3, 4))),
-                GameEventSounds.getSounds(event, kwdFile));
+        assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", 218, centre),
+                new GameEventSounds.Sound("HEART_ROOM_BANK", 244, centre)), GameEventSounds.getSounds(event, level));
+
+        Point source = new Point(9, 7);
+        GameEvent storm = new GameEvent(GameEventType.DUNGEON_HEART_STORM, null, 0, null, 0, null, source);
+        assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", 761, source)),
+                GameEventSounds.getSounds(storm, level));
     }
 
     @Test
@@ -348,6 +375,16 @@ class GameEventTest {
                 GameEventSounds.getSounds(event, kwdFile));
         assertNull(args[5], "Playback needs no live projectile entity");
         assertNull(args[7], "The shot cue is positional, not an owner announcement");
+    }
+
+    @Test
+    void reportUsesTheScoutsOwnSoundBankAtTheGuardRoom() {
+        Point room = new Point(8, 4);
+        GameEvent event = new GameEvent(GameEventType.CREATURE_REPORTED_THREAT, ThingFlag.CREATURE, 1, null, 0, null, room);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getCreature")
+                        ? SoundFixtures.creature("IMP") : null);
+        assertEquals(List.of(new GameEventSounds.Sound("IMP", 762, room)), GameEventSounds.getSounds(event, kwdFile));
     }
 
     @Test
@@ -520,6 +557,7 @@ class GameEventTest {
                 (proxy, method, args) -> method.getName().equals("getKeeperSpellById") ? SoundFixtures.keeperSpell("KEEPER_SPELL_TREMOR") : null);
         GameEvent event = new GameEvent(GameEventType.TREMOR_SHAKE, ThingFlag.KEEPER_SPELL, 8, null, 0, null, new Point(3, 4));
 
+        assertTrue(GameEventSounds.isExclusive(event.type));
         // DK II (0x510440) plays sound 0x2EC from the spell's bank
         assertEquals(List.of(new GameEventSounds.Sound("KEEPER_SPELL_TREMOR", 0x2EC, new Point(3, 4))), GameEventSounds.getSounds(event, kwdFile));
     }
@@ -578,6 +616,17 @@ class GameEventTest {
     }
 
     @Test
+    void workshopSteamAndSmokeAreHeardWhereTheyAre() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getRoomById") ? SoundFixtures.room("ROOM_WORKSHOP") : null);
+
+        assertEquals(List.of(new GameEventSounds.Sound("ROOM_WORKSHOP", 0x2E9, new Point(3, 4))), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.WORKSHOP_STEAM, ThingFlag.ROOM, 10, null, 0, null, new Point(3, 4)), kwdFile));
+        assertEquals(List.of(new GameEventSounds.Sound("ROOM_WORKSHOP", 0x2E8, new Point(3, 4))), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.WORKSHOP_SMOKE, ThingFlag.ROOM, 10, null, 0, null, new Point(3, 4)), kwdFile));
+    }
+
+    @Test
     void insufficientTrapManaRequestsMentorSpeechWithoutAPosition() {
         GameEvent event = new GameEvent(GameEventType.TRAP_INSUFFICIENT_MANA, null, 0, null, 0, null, null);
         assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, 454, null)),
@@ -600,6 +649,21 @@ class GameEventTest {
         GameEvent event = new GameEvent(GameEventType.ROOM_SOLD, ThingFlag.ROOM, 3, null, 0, null, new Point(1, 1));
 
         assertTrue(GameEventSounds.getSounds(event, kwdFile).isEmpty());
+    }
+
+    @Test
+    void stampPlaysTheReaperSquishAndChickenSquawkAtTheSameTile() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getCreature" -> SoundFixtures.creature("REAPER_BANK");
+                    case "getObject" -> SoundFixtures.object("CHICKEN_BANK");
+                    default -> null;
+                });
+        Point tile = new Point(3, 5);
+        GameEvent event = new GameEvent(GameEventType.REAPER_STAMPED_CHICKEN, ThingFlag.CREATURE, 1,
+                ThingFlag.OBJECT, 9, null, tile);
+        assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 803, tile),
+                new GameEventSounds.Sound("CHICKEN_BANK", 273, tile)), GameEventSounds.getSounds(event, level));
     }
 
     @Test

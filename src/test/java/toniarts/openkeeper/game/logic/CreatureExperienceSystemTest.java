@@ -79,7 +79,7 @@ class CreatureExperienceSystemTest {
     }
 
     private static CreatureExperienceSystem createSystem(EntityData entityData) {
-        Creature imp = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature imp = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getImp".equals(name) ? imp : null);
         return new CreatureExperienceSystem(entityData, kwdFile, SETTINGS, stub(ICreaturesController.class, (name, args) -> null));
     }

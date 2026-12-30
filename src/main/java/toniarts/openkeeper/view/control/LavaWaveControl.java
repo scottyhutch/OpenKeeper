@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.view.control;
 
+import com.jme3.math.FastMath;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Spatial;
@@ -26,19 +27,25 @@ import java.nio.FloatBuffer;
 
 /**
  * Animates a lava surface mesh with small traveling sine waves by displacing
- * the vertex heights each frame based on the elapsed time.
+ * the vertex heights each frame based on the elapsed time. Like in DK II
+ * (0x5A2BE0) there are two waves, one along each side of the map.
  */
 public class LavaWaveControl extends AbstractControl {
 
-    private static final float WAVE_AMPLITUDE = 0.08f;
-    private static final float WAVE_LENGTH = 3.0f;
-    private static final float WAVE_SPEED = 3.0f;
+    private static final float WAVE_AMPLITUDE = 0.04f;
+    private static final float WAVE_LENGTH = 2.0f;
+    /**
+     * DK II moves the waves 1/128 of their length with every picture it draws,
+     * here it is that at 30 pictures a second
+     */
+    private static final float WAVES_PER_SECOND = 30f / 128;
 
     private Mesh mesh;
     private FloatBuffer positionData;
     private float[] baseY;
-    private float[] baseX;
-    private float[] baseZ;
+    // The two waves together where the vertex is, at the start and a quarter of a wave later
+    private float[] startWave;
+    private float[] quarterWave;
     private float time;
 
     @Override
@@ -57,12 +64,11 @@ public class LavaWaveControl extends AbstractControl {
             }
         }
 
-        float freq = (float) (Math.PI * 2 / WAVE_LENGTH);
-        for (int i = 0; i < baseX.length; i++) {
-            float offset = WAVE_AMPLITUDE
-                    * (float) (Math.sin((baseX[i] - time * WAVE_SPEED) * freq)
-                    * Math.cos(baseZ[i] * freq));
-            positionData.put(i * 3 + 1, baseY[i] + offset);
+        float angle = time * WAVES_PER_SECOND * FastMath.TWO_PI;
+        float sin = FastMath.sin(angle);
+        float cos = FastMath.cos(angle);
+        for (int i = 0; i < baseY.length; i++) {
+            positionData.put(i * 3 + 1, baseY[i] - WAVE_AMPLITUDE * (startWave[i] * cos + quarterWave[i] * sin));
         }
 
         // The buffer position must be reset for a full upload
@@ -87,12 +93,16 @@ public class LavaWaveControl extends AbstractControl {
         int count = positionData.limit() / 3;
         FloatBuffer base = positionData.duplicate();
         baseY = new float[count];
-        baseX = new float[count];
-        baseZ = new float[count];
+        startWave = new float[count];
+        quarterWave = new float[count];
         for (int i = 0; i < count; i++) {
             baseY[i] = base.get(i * 3 + 1);
-            baseX[i] = base.get(i * 3);
-            baseZ[i] = base.get(i * 3 + 2);
+
+            // The waves start at the corner of the tile
+            float x = (base.get(i * 3) + 0.5f) / WAVE_LENGTH * FastMath.TWO_PI;
+            float z = (base.get(i * 3 + 2) + 0.5f) / WAVE_LENGTH * FastMath.TWO_PI;
+            startWave[i] = FastMath.sin(x) + FastMath.sin(z);
+            quarterWave[i] = FastMath.cos(x) + FastMath.cos(z);
         }
     }
 

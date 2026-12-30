@@ -78,7 +78,8 @@ public final class GameEventSounds {
                     || type == GameEventType.CREATURE_REACTED_TO_GAS
                     || type == GameEventType.BOULDER_ROLLED || type == GameEventType.BOULDER_IN_WATER
                     || type == GameEventType.BOULDER_ON_LAVA
-                    || type == GameEventType.CHICKEN_FLAPPED;
+                    || type == GameEventType.POSSESSION_BROKEN_BY_FEAR
+                    || type == GameEventType.TREMOR_SHAKE || type == GameEventType.CHICKEN_FLAPPED;
         }
 
     /**
@@ -120,14 +121,14 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.REAPER_GEM_PICKUP, event.position);
             case CREATURE_LAND ->
                 add(sounds, subject, ThingSounds.CREATURE_LAND, event.position);
+            case POSSESSION_BROKEN_BY_FEAR ->
+                add(sounds, subject, ThingSounds.CREATURE_FEAR_HEARTBEAT, event.position);
             case CREATURE_TELEPORT_OUT ->
                 add(sounds, subject, ThingSounds.CREATURE_TELEPORT_OUT, event.position);
             case CREATURE_TELEPORT_IN ->
                 add(sounds, subject, ThingSounds.CREATURE_TELEPORT_IN, event.position);
             case CREATURE_FLED ->
                 add(sounds, subject, GlobalType.CREATURE_FLEE.getId(), event.position);
-            case CREATURE_REPORTED ->
-                add(sounds, subject, GlobalType.CREATURE_REPORT.getId(), event.position);
             case CREATURE_STUNNED_BY_DROP ->
                 add(sounds, subject, GlobalType.CREATURE_STUNNED_DROPPED.getId(), event.position);
             case CREATURE_GAMBLED ->
@@ -154,18 +155,25 @@ public final class GameEventSounds {
             }
             case JACK_EXPLODED ->
                 add(sounds, subject, GlobalType.CREATURE_JACKINBOX_FIREWORKS.getId(), event.position);
+            case CORPSE_REMOVED -> {
+                if (event.position != null) {
+                    add(sounds, GlobalCategory.OBJECT_FLIES, ThingSounds.DESTROYED, event.position);
+                }
+            }
             case CREATURE_DIE ->
                 add(sounds, subject, ThingSounds.CREATURE_DIE, event.position);
+            case PRISON_GATE_OPENED ->
+                add(sounds, subject, GlobalType.ROOM_PRISON_OPEN.getId(), event.position);
+            case PRISON_GATE_CLOSED ->
+                add(sounds, subject, GlobalType.ROOM_PRISON_CLOSE.getId(), event.position);
             case PRISON_SKELETON_RISEN ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.PRISN004.getId(), null);
-            case PRISON_DOOR_OPENED ->
-                add(sounds, subject, GlobalType.ROOM_PRISON_OPEN.getId(), event.position);
-            case PRISON_DOOR_CLOSED ->
-                add(sounds, subject, GlobalType.ROOM_PRISON_CLOSE.getId(), event.position);
             case PRISONERS_ESCAPING ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.PRISN006.getId(), null);
             case CREATURE_CLAIM_TILE ->
                 add(sounds, subject, ThingSounds.CREATURE_CLAIM, event.position);
+            case CREATURE_REPORTED_THREAT ->
+                add(sounds, subject, GlobalType.CREATURE_REPORT.getId(), event.position);
             case CREATURE_STANDING_GUARD ->
                 add(sounds, subject, ThingSounds.CREATURE_GUARD, event.position);
             case CREATURE_STORED_ITEM ->
@@ -195,6 +203,10 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.PICK_UP, event.position);
             case DROPPED ->
                 add(sounds, subject, ThingSounds.DROP, event.position);
+            case REAPER_STAMPED_CHICKEN -> {
+                add(sounds, subject, ThingSounds.REAPER_STAMP, event.position);
+                add(sounds, getCategory(kwdFile, event.targetKind, event.targetId), ThingSounds.OBJECT_SLAPPED, event.position);
+            }
             case SLAPPED -> {
                 add(sounds, subject, ThingSounds.SLAP, event.position);
 
@@ -286,16 +298,19 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.ROOM_LAY_TILE, event.position);
             case ROOM_TILE_BUILT ->
                 add(sounds, subject, ThingSounds.OBJECT_CREATE, event.position);
-            case DUNGEON_HEART_OPENING -> {
+            case DUNGEON_HEART_OPENING, DUNGEON_HEART_DEFEATED, DUNGEON_HEART_STORM -> {
                 var heart = kwdFile.getDungeonHeart();
                 if (heart != null) {
-                    add(sounds, heart.getSoundCategory(), ThingSounds.OBJECT_CREATE, event.position);
-                }
-            }
-            case DUNGEON_HEART_DESTROYED -> { // The explosion (0x4DAA10)
-                var heart = kwdFile.getDungeonHeart();
-                if (heart != null) {
-                    add(sounds, heart.getSoundCategory(), GlobalType.ROOM_DUNGEON_HEART_DESTROY.getId(), event.position);
+                    String bank = heart.getSoundCategory();
+                    if (event.type == GameEventType.DUNGEON_HEART_OPENING) {
+                        add(sounds, bank, ThingSounds.OBJECT_CREATE, event.position);
+                    } else if (event.type == GameEventType.DUNGEON_HEART_DEFEATED) {
+                        // Both defeat paths request the explosion on the defeat turn (0x4DAC2B, 0x4DB0F5).
+                        add(sounds, bank, GlobalType.ROOM_DUNGEON_HEART_ATTACK.getId(), event.position);
+                        add(sounds, bank, GlobalType.ROOM_DUNGEON_HEART_DESTROY.getId(), event.position);
+                    } else {
+                        add(sounds, bank, GlobalType.ROOM_DUNGEON_HEART_HEARTSTORM.getId(), event.position);
+                    }
                 }
             }
             case ROOM_SOLD ->
@@ -338,6 +353,8 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.BOULDER_CRUSH_CREATURE, event.position);
             case BOULDER_HIT_DOOR ->
                 add(sounds, subject, ThingSounds.BOULDER_HIT_DOOR, event.position);
+            case BOULDER_HIT_METAL_DOOR ->
+                add(sounds, subject, ThingSounds.BOULDER_HIT_METAL_DOOR, event.position);
             case BOULDER_IN_WATER ->
                 add(sounds, subject, ThingSounds.BOULDER_IN_WATER, event.position);
             case BOULDER_ON_LAVA ->
@@ -355,9 +372,11 @@ public final class GameEventSounds {
             case CASINO_JACKPOT_ANNOUNCED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.CASIN001.getId(), null);
             case CASINO_DISCO_END ->
-                add(sounds, subject, ThingSounds.ROOM_CASINO_DISCO_OVER, event.position);
+                add(sounds, subject, ThingSounds.ROOM_CASINO_DISCO_OVER, null); // DiscoViewState plays it, like the music
             case WORKSHOP_STEAM ->
                 add(sounds, subject, ThingSounds.ROOM_WORKSHOP_STEAM, event.position);
+            case WORKSHOP_SMOKE ->
+                add(sounds, subject, ThingSounds.ROOM_WORKSHOP_AIR, event.position);
             case CASINO_FIREWORKS ->
                 add(sounds, GlobalCategory.EFFECTS, ThingSounds.FIREWORKS, event.position);
             case CASINO_DISCO_START ->

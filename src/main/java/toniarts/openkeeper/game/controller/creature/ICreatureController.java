@@ -41,6 +41,9 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     /** Move to the authored end position after a completed Portal entrance animation. */
     public void completeDungeonEntrance();
 
+    /** Apply the creature's movement at the end of its get-up animation. */
+    public void completeGetUp();
+
     public boolean shouldFleeOrAttack();
 
     /**
@@ -97,6 +100,27 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if there is one to attack
      */
     public boolean attackNearestEnemyHeart();
+
+    /**
+     * The Horned Reaper goes to the first chicken around it to stamp on it, the
+     * chicken stays where it is (DK II 0x453840)
+     *
+     * @return true if there is one it can get to
+     */
+    public boolean goToChicken();
+
+    /**
+     * Stamps on the chicken the Horned Reaper went to, once it is there (DK II
+     * 0x474B6D)
+     *
+     * @return true while it is on its way or stamping
+     */
+    public boolean stampOnChicken();
+
+    /**
+     * The Horned Reaper has no chicken to stamp on any more
+     */
+    public void leaveChicken();
 
     /**
      * Walks to a random tile in the Combat Pit we fight in, off its edge
@@ -327,6 +351,22 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean flee();
 
     /**
+     * Takes word of the enemy we fight to a Guard Room. Only a scout does, when
+     * its side is no match for the enemy's (DK II 0x4752B0)
+     *
+     * @return true if we are on our way there
+     */
+    public boolean reportThreat();
+
+    /** Deliver a scout's report on arrival or finish a guard's response. */
+    public void updateGuardCall();
+
+    public void clearGuardCall();
+
+    /** Whether a hostile fighter targeting us is close enough to strike. */
+    public boolean isInMeleeDanger();
+
+    /**
      * After a withdraw, a creature other than an Imp walks back to where it
      * withdrew from once it has over three quarters of its health, if that was
      * less than 500 turns ago (DK II 0x4773D0). Starts the walk if so
@@ -368,24 +408,6 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * enemy again on another tile or some turns later (DK II 0x4602E0, 0x45E9F0)
      */
     public void dropOutOfFight();
-
-    /**
-     * Runs to the Guard Room nearest the enemy creature we fight, to fetch the
-     * guards. Only a scout does, such as an Imp, when the enemy's side within 5
-     * tiles of us has at least three quarters of the threat ours has there. Not
-     * while a Call to Arms is up or somebody is already on the way (DK II
-     * 0x4752B0)
-     *
-     * @return true if we run there
-     */
-    public boolean fetchGuards();
-
-    /**
-     * Sends the guards of the Guard Room we ran to to the enemy, until their
-     * threat exceeds one and a half times what our side was short of (DK II
-     * 0x475660)
-     */
-    public void sendGuards();
 
     /**
      * Starts backing off from the attack target, sets how long we back off
@@ -517,6 +539,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public Point getLairLocation();
 
     public boolean isUnconscious();
+
+    /**
+     * Whether a keeper wants this creature captured before the others
+     *
+     * @param playerId the keeper
+     * @return true if the creature carries the keeper's capture mark
+     */
+    public boolean isMarkedForCapture(short playerId);
 
     /**
      * Wakes up a knocked out creature, like when it is carried to a Lair. It
@@ -866,6 +896,9 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @param possessed should the creature be posessed or AI driven
      */
     public void setPossession(boolean possessed);
+
+    /** Release the creature if a Fear Trap overwhelms it. */
+    public void checkPossessionFear();
 
     /**
      * Selects the current AI movement speed from the creature runtime attributes.

@@ -74,6 +74,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
@@ -383,15 +384,17 @@ class CombatPitFightTest {
             case "getShotById" -> (short) args[0] == ShotFixtures.GAS_MISSILE_CLOUD_ID ? blast : shot;
             case "getCreature" -> warlock;
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
+            case "getTerrain" -> TerrainFixtures.terrain((short) 0, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
             default -> null;
         });
         GameEventService gameEventService = stub(GameEventService.class, (name, args) -> null);
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class, (name, args) -> List.of(us, other).stream()
                 .filter(entity -> new Point((int) args[0], (int) args[1]).equals(WorldUtils.vectorToPoint(entityData.getComponent(entity, Position.class).position)))
                 .toList());
-        shotsController = new ShotsController(kwdFile, entityData, gameSettings, () -> 10.0,
-                stub(IGameController.class, (name, args) -> positionLookup), null, null, null, null, gameEventService);
         FakeMapData mapData = new FakeMapData(10, 10);
+        shotsController = new ShotsController(kwdFile, entityData, gameSettings, () -> 10.0,
+                stub(IGameController.class, (name, args) -> positionLookup),
+                stub(IMapController.class, (name, args) -> name.equals("getMapData") ? mapData : null), null, null, null, gameEventService);
         ShotSystem shotSystem = new ShotSystem(entityData, kwdFile, gameEventService, shotsController, positionLookup,
                 stub(IMapInformation.class, (name, args) -> name.equals("getMapData") ? mapData : null), Map.of(), () -> 10.0);
 
@@ -435,7 +438,7 @@ class CombatPitFightTest {
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = FIGHTER;
         entityData.setComponents(entity, creatureComponent, new Owner(ownerId, ownerId), new Health(1000, 1000),
-                new Position(0, new Vector3f(5, 0, z)), new CreatureMeleeAttack(0, 100, 1, 1.5f),
+                new Position(0, new Vector3f(5, WorldUtils.FLOOR_HEIGHT, z)), new CreatureMeleeAttack(0, 100, 1, 1.5f),
                 new CreatureExperience(level, 0, 1000, 10, 0));
         if (pitId != null) {
             entityData.setComponent(entity, new CombatPitFighter(pitId, 20));
@@ -460,6 +463,7 @@ class CombatPitFightTest {
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
             case "getCreature" -> creatures.get((Short) args[0]);
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
+            case "getTerrain" -> TerrainFixtures.terrain((short) 0, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
             case "getCreatureSpellById" -> ShotFixtures.creatureSpell(FIREBALL_SPELL, EnumSet.of(CreatureSpellFlag.IS_ATTACKING, CreatureSpellFlag.CAST_ON_OTHERS),
                     AlternativeShot.NONE, ShotFixtures.FIREBALL_ID, 300);
             case "getShotById" -> spellShot;
@@ -479,7 +483,11 @@ class CombatPitFightTest {
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class,
                 (name, args) -> "getSensedEntities".equals(name) ? sensed.getOrDefault((EntityId) args[0], Set.of()) : null);
         IMapController mapController = stub(IMapController.class,
-                (name, args) -> "getRoomController".equals(name) ? pitController : null);
+                (name, args) -> switch (name) {
+            case "getRoomController" -> pitController;
+            case "getMapData" -> new FakeMapData(10, 10);
+            default -> null;
+        });
         INavigationService navigationService = stub(INavigationService.class, (name, args) -> switch (name) {
             case "findPath" -> new DefaultGraphPath<>();
             case "isReachable" -> true;

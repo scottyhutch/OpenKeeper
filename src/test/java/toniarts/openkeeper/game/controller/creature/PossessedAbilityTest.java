@@ -71,6 +71,7 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.HaulingSystem;
 import toniarts.openkeeper.game.logic.HealthSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -128,14 +129,14 @@ class PossessedAbilityTest {
         // A Knight can be hypnotised, King Reginald can't and Prince Felix is immune to turncoat
         creatures = new HashMap<>();
         creatures.put((short) 13, ShotFixtures.creature((short) 13, EnumSet.of(Creature.CreatureFlag.CAN_BE_HYPNOTIZED),
-                EnumSet.noneOf(Creature.CreatureFlag3.class)));
+                EnumSet.noneOf(Creature.CreatureFlag2.class)));
         creatures.put((short) 21, ShotFixtures.creature((short) 21, EnumSet.noneOf(Creature.CreatureFlag.class),
-                EnumSet.noneOf(Creature.CreatureFlag3.class)));
+                EnumSet.noneOf(Creature.CreatureFlag2.class)));
         creatures.put((short) 26, ShotFixtures.creature((short) 26, EnumSet.of(Creature.CreatureFlag.CAN_BE_HYPNOTIZED,
-                Creature.CreatureFlag.IS_IMMUNE_TO_TURNCOAT), EnumSet.noneOf(Creature.CreatureFlag3.class)));
+                Creature.CreatureFlag.IS_IMMUNE_TO_TURNCOAT), EnumSet.noneOf(Creature.CreatureFlag2.class)));
 
         // A Vampire, it doesn't fly on its own
-        creature = ShotFixtures.creature((short) 8, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        creature = ShotFixtures.creature((short) 8, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.TURN_TO_BAT, Creature.SpecialAbility.HYPNOTISE);
         us = createCreature(KEEPER, new Vector3f(10, 0, 2));
         entityData.setComponents(us, new Possessed(0, 0), new Mobile(false, false, false, 1));
@@ -295,7 +296,8 @@ class PossessedAbilityTest {
         assertEquals(Creature.AnimationType.IN_HAND, entityData.getComponent(worker, CreatureViewState.class).state);
 
         // It is held half a tile in front, at the eye height of the Bile Demon, on the game logic tick (0x4831D0)
-        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController(),
+                new FloorHeights(null, null));
         haulingSystem.processTick(0.25f);
         assertEquals(new Vector3f(10, 0.37f, 2.5f), entityData.getComponent(worker, Position.class).position);
     }
@@ -307,7 +309,8 @@ class PossessedAbilityTest {
         PossessionFixtures.setEyeHeight(creature, 0.37f);
         EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.6f));
         CreatureController controller = createController();
-        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController(),
+                new FloorHeights(null, null));
         controller.usePossessedAbility(1);
         haulingSystem.processTick(0.25f);
 
@@ -331,7 +334,8 @@ class PossessedAbilityTest {
         EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.4f));
         solidTiles.add(new Point(10, 3));
         CreatureController controller = createController();
-        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController(),
+                new FloorHeights(null, null));
         controller.usePossessedAbility(1);
         haulingSystem.processTick(0.25f);
 
@@ -347,7 +351,8 @@ class PossessedAbilityTest {
         PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.PICK_UP_WORKERS, Creature.SpecialAbility.NONE);
         EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.6f));
         CreatureController controller = createController();
-        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController(),
+                new FloorHeights(null, null));
         controller.usePossessedAbility(1);
         haulingSystem.processTick(0.25f);
 

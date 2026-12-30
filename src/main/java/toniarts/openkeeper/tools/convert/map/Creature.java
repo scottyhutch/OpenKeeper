@@ -87,6 +87,8 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         NULL_3, // always null
         NULL_4, // always null
         DRAG, // Gameplay state; worker descriptor 0x13. Appended for enum compatibility.
+        IMP_HORN, // Runtime animation, not assigned in the creature data
+        STAMP_ON_CHICKEN, // Horny
     }
 
     public static enum OffsetType {
@@ -151,35 +153,17 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     };
 
     /**
-     * Creature flags, extended
+     * Secondary creature flags at 0x1545 in stock records and 0x1599 in extended records.
      */
     public enum CreatureFlag2 implements IFlagEnum {
 
-        IS_IMMUNE_TO_LIGHTNING(1),
+        IS_IMMUNE_TO_LIGHTNING(1), // Lightning shot at 0x4AF1E0
         IS_STONE_KNIGHT(2),
-        IS_EMOTIONLESS(4),
+        IS_EMOTIONLESS(4), // Immune to anger changes at 0x478B80, 0x478C30 and 0x478CE0
         AVAILABLE_VIA_HERO_PORTAL(8);
         private final long flagValue;
 
         private CreatureFlag2(long flagValue) {
-            this.flagValue = flagValue;
-        }
-
-        @Override
-        public long getFlagValue() {
-            return flagValue;
-        }
-    };
-
-    public enum CreatureFlag3 implements IFlagEnum {
-        IS_IMMUNE_TO_LIGHTNING(1), // King Reginald, Stone Knight and Jack, the lightning shot (0x4AF1E0) leaves them alone
-        UNK_2(2), // Only in stone knight
-        IS_IMMUNE_TO_ANGER(4), // Skeleton and Jack, the anger changes (0x478B80, 0x478C30, 0x478CE0) leave them alone
-        UNK_8(8);
-
-        private final long flagValue;
-
-        private CreatureFlag3(long flagValue) {
             this.flagValue = flagValue;
         }
 
@@ -519,6 +503,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private GammaEffect firstPersonGammaEffect; // d3b
     private short firstPersonWalkCycleScale; // Movement
     private short introCameraPathIndex;
+    // DKII skips byte 0xD3F between the intro camera index and the portrait.
     private short unk2e2;
     private ArtResource portraitResource; // d40
     private Light light; // d94
@@ -532,10 +517,10 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private JobPreference angryJobs[];
     private JobType hateJobs[];
     private JobAlternative alternativeJobs[];
-    private float unkea8; // ea8
-    private int unk3ab; // eac
-    private int unkee0; // ee0
-    private int unkee4; // ee4
+    private float mass; // ea8
+    private float airFriction; // eac
+    private float abilityJumpHeight; // ee0, in tiles
+    private int abilityCreepPercentage; // ee4
     private float meleeRange; // eec
     private int unkef0; // ef0
     private float meleeRecharge; // ef8
@@ -543,6 +528,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private JobClass jobClass; // f02
     private FightStyle fightStyle;
     private int meleeDamage; // f14
+    // The editor preserves this value, but DKII skips it when initializing creature stats.
     private int unk3cb; // f1a
     private int turningRate; // f20
     private int nameStringId;
@@ -572,8 +558,8 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private String soundCategory; // f56
     private Material material; // f76, armour type
     private ArtResource firstPersonFilterResource; // f77
-    private int unkfcb; // fcb
-    private float unk4; // fcd
+    private int satisfyAngerTreatGold; // fcb
+    private float scale = 1f; // fcd
     private Swipe special1Swipe; // 1025
     private Swipe special2Swipe;
     private ArtResource firstPersonMeleeResource; // 1027
@@ -585,10 +571,8 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private int firstPersonSpecialAbility1Count; // 14e9, available uses or something, not really sure
     private int firstPersonSpecialAbility2Count;
     private ArtResource uniqueResource; // 14f1
-    private EnumSet<CreatureFlag3> flags3;
-    // When the file is embedded in the globals, there is some extra stuff
-    private short unknownExtraBytes[]; // 80
-    private EnumSet<CreatureFlag2> flags2; // ???
+    private short unknownExtraBytes[]; // 84 bytes before the flags in extended records
+    private EnumSet<CreatureFlag2> flags2 = EnumSet.noneOf(CreatureFlag2.class);
     private int unknown;
     private float unknown_1;
 
@@ -653,6 +637,19 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
             }
         }
         return getAnimation(state);
+    }
+
+    /**
+     * DK II's random animation substitution (0x4B38D3) only accepts the first
+     * alternative. That slot holds a second swing for the Knight and an idle
+     * for the Imp.
+     */
+    public boolean hasFirstAlternative(AnimationType type) {
+        ArtResource primary = getAnimation(type);
+        ArtResource alternative = getAnimation(AnimationType.SWIPE);
+        return primary != null && primary.getFlags() != null
+                && primary.getFlags().contains(ArtResource.ArtResourceFlag.ALTERNATIVE_ANIMATION_1)
+                && alternative != null && alternative.getType() != ArtResource.ArtResourceType.NONE;
     }
 
     public Map<AnimationType, ArtResource> getAnimations() {
@@ -1139,36 +1136,36 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.alternativeJobs = alternativeJobs;
     }
 
-    public float getUnkea8() {
-        return unkea8;
+    public float getMass() {
+        return mass;
     }
 
-    protected void setUnkea8(float unkea8) {
-        this.unkea8 = unkea8;
+    protected void setMass(float mass) {
+        this.mass = mass;
     }
 
-    public int getUnk3ab() {
-        return unk3ab;
+    public float getAirFriction() {
+        return airFriction;
     }
 
-    protected void setUnk3ab(int unk3ab) {
-        this.unk3ab = unk3ab;
+    protected void setAirFriction(float airFriction) {
+        this.airFriction = airFriction;
     }
 
-    public int getUnkee0() {
-        return unkee0;
+    public float getAbilityJumpHeight() {
+        return abilityJumpHeight;
     }
 
-    protected void setUnkee0(int unkee0) {
-        this.unkee0 = unkee0;
+    protected void setAbilityJumpHeight(float abilityJumpHeight) {
+        this.abilityJumpHeight = abilityJumpHeight;
     }
 
-    public int getUnkee4() {
-        return unkee4;
+    public int getAbilityCreepPercentage() {
+        return abilityCreepPercentage;
     }
 
-    protected void setUnkee4(int unkee4) {
-        this.unkee4 = unkee4;
+    protected void setAbilityCreepPercentage(int abilityCreepPercentage) {
+        this.abilityCreepPercentage = abilityCreepPercentage;
     }
 
     public float getMeleeRange() {
@@ -1472,20 +1469,20 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.firstPersonFilterResource = firstPersonFilterResource;
     }
 
-    public int getUnkfcb() {
-        return unkfcb;
+    public int getSatisfyAngerTreatGold() {
+        return satisfyAngerTreatGold;
     }
 
-    protected void setUnkfcb(int unkfcb) {
-        this.unkfcb = unkfcb;
+    protected void setSatisfyAngerTreatGold(int satisfyAngerTreatGold) {
+        this.satisfyAngerTreatGold = satisfyAngerTreatGold;
     }
 
-    public float getUnk4() {
-        return unk4;
+    public float getScale() {
+        return scale;
     }
 
-    protected void setUnk4(float unk4) {
-        this.unk4 = unk4;
+    protected void setScale(float scale) {
+        this.scale = scale;
     }
 
     public Swipe getSpecial1Swipe() {
@@ -1574,14 +1571,6 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
 
     protected void setUniqueResource(ArtResource uniqueResource) {
         this.uniqueResource = uniqueResource;
-    }
-
-    public EnumSet<CreatureFlag3> getFlags3() {
-        return flags3;
-    }
-
-    protected void setFlags3(EnumSet<CreatureFlag3> flags3) {
-        this.flags3 = flags3;
     }
 
     public short[] getUnknownExtraBytes() {

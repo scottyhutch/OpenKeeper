@@ -77,6 +77,19 @@ class CreatureViewSystemTest {
     }
 
     @Test
+    void reportingImpShowsTheHornUntilInterrupted() {
+        EntityId imp = entityData.createEntity();
+        entityData.setComponents(imp, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()), new CreatureAi(.25, CreatureState.BLOWING_HORN, (short) 1));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        system.processTick(.25f);
+        assertEquals(Creature.AnimationType.IMP_HORN, entityData.getComponent(imp, CreatureViewState.class).state);
+        entityData.setComponent(imp, new CreatureAi(.25, CreatureState.STUNNED, (short) 1));
+        system.processTick(.25f);
+        assertEquals(Creature.AnimationType.STUNNED, entityData.getComponent(imp, CreatureViewState.class).state);
+    }
+
+    @Test
     void victimOnTheElectricChairIsElectrocutedFirst() {
         assertEquals(Creature.AnimationType.TORTURED_CHAIR_SKELETON, tortureAnimation(ELECTRIC_CHAIR));
     }
@@ -191,6 +204,16 @@ class CreatureViewSystemTest {
     }
 
     @Test
+    void creatureThatIsKnockedDownFallsBack() {
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()), new CreatureAi(0.25, CreatureState.FALLEN, (short) 1), new Health(100, 100),
+                new Damage(50));
+        new CreatureViewSystem(entityData, null, null).processTick(0.25f);
+        assertEquals(Creature.AnimationType.FALLBACK, entityData.getComponent(creature, CreatureViewState.class).state);
+    }
+
+    @Test
     void mistressWhipsTheVictimSheTortures() {
         EntityId victim = entityData.createEntity();
         entityData.setComponent(victim, new CreatureComponent());
@@ -286,7 +309,7 @@ class CreatureViewSystemTest {
                 new CreatureAi(0, CreatureState.WORK, (short) 1),
                 new TaskComponent(1, null, null, TaskType.DESTROY_ROOM_TILE, 0, true));
 
-        new CreatureViewSystem(entityData, null).processTick(0.25f);
+        new CreatureViewSystem(entityData, null, null).processTick(0.25f);
 
         assertEquals(Creature.AnimationType.MELEE_ATTACK, entityData.getComponent(hero, CreatureViewState.class).state);
     }

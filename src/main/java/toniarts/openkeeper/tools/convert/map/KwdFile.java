@@ -109,7 +109,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
     private final static short THING_CAMERA = 205;
 
     private final static short HEADER_SIZE = 25603;
-    private final static long CREATURE_SIZE = 5536L;
+    private static final int EXTENDED_CREATURE_SIZE = 0x15A1;
 
     private GameLevel gameLevel;
     private GameMap map;
@@ -138,6 +138,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
     private List<Sacrifice> sacrifices;
     private Set<PlayerAlliance> playerAlliances;
     private Set<Variable.Unknown> unknownVariables;
+    private final List<CreatureStatOverride> creatureStatOverrides = new ArrayList<>();
     //
     private volatile boolean loaded = false;
     private Creature imp;
@@ -311,6 +312,11 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                             readFilePath(path);
                         }
                     }
+                    // A level can supply its own creature catalog after the variables.
+                    for (CreatureStatOverride override : creatureStatOverrides) {
+                        override.applyTo(creatures);
+                    }
+                    creatureStatOverrides.clear();
                     loaded = true;
                 }
             }
@@ -737,7 +743,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             terrain.setAmbientLight(readColor(reader));
 
             terrain.setSoundCategoryFirstPerson(reader.readString(32).trim());
-            terrain.setUnk224(reader.readUnsignedInteger());
+            terrain.setUnk224(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
 
             // Add to the hash by the terrain ID
             terrainTiles.put(terrain.getTerrainId(), terrain);
@@ -1264,12 +1270,41 @@ public final class KwdFile implements IKwdFile, IKwdMap {
         gameLevel.setUnknown(unknown);
     }
 
+    // Creature offsets 0xEE0 and 0xEE4 map to stats 25 and 26 (DK II 0x493BD1, 0x494C0A).
+    static void readCreatureAbilityStats(IResourceChunkReader reader, Creature creature) {
+        creature.setAbilityJumpHeight(reader.readIntegerAsFloat());
+        creature.setAbilityCreepPercentage(reader.readInteger());
+    }
+
     /**
      * Reads the unsigned 20.12 fixed-point sniper zoom multiplier without truncating
      * its fractional part. The native sniper mode later truncates it for gameplay.
      */
     static float readSniperZoomMultiplier(IResourceChunkReader reader) {
         return reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT;
+    }
+
+    static void readCreatureMassAndAirFriction(IResourceChunkReader reader, Creature creature) {
+        creature.setMass(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
+        creature.setAirFriction(reader.readUnsignedIntegerAsLong() / ConversionUtils.DOUBLE);
+    }
+
+    static void readCreatureRecordTail(IResourceChunkReader reader, Creature creature, long recordSize) {
+        boolean extended = recordSize >= EXTENDED_CREATURE_SIZE;
+        if (extended) {
+            // The editor inserts 84 bytes before the secondary flags.
+            short[] extra = new short[84];
+            for (int i = 0; i < extra.length; i++) {
+                extra[i] = reader.readUnsignedByte();
+            }
+            creature.setUnknownExtraBytes(extra);
+        }
+
+        creature.setFlags2(reader.readIntegerAsFlag(Creature.CreatureFlag2.class));
+        if (extended) {
+            creature.setUnknown(reader.readUnsignedShort());
+            creature.setUnknown_1(reader.readShortAsFloat());
+        }
     }
 
     /**
@@ -1321,7 +1356,8 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setAnimation(AnimationSlot.SLOT_16, readArtResource(reader));
             creature.setAnimation(AnimationSlot.SLOT_17, readArtResource(reader));
             creature.setAnimation(AnimationSlot.SLOT_18, readArtResource(reader));
-            creature.setAnimation(AnimationSlot.SLOT_19, readArtResource(reader));
+            // Horny reuses the chair slot for REA3_StampOnChicken. The flags follow the animations.
+            ArtResource chairOrStamp = readArtResource(reader);
             creature.setAnimation(AnimationSlot.SLOT_1A, readArtResource(reader));
             creature.setAnimation(AnimationSlot.SLOT_1B, readArtResource(reader));
             creature.setAnimation(AnimationSlot.SLOT_1C, readArtResource(reader));
@@ -1440,8 +1476,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             );
             creature.getAttributes().setWidth(reader.readIntegerAsFloat());
             creature.getAttributes().setHeight(reader.readIntegerAsFloat());
-            creature.setUnkea8(reader.readIntegerAsFloat());
-            creature.setUnk3ab(reader.readUnsignedInteger());
+            readCreatureMassAndAirFriction(reader, creature);
             creature.getAttributes().setEyeHeight(reader.readIntegerAsFloat());
             creature.getAttributes().setSpeed(reader.readIntegerAsFloat());
             creature.getAttributes().setRunSpeed(reader.readIntegerAsFloat());
@@ -1454,8 +1489,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.getAttributes().setGuardDuration(reader.readIntegerAsFloat());
             creature.getAttributes().setIdleDuration(reader.readIntegerAsFloat());
             creature.getAttributes().setSlapFearlessDuration(reader.readIntegerAsFloat());
-            creature.setUnkee0(reader.readInteger());
-            creature.setUnkee4(reader.readInteger());
+            readCreatureAbilityStats(reader, creature);
             creature.getAttributes().setPossessionManaCost(reader.readShort());
             creature.getAttributes().setOwnLandHealthIncrease(reader.readShort());
             creature.setMeleeRange(reader.readIntegerAsFloat());
@@ -1464,6 +1498,8 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setMeleeRecharge(reader.readIntegerAsFloat());
             // The flags is actually very big, pushing the boundaries, a true uint32, need to -> long
             creature.setFlags(reader.readIntegerAsFlag(Creature.CreatureFlag.class));
+            creature.setAnimation(creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                    ? AnimationType.STAMP_ON_CHICKEN : AnimationType.TORTURED_CHAIR, chairOrStamp);
             creature.getAttributes().setExpForNextLevel(reader.readUnsignedShort());
             creature.setJobClass(reader.readByteAsEnum(Creature.JobClass.class));
             creature.setFightStyle(reader.readByteAsEnum(Creature.FightStyle.class));
@@ -1524,8 +1560,8 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setSoundCategory(reader.readString(32).trim());
             creature.setMaterial(reader.readByteAsEnum(Material.class));
             creature.setFirstPersonFilterResource(readArtResource(reader));
-            creature.setUnkfcb(reader.readUnsignedShort());
-            creature.setUnk4(reader.readIntegerAsFloat());
+            creature.setSatisfyAngerTreatGold(reader.readUnsignedShort());
+            creature.setScale(reader.readIntegerAsFloat());
             creature.setAnimation(AnimationSlot.SLOT_25, readArtResource(reader));
             creature.setSpecial1Swipe(reader.readByteAsEnum(Creature.Swipe.class));
             creature.setSpecial2Swipe(reader.readByteAsEnum(Creature.Swipe.class));
@@ -1541,8 +1577,9 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setAnimation(AnimationType.IDLE_4_1, readArtResource(reader));
             creature.setAnimation(AnimationType.DIG, readArtResource(reader));
 
-            OffsetType[] offsetTypes = new OffsetType[]{OffsetType.FALL_BACK_GET_UP,
-                    OffsetType.PRAYING, OffsetType.CORPSE, OffsetType.OFFSET_5,
+            // DK II 0x493aae loads these into slots 1..7. Get-up (0x481242) reads slot 2.
+            OffsetType[] offsetTypes = new OffsetType[]{OffsetType.PRAYING,
+                    OffsetType.FALL_BACK_GET_UP, OffsetType.CORPSE, OffsetType.OFFSET_5,
                     OffsetType.OFFSET_6, OffsetType.OFFSET_7, OffsetType.OFFSET_8};
             for (OffsetType type : offsetTypes) {
                 creature.setAnimationOffsets(type,
@@ -1572,19 +1609,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setFirstPersonSpecialAbility1Count(reader.readUnsignedInteger());
             creature.setFirstPersonSpecialAbility2Count(reader.readUnsignedInteger());
             creature.setUniqueResource(readArtResource(reader));
-            creature.setFlags3(reader.readIntegerAsFlag(Creature.CreatureFlag3.class));
-
-            // The normal reader stops here, but if it is the bigger one, continue
-            if (header.getItemSize() > CREATURE_SIZE) {
-                short[] unknownExtraBytes = new short[80];
-                for (int x = 0; x < unknownExtraBytes.length; x++) {
-                    unknownExtraBytes[x] = reader.readUnsignedByte();
-                }
-                creature.setUnknownExtraBytes(unknownExtraBytes);
-                creature.setFlags2(reader.readIntegerAsFlag(Creature.CreatureFlag2.class));
-                creature.setUnknown(reader.readUnsignedShort());
-                creature.setUnknown_1(reader.readShortAsFloat());
-            }
+            readCreatureRecordTail(reader, creature, header.getItemSize());
 
             // Add to the hash by the creature ID
             creatures.put(creature.getCreatureId(), creature);
@@ -3136,8 +3161,11 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                     playerAlliances.add(playerAlliance);
                     break;
 
-                case Variable.UNKNOWN_0: // FIXME unknownn value
-                case Variable.UNKNOWN_77: // FIXME unknown value
+                case Variable.MODIFY_CREATURE_STATS:
+                    creatureStatOverrides.add(CreatureStatOverride.read(reader));
+                    break;
+
+                case Variable.UNKNOWN_0:
                     Variable.Unknown unknown = new Variable.Unknown();
                     unknown.setVariableId(id);
                     unknown.setValue(reader.readInteger());
@@ -3159,6 +3187,41 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                     // Add
                     variables.put(miscVariable.getVariableId(), miscVariable);
                     break;
+            }
+        }
+    }
+
+    // DK II's 0x51DD10 and 0x494A70 replace base stats before level scaling.
+    record CreatureStatOverride(int creatureId, StatType stat, int value) {
+
+        static CreatureStatOverride read(IResourceChunkReader reader) {
+            int creatureId = reader.readInteger();
+            StatType stat = ConversionUtils.parseEnum(reader.readInteger() & 0xff, StatType.class);
+            return new CreatureStatOverride(creatureId, stat, reader.readInteger());
+        }
+
+        void applyTo(Map<Short, Creature> creatures) {
+            if (creatures == null || creatureId < 0 || creatureId > 255 || stat == null) {
+                return;
+            }
+            Creature creature = creatures.get((short) creatureId);
+            if (creature == null) {
+                return;
+            }
+
+            Creature.Attributes attributes = creature.getAttributes();
+            switch (stat) {
+                case HEALTH -> attributes.setHp(value & 0xffff);
+                case FEAR -> attributes.setFear(value & 0xffff);
+                case THREAT -> attributes.setThreat(value & 0xffff);
+                case MELEE_DAMAGE -> creature.setMeleeDamage(value & 0xffff);
+                case SPEED_TILES_PER_SECOND -> attributes.setSpeed(value / ConversionUtils.FLOAT);
+                case RUN_SPEED_TILES_PER_SECOND -> attributes.setRunSpeed(value / ConversionUtils.FLOAT);
+                // The override is already in whole tiles (0x494C56).
+                case DISTANCE_CAN_HEAR_TILES -> attributes.setDistanceCanHear(value);
+                default -> {
+                    // No other stats are overridden by the shipped levels.
+                }
             }
         }
     }

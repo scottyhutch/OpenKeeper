@@ -90,7 +90,7 @@ class LowManaSystemTest {
         keeper.setDungeonHeartLocation(new Point(10, 10));
 
         Creature imp = ShotFixtures.creature(IMP_ID, EnumSet.of(Creature.CreatureFlag.IS_WORKER, Creature.CreatureFlag.IS_EVIL),
-                EnumSet.noneOf(Creature.CreatureFlag3.class));
+                EnumSet.noneOf(Creature.CreatureFlag2.class));
         IKwdFile kwdFile = stub(IKwdFile.class, (method, args) -> switch (method) {
             case "getImp" -> imp;
             case "getKeeperSpells" -> List.of(ShotFixtures.createImp(CREATE_IMP_COST));

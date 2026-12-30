@@ -89,8 +89,14 @@ public final class PossessedSystem implements IGameLogicUpdatable {
                 entityData.removeComponent(entity.getId(), SpeedBlur.class);
             }
 
+            var controller = creaturesController.createController(entity.getId());
+            controller.checkPossessionFear();
+            Possessed possessed = entityData.getComponent(entity.getId(), Possessed.class);
+            if (possessed == null) {
+                continue;
+            }
+
             // See if the player is running out of mana
-            Possessed possessed = entity.get(Possessed.class);
             Owner owner = entity.get(Owner.class);
             if (gameTime - possessed.manaCheckTime < 1) {
                 continue;
@@ -98,7 +104,7 @@ public final class PossessedSystem implements IGameLogicUpdatable {
 
             PlayerManaControl manaControl = manaControls.get(owner.ownerId);
             if (manaControl == null || !manaControl.hasEnoughMana(possessed.manaDrain)) {
-                creaturesController.createController(entity.getId()).setPossession(false);
+                controller.setPossession(false);
 
                 // The keeper is told why (message 0x35 variant 5, 0x4C10E0)
                 if (manaControl != null && messages != null) {

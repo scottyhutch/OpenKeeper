@@ -17,7 +17,7 @@
 package toniarts.openkeeper.game.sound;
 
 /** Resolves level countdown warnings to the localized COUNT mentor recordings. */
-final class TimeLimitSpeech {
+public final class TimeLimitSpeech {
     private TimeLimitSpeech() {
     }
 
@@ -36,5 +36,15 @@ final class TimeLimitSpeech {
             case 60 -> MentorType.COUNT008.getId();
             default -> 0;
         };
+    }
+
+    /**
+     * Whether the mentor's line tells how much time is left
+     *
+     * @param speechId the line's speech id
+     * @return true for the COUNT lines
+     */
+    public static boolean isTimeLeft(int speechId) {
+        return speechId >= MentorType.COUNT001.getId() && speechId <= MentorType.COUNT018.getId();
     }
 }

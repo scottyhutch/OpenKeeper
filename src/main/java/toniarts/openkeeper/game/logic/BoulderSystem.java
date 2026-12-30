@@ -23,9 +23,12 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import java.util.Map;
+import java.util.Set;
 import toniarts.openkeeper.game.component.Boulder;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
@@ -33,6 +36,7 @@ import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
@@ -43,14 +47,16 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.entity.EntityController;
-import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
-import toniarts.openkeeper.game.controller.room.TempleController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.map.FloorHeights;
+import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Material;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.Variable;
@@ -91,8 +97,8 @@ import toniarts.openkeeper.utils.WorldUtils;
  * Trigger Traps are spared (0x4A0930).
  * <br>
  * After its move the ground wears it: each tick it loses a sixth of its full
- * health on lava, a tenth in water and a third down in the Temple's pool or
- * the Combat Pit (0x4A10E0).
+ * health on lava, a tenth in water and a third down in the Temple's pool,
+ * the Combat Pit or the hole of a Portal (0x4A10E0).
  * <br>
  * It scares its keeper's enemies: after its move the level's boulder fear
  * amount, by the health it has left, is split between the enemy creatures
@@ -101,7 +107,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  * <br>
  * All of it is heard, from the Boulder's own sounds: the rolling every tick
  * (0x4A0E30), a turn at what blocks it, a creature it runs over, with a
- * sound of its own when that takes all the creature's health, a door it hits
+ * different sound when it knocks the creature unconscious, the door material
  * (0x4A0930), and the water and the lava it is in (0x4A10E0). Each tick it
  * leaves dust, and a splash in water and on lava (0x4A10E0).
  */
@@ -113,13 +119,17 @@ public final class BoulderSystem implements IGameLogicUpdatable {
      */
     private static final int TILE = 4096;
     private static final int HALF_TILE = TILE / 2;
+    /** The Portal, the Temple and the Combat Pit, their low floors wear a boulder */
+    private static final Set<Short> WEARING_ROOM_IDS = Set.of((short) 3, (short) 13, (short) 16);
     private static final int WATER_SPLASH_EFFECT_ID = 256;
     private static final int LAVA_SPLASH_EFFECT_ID = 270;
+    private static final float LAVA_SPLASH_HEIGHT = 0.75f * WorldUtils.TILE_HEIGHT;
     private static final int DUST_EFFECT_ID = 272;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
     private final IMapController mapController;
+    private final FloorHeights floorHeights;
     private final IEntityPositionLookup entityPositionLookup;
     private final ICreaturesController creaturesController;
     private final Map<Short, IPlayerController> playerControllers;
@@ -150,6 +160,7 @@ public final class BoulderSystem implements IGameLogicUpdatable {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.mapController = mapController;
+        floorHeights = new FloorHeights(mapController.getMapData(), kwdFile);
         this.entityPositionLookup = entityPositionLookup;
         this.creaturesController = creaturesController;
         this.playerControllers = playerControllers;
@@ -261,8 +272,12 @@ public final class BoulderSystem implements IGameLogicUpdatable {
                 hitCreature(thing, creature, thingHealth);
             } else if (door != null) {
                 if (!door.blueprint && isTouching(thing, 0)) {
-                    smash(thing, thingHealth, kwdFile.getDoorById(door.doorId).getHealth());
-                    gameEventService.emit(GameEventType.BOULDER_HIT_DOOR, entityId, position.position);
+                    Door doorType = kwdFile.getDoorById(door.doorId);
+                    smash(thing, thingHealth, doorType.getHealth());
+                    // DK II 0x4A0A66 selects 0x15A for materials 4 and 5, 0x14A for all others.
+                    Material material = doorType.getMaterial();
+                    gameEventService.emit(material == Material.METAL1 || material == Material.METAL2
+                            ? GameEventType.BOULDER_HIT_METAL_DOOR : GameEventType.BOULDER_HIT_DOOR, entityId, position.position);
                 }
             } else if (trap != null) {
                 Trap trapType = kwdFile.getTrapById(trap.trapId);
@@ -292,21 +307,38 @@ public final class BoulderSystem implements IGameLogicUpdatable {
         }
 
         private void hitCreature(EntityId thing, CreatureComponent creature, Health creatureHealth) {
+            Creature type = kwdFile.getCreature(creature.creatureId);
             CreatureAi creatureAi = entityData.getComponent(thing, CreatureAi.class);
             if (entityData.getComponent(thing, Unconscious.class) != null
                     || entityData.getComponent(thing, InHand.class) != null
                     || (creatureAi != null && creatureAi.getCreatureState() == CreatureState.FALLEN)
-                    || !isTouching(thing, kwdFile.getCreature(creature.creatureId).getAttributes().getWidth())) {
+                    || !isTouching(thing, type.getAttributes().getWidth())) {
                 return;
             }
 
             int damage = Math.min(creatureHealth.maxHealth / 2 * 100 / Math.max(1, creatureDamagePercentage), healthLeft - wear);
+            Damage pending = entityData.getComponent(thing, Damage.class);
             Owner owner = entityData.getComponent(entityId, Owner.class);
             EntityController.setDamage(entityData, thing, damage, owner == null ? null : owner.ownerId);
             wear += Math.min(damage, creatureHealth.health);
+
+            // DK II 0x4A0D70 tests the dying flag after damage. HealthSystem runs later here,
+            // so check whether this hit crossed zero using the scaled, accumulated damage.
+            boolean crushed = (pending == null || pending.damage < creatureHealth.health)
+                    && entityData.getComponent(thing, Damage.class).damage >= creatureHealth.health
+                    && canBeKnockedOut(thing, creature, type);
             creaturesController.createController(thing).knockDown();
-            gameEventService.emit(damage < creatureHealth.health ? GameEventType.BOULDER_HIT_CREATURE
-                    : GameEventType.BOULDER_CRUSHED_CREATURE, entityId, position.position);
+            gameEventService.emit(crushed ? GameEventType.BOULDER_CRUSHED_CREATURE
+                    : GameEventType.BOULDER_HIT_CREATURE, entityId, position.position);
+        }
+
+        private boolean canBeKnockedOut(EntityId thing, CreatureComponent creature, Creature type) {
+            // Possession bypasses the dying state (0x4B2F37), as do creatures that die outright.
+            return type.getFlags().contains(Creature.CreatureFlag.GENERATE_DEAD_BODY)
+                    && !creature.diesInstantly
+                    && entityData.getComponent(thing, Possessed.class) == null
+                    && entityData.getComponent(thing, CreatureImprisoned.class) == null
+                    && entityData.getComponent(thing, CreatureTortured.class) == null;
         }
 
         private boolean isTouching(EntityId thing, float thingWidth) {
@@ -366,21 +398,21 @@ public final class BoulderSystem implements IGameLogicUpdatable {
         private void wearOnTheGround() {
             Point tile = new Point(Math.floorDiv(x, TILE), Math.floorDiv(y, TILE));
             Vector3f middle = new Vector3f((float) (x - HALF_TILE) / TILE, position.position.y, (float) (y - HALF_TILE) / TILE);
+            float floorHeight = floorHeights.getFloorHeight(middle.x, middle.z);
             if (mapController.isLava(tile)) {
                 wear += health / 6;
 
                 // Half a tick ahead of the boulder
                 Vector3f ahead = middle.subtract(position.position).multLocal(0.5f).addLocal(middle);
-                gameEventService.emitEffect(LAVA_SPLASH_EFFECT_ID, ahead.setY(WorldUtils.WATER_LEVEL), 0);
+                gameEventService.emitEffect(LAVA_SPLASH_EFFECT_ID, ahead.setY(Math.max(floorHeight, LAVA_SPLASH_HEIGHT)), 0);
                 gameEventService.emit(GameEventType.BOULDER_ON_LAVA, entityId, position.position);
             } else if (mapController.isWater(tile)) {
                 wear += health / 10;
-                gameEventService.emitEffect(WATER_SPLASH_EFFECT_ID, middle.clone().setY(WorldUtils.WATER_LEVEL), 0);
+                gameEventService.emitEffect(WATER_SPLASH_EFFECT_ID, middle.clone().setY(floorHeight), 0);
                 gameEventService.emit(GameEventType.BOULDER_IN_WATER, entityId, position.position);
             } else {
-                IRoomController room = mapController.getRoomControllerByCoordinates(tile);
-                if ((room instanceof TempleController temple && temple.isSacrificePool(tile))
-                        || (room instanceof CombatPitController pit && pit.isFightingTile(tile))) {
+                Room room = kwdFile.getRoomByTerrain(mapController.getMapData().getTile(tile).getTerrainId());
+                if (room != null && WEARING_ROOM_IDS.contains(room.getRoomId()) && floorHeight < WorldUtils.FLOOR_HEIGHT) {
                     wear += health / 3;
                 }
             }

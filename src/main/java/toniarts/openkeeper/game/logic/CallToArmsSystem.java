@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.FollowTarget;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -72,7 +73,7 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
      */
     private static final Set<CreatureState> BUSY_STATES = EnumSet.of(CreatureState.CALL_TO_ARMS,
             CreatureState.ENTERING_DUNGEON, CreatureState.RISING, CreatureState.FIGHT, CreatureState.MELEE_ATTACK,
-            CreatureState.CAST_SPELL, CreatureState.FLEE, CreatureState.FETCH_GUARDS, CreatureState.IMPRISONED, CreatureState.TORTURED,
+            CreatureState.CAST_SPELL, CreatureState.FLEE, CreatureState.IMPRISONED, CreatureState.TORTURED,
             CreatureState.UNCONSCIOUS, CreatureState.STUNNED, CreatureState.DRAGGED, CreatureState.FALLEN,
             CreatureState.GETTING_UP, CreatureState.PICKED_UP, CreatureState.DEAD, CreatureState.LEAVING_PRISON);
 
@@ -240,7 +241,7 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
                 if (creature.get(Owner.class).ownerId == ownerId && !creature.get(CreatureComponent.class).worker
                         && !reaperIds.contains(creature.get(CreatureComponent.class).creatureId)
                         && !BUSY_STATES.contains(creature.get(CreatureAi.class).getCreatureState())
-                        && !isLeaving(creature.getId())) {
+                        && !GuardCall.isReporting(entityData, creature.getId()) && !isLeaving(creature.getId())) {
                     creaturesController.createController(creature.getId()).answerCallToArms(bannerId);
                 }
             }

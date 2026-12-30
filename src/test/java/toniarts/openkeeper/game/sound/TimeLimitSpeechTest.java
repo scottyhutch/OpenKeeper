@@ -27,9 +27,7 @@ class TimeLimitSpeechTest {
     @Test
     void selectsLocalizedCountRecordingsAndQueuesThemAsMentorSpeech() {
         var queued = new ArrayList<Integer>();
-
-        // Also while the level script has the system messages off
-        var player = new GameEventSoundPlayer(null, queued::add, () -> false);
+        var player = new GameEventSoundPlayer(null, queued::add);
         for (int seconds : new int[]{1800, 1200, 600, 300, 240, 180, 120, 60,
                 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}) {
             player.newEvent(ClientEvents.GAME_EVENT,
@@ -38,5 +36,22 @@ class TimeLimitSpeechTest {
         assertEquals(java.util.stream.IntStream.rangeClosed(1, 18).boxed().toList(), queued);
         assertEquals(0, TimeLimitSpeech.forSeconds(0));
         assertEquals(0, TimeLimitSpeech.forSeconds(30));
+    }
+
+    @Test
+    void onlyTheTimeLeftIsSpokenWhileTheSystemMessagesAreOff() {
+        var spoken = new ArrayList<Integer>();
+        var player = new GameEventSoundPlayer(null, speech -> {
+            if (TimeLimitSpeech.isTimeLeft(speech)) {
+                spoken.add(speech);
+            }
+        });
+        for (int seconds : new int[]{1800, 60, 10, 1}) {
+            player.newEvent(ClientEvents.GAME_EVENT,
+                    new GameEvent(GameEventType.TIME_LIMIT_WARNING, null, seconds, null, 0, null, null));
+        }
+        player.newEvent(ClientEvents.GAME_EVENT, new GameEvent(GameEventType.PAY_DAY, null, 0, null, 0, null, null));
+        assertEquals(java.util.List.of(1, 8, 9, 18), spoken);
+        assertFalse(TimeLimitSpeech.isTimeLeft(MentorType.FIGHT001.getId()));
     }
 }

@@ -58,12 +58,14 @@ import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.ShotsController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureFlagFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
@@ -106,6 +108,8 @@ class PossessedSpellTest {
     private List<Object> shotTargets;
     private List<Object[]> effects;
     private List<Object> castSounds;
+    private final List<Vector3f> releaseSounds = new ArrayList<>();
+    private boolean canFire = true;
     private Set<Point> walls;
     private List<Integer> shotDamages;
     private double gameTime;
@@ -128,7 +132,7 @@ class PossessedSpellTest {
         keeper = new Keeper(false, KEEPER);
 
         // A level 1 creature that gets Lightning only at level 4
-        creature = new Creature();
+        creature = CreatureFlagFixtures.creature((short) 0, EnumSet.noneOf(Creature.CreatureFlag.class));
         PossessionFixtures.setSpells(creature, List.of(PossessionFixtures.spell(FIREBALL, 1, 0.5f),
                 PossessionFixtures.spell(HEAL, 1, 0), PossessionFixtures.spell(LIGHTNING, 4, 0)));
         levelSpells.put(FIREBALL, PossessionFixtures.creatureSpell(FIREBALL, SHOT, RECHARGE, RANGE,
@@ -241,6 +245,7 @@ class PossessedSpellTest {
     void shootsStraightAheadWhenNothingIsWithinTheAccuracy() {
 
         // The 45 degrees of the levels let through about 20 degrees off the view
+        ShotFixtures.withSoundEvent(levelSpells.get(FIREBALL), 0);
         createCreature(HERO, aside(4, 25));
         gameSettings.put(Variable.MiscVariable.MiscType.FIRST_PERSON_ACCURACY_ANGLE_DEGREES,
                 PossessionFixtures.miscVariable(Variable.MiscVariable.MiscType.FIRST_PERSON_ACCURACY_ANGLE_DEGREES, 45));
@@ -250,7 +255,33 @@ class PossessedSpellTest {
         Vector3f aim = (Vector3f) shotTargets.get(0);
         assertEquals(10, aim.x, 0.001f);
         assertTrue(aim.z > 2);
+        assertTrue(releaseSounds.isEmpty());
         assertEquals(gameTime, getSpell(FIREBALL).attactStartTime);
+    }
+
+    @Test
+    void freeAimPlaysOneReleaseSoundAtTheShotOriginEvenWhenAttackIsHeld() {
+        ShotFixtures.withSoundEvent(levelSpells.get(FIREBALL), 0x115);
+        ShotFixtures.withShotOffset(creature, 1, 0);
+        CreatureController controller = createController();
+
+        cast(controller, 1);
+        cast(controller, 1);
+
+        assertEquals(1, shotTargets.size());
+        assertEquals(List.of(new Vector3f(10, 0, 3)), releaseSounds);
+        assertEquals(List.of((int) FIREBALL), castSounds);
+    }
+
+    @Test
+    void rejectedFreeAimShotStaysSilent() {
+        ShotFixtures.withSoundEvent(levelSpells.get(FIREBALL), 0x115);
+        canFire = false;
+
+        cast(createController(), 1);
+
+        assertEquals(1, shotTargets.size());
+        assertTrue(releaseSounds.isEmpty());
     }
 
     @Test
@@ -545,11 +576,12 @@ class PossessedSpellTest {
             if ("fireShot".equals(name)) {
                 shotTargets.add(args[5]);
                 shotDamages.add((Integer) args[1]);
-                return true;
+                return canFire;
             }
             return null;
         });
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
+            case "getCreature" -> creature;
             case "getCreatureFirstPersonStats" -> firstPersonStats;
             case "getCreatureSpellById" -> levelSpells.get((Short) args[0]);
             case "getShotById" -> ShotFixtures.fireball();
@@ -568,7 +600,9 @@ class PossessedSpellTest {
                     if (name.equals("emitEffect")) {
                         effects.add(args);
                     } else if (name.equals("emit") && args[0] == GameEventType.SHOT_LAUNCH) {
+                        assertEquals(ThingFlag.CREATURE_SPELL, args[1]);
                         castSounds.add(args[2]);
+                        releaseSounds.add((Vector3f) args[3]);
                     }
                     return null;
                 }));

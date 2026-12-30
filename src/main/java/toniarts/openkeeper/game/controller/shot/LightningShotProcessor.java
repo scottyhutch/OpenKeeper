@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.entity.EntityController;
+import toniarts.openkeeper.game.map.FloorHeights;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -90,7 +91,8 @@ public final class LightningShotProcessor implements IShotProcessor {
         } else {
 
             // Strike where the target stands, not where the cursor happened to be
-            ShotEntityFactory.create(entityData, request.shot(), targetPosition.position, null, gameTimer.getGameTime());
+            ShotEntityFactory.create(entityData, request.shot(),
+                new FloorHeights(mapController.getMapData(), kwdFile).getPosition(entityData, target), null, gameTimer.getGameTime());
         }
     }
 
@@ -101,7 +103,7 @@ public final class LightningShotProcessor implements IShotProcessor {
         // imprisoned creatures and the Horned Reaper are hurt but stay on their feet
         CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
         Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
-        if (creature == null || !creature.getFlags3().contains(Creature.CreatureFlag3.IS_IMMUNE_TO_LIGHTNING)) {
+        if (creature == null || !creature.getFlags2().contains(Creature.CreatureFlag2.IS_IMMUNE_TO_LIGHTNING)) {
             if (dealsDamage) {
                 int damage = request.shotData1();
                 if (isOnWater(targetPosition)) {

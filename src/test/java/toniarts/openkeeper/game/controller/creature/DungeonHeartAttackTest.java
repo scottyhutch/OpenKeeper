@@ -33,6 +33,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.ChaseBackOff;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -41,6 +42,7 @@ import toniarts.openkeeper.game.component.CreatureSpell;
 import toniarts.openkeeper.game.component.CreatureSpells;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -114,7 +116,9 @@ class DungeonHeartAttackTest {
                 Variable.MiscVariable.MiscType.GOOD_CREATURES_CHASE_ENEMY_DURATION_SECONDS,
                 CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.GOOD_CREATURES_CHASE_ENEMY_DURATION_SECONDS, 3),
                 Variable.MiscVariable.MiscType.EVIL_CREATURES_CHASE_ENEMY_DURATION_SECONDS,
-                CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.EVIL_CREATURES_CHASE_ENEMY_DURATION_SECONDS, 7));
+                CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.EVIL_CREATURES_CHASE_ENEMY_DURATION_SECONDS, 7),
+                Variable.MiscVariable.MiscType.CALL_TO_ARMS_FIGHT_DISTANCE_TILES,
+                CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.CALL_TO_ARMS_FIGHT_DISTANCE_TILES, 5));
         sensed = new HashMap<>();
         solidTiles = new HashSet<>();
         pathSearches = 0;
@@ -206,6 +210,24 @@ class DungeonHeartAttackTest {
         entityData.setComponent(hero, new AttackTarget(heart));
 
         assertEquals(heart, createController(hero).getAttackTarget().getEntityId());
+    }
+
+    @Test
+    void creatureKeepsTheHeartItAttacksFarFromItsKeepersCallToArmsBanner() {
+        EntityId hero = createCreature(HERO, FIGHTER, new Point(10, 12));
+        EntityId heart = createHeart(KEEPER);
+        EntityId defender = createCreature(KEEPER, FIGHTER, new Point(10, 14));
+        sensed.put(hero, Set.of(heart));
+        entityData.setComponents(entityData.createEntity(), new CallToArms(0, 0, 0, 0, CallToArms.UP), new Owner(HERO, HERO),
+                new Position(0, new Vector3f(10, 0, 20)));
+
+        entityData.setComponent(hero, new AttackTarget(heart));
+        assertEquals(heart, createController(hero).getAttackTarget().getEntityId());
+
+        // A creature it is after it drops there
+        sensed.put(hero, Set.of(heart, defender));
+        entityData.setComponent(hero, new AttackTarget(defender));
+        assertNull(createController(hero).getAttackTarget());
     }
 
     @Test
@@ -483,11 +505,17 @@ class DungeonHeartAttackTest {
         assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
         assertEquals(10.0, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
 
-        // One that fetches the guards runs away too (0x45F000)
-        entityData.setComponent(worker, new CreatureAi(5, CreatureState.FETCH_GUARDS, IMP));
+        // A scout on its way to a Guard Room runs away too (0x45F000)
+        entityData.setComponent(worker, new CreatureAi(5, CreatureState.GUARD_CALL, IMP));
+        entityData.setComponent(worker, new GuardCall(KEEPER, new Point(10, 20), hero, 1));
         entityData.removeComponent(hero, AttackTarget.class);
         assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
         assertEquals(10.0, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
+
+        entityData.setComponent(worker, new GuardCall(KEEPER, new Point(10, 20), null, 0));
+        entityData.removeComponent(hero, AttackTarget.class);
+        assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
+        assertEquals(Double.NaN, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
     }
 
     @Test

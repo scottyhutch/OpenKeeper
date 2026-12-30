@@ -41,7 +41,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * DK II gives a slapped researcher ticks per second × ticks per second ×
  * INCREASED_WORK_RATE_PECENTAGE_FROM_SLAPPING % of its points per tick extra,
- * on the first tick of every second
+ * on the first tick of every second. One whose type its keeper tortures gets
+ * (ticks per second + INCREASED_WORK_RATE_PERCENTAGE_OF_PLAYERS_TORTURED_CREATURE_TYPES)
+ * × ticks per second % of them
  */
 class SlapResearchBonusTest {
 
@@ -74,11 +76,11 @@ class SlapResearchBonusTest {
     @Test
     void researcherOfATorturedTypeMakesTheBonusOnTheFirstTickOfASecond() {
 
-        // A Warlock makes 1 a tick at 4 ticks a second, plus (4 + 25) × 4 × 25 % of it, 1 point
+        // A Warlock makes 1 a tick at 4 ticks a second, plus (4 + 25) × 4 % of it, which is 1 point
         assertEquals(2, researchPerTick(1, false, 1.0, OWNER, OWNER));
         assertEquals(1, researchPerTick(1, false, 1.25, OWNER, OWNER));
 
-        // Once of its own, and the torturing is the keeper's own
+        // Not when the victim is an enemy's, or when an enemy tortures the keeper's creature
         assertEquals(1, researchPerTick(1, false, 1.0, OTHER, OWNER));
         assertEquals(1, researchPerTick(1, false, 1.0, OWNER, OTHER));
     }

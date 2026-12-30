@@ -36,8 +36,8 @@ final class Dk2EmbmResources {
 
     enum Liquid {
         WATER("BumpWater0.png", "BumpWaterEnvMap0.png", null,
-                0.035f, 0.85f, 12.0f, false, 1.0f, 0.0f, 0.0f,
-                1.0f, true, true, false),
+                0.035f, 1.0f, 12.0f, false, 1.0f, 0.0f, 0.0f,
+                1.0f, true, false, false),
         LAVA("BumpLava0.png", "BumpLavaEnvMap0.png", "BumpLavaBumpmap0.png",
                 0.12f, 1.25f, 0.10f, true, 1.0f, 0.0f, 1.0f,
                 1.0f, true, true, false);
@@ -108,9 +108,10 @@ final class Dk2EmbmResources {
 
             material.setBoolean("EmbmEnabled", true);
             if (liquid == Liquid.LAVA) {
-                // Keep the existing OpenKeeper lava sway on the GPU without adding vertices.
+                // The waves of LavaWaveControl on the GPU (0x5A2BE0): two, each 0.04 tiles high and 2 tiles long, that
+                // move 1/128 of their length with every picture, at 30 pictures a second.
                 // These wave parameters are separate from EMBM texture perturbation.
-                material.setVector4("LavaWaveParameters", new Vector4f(0.04f, 0.04f, 3.0f, 3.0f * animationSpeed));
+                material.setVector4("LavaWaveParameters", new Vector4f(0.04f, 0.04f, 2.0f, 2.0f * 30 / 128 * animationSpeed));
                 material.setBoolean("LavaWavesEnabled", true);
             }
         }
@@ -185,7 +186,7 @@ final class Dk2EmbmResources {
                 bump = new Texture2D(loadLinearImage(assetManager, texturePath(liquid.bumpMap)));
                 bump.setWrap(Texture.WrapMode.Repeat);
             }
-            environment.setWrap(Texture.WrapMode.EdgeClamp);
+            environment.setWrap(Texture.WrapMode.Repeat);
             return Optional.of(new Textures(base, bump, bumpFrames, environment));
         } catch (RuntimeException ex) {
             System.getLogger(Dk2EmbmResources.class.getName()).log(System.Logger.Level.WARNING,
