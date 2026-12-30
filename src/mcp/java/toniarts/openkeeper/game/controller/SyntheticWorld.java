@@ -248,7 +248,7 @@ public final class SyntheticWorld {
                 messages));
         logic.add(new HealthSystem(entityData, positions, w.settings, creatures, messages, levelInfo, players.values(), map, timer, events));
         logic.add(new DeathSystem(entityData, w.settings, positions, events));
-        logic.add(new GraveyardSystem(entityData, level, w.settings, map, creatures, events));
+        logic.add(new GraveyardSystem(entityData, level, w.settings, map, creatures, messages, events));
         logic.add(game);
         logic.add(new ManaCalculatorLogic(players.values(), entityData, 1));
         logic.add(new CreatureLandingSystem(entityData, map, game.getLevelVariable(MiscType.GRAVITY_CONSTANT), timer, events, creatures,

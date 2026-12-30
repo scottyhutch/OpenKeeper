@@ -221,7 +221,7 @@ final class LevelActionTools {
                 + "as casting the spell does (the same cast: mana is paid, the spell must be researched, recharged, and the tile walkable "
                 + "ground that the spell's rule allows). The keeper's creatures that are free (not workers, not fighting, not in a "
                 + "room's work) walk to the banner and stay there while it is up; the banner costs mana to keep. While it is up none of them begins a fight "
-                + "farther than 5 tiles from it, not even when hit: set it on the enemies on the way first, and on the last target when they lie. Returns tile, cost (mana "
+                + "farther than 5 tiles from it, not even when hit: set it on the enemies on the way first, and on the last target when they lie. Nobody answers your Dungeon Heart's call for help then. Returns tile, cost (mana "
                 + "of the cast), mana (left), moved (the banner was up elsewhere) and note. level_status shows the banner as callToArms",
                 Map.of("x", x(), "y", y(), "cancel", Map.of("type", "boolean", "description", "true instead of 'x' and 'y': takes it down, as level_cancel_call_to_arms")),
                 List.of(), ToolRegistry.LEVEL, env -> env.actions()::setCallToArms);

@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller.creature;
 import com.badlogic.gdx.ai.fsm.StateMachine;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.utils.Point;
 import java.util.function.Consumer;
@@ -358,6 +359,17 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public boolean reportThreat();
 
+    /**
+     * Sets off at a run on a guard call, to the Guard Room as a scout or to the
+     * reported enemy as a guard, with the ordinary walk (DK II 0x4752B0,
+     * 0x475660)
+     *
+     * @param destination where to go
+     * @param call the call
+     * @return true if there is a way there and we set off
+     */
+    public boolean goOnGuardCall(Point destination, GuardCall call);
+
     /** Deliver a scout's report on arrival or finish a guard's response. */
     public void updateGuardCall();
 
@@ -437,14 +449,16 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean backOff();
 
     /**
-     * Our Dungeon Heart calls us to an enemy near it. We go when we are idle
-     * or working, will fight, have more than a quarter of our health and can
-     * walk there. The Horned Reaper never answers (DK II 0x4D9690)
+     * Our Dungeon Heart calls us to an enemy near it. We run there when we are
+     * idle, working, eating or on our way to bed, will fight, have more than a
+     * quarter of our health and can get there. The Horned Reaper never answers,
+     * and nobody does while our keeper has a Call to Arms banner up (DK II
+     * 0x4D9690, 0x4888C0)
      *
-     * @param enemyTile where the enemy is
+     * @param enemyPosition where the enemy stands
      * @return true if we set off
      */
-    public boolean answerHeartCall(Point enemyTile);
+    public boolean answerHeartCall(Vector2f enemyPosition);
 
     /**
      * A hero set to return to the hero lair withdraws there from a fight when

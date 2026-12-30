@@ -187,10 +187,12 @@ import toniarts.openkeeper.utils.WorldUtils;
 
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -329,6 +331,11 @@ public final class CreatureController extends EntityController implements ICreat
      * as for a creature that eats one (DKII.EXE 0x473550, 0x49CE70)
      */
     private static final int STAY_THERE_TURNS = 33;
+    /**
+     * The creatures at a Call to Arms banner stay within these tiles of it
+     * (0x455F30)
+     */
+    private static final int CALL_TO_ARMS_RADIUS = 2;
     private static final Point[] NEIGHBOUR_TILES = {new Point(0, -1), new Point(1, 0), new Point(0, 1), new Point(-1, 0)};
     private static final int MOOD_JOB_INTERVAL_SECONDS = 5;
     /**
@@ -3724,24 +3731,26 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
-    public boolean answerHeartCall(Point enemyTile) {
+    public boolean answerHeartCall(Vector2f enemyPosition) {
         Health health = entityData.getComponent(entityId, Health.class);
         if (entityData.getComponent(entityId, CreatureAi.class) == null
-                || !(stateMachine.isInState(CreatureState.IDLE) || stateMachine.isInState(CreatureState.WORK))
+                || !(stateMachine.isInState(CreatureState.IDLE) || stateMachine.isInState(CreatureState.WORK)
+                || stateMachine.isInState(CreatureState.EATING))
                 || isIncapacitated()
                 || creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
                 || entityData.getComponent(entityId, Peaceful.class) != null
-                || health.health <= health.maxHealth / 4) {
+                || health.health <= health.maxHealth / 4
+                || CreatureMoodSystem.isHeldByCallToArms(entityData, entityId)) {
             return false;
         }
-        GraphPath<IMapTileInformation> path = navigationService.findPath(getCreatureCoordinates(), enemyTile, this);
-        if (path == null) {
+        Point enemyTile = WorldUtils.vectorToPoint(enemyPosition);
+        if (navigationService.findPath(getCreatureCoordinates(), enemyTile, this) == null) {
             return false;
         }
 
         stateMachine.changeState(CreatureState.HEART_CALL);
-        entityData.setComponents(entityId, new Navigation(enemyTile, null, SteeringUtils.pathToList(path)),
-                new GuardCall(getOwnerId(), enemyTile, null, 0));
+        entityData.setComponent(entityId, new GuardCall(getOwnerId(), enemyTile, null, 0));
+        createNavigation(getCreatureCoordinates(), enemyTile, null, enemyPosition);
         return true;
     }
 
@@ -3768,16 +3777,54 @@ public final class CreatureController extends EntityController implements ICreat
         Point banner = WorldUtils.vectorToPoint(bannerPosition.position);
         Point destination = getCallToArmsTile(banner);
         Point ourPosition = getCreatureCoordinates();
-        if (Math.max(Math.abs(ourPosition.x - banner.x), Math.abs(ourPosition.y - banner.y)) > 2
-                || isDoorToBreakOnTheWay(ourPosition, destination)) {
+        Set<Point> tiles = getCallToArmsTiles(banner, destination);
+        if (!tiles.contains(ourPosition) || isDoorToBreakOnTheWay(ourPosition, destination)) {
             if (createNavigation(ourPosition, destination, null)) {
                 gameEventService.emitToPlayer(GameEventType.CALL_TO_ARMS_UNREACHABLE, getOwnerId());
                 return false;
             }
-        } else {
-            navigateToRandomPointAroundTarget(followTarget.entityId, 2);
+            return true;
         }
-        return true;
+
+        // DK II goes on to a tile next to the creature, trying the four of them from a random one. With none free it
+        // drops the call (0x455F30)
+        int first = Utils.getRandom().nextInt(NEIGHBOUR_TILES.length);
+        for (int i = 0; i < NEIGHBOUR_TILES.length; i++) {
+            Point offset = NEIGHBOUR_TILES[(first + i) % NEIGHBOUR_TILES.length];
+            Point next = new Point(ourPosition.x + offset.x, ourPosition.y + offset.y);
+            if (tiles.contains(next)) {
+                return !createNavigation(ourPosition, next, null);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The tiles the creatures at a Call to Arms banner mill about on: the ones
+     * within 2 tiles of it that can be walked to from it without leaving them
+     * (0x455F30). So they go round the end of a wall next to the banner, and
+     * see an enemy behind it
+     *
+     * @param banner the tile of the banner
+     * @param start the tile the creatures make for
+     * @return the tiles, the start included
+     */
+    private Set<Point> getCallToArmsTiles(Point banner, Point start) {
+        Set<Point> tiles = new HashSet<>(Set.of(start));
+        Deque<Point> open = new ArrayDeque<>(tiles);
+        while (!open.isEmpty()) {
+            Point tile = open.remove();
+            for (Point offset : NEIGHBOUR_TILES) {
+                Point next = new Point(tile.x + offset.x, tile.y + offset.y);
+                IMapTileInformation nextTile = mapController.getMapData().getTile(next);
+                if (nextTile != null && Math.max(Math.abs(next.x - banner.x), Math.abs(next.y - banner.y)) <= CALL_TO_ARMS_RADIUS
+                        && !tiles.contains(next) && navigationService.isAccessible(mapController.getMapData().getTile(tile), nextTile, this)) {
+                    tiles.add(next);
+                    open.add(next);
+                }
+            }
+        }
+        return tiles;
     }
 
     /**
@@ -3913,7 +3960,7 @@ public final class CreatureController extends EntityController implements ICreat
             }
         }
         int strength = reinforcementStrength(entityData.getComponent(attacker, Owner.class).ownerId);
-        if (strength < 0 || !sendOnGuardCall(this, nearest.getRoomInstance().getReferenceTile(),
+        if (strength < 0 || !goOnGuardCall(nearest.getRoomInstance().getReferenceTile(),
                 new GuardCall(getOwnerId(), threat, nearest.getEntityId(), strength))) {
             return false;
         }
@@ -3947,14 +3994,16 @@ public final class CreatureController extends EntityController implements ICreat
         return theirs == 0 ? -1 : (theirs - 3 * ours / 4) * 3 / 2;
     }
 
-    private boolean sendOnGuardCall(ICreatureController creature, Point destination, GuardCall call) {
-        GraphPath<IMapTileInformation> path = navigationService.findPath(creature.getCreatureCoordinates(), destination, creature);
-        if (path == null) {
+    @Override
+    public boolean goOnGuardCall(Point destination, GuardCall call) {
+        if (navigationService.findPath(getCreatureCoordinates(), destination, this) == null) {
             return false;
         }
-        creature.getStateMachine().changeState(CreatureState.GUARD_CALL);
-        creature.setMovementSpeed(true);
-        entityData.setComponents(creature.getEntityId(), call, new Navigation(destination, null, SteeringUtils.pathToList(path)));
+
+        stateMachine.changeState(CreatureState.GUARD_CALL);
+        setMovementSpeed(true);
+        entityData.setComponent(entityId, call);
+        createNavigation(getCreatureCoordinates(), destination, null);
         return true;
     }
 
@@ -4018,7 +4067,7 @@ public final class CreatureController extends EntityController implements ICreat
             ICreatureController guard = creaturesController.createController(id);
             if (!guard.isWorker() && guard.getCreature().getFightStyle() != Creature.FightStyle.NON_FIGHTER
                     && !guard.getCreature().getFlags().contains(Creature.CreatureFlag.IS_HORNY)
-                    && sendOnGuardCall(guard, call.threat, new GuardCall(call.ownerId, call.threat, null, 0))) {
+                    && guard.goOnGuardCall(call.threat, new GuardCall(call.ownerId, call.threat, null, 0))) {
                 needed -= getThreat(id);
             }
         }

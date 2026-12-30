@@ -86,6 +86,7 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.PlayerCreature;
 import toniarts.openkeeper.game.event.KeeperAttacked;
+import toniarts.openkeeper.game.event.RoomWanted;
 import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -536,8 +537,10 @@ public final class HealthSystem extends GameTimeCounter {
      * keeper has other such creatures alive. It reappears in the middle of the
      * keeper's first Graveyard, one level lower, at full health and with no
      * experience towards the next level, free of any Prison or Torture Chamber
-     * and no longer a fighter in the Combat Pit. One killed in the Temple's pool dies (DKII.EXE 0x48FFC0, 0x4DDCA0,
-     * 0x48AFA0)
+     * and no longer a fighter in the Combat Pit. One killed in the Temple's pool
+     * dies. A keeper whose Graveyards have no place left is told that they are
+     * too small, for one of level 1 too (DKII.EXE 0x48FFC0, 0x4DDCA0, message
+     * 0x2A, 0x48AFA0)
      *
      * @param entityId the entity whose health ran out
      * @param health its health
@@ -547,8 +550,7 @@ public final class HealthSystem extends GameTimeCounter {
         CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
         CreatureExperience experience = entityData.getComponent(entityId, CreatureExperience.class);
         Owner owner = entityData.getComponent(entityId, Owner.class);
-        if (creatureComponent == null || experience == null || owner == null || experience.level <= 1
-                || !isResurrectable(creatureComponent.creatureId)) {
+        if (creatureComponent == null || experience == null || owner == null || !isResurrectable(creatureComponent.creatureId)) {
             return false;
         }
         IMapTileInformation tile = entityPositionLookup.getEntityLocation(entityId);
@@ -570,7 +572,13 @@ public final class HealthSystem extends GameTimeCounter {
                 places--;
             }
         }
-        if (places <= 0) {
+        if (places <= 0 && !graveyards.isEmpty()) {
+            EventBus.publish(ServerEvents.ROOM_TOO_SMALL, new RoomWanted(owner.ownerId, AbstractRoomController.ObjectType.CORPSE));
+            if (roomAttackMessages != null) {
+                roomAttackMessages.roomTooSmall(owner.ownerId, graveyards.getFirst().getRoom());
+            }
+        }
+        if (places <= 0 || experience.level <= 1) {
             return false;
         }
 

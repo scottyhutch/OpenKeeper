@@ -28,7 +28,7 @@ Destroy Keeper Malachai's Heart (42,9). Yours is (15,53). **There is no Portal f
 ## Order that won
 1. **0 to 250 s, two Skeletons only.** Gold (10,55), (10,49), (20,56), (23,56), 3000 each. Dig (18,55)..(28,57): the neutral Graveyard (28..32,51..55) is yours at 99 s, the way in is (28,56). Training Room (21..24,57..60), Guard Room (34..37,53..55), Treasury. 7 imps.
 2. **At 280 s open all the other caves.** 11 Skeletons by 435 s. The first wave dies in the Training Room, the second at the home end of the walkway (30,45..50). Bodies go to the Graveyard: first Vampire at 464 s. **No Prison was built.** Second Training Room (38..41,51..54), a Lair for the Vampires.
-3. Train all to level 4 (about 75 s a level, 5 gold a second each). Vampires stay home until level 2: a level 1 Vampire is lost for good, a higher one comes back only while the Graveyard has a free place.
+3. Train all to level 4 (about 75 s a level, 5 gold a second each). Vampires stay home until level 2: a level 1 Vampire is lost for good, a higher one comes back only while the Graveyard has a free place (when a Vampire falls and there is none, the mentor says that it is too small: enlarge it).
 4. **820 to 1050 s: into the fort before the third wave**, 8 Skeletons of level 4, banner at (30,41). Four weak and four strong Guards and the 12 Dwarves come in small groups. 11 heals during the fight. 5 Vampires at 1050 s.
 5. Banner at (30,35): the door falls, the level 5 Skeleton joins. Imps claim the island north of the fort (24..39,25..30): mana income goes from 150 to over 300 a second.
 6. **Side way, not the front door:** Wooden Bridge (38,22..24), dig (38,20..21), (39,19..20), then the Library wall (40,19). The front (30,18..22) has a Braced Door, a Boulder Trap and four Sentry Traps.

@@ -1100,7 +1100,8 @@ It returns `tile`, `cost` (the mana of the cast), `mana` (left), `moved` (a bann
 keeper's free creatures (not workers, not fighting, not the Horned Reaper) walk to the banner when time runs and stay
 there while it is up. **While it is up none of the keeper's creatures begins a fight farther than 5 tiles from it**
 (`CALL_TO_ARMS_FIGHT_DISTANCE_TILES`, a rule of Dungeon Keeper II), so an army sent past enemies to a far banner is killed
-without hitting back: set the banner on those enemies first, then on the target, or let `level_push` lead it. With the automatic camera on (`level_camera`), the camera jumps to the tile.
+without hitting back: set the banner on those enemies first, then on the target, or let `level_push` lead it. Nor does anyone answer the own Dungeon Heart then, which otherwise calls
+the creatures near it to an enemy beside it. With the automatic camera on (`level_camera`), the camera jumps to the tile.
 
 `level_cancel_call_to_arms` takes the banner down, as the cancel button of the player does (`cancelCallToArms`). It is a
 tool error when none is up, or when it is still rising from the ground (the game ignores a cancel then; try again after a
