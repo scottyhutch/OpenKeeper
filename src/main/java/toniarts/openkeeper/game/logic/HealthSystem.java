@@ -373,8 +373,9 @@ public final class HealthSystem extends GameTimeCounter {
      * keeper has other such creatures alive. It reappears in the middle of the
      * keeper's first Graveyard, one level lower, at full health and with no
      * experience towards the next level, free of any Prison or Torture Chamber
-     * and no longer a fighter in the Combat Pit. One killed in the Temple's pool dies (DKII.EXE 0x48FFC0, 0x4DDCA0,
-     * 0x48AFA0)
+     * and no longer a fighter in the Combat Pit. One killed in the Temple's pool or
+     * by a Monk's melee blow dies (DKII.EXE 0x48FFC0, 0x4DDCA0, 0x48AFA0,
+     * 0x498E30)
      *
      * @param entityId the entity whose health ran out
      * @param health its health
@@ -386,6 +387,10 @@ public final class HealthSystem extends GameTimeCounter {
         Owner owner = entityData.getComponent(entityId, Owner.class);
         if (creatureComponent == null || experience == null || owner == null || experience.level <= 1
                 || !isResurrectable(creatureComponent.creatureId)) {
+            return false;
+        }
+        Entity hit = damageEntities.getEntity(entityId);
+        if (hit != null && hit.get(Damage.class).killedByMonk) {
             return false;
         }
         IMapTileInformation tile = entityPositionLookup.getEntityLocation(entityId);

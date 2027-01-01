@@ -44,6 +44,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
@@ -156,6 +157,77 @@ class HealthSystemVampireTest {
         createVampire(5, new Owner(KEEPER, KEEPER));
         EntityId vampire = createVampire(3, new Owner(KEEPER, KEEPER));
         entityData.setComponent(vampire, new Damage(500));
+
+        createHealthSystem().processTick(0.25f);
+
+        assertEquals(List.of(List.of(vampire, 2, 0)), levelChanges);
+    }
+
+    @Test
+    void vampireKilledByAMonkStaysDead() {
+        EntityId vampire = createVampire(3, new Owner(KEEPER, KEEPER));
+        EntityController.setDamage(entityData, vampire, 500, true);
+
+        createHealthSystem().processTick(0.25f);
+
+        assertTrue(levelChanges.isEmpty());
+        assertNotNull(entityData.getComponent(vampire, Unconscious.class));
+        assertEquals(List.of(CreatureState.UNCONSCIOUS), states);
+    }
+
+    @Test
+    void vampireComesBackWhenAnotherCreatureKillsItAfterAMonkHitIt() {
+        EntityId vampire = createVampire(3, new Owner(KEEPER, KEEPER));
+        HealthSystem healthSystem = createHealthSystem();
+        EntityController.setDamage(entityData, vampire, 10, true);
+        healthSystem.processTick(0.25f);
+        EntityController.setDamage(entityData, vampire, 500);
+
+        healthSystem.processTick(0.25f);
+
+        assertEquals(List.of(List.of(vampire, 2, 0)), levelChanges);
+    }
+
+    @Test
+    void aMonksHitBeforeTheKillingBlowOfTheSameTickDoesNotCount() {
+        EntityId vampire = createVampire(3, new Owner(KEEPER, KEEPER));
+        EntityController.setDamage(entityData, vampire, 10, true);
+        EntityController.setDamage(entityData, vampire, 30);
+
+        createHealthSystem().processTick(0.25f);
+
+        assertEquals(List.of(List.of(vampire, 2, 0)), levelChanges);
+    }
+
+    @Test
+    void aMonksKillingBlowCountsWhateverHitsAfterItInTheSameTick() {
+        EntityId vampire = createVampire(3, new Owner(KEEPER, KEEPER));
+        EntityController.setDamage(entityData, vampire, 10);
+        EntityController.setDamage(entityData, vampire, 30, true);
+        EntityController.setDamage(entityData, vampire, 10);
+
+        createHealthSystem().processTick(0.25f);
+
+        assertTrue(levelChanges.isEmpty());
+    }
+
+    @Test
+    void aMonksHitAfterTheKillingBlowOfTheSameTickDoesNotCount() {
+        EntityId vampire = createVampire(3, new Owner(KEEPER, KEEPER));
+        EntityController.setDamage(entityData, vampire, 40);
+        EntityController.setDamage(entityData, vampire, 10, true);
+
+        createHealthSystem().processTick(0.25f);
+
+        assertEquals(List.of(List.of(vampire, 2, 0)), levelChanges);
+    }
+
+    @Test
+    void aMonksBlowHealedAwayBeforeAnotherKillsDoesNotCount() {
+        EntityId vampire = createVampire(3, new Owner(KEEPER, KEEPER));
+        EntityController.setDamage(entityData, vampire, 40, true);
+        EntityController.setDamage(entityData, vampire, -20);
+        EntityController.setDamage(entityData, vampire, 30);
 
         createHealthSystem().processTick(0.25f);
 

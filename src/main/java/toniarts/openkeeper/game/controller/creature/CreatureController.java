@@ -176,6 +176,11 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int SCARED_OVER_THREAT_CHECKS = 3;
     /**
+     * The Monk, whose killing blow no creature comes back from. DK II tells it
+     * by its id (DKII.EXE 0x498E30)
+     */
+    private static final short MONK_ID = 19;
+    /**
      * Within this many tiles of our own Dungeon Heart, the threat to us is
      * taken lighter the nearer we are
      */
@@ -2258,7 +2263,7 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private void dealMeleeDamage(EntityId attackTarget, int damage) {
         if (damage > 0) {
-            setDamage(attackTarget, damage);
+            setDamage(attackTarget, damage, creature.getCreatureId() == MONK_ID);
         }
         gameEventService.emitAt(GameEventType.MELEE_HIT, ThingFlag.CREATURE, creature.getCreatureId(), attackTarget, getPosition());
         showMeleeHit(attackTarget);
