@@ -234,10 +234,20 @@ public class EntityController implements IEntityController {
 
     @Override
     public void setDamage(EntityId entityId, int damageAmount) {
+        setDamage(entityId, damageAmount, false);
+    }
 
+    /**
+     * Deals our damage to an entity
+     *
+     * @param entityId the entity that is hit
+     * @param damageAmount the damage dealt
+     * @param monksBlow whether it is the blow of a Monk
+     */
+    protected void setDamage(EntityId entityId, int damageAmount, boolean monksBlow) {
         // Our hits and shots do an invulnerable creature no harm
         if (damageAmount <= 0 || entityData.getComponent(entityId, Invulnerable.class) == null) {
-            setDamage(entityData, entityId, damageAmount);
+            setDamage(entityData, entityId, damageAmount, monksBlow);
         }
     }
 
@@ -251,12 +261,33 @@ public class EntityController implements IEntityController {
      * @param damageAmount the damage dealt
      */
     public static void setDamage(EntityData entityData, EntityId entityId, int damageAmount) {
+        setDamage(entityData, entityId, damageAmount, false);
+    }
+
+    /**
+     * Deals damage like {@link #setDamage(EntityData, EntityId, int)}, and
+     * keeps whether a Monk dealt the killing blow: the one that takes the
+     * damage waiting for the Health System up to the entity's health
+     *
+     * @param entityData the entity data
+     * @param entityId the entity that is hit
+     * @param damageAmount the damage dealt
+     * @param monksBlow whether it is the blow of a Monk
+     */
+    public static void setDamage(EntityData entityData, EntityId entityId, int damageAmount, boolean monksBlow) {
         if (damageAmount > 0 && entityData.getComponent(entityId, InHand.class) != null) {
             return;
         }
         Damage damage = entityData.getComponent(entityId, Damage.class);
         int damageTotal = damage != null ? damage.damage : 0;
-        entityData.setComponent(entityId, new Damage(damageTotal + scaleDamage(entityData, entityId, damageAmount)));
+        int newTotal = damageTotal + scaleDamage(entityData, entityId, damageAmount);
+        Health health = entityData.getComponent(entityId, Health.class);
+        boolean killedByMonk = false;
+        if (health != null && newTotal >= health.health) {
+            // What comes after the killing blow changes nothing
+            killedByMonk = damage != null && damageTotal >= health.health ? damage.killedByMonk : monksBlow;
+        }
+        entityData.setComponent(entityId, new Damage(newTotal, killedByMonk));
     }
 
     /**

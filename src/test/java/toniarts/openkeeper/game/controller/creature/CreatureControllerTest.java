@@ -685,6 +685,23 @@ class CreatureControllerTest {
     }
 
     @Test
+    void onlyTheKillingMeleeBlowOfAMonkIsMarkedAsOne() {
+        assertTrue(killingMeleeBlow((short) 19).killedByMonk);
+        assertFalse(killingMeleeBlow((short) 6).killedByMonk);
+    }
+
+    private static Damage killingMeleeBlow(short attackerId) {
+        try (Fixture f = new Fixture(9)) {
+            CreatureSleepFixtures.setCreatureId(f.definition, attackerId);
+            EntityId target = f.meleeTarget();
+            f.data.setComponent(target, new Health(20, 500));
+            f.controller.executeAttack(target);
+            f.controller.getStateMachine().update();
+            return f.data.getComponent(target, Damage.class);
+        }
+    }
+
+    @Test
     void meleeHitShowsItsEffectsAtTheStrikePointOrElseOnTheTarget() {
 
         // The view finds point 0 on the attacker's model, and takes the target's position when it isn't there (0x498E30)

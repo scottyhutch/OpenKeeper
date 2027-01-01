@@ -27,6 +27,11 @@ import com.simsilica.es.EntityComponent;
 public final class Damage implements EntityComponent {
 
     public int damage;
+    /**
+     * Whether the blow that took the damage up to the entity's health was a
+     * Monk's
+     */
+    public boolean killedByMonk;
 
     public Damage() {
         // For serialization
@@ -34,6 +39,11 @@ public final class Damage implements EntityComponent {
 
     public Damage(int damage) {
         this.damage = damage;
+    }
+
+    public Damage(int damage, boolean killedByMonk) {
+        this.damage = damage;
+        this.killedByMonk = killedByMonk;
     }
 
 }
